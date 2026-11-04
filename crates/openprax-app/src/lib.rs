@@ -6,6 +6,8 @@ pub mod logging;
 mod session;
 
 pub use openprax_store::backup::BackupReport;
+pub use openprax_store::entries::{EntryVersion, TimelineEntry};
+pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 pub use openprax_store::users::User;
 pub use openprax_store::{DataDir, PracticeInfo};
 pub use session::{

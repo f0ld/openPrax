@@ -92,6 +92,12 @@ impl PatientQuery {
     }
 }
 
+/// Parses a German date `TT.MM.JJJJ` (also `T.M.JJJJ`).
+#[must_use]
+pub fn parse_german_date(t: &str) -> Option<Date> {
+    parse_full_date(t.trim())
+}
+
 fn parse_full_date(t: &str) -> Option<Date> {
     let mut parts = t.split('.');
     let (d, m, y) = (parts.next()?, parts.next()?, parts.next()?);

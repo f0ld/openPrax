@@ -9,6 +9,7 @@ pub mod attachments;
 pub mod audit;
 pub mod backup;
 mod datadir;
+pub mod entries;
 mod error;
 pub mod keyslots;
 mod migrate;

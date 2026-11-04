@@ -4,12 +4,14 @@ use std::time::{Duration, Instant};
 use jiff::{SignedDuration, Timestamp};
 
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey};
-use openprax_domain::PatientId;
+use openprax_domain::entry::{EntryKind, parse_quick_entry};
 use openprax_domain::patient::MasterData;
 use openprax_domain::search::PatientQuery;
+use openprax_domain::{EntryId, PatientId};
 use openprax_domain::{Permission, Role, UserId};
 use openprax_store::audit::{Hash, VerifyReport};
 use openprax_store::backup::BackupReport;
+use openprax_store::entries::{EntryVersion, TimelineEntry};
 use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 use openprax_store::users::{User, unlock};
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
@@ -306,6 +308,73 @@ impl Session {
         }
     }
 
+    // --- Karteikarte entries (P2-07, P2-08, P2-10) ---
+
+    /// Saves quick-entry text: a prefix like `A:` sets the kind (spec 7.2).
+    pub fn add_quick_entry(
+        &mut self,
+        patient: PatientId,
+        text: &str,
+    ) -> Result<TimelineEntry, AppError> {
+        let (kind, body) = parse_quick_entry(text);
+        self.add_entry(patient, kind, &body, None)
+    }
+
+    pub fn add_entry(
+        &mut self,
+        patient: PatientId,
+        kind: EntryKind,
+        body: &str,
+        created_at: Option<Timestamp>,
+    ) -> Result<TimelineEntry, AppError> {
+        self.require(Permission::WriteClinical)?;
+        self.check_not_blocked(patient)?;
+        let me = self.me();
+        Ok(self.store.add_entry(me, patient, kind, body, created_at)?)
+    }
+
+    /// Corrects an entry by writing a new version (REQ-DOC-2).
+    pub fn correct_entry(
+        &mut self,
+        id: EntryId,
+        body: &str,
+        reason: &str,
+    ) -> Result<TimelineEntry, AppError> {
+        self.require(Permission::WriteClinical)?;
+        let patient = self.store.entry_patient(id)?.ok_or(AppError::NotFound)?;
+        self.check_not_blocked(patient)?;
+        let me = self.me();
+        Ok(self.store.correct_entry(me, id, body, reason)?)
+    }
+
+    /// A page of the timeline; see [`Store::timeline`].
+    pub fn timeline(
+        &self,
+        patient: PatientId,
+        limit: usize,
+        before: Option<&TimelineEntry>,
+    ) -> Result<Vec<TimelineEntry>, AppError> {
+        self.require(Permission::ReadClinical)?;
+        self.check_not_blocked(patient)?;
+        Ok(self.store.timeline(patient, limit, before)?)
+    }
+
+    pub fn entry_count(&self, patient: PatientId) -> Result<usize, AppError> {
+        self.require(Permission::ReadClinical)?;
+        Ok(self.store.entry_count(patient)?)
+    }
+
+    /// Every version of an entry (history view).
+    pub fn entry_history(&mut self, id: EntryId) -> Result<Vec<EntryVersion>, AppError> {
+        self.require(Permission::ReadClinical)?;
+        let patient = self.store.entry_patient(id)?.ok_or(AppError::NotFound)?;
+        self.check_not_blocked(patient)?;
+        let me = self.me();
+        self.store
+            .log_access(me, Some(&patient.to_string()), "entry_history")?;
+        Ok(self.store.entry_history(id)?)
+    }
+
     // --- Integrity and backup ---
 
     pub fn verify(
@@ -547,6 +616,35 @@ mod tests {
         assert_eq!(eva.search_patients("weiss", 10).unwrap().total, 1);
         assert!(matches!(
             eva.set_blocked(p.id, true, "x"),
+            Err(AppError::Forbidden)
+        ));
+    }
+
+    #[test]
+    fn quick_entry_and_clinical_permissions() {
+        let (_t, dir, mut s) = setup();
+        let p = s
+            .create_patient(&MasterData::new(
+                "Müller",
+                "Anna",
+                jiff::civil::date(1980, 3, 12),
+            ))
+            .unwrap();
+        let e = s.add_quick_entry(p.id, "B: RR 120/80").unwrap();
+        assert_eq!((e.kind, e.body.as_str()), (EntryKind::Befund, "RR 120/80"));
+        s.correct_entry(e.id, "RR 125/80", "Messfehler").unwrap();
+        assert_eq!(s.entry_history(e.id).unwrap().len(), 2);
+        s.create_user("eva", "Eva", Role::Empfang, "noch-ein-passwort")
+            .unwrap();
+        let _ = s.lock();
+
+        let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
+        assert!(matches!(
+            eva.timeline(p.id, 50, None),
+            Err(AppError::Forbidden)
+        ));
+        assert!(matches!(
+            eva.add_quick_entry(p.id, "x"),
             Err(AppError::Forbidden)
         ));
     }

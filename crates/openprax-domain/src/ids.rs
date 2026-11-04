@@ -62,6 +62,10 @@ id_type!(
     /// Identifies a patient (stable identity, see `patient` table).
     PatientId
 );
+id_type!(
+    /// Identifies a Karteikarte entry (all its versions share it).
+    EntryId
+);
 
 #[cfg(test)]
 mod tests {

@@ -31,6 +31,10 @@ criterion.workspace = true
 name = "patient_search"
 harness = false
 
+[[bench]]
+name = "karteikarte"
+harness = false
+
 [lints]
 workspace = true
 

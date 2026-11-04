@@ -1,0 +1,172 @@
+//! P2-07, P2-08, P2-10: entries, timeline, corrections.
+
+use jiff::civil::date;
+use openprax_crypto::{KdfParams, MasterKey};
+use openprax_domain::entry::EntryKind;
+use openprax_domain::patient::MasterData;
+use openprax_domain::{PatientId, Role, UserId};
+use openprax_store::entries::NewEntry;
+use openprax_store::{DataDir, PracticeInfo, Store};
+use rusqlite::Connection;
+use tempfile::TempDir;
+
+struct Fx {
+    _tmp: TempDir,
+    dir: DataDir,
+    key: MasterKey,
+    store: Store,
+    user: UserId,
+    patient: PatientId,
+}
+
+fn setup() -> Fx {
+    let tmp = TempDir::new().unwrap();
+    let dir = DataDir::new(tmp.path().join("p"));
+    let key = MasterKey::generate();
+    let mut store = Store::create(&dir, &key, &PracticeInfo::default())
+        .unwrap()
+        .with_kdf(KdfParams::insecure_for_tests());
+    let user = store
+        .create_user(
+            None,
+            "erika",
+            "Erika Musterfrau",
+            Role::Inhaber,
+            "ein-langes-passwort",
+        )
+        .unwrap()
+        .id;
+    let patient = store
+        .create_patient(user, &MasterData::new("Müller", "Anna", date(1980, 3, 12)))
+        .unwrap()
+        .id;
+    Fx {
+        _tmp: tmp,
+        dir,
+        key,
+        store,
+        user,
+        patient,
+    }
+}
+
+#[test]
+fn req_doc_1_entry_has_author_and_time() {
+    let mut fx = setup();
+    let e = fx
+        .store
+        .add_entry(
+            fx.user,
+            fx.patient,
+            EntryKind::Anamnese,
+            "  seit 3 Wochen müde ",
+            None,
+        )
+        .unwrap();
+    assert_eq!(e.body, "seit 3 Wochen müde");
+    assert_eq!(e.author_name, "Erika Musterfrau");
+    assert_eq!(e.version, 1);
+    assert!(e.created_at.parse::<jiff::Timestamp>().is_ok());
+    assert!(
+        fx.store
+            .add_entry(fx.user, fx.patient, EntryKind::Verlauf, "   ", None)
+            .is_err()
+    );
+    assert!(
+        fx.store
+            .add_entry(fx.user, PatientId::new(), EntryKind::Verlauf, "x", None)
+            .is_err()
+    );
+}
+
+#[test]
+fn req_doc_2_original_preserved() {
+    let mut fx = setup();
+    let e = fx
+        .store
+        .add_entry(fx.user, fx.patient, EntryKind::Befund, "RR 120/80", None)
+        .unwrap();
+    let c = fx
+        .store
+        .correct_entry(fx.user, e.id, "RR 130/80", "Tippfehler")
+        .unwrap();
+    assert_eq!((c.version, c.body.as_str()), (2, "RR 130/80"));
+    assert!(c.changed_at.is_some());
+    assert_eq!(
+        fx.store
+            .correct_entry(fx.user, e.id, "RR 130/80", "")
+            .unwrap()
+            .version,
+        2
+    );
+
+    let history = fx.store.entry_history(e.id).unwrap();
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[0].body, "RR 120/80");
+    assert_eq!(history[1].reason, "Tippfehler");
+    assert!(fx.store.verify_chain(None).unwrap().is_ok());
+
+    // No way to remove or overwrite the original, even with SQL.
+    drop(fx.store);
+    let conn = Connection::open(fx.dir.database()).unwrap();
+    conn.pragma_update(None, "key", fx.key.sqlcipher_key().as_str())
+        .unwrap();
+    assert!(
+        conn.execute("UPDATE entry_version SET body = 'x'", [])
+            .is_err()
+    );
+    assert!(
+        conn.execute("DELETE FROM entry_version WHERE version = 1", [])
+            .is_err()
+    );
+    assert!(conn.execute("UPDATE entry SET kind = 'Notiz'", []).is_err());
+}
+
+#[test]
+fn timeline_pages_newest_at_bottom() {
+    let mut fx = setup();
+    let start: jiff::Timestamp = "2026-01-01T09:00:00Z".parse().unwrap();
+    let entries: Vec<NewEntry> = (0..120)
+        .map(|i| NewEntry {
+            patient: fx.patient,
+            kind: EntryKind::Verlauf,
+            created_at: start + jiff::SignedDuration::from_hours(i * 24),
+            body: format!("Eintrag {i}"),
+        })
+        .collect();
+    assert_eq!(fx.store.import_entries(fx.user, &entries).unwrap(), 120);
+    assert_eq!(fx.store.entry_count(fx.patient).unwrap(), 120);
+
+    let page1 = fx.store.timeline(fx.patient, 50, None).unwrap();
+    assert_eq!(page1.len(), 50);
+    assert_eq!(page1.first().unwrap().body, "Eintrag 70");
+    assert_eq!(page1.last().unwrap().body, "Eintrag 119");
+    let page2 = fx.store.timeline(fx.patient, 50, page1.first()).unwrap();
+    assert_eq!(page2.last().unwrap().body, "Eintrag 69");
+    let page3 = fx.store.timeline(fx.patient, 50, page2.first()).unwrap();
+    assert_eq!((page3.len(), page3[0].body.as_str()), (20, "Eintrag 0"));
+    assert!(fx.store.verify_chain(None).unwrap().is_ok());
+}
+
+#[test]
+fn backdated_entries_sort_by_event_time() {
+    let mut fx = setup();
+    fx.store
+        .add_entry(fx.user, fx.patient, EntryKind::Verlauf, "heute", None)
+        .unwrap();
+    let past: jiff::Timestamp = "2025-06-01T10:00:00Z".parse().unwrap();
+    fx.store
+        .add_entry(
+            fx.user,
+            fx.patient,
+            EntryKind::Anamnese,
+            "nachgetragen",
+            Some(past),
+        )
+        .unwrap();
+    let t = fx.store.timeline(fx.patient, 10, None).unwrap();
+    assert_eq!(
+        t.iter().map(|e| e.body.as_str()).collect::<Vec<_>>(),
+        vec!["nachgetragen", "heute"]
+    );
+}

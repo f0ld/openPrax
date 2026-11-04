@@ -4,6 +4,7 @@
 //! I/O and depends on no other openPrax crate, so every rule can be tested in
 //! isolation.
 
+pub mod entry;
 pub mod ids;
 pub mod money;
 pub mod patient;
@@ -11,6 +12,6 @@ pub mod retention;
 pub mod role;
 pub mod search;
 
-pub use ids::{PatientId, UserId};
+pub use ids::{EntryId, PatientId, UserId};
 pub use money::Cents;
 pub use role::{Permission, Role};
