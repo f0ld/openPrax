@@ -15,9 +15,15 @@ openprax-store.workspace = true
 thiserror.workspace = true
 jiff.workspace = true
 tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tracing-subscriber = { workspace = true, features = ["fmt"] }
+tracing.workspace = true
+openprax-crypto.workspace = true
+openprax-domain.workspace = true
 
 [lints]
 workspace = true

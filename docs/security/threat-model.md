@@ -40,7 +40,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T8 | R | User denies having opened a record | Access log, append-only and audited | Table done; logging on open P2-20 |
 | T9 | D | Deleted or corrupted key slot file | Recovery key; backups include `keyslots.json`; verified backups and restore tests | Done |
 | T10 | D | Two instances writing at once | Exclusive lock file | Done |
-| T11 | I | Patient data in logs or crash reports | No PII in `tracing` fields; test asserting it | P1-13 |
+| T11 | I | Patient data in logs or crash reports | No PII in `tracing` fields; logs stay in the 0700 data dir; test runs all P1 workflows at TRACE and checks for names, logins, passwords, recovery key | Done |
 | T12 | I | Data leaving by email or network | No network calls; encrypted PDFs only after confirmation (REQ-SEC-1/2) | By design; email in Phase 4 |
 | T13 | I | Key material in swap or core dumps | Keys are zeroized on drop; no mlock yet | Open |
 | T14 | T | Malicious dependency | `cargo-deny`, `cargo-audit`, pinned toolchain, SBOM | CI configured |

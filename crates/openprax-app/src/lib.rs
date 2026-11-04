@@ -2,6 +2,7 @@
 //! runs inside a [`Session`] and checks the user's permissions here, so no
 //! front end can bypass them.
 
+pub mod logging;
 mod session;
 
 pub use openprax_store::backup::BackupReport;

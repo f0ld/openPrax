@@ -106,6 +106,12 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<ExitCode> {
     let dir = DataDir::new(&cli.dir);
+    // Log into the practice's own logs/ folder once it exists.
+    let _log = if dir.logs().is_dir() {
+        Some(openprax_app::logging::init_file_logging(&dir.logs())?)
+    } else {
+        None
+    };
     match cli.cmd {
         Cmd::Init {
             praxis,
