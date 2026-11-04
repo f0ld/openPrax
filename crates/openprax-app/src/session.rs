@@ -4,9 +4,13 @@ use std::time::{Duration, Instant};
 use jiff::{SignedDuration, Timestamp};
 
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey};
+use openprax_domain::PatientId;
+use openprax_domain::patient::MasterData;
+use openprax_domain::search::PatientQuery;
 use openprax_domain::{Permission, Role, UserId};
 use openprax_store::audit::{Hash, VerifyReport};
 use openprax_store::backup::BackupReport;
+use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 use openprax_store::users::{User, unlock};
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
 
@@ -23,6 +27,12 @@ pub enum AppError {
     BadCredentials,
     #[error("Die Sitzung ist gesperrt")]
     Locked,
+    #[error(
+        "Dieser Datensatz ist gesperrt. Öffnen nur durch die Praxisinhaberin bzw. den Praxisinhaber mit Angabe eines Grundes."
+    )]
+    RecordBlocked,
+    #[error("Patient nicht gefunden")]
+    NotFound,
 }
 
 /// What the setup wizard collects (spec 7.1, screen 1).
@@ -208,6 +218,94 @@ impl Session {
         Ok(rk)
     }
 
+    // --- Patients (P2-03, P2-04, P2-20) ---
+
+    /// Searches patients by the text typed into the search field.
+    pub fn search_patients(&self, query: &str, limit: usize) -> Result<SearchResult, AppError> {
+        self.require(Permission::ReadMasterData)?;
+        Ok(self
+            .store
+            .search_patients(&PatientQuery::parse(query), limit, false)?)
+    }
+
+    /// Patients that look like the same person (spec 7.2 duplicate warning).
+    pub fn find_duplicates(&self, data: &MasterData) -> Result<Vec<PatientHit>, AppError> {
+        self.require(Permission::ReadMasterData)?;
+        Ok(self.store.find_duplicates(data)?)
+    }
+
+    pub fn create_patient(&mut self, data: &MasterData) -> Result<PatientRecord, AppError> {
+        self.require(Permission::WriteMasterData)?;
+        let me = self.me();
+        Ok(self.store.create_patient(me, data)?)
+    }
+
+    pub fn update_patient(
+        &mut self,
+        id: PatientId,
+        data: &MasterData,
+        reason: &str,
+    ) -> Result<PatientRecord, AppError> {
+        self.require(Permission::WriteMasterData)?;
+        self.check_not_blocked(id)?;
+        let me = self.me();
+        Ok(self.store.update_patient(me, id, data, reason)?)
+    }
+
+    /// Opens a patient's record and writes the access log (REQ-DS-2). A
+    /// blocked record opens only for the Inhaber with a reason, which is logged.
+    pub fn open_patient(
+        &mut self,
+        id: PatientId,
+        blocked_reason: Option<&str>,
+    ) -> Result<PatientRecord, AppError> {
+        self.require(Permission::ReadMasterData)?;
+        let blocked = self.store.is_blocked(id)?;
+        let action = match (blocked, blocked_reason.map(str::trim)) {
+            (false, _) => "open".to_owned(),
+            (true, Some(reason))
+                if !reason.is_empty() && self.user.role.allows(Permission::ReadBlocked) =>
+            {
+                format!("open_blocked: {reason}")
+            }
+            (true, _) => return Err(AppError::RecordBlocked),
+        };
+        let record = self.store.patient(id)?.ok_or(AppError::NotFound)?;
+        let me = self.me();
+        self.store.log_access(me, Some(&id.to_string()), &action)?;
+        Ok(record)
+    }
+
+    /// Every version of the master data (spec 7.1 screen 7). Logged like an open.
+    pub fn patient_history(&mut self, id: PatientId) -> Result<Vec<PatientRecord>, AppError> {
+        self.require(Permission::ReadMasterData)?;
+        self.check_not_blocked(id)?;
+        let me = self.me();
+        self.store
+            .log_access(me, Some(&id.to_string()), "history")?;
+        Ok(self.store.patient_history(id)?)
+    }
+
+    /// Blocks or unblocks a record (*Sperrung*, REQ-DS-4). Inhaber only.
+    pub fn set_blocked(
+        &mut self,
+        id: PatientId,
+        blocked: bool,
+        reason: &str,
+    ) -> Result<(), AppError> {
+        self.require(Permission::BlockRecords)?;
+        let me = self.me();
+        Ok(self.store.set_blocked(me, id, blocked, reason)?)
+    }
+
+    fn check_not_blocked(&self, id: PatientId) -> Result<(), AppError> {
+        if self.store.is_blocked(id)? {
+            Err(AppError::RecordBlocked)
+        } else {
+            Ok(())
+        }
+    }
+
     // --- Integrity and backup ---
 
     pub fn verify(
@@ -378,6 +476,77 @@ mod tests {
         let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
         assert!(matches!(
             eva.backup(&t.path().join("usb")),
+            Err(AppError::Forbidden)
+        ));
+    }
+
+    #[test]
+    fn req_ds_2_opening_a_patient_is_logged_and_blocking_restricts_access() {
+        let (_t, dir, mut s) = setup();
+        let p = s
+            .create_patient(&MasterData::new(
+                "Müller",
+                "Anna",
+                jiff::civil::date(1980, 3, 12),
+            ))
+            .unwrap();
+        s.open_patient(p.id, None).unwrap();
+        s.create_user("tom", "Tom", Role::Therapeut, "tom-passwort-1")
+            .unwrap();
+        s.set_blocked(p.id, true, "Löschwunsch").unwrap();
+        assert!(matches!(
+            s.open_patient(p.id, None),
+            Err(AppError::RecordBlocked)
+        ));
+        assert!(s.open_patient(p.id, Some("Anfrage Finanzamt")).is_ok());
+        assert_eq!(s.search_patients("müller", 10).unwrap().total, 0);
+        let _ = s.lock();
+
+        let mut tom = Session::unlock_with_kdf(&dir, "tom", "tom-passwort-1", KDF).unwrap();
+        assert!(matches!(
+            tom.open_patient(p.id, Some("neugierig")),
+            Err(AppError::RecordBlocked)
+        ));
+        assert!(matches!(
+            tom.set_blocked(p.id, false, ""),
+            Err(AppError::Forbidden)
+        ));
+        let mut m = MasterData::new("Müller", "Anna", jiff::civil::date(1980, 3, 12));
+        m.city = "Freiburg".into();
+        assert!(matches!(
+            tom.update_patient(p.id, &m, ""),
+            Err(AppError::RecordBlocked)
+        ));
+
+        let log: Vec<String> = tom
+            .store
+            .conn()
+            .prepare("SELECT action FROM access_log WHERE patient_id = ?1 ORDER BY at")
+            .unwrap()
+            .query_map([p.id.to_string()], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(log, vec!["open", "open_blocked: Anfrage Finanzamt"]);
+    }
+
+    #[test]
+    fn reception_manages_master_data_but_cannot_block() {
+        let (_t, dir, mut s) = setup();
+        s.create_user("eva", "Eva", Role::Empfang, "noch-ein-passwort")
+            .unwrap();
+        let _ = s.lock();
+        let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
+        let p = eva
+            .create_patient(&MasterData::new(
+                "Weiß",
+                "Hannah",
+                jiff::civil::date(1990, 1, 1),
+            ))
+            .unwrap();
+        assert_eq!(eva.search_patients("weiss", 10).unwrap().total, 1);
+        assert!(matches!(
+            eva.set_blocked(p.id, true, "x"),
             Err(AppError::Forbidden)
         ));
     }

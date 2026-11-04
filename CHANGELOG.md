@@ -6,6 +6,15 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Patientenstammdaten mit vollständiger Änderungshistorie: jede Änderung wird als
+  neue Version gespeichert, frühere Stände bleiben lesbar. Warnung bei möglichen
+  Doppelanlagen (gleicher Name und Geburtsdatum).
+- Patientensuche nach Namensanfang (Umlaute egal: „mull“ findet „Müller“),
+  Geburtsdatum („12.03.1980“, „1980“, „12.03.“), Patientennummer („#42“) oder
+  Telefonnummer; Sortierung wie im Telefonbuch („von Weizsäcker“ unter W).
+- Sperrung von Patientenakten (nur Inhaber/in): gesperrte Akten erscheinen nicht
+  mehr in Listen und lassen sich nur mit Begründung öffnen; jedes Öffnen wird
+  protokolliert.
 - Programmfenster: Einrichtungsassistent mit Notfallschlüssel (muss zur Bestätigung
   abgetippt werden), Anmeldung, Startseite mit Datensicherung und
   Wiederherstellungstest, Einstellungen (helles/dunkles Design, Schriftgröße

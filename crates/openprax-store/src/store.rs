@@ -71,6 +71,11 @@ fn configure(conn: &Connection) -> Result<(), StoreError> {
     conn.pragma_update(None, "synchronous", "FULL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
     conn.pragma_update(None, "secure_delete", "ON")?;
+    // SQLCipher decrypts and authenticates every page read from disk; a
+    // larger page cache keeps hot pages decrypted (spec 4 search budgets).
+    conn.pragma_update(None, "cache_size", -64 * 1024)?;
+    // Sort and DISTINCT temp tables stay in memory, never on disk unencrypted.
+    conn.pragma_update(None, "temp_store", "MEMORY")?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     Ok(())
 }

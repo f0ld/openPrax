@@ -29,6 +29,8 @@ pub enum StoreError {
     KeySlots(String),
     #[error("Sicherung: {0}")]
     Backup(String),
+    #[error("{}", .0.iter().map(|e| e.message.as_str()).collect::<Vec<_>>().join(" "))]
+    Validation(Vec<openprax_domain::patient::FieldError>),
     #[error("{0}")]
     Invalid(String),
 }

@@ -12,6 +12,7 @@ mod datadir;
 mod error;
 pub mod keyslots;
 mod migrate;
+pub mod patients;
 mod store;
 pub mod users;
 

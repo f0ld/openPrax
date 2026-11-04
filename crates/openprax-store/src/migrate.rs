@@ -11,6 +11,7 @@ use crate::StoreError;
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/v001_core.sql"),
     include_str!("migrations/v002_blob.sql"),
+    include_str!("migrations/v003_patient.sql"),
 ];
 
 /// The schema version this build creates and understands.

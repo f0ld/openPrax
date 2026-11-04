@@ -100,6 +100,71 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "SELECT json_array(sha256, file_name, size, hex(wrapped_key), created_at) \
          FROM blob WHERE sha256 = ?1",
     ),
+    // Composite keys "<uuid>:<version>"; UUIDs are 36 characters.
+    (
+        "patient",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, patient_no, created_at) FROM patient WHERE id = ?1",
+    ),
+    (
+        "patient_version",
+        "patient_id || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(patient_id, version, surname, given_names, birth_date, sex, street, \
+         postcode, city, country, phone, email, insurance_kind, insurer, billing_recipient_id, \
+         warnings, notes, valid_from, author_id, reason) FROM patient_version \
+         WHERE patient_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    ),
+    (
+        "treatment_case",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, patient_id, title, opened_at, closed_at) FROM treatment_case WHERE id = ?1",
+    ),
+    (
+        "entry",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, patient_id, case_id, kind, created_at, author_id) FROM entry WHERE id = ?1",
+    ),
+    (
+        "entry_version",
+        "entry_id || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(entry_id, version, body, structured_json, valid_from, author_id, reason, \
+         (SELECT json_group_array(json_array(position, icd_code, icd_version, text, certainty, laterality)) \
+          FROM (SELECT * FROM diagnosis d WHERE d.entry_id = v.entry_id AND d.version = v.version ORDER BY position))) \
+         FROM entry_version v \
+         WHERE entry_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    ),
+    (
+        "attachment",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, patient_id, entry_id, filename, mime, sha256, size, imported_at, author_id) \
+         FROM attachment WHERE id = ?1",
+    ),
+    (
+        "consent",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, patient_id, kind, granted_at, revoked_at, document_id, author_id) \
+         FROM consent WHERE id = ?1",
+    ),
+    (
+        "snippet",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, shortcut, text, owner_id, updated_at) FROM snippet WHERE id = ?1",
+    ),
+    (
+        "retention",
+        "patient_id",
+        Mutability::Mutable,
+        "SELECT json_array(patient_id, treatment_end, retain_until, blocked, blocked_reason, deleted_at) \
+         FROM retention WHERE patient_id = ?1",
+    ),
 ];
 
 fn snapshot_spec(

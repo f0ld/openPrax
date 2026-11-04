@@ -32,6 +32,8 @@ pub enum Permission {
     ReadBlocked,
     /// Confirm deletion of records past retention (spec 6.3).
     DeleteRecords,
+    /// Block (*Sperrung*) and unblock records (spec 6.3, REQ-DS-4).
+    BlockRecords,
     ViewAccessLog,
     RunBackup,
     Billing,
@@ -113,6 +115,7 @@ mod tests {
                 role.allows(Permission::DeleteRecords),
                 role == Role::Inhaber
             );
+            assert_eq!(role.allows(Permission::BlockRecords), role == Role::Inhaber);
         }
     }
 

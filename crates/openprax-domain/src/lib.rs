@@ -6,8 +6,10 @@
 
 pub mod ids;
 pub mod money;
+pub mod patient;
 pub mod retention;
 pub mod role;
+pub mod search;
 
 pub use ids::{PatientId, UserId};
 pub use money::Cents;

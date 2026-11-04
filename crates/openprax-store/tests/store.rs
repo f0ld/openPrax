@@ -424,7 +424,7 @@ fn migration_from_v1_takes_backup_first() {
             .unwrap();
         conn.pragma_update(None, "user_version", 1).unwrap();
     }
-    assert_eq!(Store::pending_migrations(&dir, &key).unwrap(), vec![2]);
+    assert_eq!(Store::pending_migrations(&dir, &key).unwrap(), vec![2, 3]);
     let store = Store::open(&dir, &key).unwrap();
     assert!(Store::pending_migrations(&dir, &key).is_ok());
     assert!(store.verify_chain(None).unwrap().is_ok());
