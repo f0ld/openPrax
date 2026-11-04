@@ -7,7 +7,8 @@ Thank you for helping. Code, issues and docs are in English; UI text is German.
 - **Clean room.** Never copy code, screenshots, texts, product databases or trademarks
   from other practice software (e.g. SoliPrax). Importing a user's own data is fine.
 - **No patient data.** Never put real patient data in issues, logs, test fixtures or
-  screenshots. Use synthetic data (`cargo xtask fake-data`, once available).
+  screenshots. Use synthetic data: `cargo xtask fake-data` writes the reference dataset
+  (20,000 patients, 400,000 entries, seed 42) to `dev-data/`.
 - **No decision support.** Features that compute or suggest diagnoses, doses,
   interactions or therapies are out of scope (REQ-MDR-2). Propose an ADR first.
 - **No `unsafe`** in openPrax crates (`unsafe_code = "forbid"`).
