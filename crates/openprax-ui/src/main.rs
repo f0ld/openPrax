@@ -40,7 +40,9 @@ use slint::ComponentHandle;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
-pub use crate::ui::{AppWindow, BackupInfo, EntryRow, PatientForm, PatientRow, Patients};
+pub use crate::ui::{
+    AppWindow, BackupInfo, EntryRow, HistoryRow, PatientForm, PatientRow, Patients,
+};
 
 /// How often the idle check runs.
 const IDLE_CHECK: Duration = Duration::from_secs(2);
@@ -435,6 +437,8 @@ fn enter_main(ui: &AppWindow) {
 
 /// Locks the session: closes the database and wipes the key from memory.
 fn lock(ui: &AppWindow) {
+    // Never lose input: save the unsaved entry text before the key is dropped.
+    patients_ui::flush_draft(ui);
     let locked = with_app(
         |app| match std::mem::replace(&mut app.phase, Phase::Locked) {
             Phase::Unlocked(s) => {

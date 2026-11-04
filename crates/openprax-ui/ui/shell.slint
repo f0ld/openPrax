@@ -149,6 +149,7 @@ export component Shell inherits Rectangle {
     in property <string> version;
     in property <bool> can-create;
     in property <bool> can-edit;
+    in property <bool> can-write-clinical;
     callback show-patients();
     callback new-patient();
     callback lock();
@@ -198,7 +199,7 @@ export component Shell inherits Rectangle {
                 new-patient => { root.new-patient(); }
             }
             if root.page == "patient-form": PatientFormPage { }
-            if root.page == "card": CardPage { can-edit: root.can-edit; }
+            if root.page == "card": CardPage { can-edit: root.can-edit; can-correct: root.can-write-clinical; }
             if root.page == "settings": SettingsPage {
                 dark <=> root.dark;
                 font-scale <=> root.font-scale;

@@ -11,9 +11,11 @@ use openprax_app::{AppError, PatientHit, PatientRecord, Session, TimelineEntry};
 use openprax_domain::Permission;
 use openprax_domain::patient::{InsuranceKind, MasterData, Sex};
 use openprax_domain::search::parse_german_date;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use crate::{AppWindow, EntryRow, PatientForm, PatientRow, Patients, Phase, with_app};
+use openprax_domain::diff;
+
+use crate::{AppWindow, EntryRow, HistoryRow, PatientForm, PatientRow, Patients, Phase, with_app};
 
 /// Entries loaded per page of the timeline.
 const PAGE: usize = 50;
@@ -36,6 +38,9 @@ pub struct PatientScreens {
     entries: Vec<TimelineEntry>,
     rows_model: Rc<VecModel<PatientRow>>,
     entries_model: Rc<VecModel<EntryRow>>,
+    /// Text of the last saved draft for the open card.
+    last_draft: String,
+    draft_timer: slint::Timer,
 }
 
 fn with_session<R>(f: impl FnOnce(&mut Session, &mut PatientScreens) -> R) -> Option<R> {
@@ -123,6 +128,15 @@ pub fn wire(ui: &AppWindow) {
     ui.on_show_patients(move || show_list(&w.unwrap()));
     let w = ui.as_weak();
     ui.on_new_patient(move || new_patient(&w.unwrap()));
+    let w = ui.as_weak();
+    p.on_select_entry(move |i| select_entry(&w.unwrap(), i));
+    let w = ui.as_weak();
+    p.on_save_correction(move || save_correction(&w.unwrap()));
+    let w = ui.as_weak();
+    p.on_cancel_edit(move || cancel_edit(&w.unwrap()));
+    let w = ui.as_weak();
+    p.on_open_history(move || open_history(&w.unwrap()));
+    start_draft_timer(ui);
 }
 
 /// Sets role-dependent flags after unlocking.
@@ -130,6 +144,7 @@ pub fn on_unlocked(ui: &AppWindow, session: &Session) {
     let role = session.user().role;
     ui.set_can_create(role.allows(Permission::WriteMasterData));
     ui.set_can_edit(role.allows(Permission::WriteMasterData));
+    ui.set_can_write_clinical(role.allows(Permission::WriteClinical));
     ui.global::<Patients>()
         .set_clinical_allowed(role.allows(Permission::ReadClinical));
 }
@@ -140,6 +155,7 @@ pub fn clear(ui: &AppWindow) {
         app.patients.hits.clear();
         app.patients.card = None;
         app.patients.entries.clear();
+        app.patients.last_draft.clear();
         app.patients.rows_model.set_vec(Vec::new());
         app.patients.entries_model.set_vec(Vec::new());
     });
@@ -155,9 +171,15 @@ pub fn clear(ui: &AppWindow) {
     p.set_duplicates(ModelRc::default());
     p.set_form_error("".into());
     p.set_card_error("".into());
+    p.set_history(ModelRc::default());
+    p.set_edit_text("".into());
+    p.set_edit_reason("".into());
+    p.set_selected_entry(-1);
+    p.set_show_history(false);
 }
 
 fn show_list(ui: &AppWindow) {
+    flush_draft(ui);
     let q = ui.global::<Patients>().get_query();
     ui.set_page("patients".into());
     search(ui, &q);
@@ -203,6 +225,7 @@ fn open_index(ui: &AppWindow, i: i32) {
 }
 
 fn open(ui: &AppWindow, id: openprax_domain::PatientId) {
+    flush_draft(ui);
     let result = with_session(|s, screens| {
         let record = s.open_patient(id, None)?;
         let clinical = s.user().role.allows(Permission::ReadClinical);
@@ -217,14 +240,21 @@ fn open(ui: &AppWindow, id: openprax_domain::PatientId) {
         let more = total > entries.len();
         screens.entries = entries;
         screens.card = Some(record.clone());
-        Ok::<_, AppError>((record, more))
+        let draft = if s.user().role.allows(Permission::WriteClinical) {
+            s.draft(id)?.unwrap_or_default()
+        } else {
+            String::new()
+        };
+        screens.last_draft.clone_from(&draft);
+        Ok::<_, AppError>((record, more, draft))
     });
     let p = ui.global::<Patients>();
     match result {
-        Some(Ok((record, more))) => {
+        Some(Ok((record, more, draft))) => {
             show_card_header(ui, &record);
             p.set_more_entries(more);
-            p.set_quick_text("".into());
+            p.set_quick_text(draft.into());
+            cancel_edit(ui);
             p.set_card_error("".into());
             ui.set_page("card".into());
             p.set_scroll_request(p.get_scroll_request() + 1);
@@ -300,6 +330,8 @@ fn save_quick_entry(ui: &AppWindow) {
         let e = s.add_quick_entry(id, &text)?;
         screens.entries_model.push(entry_row(&e));
         screens.entries.push(e);
+        s.save_draft(id, "")?;
+        screens.last_draft.clear();
         Ok::<_, AppError>(())
     });
     match result {
@@ -465,6 +497,141 @@ fn save_form(ui: &AppWindow, force: bool) {
             )));
         }
         Some(Err(e)) => p.set_form_error(e.to_string().into()),
+        None => {}
+    }
+}
+
+// --- Drafts (P2-09) ---
+
+/// How often unsaved entry text is written to the encrypted draft table.
+const DRAFT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
+
+fn start_draft_timer(ui: &AppWindow) {
+    let w = ui.as_weak();
+    with_app(|app| {
+        app.patients
+            .draft_timer
+            .start(slint::TimerMode::Repeated, DRAFT_INTERVAL, move || {
+                if let Some(ui) = w.upgrade() {
+                    flush_draft(&ui);
+                }
+            });
+    });
+}
+
+/// Saves the quick-entry text as a draft if it changed. Called by the timer
+/// and before locking, so no input is lost.
+pub fn flush_draft(ui: &AppWindow) {
+    let text = ui.global::<Patients>().get_quick_text().to_string();
+    let _ = with_session(|s, screens| {
+        let Some(id) = screens.card.as_ref().map(|c| c.id) else {
+            return Ok(());
+        };
+        if text == screens.last_draft || !s.user().role.allows(Permission::WriteClinical) {
+            return Ok(());
+        }
+        s.save_draft(id, &text)?;
+        screens.last_draft = text;
+        Ok::<_, AppError>(())
+    });
+}
+
+// --- Corrections (P2-10) ---
+
+fn select_entry(ui: &AppWindow, i: i32) {
+    let body = with_app(|app| {
+        usize::try_from(i)
+            .ok()
+            .and_then(|i| app.patients.entries.get(i))
+            .map(|e| e.body.clone())
+    });
+    let p = ui.global::<Patients>();
+    if let Some(body) = body {
+        p.set_edit_text(body.into());
+        p.set_edit_reason("".into());
+        p.set_show_history(false);
+        p.set_selected_entry(i);
+        p.set_card_error("".into());
+    }
+}
+
+fn cancel_edit(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    p.set_selected_entry(-1);
+    p.set_show_history(false);
+    p.set_edit_text("".into());
+    p.set_edit_reason("".into());
+}
+
+fn save_correction(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let (text, reason) = (p.get_edit_text(), p.get_edit_reason());
+    let Ok(i) = usize::try_from(p.get_selected_entry()) else {
+        return;
+    };
+    let result = with_session(|s, screens| {
+        let id = screens
+            .entries
+            .get(i)
+            .map(|e| e.id)
+            .ok_or(AppError::NotFound)?;
+        let e = s.correct_entry(id, &text, &reason)?;
+        screens.entries_model.set_row_data(i, entry_row(&e));
+        screens.entries[i] = e;
+        Ok::<_, AppError>(())
+    });
+    match result {
+        Some(Ok(())) => cancel_edit(ui),
+        Some(Err(e)) => p.set_card_error(e.to_string().into()),
+        None => {}
+    }
+}
+
+fn open_history(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let Ok(i) = usize::try_from(p.get_selected_entry()) else {
+        return;
+    };
+    let result = with_session(|s, screens| {
+        let id = screens
+            .entries
+            .get(i)
+            .map(|e| e.id)
+            .ok_or(AppError::NotFound)?;
+        s.entry_history(id)
+    });
+    match result {
+        Some(Ok(versions)) => {
+            let rows: Vec<HistoryRow> = versions
+                .iter()
+                .enumerate()
+                .map(|(n, v)| {
+                    let reason = if v.reason.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · Grund: {}", v.reason)
+                    };
+                    let title = format!(
+                        "Version {} · {} · {}{reason}",
+                        v.version,
+                        local(&v.valid_from, "%d.%m.%Y %H:%M"),
+                        v.author_name
+                    );
+                    let diff = n
+                        .checked_sub(1)
+                        .map(|prev| diff::summary(&versions[prev].body, &v.body))
+                        .unwrap_or_default();
+                    HistoryRow {
+                        title: title.into(),
+                        body: v.body.clone().into(),
+                        diff: diff.into(),
+                    }
+                })
+                .collect();
+            p.set_history(ModelRc::new(VecModel::from(rows)));
+            p.set_show_history(true);
+        }
+        Some(Err(e)) => p.set_card_error(e.to_string().into()),
         None => {}
     }
 }

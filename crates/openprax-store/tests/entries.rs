@@ -170,3 +170,35 @@ fn backdated_entries_sort_by_event_time() {
         vec!["nachgetragen", "heute"]
     );
 }
+
+#[test]
+fn drafts_survive_reopen_and_are_per_user() {
+    let mut fx = setup();
+    fx.store
+        .save_draft(fx.user, fx.patient, "halb fertiger Eint")
+        .unwrap();
+    fx.store
+        .save_draft(fx.user, fx.patient, "halb fertiger Eintrag")
+        .unwrap();
+    let other = fx
+        .store
+        .create_user(
+            Some(fx.user),
+            "tom",
+            "Tom",
+            Role::Therapeut,
+            "tom-passwort-1",
+        )
+        .unwrap()
+        .id;
+    assert_eq!(fx.store.draft(other, fx.patient).unwrap(), None);
+    drop(fx.store);
+    let mut store = Store::open(&fx.dir, &fx.key).unwrap();
+    assert_eq!(
+        store.draft(fx.user, fx.patient).unwrap().as_deref(),
+        Some("halb fertiger Eintrag")
+    );
+    store.save_draft(fx.user, fx.patient, "  ").unwrap();
+    assert_eq!(store.draft(fx.user, fx.patient).unwrap(), None);
+    assert!(store.verify_chain(None).unwrap().is_ok());
+}

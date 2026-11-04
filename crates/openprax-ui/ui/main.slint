@@ -2,9 +2,9 @@ import { Palette } from "std-widgets.slint";
 import { SetupWizard } from "setup.slint";
 import { UnlockScreen } from "unlock.slint";
 import { Shell, BackupInfo } from "shell.slint";
-import { Patients, PatientRow, EntryRow, PatientForm } from "patients.slint";
+import { Patients, PatientRow, EntryRow, PatientForm, HistoryRow } from "patients.slint";
 
-export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm }
+export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow }
 
 export component AppWindow inherits Window {
     title: "openPrax";
@@ -56,6 +56,7 @@ export component AppWindow inherits Window {
     in property <string> version;
     in-out property <bool> can-create;
     in-out property <bool> can-edit;
+    in-out property <bool> can-write-clinical;
     callback show-patients();
     callback new-patient();
     callback lock();
@@ -126,6 +127,7 @@ export component AppWindow inherits Window {
             version: root.version;
             can-create: root.can-create;
             can-edit: root.can-edit;
+            can-write-clinical: root.can-write-clinical;
             show-patients => { root.show-patients(); }
             new-patient => { root.new-patient(); }
             lock => { root.lock(); }

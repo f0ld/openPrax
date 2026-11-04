@@ -18,6 +18,12 @@ export struct EntryRow {
     changed: string,
 }
 
+export struct HistoryRow {
+    title: string,
+    body: string,
+    diff: string,
+}
+
 export struct PatientForm {
     surname: string,
     given: string,
@@ -66,6 +72,17 @@ export global Patients {
     in-out property <string> card-error;
     in-out property <int> scroll-request;
     callback save-quick-entry();
+
+    // Correction (P2-10)
+    in-out property <int> selected-entry: -1;
+    in-out property <string> edit-text;
+    in-out property <string> edit-reason;
+    in-out property <bool> show-history;
+    in-out property <[HistoryRow]> history;
+    callback select-entry(int);
+    callback save-correction();
+    callback cancel-edit();
+    callback open-history();
     callback load-older();
     callback back();
 
@@ -224,13 +241,24 @@ export component PatientFormPage inherits ScrollView {
 
 export component CardPage inherits FocusScope {
     in property <bool> can-edit;
+    in property <bool> can-correct;
     capture-key-pressed(event) => {
         if (event.text == Key.Escape) {
-            Patients.back();
+            if (Patients.show-history) {
+                Patients.show-history = false;
+            } else if (Patients.selected-entry >= 0) {
+                Patients.cancel-edit();
+            } else {
+                Patients.back();
+            }
             return accept;
         }
         if (event.modifiers.control && event.text == Key.Return) {
-            Patients.save-quick-entry();
+            if (Patients.selected-entry >= 0) {
+                Patients.save-correction();
+            } else {
+                Patients.save-quick-entry();
+            }
             return accept;
         }
         return reject;
@@ -293,9 +321,17 @@ export component CardPage inherits FocusScope {
                 }
                 if Patients.more-entries: Button { text: "Ältere Einträge laden"; clicked => { Patients.load-older(); } }
                 timeline := ListView {
-                    for e in Patients.entries: Rectangle {
+                    vertical-stretch: 1;
+                    for e[i] in Patients.entries: Rectangle {
                         accessible-role: list-item;
                         accessible-label: e.date + ", " + e.kind + ": " + e.body;
+                        accessible-action-default => { Patients.select-entry(i); }
+                        background: i == Patients.selected-entry ? Palette.accent-background.with-alpha(0.15) : entry-area.has-hover ? Palette.foreground.with-alpha(0.04) : transparent;
+                        border-radius: 4px;
+                        entry-area := TouchArea {
+                            enabled: Patients.clinical-allowed && root.can-correct;
+                            clicked => { Patients.select-entry(i); }
+                        }
                         VerticalLayout {
                             padding: 8px;
                             spacing: 2px;
@@ -311,8 +347,53 @@ export component CardPage inherits FocusScope {
                     }
                 }
                 if Patients.card-error != "": ErrorText { text: Patients.card-error; }
-                if Patients.clinical-allowed: HorizontalLayout {
+                if Patients.selected-entry >= 0 && !Patients.show-history: VerticalLayout {
+                    spacing: 6px;
+                    vertical-stretch: 0;
+                    Text { text: "Eintrag korrigieren – das Original bleibt erhalten und ist im Verlauf sichtbar."; font-weight: 700; }
+                    TextEdit {
+                        height: 6rem;
+                        text <=> Patients.edit-text;
+                        accessible-label: "Korrigierter Text";
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        vertical-stretch: 0;
+                        LineEdit {
+                            text <=> Patients.edit-reason;
+                            placeholder-text: "Grund der Korrektur (optional)";
+                            accessible-label: "Grund der Korrektur";
+                        }
+                        Button { text: "Verlauf"; horizontal-stretch: 0; clicked => { Patients.open-history(); } }
+                        Button { text: "Abbrechen (Esc)"; horizontal-stretch: 0; clicked => { Patients.cancel-edit(); } }
+                        Button { text: "Korrektur speichern"; primary: true; horizontal-stretch: 0; clicked => { Patients.save-correction(); } }
+                    }
+                }
+                if Patients.show-history: VerticalLayout {
+                    spacing: 6px;
+                    vertical-stretch: 0;
+                    height: 18rem;
+                    HorizontalLayout {
+                        Text { text: "Verlauf des Eintrags"; font-weight: 700; horizontal-stretch: 1; }
+                        Button { text: "Schließen (Esc)"; clicked => { Patients.show-history = false; } }
+                    }
+                    ScrollView {
+                        VerticalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            for h in Patients.history: VerticalLayout {
+                                spacing: 2px;
+                                Text { text: h.title; font-weight: 600; }
+                                Text { text: h.body; wrap: word-wrap; }
+                                if h.diff != "": Hint { text: "Änderung: " + h.diff; }
+                            }
+                        }
+                    }
+                }
+                if Patients.clinical-allowed && root.can-correct && Patients.selected-entry < 0: HorizontalLayout {
                     spacing: 8px;
+                    vertical-stretch: 0;
                     TextEdit {
                         height: 5.5rem;
                         text <=> Patients.quick-text;

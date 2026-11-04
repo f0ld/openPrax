@@ -375,6 +375,19 @@ impl Session {
         Ok(self.store.entry_history(id)?)
     }
 
+    /// Autosaves the unsaved entry text for a patient (P2-09). Empty text removes it.
+    pub fn save_draft(&mut self, patient: PatientId, text: &str) -> Result<(), AppError> {
+        self.require(Permission::WriteClinical)?;
+        let me = self.me();
+        Ok(self.store.save_draft(me, patient, text)?)
+    }
+
+    /// The current user's draft for a patient.
+    pub fn draft(&self, patient: PatientId) -> Result<Option<String>, AppError> {
+        self.require(Permission::WriteClinical)?;
+        Ok(self.store.draft(self.me(), patient)?)
+    }
+
     // --- Integrity and backup ---
 
     pub fn verify(

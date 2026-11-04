@@ -176,6 +176,41 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 22 => snapshot(&ui, &dir, "15-suche-wei"),
                 23 => {
+                    let p = ui.global::<Patients>();
+                    p.set_query("müller".into());
+                    p.invoke_search("müller".into());
+                    p.invoke_open(0);
+                    p.set_quick_text("Entwurf: Patientin ruft wegen Terminverschiebung an".into());
+                }
+                30 => {
+                    ui.invoke_lock();
+                    ui.set_login("erika".into());
+                    ui.set_password("ein-langes-passwort".into());
+                    ui.invoke_unlock();
+                }
+                31 => {
+                    let p = ui.global::<Patients>();
+                    ui.invoke_show_patients();
+                    p.set_query("müller".into());
+                    p.invoke_search("müller".into());
+                    p.invoke_open(0);
+                }
+                32 => {
+                    snapshot(&ui, &dir, "16-entwurf-wiederhergestellt");
+                    let p = ui.global::<Patients>();
+                    p.invoke_select_entry(1);
+                    p.set_edit_text("RR 130/80 mmHg, Puls 72/min. Zunge belegt.".into());
+                    p.set_edit_reason("Messwert korrigiert".into());
+                    snapshot(&ui, &dir, "17-korrektur");
+                    p.invoke_save_correction();
+                }
+                33 => {
+                    let p = ui.global::<Patients>();
+                    p.invoke_select_entry(1);
+                    p.invoke_open_history();
+                }
+                34 => snapshot(&ui, &dir, "18-verlauf"),
+                35 => {
                     println!(
                         "demo: screen={} page={} done",
                         ui.get_screen(),
@@ -183,6 +218,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     );
                     let _ = slint::quit_event_loop();
                 }
+                // 24..=29 and beyond: idle ticks, letting the 2 s draft timer fire.
                 _ => {}
             }
         },

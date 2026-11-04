@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Nichts geht verloren: ungespeicherte Einträge werden alle 2 Sekunden und
+  beim Sperren verschlüsselt als Entwurf gesichert und beim nächsten Öffnen der
+  Karteikarte wiederhergestellt.
+- Einträge korrigieren: Klick auf einen Eintrag, Text ändern, optional Grund
+  angeben. Das Original bleibt erhalten; der Zeitstrahl zeigt „geändert am …“,
+  der Verlauf alle Versionen mit den geänderten Wörtern.
 - Patientenliste mit Suche beim Tippen, Pfeiltasten und Enter; „Neuer Patient“
   (Strg+N) mit Warnung vor Doppelanlagen; Stammdaten bearbeiten mit Grund.
 - Karteikarte: Kopfzeile mit Alter, Geburtsdatum, Versicherung und rotem

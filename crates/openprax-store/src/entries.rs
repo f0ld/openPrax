@@ -288,3 +288,39 @@ impl Store {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 }
+
+impl Store {
+    /// Saves (or with empty text removes) the draft of `user` for `patient` (P2-09).
+    pub fn save_draft(
+        &mut self,
+        user: UserId,
+        patient: PatientId,
+        text: &str,
+    ) -> Result<(), StoreError> {
+        if text.trim().is_empty() {
+            self.conn().execute(
+                "DELETE FROM draft WHERE user_id = ?1 AND patient_id = ?2",
+                params![user.to_string(), patient.to_string()],
+            )?;
+        } else {
+            self.conn().execute(
+                "INSERT INTO draft (user_id, patient_id, text, updated_at) VALUES (?1, ?2, ?3, ?4) \
+                 ON CONFLICT (user_id, patient_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at",
+                params![user.to_string(), patient.to_string(), text, now()],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The saved draft of `user` for `patient`, if any.
+    pub fn draft(&self, user: UserId, patient: PatientId) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT text FROM draft WHERE user_id = ?1 AND patient_id = ?2",
+                params![user.to_string(), patient.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+}
