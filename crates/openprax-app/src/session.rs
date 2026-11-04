@@ -1,8 +1,12 @@
+use std::path::Path;
 use std::time::{Duration, Instant};
+
+use jiff::{SignedDuration, Timestamp};
 
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey};
 use openprax_domain::{Permission, Role, UserId};
 use openprax_store::audit::{Hash, VerifyReport};
+use openprax_store::backup::BackupReport;
 use openprax_store::users::{User, unlock};
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
 
@@ -39,7 +43,13 @@ pub fn setup_practice(
 ) -> Result<(Session, RecoveryKey), AppError> {
     let key = MasterKey::generate();
     let mut store = Store::create(dir, &key, &req.practice)?.with_kdf(kdf);
-    let owner = store.create_user(None, &req.owner_login, &req.owner_name, Role::Inhaber, &req.owner_password)?;
+    let owner = store.create_user(
+        None,
+        &req.owner_login,
+        &req.owner_name,
+        Role::Inhaber,
+        &req.owner_password,
+    )?;
     let recovery = RecoveryKey::generate();
     store.set_recovery_key(Some(owner.id), &recovery)?;
     tracing::info!("Einrichtung abgeschlossen");
@@ -57,7 +67,12 @@ pub struct Session {
 
 impl Session {
     fn new(store: Store, user: User) -> Self {
-        Self { store, user, last_activity: Instant::now(), idle_timeout: DEFAULT_IDLE_TIMEOUT }
+        Self {
+            store,
+            user,
+            last_activity: Instant::now(),
+            idle_timeout: DEFAULT_IDLE_TIMEOUT,
+        }
     }
 
     /// Signs in with login and password (P1-07).
@@ -65,14 +80,24 @@ impl Session {
         Self::unlock_with_kdf(dir, login, password, KdfParams::default())
     }
 
-    pub fn unlock_with_kdf(dir: &DataDir, login: &str, password: &str, kdf: KdfParams) -> Result<Self, AppError> {
+    pub fn unlock_with_kdf(
+        dir: &DataDir,
+        login: &str,
+        password: &str,
+        kdf: KdfParams,
+    ) -> Result<Self, AppError> {
         let (user_id, key) = match unlock(dir, login, password) {
             Ok(v) => v,
-            Err(StoreError::UnknownUser(_) | StoreError::Crypto(_)) => return Err(AppError::BadCredentials),
+            Err(StoreError::UnknownUser(_) | StoreError::Crypto(_)) => {
+                return Err(AppError::BadCredentials);
+            }
             Err(e) => return Err(e.into()),
         };
         let store = Store::open(dir, &key)?.with_kdf(kdf);
-        let user = store.user(user_id)?.filter(|u| u.active).ok_or(AppError::BadCredentials)?;
+        let user = store
+            .user(user_id)?
+            .filter(|u| u.active)
+            .ok_or(AppError::BadCredentials)?;
         tracing::info!("Anmeldung");
         Ok(Self::new(store, user))
     }
@@ -114,7 +139,11 @@ impl Session {
     }
 
     fn require(&self, permission: Permission) -> Result<(), AppError> {
-        if self.user.role.allows(permission) { Ok(()) } else { Err(AppError::Forbidden) }
+        if self.user.role.allows(permission) {
+            Ok(())
+        } else {
+            Err(AppError::Forbidden)
+        }
     }
 
     fn me(&self) -> UserId {
@@ -139,9 +168,17 @@ impl Session {
         Ok(self.store.users()?)
     }
 
-    pub fn create_user(&mut self, login: &str, name: &str, role: Role, password: &str) -> Result<User, AppError> {
+    pub fn create_user(
+        &mut self,
+        login: &str,
+        name: &str,
+        role: Role,
+        password: &str,
+    ) -> Result<User, AppError> {
         self.require(Permission::ManageUsers)?;
-        Ok(self.store.create_user(Some(self.me()), login, name, role, password)?)
+        Ok(self
+            .store
+            .create_user(Some(self.me()), login, name, role, password)?)
     }
 
     /// Users change their own password; the Inhaber may reset anyone's.
@@ -159,7 +196,9 @@ impl Session {
 
     pub fn reactivate_user(&mut self, user: UserId, new_password: &str) -> Result<(), AppError> {
         self.require(Permission::ManageUsers)?;
-        Ok(self.store.set_active(self.me(), user, true, Some(new_password))?)
+        Ok(self
+            .store
+            .set_active(self.me(), user, true, Some(new_password))?)
     }
 
     pub fn set_recovery_key(&mut self) -> Result<RecoveryKey, AppError> {
@@ -171,16 +210,54 @@ impl Session {
 
     // --- Integrity and backup ---
 
-    pub fn verify(&self, expected_head: Option<Hash>) -> Result<(VerifyReport, Vec<String>), AppError> {
+    pub fn verify(
+        &self,
+        expected_head: Option<Hash>,
+    ) -> Result<(VerifyReport, Vec<String>), AppError> {
         self.require(Permission::RunBackup)?;
-        Ok((self.store.verify_chain(expected_head)?, self.store.integrity_check()?))
+        Ok((
+            self.store.verify_chain(expected_head)?,
+            self.store.integrity_check()?,
+        ))
     }
 
-    pub fn backup_database(&self, dest: &std::path::Path) -> Result<Option<Hash>, AppError> {
+    /// Writes an encrypted, verified backup into `target` and rotates old ones.
+    pub fn backup(&mut self, target: &Path) -> Result<BackupReport, AppError> {
         self.require(Permission::RunBackup)?;
-        self.store.backup_database(dest)?;
-        Ok(self.store.chain_head()?)
+        let me = self.me();
+        Ok(self.store.backup(Some(me), target)?)
     }
+
+    /// „Wiederherstellung testen“: restores `backup` into a temporary
+    /// directory and verifies it. Empty result means the test passed.
+    pub fn test_restore(&mut self, backup: &Path) -> Result<Vec<String>, AppError> {
+        self.require(Permission::RunBackup)?;
+        let me = self.me();
+        Ok(self.store.test_restore(Some(me), backup)?)
+    }
+
+    /// For the status bar: when the last backup and the last successful
+    /// restore test ran, and whether a restore test is overdue (spec 9.2).
+    pub fn backup_status(&self, now: Timestamp) -> Result<BackupStatus, AppError> {
+        let (last_backup, last_restore_test) = self.store.backup_status()?;
+        let restore_test_due =
+            last_restore_test.is_none_or(|t| now.duration_since(t) > RESTORE_TEST_INTERVAL);
+        Ok(BackupStatus {
+            last_backup,
+            last_restore_test,
+            restore_test_due,
+        })
+    }
+}
+
+/// How often the UI asks for a restore test (spec 9.2).
+pub const RESTORE_TEST_INTERVAL: SignedDuration = SignedDuration::from_hours(90 * 24);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BackupStatus {
+    pub last_backup: Option<Timestamp>,
+    pub last_restore_test: Option<Timestamp>,
+    pub restore_test_due: bool,
 }
 
 #[cfg(test)]
@@ -195,7 +272,11 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let dir = DataDir::new(tmp.path().join("p"));
         let req = SetupRequest {
-            practice: PracticeInfo { name: "Praxis".into(), owner: "E".into(), ..Default::default() },
+            practice: PracticeInfo {
+                name: "Praxis".into(),
+                owner: "E".into(),
+                ..Default::default()
+            },
             owner_login: "erika".into(),
             owner_name: "Erika".into(),
             owner_password: "ein-langes-passwort".into(),
@@ -236,14 +317,24 @@ mod tests {
     #[test]
     fn req_ds_2_permissions_are_enforced() {
         let (_t, dir, mut s) = setup();
-        s.create_user("eva", "Eva", Role::Empfang, "noch-ein-passwort").unwrap();
+        s.create_user("eva", "Eva", Role::Empfang, "noch-ein-passwort")
+            .unwrap();
         let owner = s.user().id;
         let _ = s.lock();
         let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
         assert!(matches!(eva.users(), Err(AppError::Forbidden)));
-        assert!(matches!(eva.create_user("x", "X", Role::Inhaber, "xxxxxxxxxxxx"), Err(AppError::Forbidden)));
-        assert!(matches!(eva.change_password(owner, "uebernommen!!"), Err(AppError::Forbidden)));
-        assert!(matches!(eva.update_practice(&PracticeInfo::default()), Err(AppError::Forbidden)));
+        assert!(matches!(
+            eva.create_user("x", "X", Role::Inhaber, "xxxxxxxxxxxx"),
+            Err(AppError::Forbidden)
+        ));
+        assert!(matches!(
+            eva.change_password(owner, "uebernommen!!"),
+            Err(AppError::Forbidden)
+        ));
+        assert!(matches!(
+            eva.update_practice(&PracticeInfo::default()),
+            Err(AppError::Forbidden)
+        ));
         let me = eva.user().id;
         eva.change_password(me, "eigenes-neues-pw").unwrap();
     }
@@ -251,12 +342,43 @@ mod tests {
     #[test]
     fn deactivated_user_cannot_sign_in() {
         let (_t, dir, mut s) = setup();
-        let t = s.create_user("tom", "Tom", Role::Therapeut, "tom-passwort-1").unwrap();
+        let t = s
+            .create_user("tom", "Tom", Role::Therapeut, "tom-passwort-1")
+            .unwrap();
         s.deactivate_user(t.id).unwrap();
         let _ = s.lock();
         assert!(matches!(
             Session::unlock_with_kdf(&dir, "tom", "tom-passwort-1", KDF),
             Err(AppError::BadCredentials)
+        ));
+    }
+
+    #[test]
+    fn backup_and_restore_test_update_status() {
+        let (t, _d, mut s) = setup();
+        let now = Timestamp::now();
+        let st = s.backup_status(now).unwrap();
+        assert!(st.last_backup.is_none() && st.restore_test_due);
+
+        let report = s.backup(&t.path().join("usb")).unwrap();
+        assert!(report.is_ok(), "{:?}", report.problems);
+        assert_eq!(s.test_restore(&report.path).unwrap(), Vec::<String>::new());
+        let st = s.backup_status(Timestamp::now()).unwrap();
+        assert!(st.last_backup.is_some() && !st.restore_test_due);
+        let later = Timestamp::now() + SignedDuration::from_hours(91 * 24);
+        assert!(s.backup_status(later).unwrap().restore_test_due);
+    }
+
+    #[test]
+    fn reception_cannot_run_backups() {
+        let (t, dir, mut s) = setup();
+        s.create_user("eva", "Eva", Role::Empfang, "noch-ein-passwort")
+            .unwrap();
+        let _ = s.lock();
+        let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
+        assert!(matches!(
+            eva.backup(&t.path().join("usb")),
+            Err(AppError::Forbidden)
         ));
     }
 }

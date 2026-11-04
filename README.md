@@ -47,7 +47,9 @@ cargo run -p openprax-cli -- --help
 export OPENPRAX_DIR=/tmp/praxis-demo
 cargo run -p openprax-cli -- init --praxis "Naturheilpraxis Demo" --inhaber "Erika Mustermann" --login erika
 cargo run -p openprax-cli -- verify --login erika
-cargo run -p openprax-cli -- backup --login erika
+cargo run -p openprax-cli -- backup --login erika --ziel /media/usb/praxis-sicherung
+cargo run -p openprax-cli -- restore-test --login erika
+cargo run -p openprax-cli -- restore /media/usb/praxis-sicherung/openprax-…Z.opbak --nach /tmp/praxis-neu --login erika
 ```
 
 ## Workspace

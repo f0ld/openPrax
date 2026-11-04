@@ -5,7 +5,9 @@
 //! backups and logs (spec 5.3). Every write goes through a transaction that
 //! also appends to the hash-chained audit log ([`audit`]).
 
+pub mod attachments;
 pub mod audit;
+pub mod backup;
 mod datadir;
 mod error;
 pub mod keyslots;

@@ -38,7 +38,12 @@ pub enum Permission {
 }
 
 impl Role {
-    pub const ALL: [Role; 4] = [Role::Inhaber, Role::Therapeut, Role::Empfang, Role::Abrechnung];
+    pub const ALL: [Role; 4] = [
+        Role::Inhaber,
+        Role::Therapeut,
+        Role::Empfang,
+        Role::Abrechnung,
+    ];
 
     #[must_use]
     pub fn allows(self, permission: Permission) -> bool {
@@ -56,7 +61,10 @@ impl Role {
             ),
             Role::Empfang => matches!(permission, P::ReadMasterData | P::WriteMasterData),
             Role::Abrechnung => {
-                matches!(permission, P::ReadMasterData | P::WriteMasterData | P::Billing)
+                matches!(
+                    permission,
+                    P::ReadMasterData | P::WriteMasterData | P::Billing
+                )
             }
         }
     }
@@ -101,7 +109,10 @@ mod tests {
     fn only_inhaber_reads_blocked_records() {
         for role in Role::ALL {
             assert_eq!(role.allows(Permission::ReadBlocked), role == Role::Inhaber);
-            assert_eq!(role.allows(Permission::DeleteRecords), role == Role::Inhaber);
+            assert_eq!(
+                role.allows(Permission::DeleteRecords),
+                role == Role::Inhaber
+            );
         }
     }
 

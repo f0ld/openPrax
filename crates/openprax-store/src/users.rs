@@ -50,14 +50,20 @@ fn check_password(password: &str) -> Result<(), StoreError> {
 
 impl Store {
     pub fn users(&self) -> Result<Vec<User>, StoreError> {
-        let mut stmt = self.conn().prepare(&format!("SELECT {COLUMNS} FROM user ORDER BY display_name"))?;
+        let mut stmt = self
+            .conn()
+            .prepare(&format!("SELECT {COLUMNS} FROM user ORDER BY display_name"))?;
         Ok(stmt.query_map([], from_row)?.collect::<Result<_, _>>()?)
     }
 
     pub fn user(&self, id: UserId) -> Result<Option<User>, StoreError> {
         Ok(self
             .conn()
-            .query_row(&format!("SELECT {COLUMNS} FROM user WHERE id = ?1"), [id.to_string()], from_row)
+            .query_row(
+                &format!("SELECT {COLUMNS} FROM user WHERE id = ?1"),
+                [id.to_string()],
+                from_row,
+            )
             .optional()?)
     }
 
@@ -73,7 +79,9 @@ impl Store {
     ) -> Result<User, StoreError> {
         let login = login.trim();
         if login.is_empty() || display_name.trim().is_empty() {
-            return Err(StoreError::Invalid("Benutzername und Name sind Pflichtfelder".into()));
+            return Err(StoreError::Invalid(
+                "Benutzername und Name sind Pflichtfelder".into(),
+            ));
         }
         check_password(password)?;
         let id = UserId::new();
@@ -96,7 +104,10 @@ impl Store {
         })?;
         let mut slots = self.key_slots()?;
         slots.put(KeySlot {
-            kind: SlotKind::User { user_id: id.to_string(), login: login.to_owned() },
+            kind: SlotKind::User {
+                user_id: id.to_string(),
+                login: login.to_owned(),
+            },
             created_at: now(),
             wrapped,
         });
@@ -105,22 +116,38 @@ impl Store {
     }
 
     /// Sets a new password for `user`. The master key is rewrapped only.
-    pub fn change_password(&mut self, actor: UserId, user: UserId, new_password: &str) -> Result<(), StoreError> {
+    pub fn change_password(
+        &mut self,
+        actor: UserId,
+        user: UserId,
+        new_password: &str,
+    ) -> Result<(), StoreError> {
         check_password(new_password)?;
-        let u = self.user(user)?.ok_or_else(|| StoreError::UnknownUser(user.to_string()))?;
+        let u = self
+            .user(user)?
+            .ok_or_else(|| StoreError::UnknownUser(user.to_string()))?;
         if !u.active {
             return Err(StoreError::UnknownUser(u.login));
         }
         let wrapped = WrappedKey::wrap(self.master_key(), new_password.as_bytes(), self.kdf())?;
         let mut slots = self.key_slots()?;
         slots.put(KeySlot {
-            kind: SlotKind::User { user_id: user.to_string(), login: u.login.clone() },
+            kind: SlotKind::User {
+                user_id: user.to_string(),
+                login: u.login.clone(),
+            },
             created_at: now(),
             wrapped,
         });
         self.save_key_slots(&slots)?;
         self.write(Some(actor), |tx| {
-            audit::record_system(tx, Some(actor), "key_slot", &user.to_string(), b"password changed")?;
+            audit::record_system(
+                tx,
+                Some(actor),
+                "key_slot",
+                &user.to_string(),
+                b"password changed",
+            )?;
             Ok(())
         })
     }
@@ -134,7 +161,9 @@ impl Store {
         active: bool,
         new_password: Option<&str>,
     ) -> Result<(), StoreError> {
-        let u = self.user(user)?.ok_or_else(|| StoreError::UnknownUser(user.to_string()))?;
+        let u = self
+            .user(user)?
+            .ok_or_else(|| StoreError::UnknownUser(user.to_string()))?;
         if !active && u.role == Role::Inhaber {
             let others: i64 = self.conn().query_row(
                 "SELECT count(*) FROM user WHERE role = 'Inhaber' AND active = 1 AND id != ?1",
@@ -150,22 +179,34 @@ impl Store {
         let wrapped = match (active, new_password) {
             (true, Some(pw)) => {
                 check_password(pw)?;
-                Some(WrappedKey::wrap(self.master_key(), pw.as_bytes(), self.kdf())?)
+                Some(WrappedKey::wrap(
+                    self.master_key(),
+                    pw.as_bytes(),
+                    self.kdf(),
+                )?)
             }
             (true, None) => {
-                return Err(StoreError::Invalid("Zum Reaktivieren ist ein neues Passwort nötig".into()));
+                return Err(StoreError::Invalid(
+                    "Zum Reaktivieren ist ein neues Passwort nötig".into(),
+                ));
             }
             (false, _) => None,
         };
         self.write(Some(actor), |tx| {
-            tx.execute("UPDATE user SET active = ?1 WHERE id = ?2", params![active, user.to_string()])?;
+            tx.execute(
+                "UPDATE user SET active = ?1 WHERE id = ?2",
+                params![active, user.to_string()],
+            )?;
             audit::record_row(tx, Some(actor), "user", &user.to_string(), Op::Update)?;
             Ok(())
         })?;
         let mut slots = self.key_slots()?;
         match wrapped {
             Some(wrapped) => slots.put(KeySlot {
-                kind: SlotKind::User { user_id: user.to_string(), login: u.login },
+                kind: SlotKind::User {
+                    user_id: user.to_string(),
+                    login: u.login,
+                },
                 created_at: now(),
                 wrapped,
             }),
@@ -177,9 +218,15 @@ impl Store {
 
 /// Unlocks a practice with login and password. Returns the user's ID and the
 /// master key; the caller then opens the [`Store`] and checks the account is active.
-pub fn unlock(dir: &crate::DataDir, login: &str, password: &str) -> Result<(UserId, MasterKey), StoreError> {
+pub fn unlock(
+    dir: &crate::DataDir,
+    login: &str,
+    password: &str,
+) -> Result<(UserId, MasterKey), StoreError> {
     let slots = crate::keyslots::KeySlots::load(&dir.keyslots())?;
     let (id, key) = slots.unlock_user(login, password)?;
-    let id = id.parse().map_err(|_| StoreError::KeySlots("ungültige Benutzer-ID".into()))?;
+    let id = id
+        .parse()
+        .map_err(|_| StoreError::KeySlots("ungültige Benutzer-ID".into()))?;
     Ok((id, key))
 }

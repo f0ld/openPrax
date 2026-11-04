@@ -35,11 +35,36 @@ pub struct KeySlot {
 pub struct KeySlots {
     pub format: u32,
     pub slots: Vec<KeySlot>,
+    /// The age identity that encrypts backups, sealed under the master key.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "opt_hex")]
+    pub backup_identity: Option<Vec<u8>>,
+}
+
+mod opt_hex {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    #[allow(clippy::ref_option)]
+    pub fn serialize<S: Serializer>(v: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+        match v {
+            Some(b) => s.serialize_str(&hex::encode(b)),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<u8>>, D::Error> {
+        Option::<String>::deserialize(d)?
+            .map(|h| hex::decode(h).map_err(serde::de::Error::custom))
+            .transpose()
+    }
 }
 
 impl Default for KeySlots {
     fn default() -> Self {
-        Self { format: FORMAT, slots: Vec::new() }
+        Self {
+            format: FORMAT,
+            slots: Vec::new(),
+            backup_identity: None,
+        }
     }
 }
 
@@ -49,15 +74,31 @@ impl KeySlots {
         let slots: Self =
             serde_json::from_slice(&data).map_err(|e| StoreError::KeySlots(e.to_string()))?;
         if slots.format != FORMAT {
-            return Err(StoreError::KeySlots(format!("unbekanntes Format {}", slots.format)));
+            return Err(StoreError::KeySlots(format!(
+                "unbekanntes Format {}",
+                slots.format
+            )));
         }
         Ok(slots)
     }
 
     /// Writes atomically: temp file, fsync, rename.
+    pub fn from_json(data: &[u8]) -> Result<Self, StoreError> {
+        let slots: Self =
+            serde_json::from_slice(data).map_err(|e| StoreError::KeySlots(e.to_string()))?;
+        if slots.format != FORMAT {
+            return Err(StoreError::KeySlots(format!(
+                "unbekanntes Format {}",
+                slots.format
+            )));
+        }
+        Ok(slots)
+    }
+
     pub fn save(&self, path: &Path) -> Result<(), StoreError> {
         let tmp = path.with_extension("json.tmp");
-        let data = serde_json::to_vec_pretty(self).map_err(|e| StoreError::KeySlots(e.to_string()))?;
+        let data =
+            serde_json::to_vec_pretty(self).map_err(|e| StoreError::KeySlots(e.to_string()))?;
         {
             let mut f = fs::File::create(&tmp).map_err(StoreError::io(&tmp))?;
             f.write_all(&data).map_err(StoreError::io(&tmp))?;
@@ -68,15 +109,23 @@ impl KeySlots {
     }
 
     fn user_slot(&self, login: &str) -> Option<&KeySlot> {
-        self.slots.iter().find(|s| {
-            matches!(&s.kind, SlotKind::User { login: l, .. } if l.eq_ignore_ascii_case(login))
-        })
+        self.slots.iter().find(
+            |s| matches!(&s.kind, SlotKind::User { login: l, .. } if l.eq_ignore_ascii_case(login)),
+        )
     }
 
     /// Unlocks with a user's password. Returns the user ID and master key.
-    pub fn unlock_user(&self, login: &str, password: &str) -> Result<(String, MasterKey), StoreError> {
-        let slot = self.user_slot(login).ok_or_else(|| StoreError::UnknownUser(login.to_owned()))?;
-        let SlotKind::User { user_id, .. } = &slot.kind else { unreachable!() };
+    pub fn unlock_user(
+        &self,
+        login: &str,
+        password: &str,
+    ) -> Result<(String, MasterKey), StoreError> {
+        let slot = self
+            .user_slot(login)
+            .ok_or_else(|| StoreError::UnknownUser(login.to_owned()))?;
+        let SlotKind::User { user_id, .. } = &slot.kind else {
+            unreachable!()
+        };
         Ok((user_id.clone(), slot.wrapped.unwrap(password.as_bytes())?))
     }
 

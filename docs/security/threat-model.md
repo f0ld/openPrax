@@ -30,7 +30,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 
 | # | STRIDE | Threat | Mitigation | Status |
 | --- | --- | --- | --- | --- |
-| T1 | I | Stolen laptop or disk | SQLCipher AES-256, sealed attachments, encrypted backups (REQ-DS-1) | DB done; attachments, backups P1-08/09 |
+| T1 | I | Stolen laptop or disk | SQLCipher AES-256, sealed attachments, encrypted backups (REQ-DS-1) | Done |
 | T2 | I | Password guessing on a stolen copy | Argon2id 64 MiB × 3 per guess; minimum length 10 | Done |
 | T3 | S | Colleague uses an unlocked screen | Auto-lock after idle (default 5 min) and on OS sleep | Logic done; UI hook P1-12 |
 | T4 | E | Reception reads clinical entries | Role checks in `openprax-app`, not in UI | Done |
@@ -38,12 +38,14 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T6 | T | Rewriting the whole chain with the key | Out of scope for the chain alone; external copy of the chain head on backup reports | Partly; head printing done |
 | T7 | T | Bit rot or tampering of the file without the key | SQLCipher page HMAC; `cipher_integrity_check` | Done |
 | T8 | R | User denies having opened a record | Access log, append-only and audited | Table done; logging on open P2-20 |
-| T9 | D | Deleted or corrupted key slot file | Recovery key; backups include `keyslots.json` | Backup inclusion P1-09 |
+| T9 | D | Deleted or corrupted key slot file | Recovery key; backups include `keyslots.json`; verified backups and restore tests | Done |
 | T10 | D | Two instances writing at once | Exclusive lock file | Done |
 | T11 | I | Patient data in logs or crash reports | No PII in `tracing` fields; test asserting it | P1-13 |
 | T12 | I | Data leaving by email or network | No network calls; encrypted PDFs only after confirmation (REQ-SEC-1/2) | By design; email in Phase 4 |
 | T13 | I | Key material in swap or core dumps | Keys are zeroized on drop; no mlock yet | Open |
 | T14 | T | Malicious dependency | `cargo-deny`, `cargo-audit`, pinned toolchain, SBOM | CI configured |
+| T16 | T | Swapped or altered attachment files | SHA-256 bound as AEAD associated data; hash checked on read | Done |
+| T17 | I | Attachment file names reveal content | Names are keyed hashes (ADR-004) | Done |
 | T15 | S | Forged update | Updates opt-in and minisign-verified | Phase 3 |
 
 ## Open points

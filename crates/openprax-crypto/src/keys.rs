@@ -34,7 +34,7 @@ impl MasterKey {
         &self.0
     }
 
-    /// The raw-key form SQLCipher expects for `PRAGMA key`: `x'<64 hex>'`.
+    /// The raw-key form `SQLCipher` expects for `PRAGMA key`: `x'<64 hex>'`.
     #[must_use]
     pub fn sqlcipher_key(&self) -> Zeroizing<String> {
         let mut hex = Zeroizing::new(hex::encode(self.0));
@@ -62,7 +62,11 @@ pub struct KdfParams {
 impl Default for KdfParams {
     /// 64 MiB, 3 passes (spec 5.2, OWASP).
     fn default() -> Self {
-        Self { memory_kib: 64 * 1024, iterations: 3, parallelism: 1 }
+        Self {
+            memory_kib: 64 * 1024,
+            iterations: 3,
+            parallelism: 1,
+        }
     }
 }
 
@@ -71,12 +75,21 @@ impl KdfParams {
     #[doc(hidden)]
     #[must_use]
     pub const fn insecure_for_tests() -> Self {
-        Self { memory_kib: 64, iterations: 1, parallelism: 1 }
+        Self {
+            memory_kib: 64,
+            iterations: 1,
+            parallelism: 1,
+        }
     }
 
     fn derive(&self, secret: &[u8], salt: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]>, CryptoError> {
-        let params = Params::new(self.memory_kib, self.iterations, self.parallelism, Some(KEY_LEN))
-            .map_err(|e| CryptoError::Params(e.to_string()))?;
+        let params = Params::new(
+            self.memory_kib,
+            self.iterations,
+            self.parallelism,
+            Some(KEY_LEN),
+        )
+        .map_err(|e| CryptoError::Params(e.to_string()))?;
         let mut out = Zeroizing::new([0u8; KEY_LEN]);
         Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
             .hash_password_into(secret, salt, out.as_mut())
@@ -106,9 +119,20 @@ impl WrappedKey {
         random_bytes(&mut nonce);
         let kek = kdf.derive(secret, &salt)?;
         let ciphertext = cipher(&kek)
-            .encrypt(&xnonce(&nonce), Payload { msg: key.as_bytes(), aad: WRAP_AAD })
+            .encrypt(
+                &xnonce(&nonce),
+                Payload {
+                    msg: key.as_bytes(),
+                    aad: WRAP_AAD,
+                },
+            )
             .map_err(|_| CryptoError::Decrypt)?;
-        Ok(Self { kdf, salt, nonce, ciphertext })
+        Ok(Self {
+            kdf,
+            salt,
+            nonce,
+            ciphertext,
+        })
     }
 
     /// Recovers the master key. Fails with [`CryptoError::Decrypt`] on a wrong
@@ -119,11 +143,17 @@ impl WrappedKey {
             cipher(&kek)
                 .decrypt(
                     &xnonce(&self.nonce),
-                    Payload { msg: &self.ciphertext, aad: WRAP_AAD },
+                    Payload {
+                        msg: &self.ciphertext,
+                        aad: WRAP_AAD,
+                    },
                 )
                 .map_err(|_| CryptoError::Decrypt)?,
         );
-        let bytes: [u8; KEY_LEN] = plain.as_slice().try_into().map_err(|_| CryptoError::Decrypt)?;
+        let bytes: [u8; KEY_LEN] = plain
+            .as_slice()
+            .try_into()
+            .map_err(|_| CryptoError::Decrypt)?;
         Ok(MasterKey(bytes))
     }
 }

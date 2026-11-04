@@ -5,10 +5,15 @@ pub enum StoreError {
     #[error("Datenbankfehler: {0}")]
     Sqlite(#[from] rusqlite::Error),
     #[error("Dateifehler bei {path}: {source}")]
-    Io { path: PathBuf, source: std::io::Error },
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
     #[error(transparent)]
     Crypto(#[from] openprax_crypto::CryptoError),
-    #[error("Die Datenbank ist bereits auf einem anderen Arbeitsplatz oder in einem anderen Fenster geöffnet")]
+    #[error(
+        "Die Datenbank ist bereits auf einem anderen Arbeitsplatz oder in einem anderen Fenster geöffnet"
+    )]
     Locked,
     #[error("Im Verzeichnis {0} existiert bereits eine Praxis")]
     AlreadyExists(PathBuf),
@@ -22,6 +27,8 @@ pub enum StoreError {
     UnknownUser(String),
     #[error("Ungültige Schlüsseldatei: {0}")]
     KeySlots(String),
+    #[error("Sicherung: {0}")]
+    Backup(String),
     #[error("{0}")]
     Invalid(String),
 }

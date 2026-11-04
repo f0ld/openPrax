@@ -8,7 +8,10 @@ use rusqlite::Connection;
 
 use crate::StoreError;
 
-const MIGRATIONS: &[&str] = &[include_str!("migrations/v001_core.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/v001_core.sql"),
+    include_str!("migrations/v002_blob.sql"),
+];
 
 /// The schema version this build creates and understands.
 #[allow(clippy::cast_possible_truncation)]
@@ -26,7 +29,10 @@ pub(crate) fn migrate(
 ) -> Result<u32, StoreError> {
     let from = current_version(conn)?;
     if from > SCHEMA_VERSION {
-        return Err(StoreError::TooNew { found: from, supported: SCHEMA_VERSION });
+        return Err(StoreError::TooNew {
+            found: from,
+            supported: SCHEMA_VERSION,
+        });
     }
     if from == SCHEMA_VERSION {
         return Ok(from);
@@ -37,7 +43,11 @@ pub(crate) fn migrate(
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(from as usize) {
         let tx = conn.transaction()?;
         tx.execute_batch(sql)?;
-        tx.pragma_update(None, "user_version", i64::try_from(i + 1).expect("few migrations"))?;
+        tx.pragma_update(
+            None,
+            "user_version",
+            i64::try_from(i + 1).expect("few migrations"),
+        )?;
         tx.commit()?;
         tracing::info!(version = i + 1, "Schema-Migration ausgeführt");
     }

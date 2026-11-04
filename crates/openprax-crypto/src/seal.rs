@@ -45,7 +45,13 @@ pub fn seal(key: &[u8; 32], plaintext: &[u8], aad: &[u8]) -> Vec<u8> {
     let mut nonce = [0u8; NONCE_LEN];
     random_bytes(&mut nonce);
     let ct = cipher(key)
-        .encrypt(&xnonce(&nonce), Payload { msg: plaintext, aad })
+        .encrypt(
+            &xnonce(&nonce),
+            Payload {
+                msg: plaintext,
+                aad,
+            },
+        )
         .expect("encryption cannot fail for in-memory buffers");
     let mut out = Vec::with_capacity(NONCE_LEN + ct.len());
     out.extend_from_slice(&nonce);

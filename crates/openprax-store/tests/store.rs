@@ -35,15 +35,26 @@ fn setup() -> (Fixture, Store, openprax_store::users::User) {
     let mut store = Store::create(&dir, &key, &practice())
         .unwrap()
         .with_kdf(KdfParams::insecure_for_tests());
-    let owner = store.create_user(None, "erika", "Erika Mustermann", Role::Inhaber, PW).unwrap();
-    (Fixture { _tmp: tmp, dir, key }, store, owner)
+    let owner = store
+        .create_user(None, "erika", "Erika Mustermann", Role::Inhaber, PW)
+        .unwrap();
+    (
+        Fixture {
+            _tmp: tmp,
+            dir,
+            key,
+        },
+        store,
+        owner,
+    )
 }
 
 /// Opens a raw connection that bypasses the application, as an attacker
 /// holding the key would.
 fn raw(f: &Fixture) -> Connection {
     let conn = Connection::open(f.dir.database()).unwrap();
-    conn.pragma_update(None, "key", f.key.sqlcipher_key().as_str()).unwrap();
+    conn.pragma_update(None, "key", f.key.sqlcipher_key().as_str())
+        .unwrap();
     conn
 }
 
@@ -53,9 +64,12 @@ fn create_and_reopen() {
     assert_eq!(store.practice().unwrap(), practice());
     drop(store);
     let store = Store::open(&f.dir, &f.key).unwrap();
-    assert_eq!(store.practice().unwrap().name, "Naturheilpraxis Sonnenblume");
+    assert_eq!(
+        store.practice().unwrap().name,
+        "Naturheilpraxis Sonnenblume"
+    );
     assert!(store.verify_chain(None).unwrap().is_ok());
-    assert!(store.integrity_check().unwrap().is_empty());
+    assert_eq!(store.integrity_check().unwrap(), Vec::<String>::new());
 }
 
 #[test]
@@ -70,20 +84,29 @@ fn wrong_key_is_rejected() {
 fn create_refuses_existing_practice() {
     let (f, store, _) = setup();
     drop(store);
-    assert!(matches!(Store::create(&f.dir, &f.key, &practice()), Err(StoreError::AlreadyExists(_))));
+    assert!(matches!(
+        Store::create(&f.dir, &f.key, &practice()),
+        Err(StoreError::AlreadyExists(_))
+    ));
 }
 
 #[test]
 fn second_writer_is_blocked() {
     let (f, _store, _) = setup();
-    assert!(matches!(Store::open(&f.dir, &f.key), Err(StoreError::Locked)));
+    assert!(matches!(
+        Store::open(&f.dir, &f.key),
+        Err(StoreError::Locked)
+    ));
 }
 
 #[test]
 fn no_pending_migrations_after_create() {
     let (f, store, _) = setup();
     drop(store);
-    assert!(Store::pending_migrations(&f.dir, &f.key).unwrap().is_empty());
+    assert_eq!(
+        Store::pending_migrations(&f.dir, &f.key).unwrap(),
+        Vec::<u32>::new()
+    );
 }
 
 #[test]
@@ -103,8 +126,17 @@ fn req_ds_1_database_is_encrypted_at_rest() {
 fn data_directory_is_private() {
     use std::os::unix::fs::PermissionsExt;
     let (f, _store, _) = setup();
-    for d in [f.dir.root().to_owned(), f.dir.backups(), f.dir.attachments()] {
-        assert_eq!(fs::metadata(&d).unwrap().permissions().mode() & 0o777, 0o700, "{}", d.display());
+    for d in [
+        f.dir.root().to_owned(),
+        f.dir.backups(),
+        f.dir.attachments(),
+    ] {
+        assert_eq!(
+            fs::metadata(&d).unwrap().permissions().mode() & 0o777,
+            0o700,
+            "{}",
+            d.display()
+        );
     }
 }
 
@@ -116,22 +148,34 @@ fn req_ds_2_user_unlock_and_password_change() {
     assert_eq!(key, f.key);
     assert!(unlock(&f.dir, "erika", "falsches-passwort").is_err());
 
-    store.change_password(owner.id, owner.id, "neues-langes-passwort").unwrap();
+    store
+        .change_password(owner.id, owner.id, "neues-langes-passwort")
+        .unwrap();
     assert!(unlock(&f.dir, "erika", PW).is_err());
-    assert_eq!(unlock(&f.dir, "erika", "neues-langes-passwort").unwrap().1, f.key);
+    assert_eq!(
+        unlock(&f.dir, "erika", "neues-langes-passwort").unwrap().1,
+        f.key
+    );
     assert!(store.verify_chain(None).unwrap().is_ok());
 }
 
 #[test]
 fn req_ds_2_deactivated_user_cannot_unlock() {
     let (f, mut store, owner) = setup();
-    let t = store.create_user(Some(owner.id), "tom", "Tom Therapeut", Role::Therapeut, PW).unwrap();
+    let t = store
+        .create_user(Some(owner.id), "tom", "Tom Therapeut", Role::Therapeut, PW)
+        .unwrap();
     assert!(unlock(&f.dir, "tom", PW).is_ok());
     store.set_active(owner.id, t.id, false, None).unwrap();
-    assert!(matches!(unlock(&f.dir, "tom", PW), Err(StoreError::UnknownUser(_))));
+    assert!(matches!(
+        unlock(&f.dir, "tom", PW),
+        Err(StoreError::UnknownUser(_))
+    ));
     assert!(!store.user(t.id).unwrap().unwrap().active);
 
-    store.set_active(owner.id, t.id, true, Some("ganz-neues-passwort")).unwrap();
+    store
+        .set_active(owner.id, t.id, true, Some("ganz-neues-passwort"))
+        .unwrap();
     assert!(unlock(&f.dir, "tom", "ganz-neues-passwort").is_ok());
     assert!(store.verify_chain(None).unwrap().is_ok());
 }
@@ -145,8 +189,16 @@ fn last_inhaber_cannot_be_deactivated() {
 #[test]
 fn duplicate_login_and_short_password_rejected() {
     let (_f, mut store, owner) = setup();
-    assert!(store.create_user(Some(owner.id), "Erika", "Zweite", Role::Empfang, PW).is_err());
-    assert!(store.create_user(Some(owner.id), "kurt", "Kurt", Role::Empfang, "kurz").is_err());
+    assert!(
+        store
+            .create_user(Some(owner.id), "Erika", "Zweite", Role::Empfang, PW)
+            .is_err()
+    );
+    assert!(
+        store
+            .create_user(Some(owner.id), "kurt", "Kurt", Role::Empfang, "kurz")
+            .is_err()
+    );
 }
 
 #[test]
@@ -167,8 +219,11 @@ fn backup_copy_opens_with_same_key() {
     let dest = f.dir.backups().join("copy.opdb");
     store.backup_database(&dest).unwrap();
     let conn = Connection::open(&dest).unwrap();
-    conn.pragma_update(None, "key", f.key.sqlcipher_key().as_str()).unwrap();
-    let n: i64 = conn.query_row("SELECT count(*) FROM access_log", [], |r| r.get(0)).unwrap();
+    conn.pragma_update(None, "key", f.key.sqlcipher_key().as_str())
+        .unwrap();
+    let n: i64 = conn
+        .query_row("SELECT count(*) FROM access_log", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(n, 1);
 }
 
@@ -179,7 +234,10 @@ fn req_doc_2_audit_log_rejects_update_and_delete() {
     let (f, store, _) = setup();
     drop(store);
     let conn = raw(&f);
-    assert!(conn.execute("UPDATE audit_event SET op = 'insert'", []).is_err());
+    assert!(
+        conn.execute("UPDATE audit_event SET op = 'insert'", [])
+            .is_err()
+    );
     assert!(conn.execute("DELETE FROM audit_event", []).is_err());
     assert!(conn.execute("DELETE FROM retention_rule", []).is_err());
 }
@@ -193,7 +251,10 @@ fn chain_head_advances_and_external_head_is_checked() {
     assert_ne!(h1, h2);
     assert!(store.verify_chain(Some(h1)).unwrap().is_ok());
     let report = store.verify_chain(Some([7; 32])).unwrap();
-    assert_eq!(report.problems, vec![Problem::HeadNotFound { expected: [7; 32] }]);
+    assert_eq!(
+        report.problems,
+        vec![Problem::HeadNotFound { expected: [7; 32] }]
+    );
 }
 
 #[test]
@@ -210,7 +271,10 @@ fn tamper_edit_of_append_only_row_is_detected() {
     let store = Store::open(&f.dir, &f.key).unwrap();
     let report = store.verify_chain(None).unwrap();
     assert!(
-        report.problems.iter().any(|p| matches!(p, Problem::RowChanged { table, .. } if table == "access_log")),
+        report
+            .problems
+            .iter()
+            .any(|p| matches!(p, Problem::RowChanged { table, .. } if table == "access_log")),
         "{:?}",
         report.problems
     );
@@ -219,12 +283,21 @@ fn tamper_edit_of_append_only_row_is_detected() {
 #[test]
 fn tamper_role_escalation_is_detected() {
     let (f, mut store, owner) = setup();
-    store.create_user(Some(owner.id), "eva", "Eva Empfang", Role::Empfang, PW).unwrap();
+    store
+        .create_user(Some(owner.id), "eva", "Eva Empfang", Role::Empfang, PW)
+        .unwrap();
     drop(store);
-    raw(&f).execute("UPDATE user SET role = 'Inhaber' WHERE login = 'eva'", []).unwrap();
+    raw(&f)
+        .execute("UPDATE user SET role = 'Inhaber' WHERE login = 'eva'", [])
+        .unwrap();
     let store = Store::open(&f.dir, &f.key).unwrap();
     let report = store.verify_chain(None).unwrap();
-    assert!(report.problems.iter().any(|p| matches!(p, Problem::RowChanged { table, .. } if table == "user")));
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|p| matches!(p, Problem::RowChanged { table, .. } if table == "user"))
+    );
 }
 
 #[test]
@@ -240,7 +313,10 @@ fn tamper_unaudited_insert_is_detected() {
         .unwrap();
     let store = Store::open(&f.dir, &f.key).unwrap();
     let report = store.verify_chain(None).unwrap();
-    assert!(report.problems.contains(&Problem::RowNotAudited { table: "user".into(), row_id: "x".into() }));
+    assert!(report.problems.contains(&Problem::RowNotAudited {
+        table: "user".into(),
+        row_id: "x".into()
+    }));
 }
 
 #[test]
@@ -250,15 +326,24 @@ fn tamper_rewritten_audit_event_is_detected() {
     store.log_access(owner.id, None, "b").unwrap();
     drop(store);
     let conn = raw(&f);
-    let seq: i64 = conn.query_row("SELECT max(seq) FROM audit_event", [], |r| r.get(0)).unwrap();
+    let seq: i64 = conn
+        .query_row("SELECT max(seq) FROM audit_event", [], |r| r.get(0))
+        .unwrap();
     conn.execute_batch(&format!(
         "DROP TRIGGER audit_event_no_update; \
          UPDATE audit_event SET user_id = 'someone-else' WHERE seq = {seq};"
     ))
     .unwrap();
     drop(conn);
-    let report = Store::open(&f.dir, &f.key).unwrap().verify_chain(None).unwrap();
-    assert!(report.problems.contains(&Problem::BadHash { seq }), "{:?}", report.problems);
+    let report = Store::open(&f.dir, &f.key)
+        .unwrap()
+        .verify_chain(None)
+        .unwrap();
+    assert!(
+        report.problems.contains(&Problem::BadHash { seq }),
+        "{:?}",
+        report.problems
+    );
 }
 
 #[test]
@@ -275,20 +360,37 @@ fn tamper_deleted_audit_event_is_detected() {
     ))
     .unwrap();
     drop(conn);
-    let report = Store::open(&f.dir, &f.key).unwrap().verify_chain(None).unwrap();
-    assert!(report.problems.iter().any(|p| matches!(p, Problem::SeqGap { .. })));
-    assert!(report.problems.iter().any(|p| matches!(p, Problem::BrokenLink { .. })));
+    let report = Store::open(&f.dir, &f.key)
+        .unwrap()
+        .verify_chain(None)
+        .unwrap();
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|p| matches!(p, Problem::SeqGap { .. }))
+    );
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|p| matches!(p, Problem::BrokenLink { .. }))
+    );
 }
 
 #[test]
 fn tamper_flipped_byte_in_file_is_detected() {
     let (f, mut store, owner) = setup();
     for i in 0..50 {
-        store.log_access(owner.id, Some(&format!("p-{i}")), "open").unwrap();
+        store
+            .log_access(owner.id, Some(&format!("p-{i}")), "open")
+            .unwrap();
     }
     drop(store);
     // Fold the WAL into the main file so the flip hits real data.
-    raw(&f).pragma_update(None, "wal_checkpoint", "TRUNCATE").unwrap();
+    raw(&f)
+        .pragma_update(None, "wal_checkpoint", "TRUNCATE")
+        .unwrap();
 
     let path = f.dir.database();
     let mut bytes = fs::read(&path).unwrap();
@@ -306,4 +408,34 @@ fn tamper_flipped_byte_in_file_is_detected() {
             assert!(!problems.is_empty(), "flip not detected");
         }
     }
+}
+
+#[test]
+fn migration_from_v1_takes_backup_first() {
+    let tmp = TempDir::new().unwrap();
+    let dir = DataDir::new(tmp.path().join("alt"));
+    let key = MasterKey::generate();
+    fs::create_dir_all(dir.backups()).unwrap();
+    {
+        let conn = Connection::open(dir.database()).unwrap();
+        conn.pragma_update(None, "key", key.sqlcipher_key().as_str())
+            .unwrap();
+        conn.execute_batch(include_str!("../src/migrations/v001_core.sql"))
+            .unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+    }
+    assert_eq!(Store::pending_migrations(&dir, &key).unwrap(), vec![2]);
+    let store = Store::open(&dir, &key).unwrap();
+    assert!(Store::pending_migrations(&dir, &key).is_ok());
+    assert!(store.verify_chain(None).unwrap().is_ok());
+    let backups: Vec<_> = fs::read_dir(dir.backups())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(backups.len(), 1);
+    assert!(
+        backups[0]
+            .to_string_lossy()
+            .starts_with("vor-migration-v1-")
+    );
 }

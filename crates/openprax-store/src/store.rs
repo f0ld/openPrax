@@ -49,13 +49,19 @@ fn acquire_lock(dir: &DataDir) -> Result<File, StoreError> {
 
 /// Opens a SQLCipher connection and applies the key. Fails with
 /// [`StoreError::BadKey`] if the key does not decrypt the file.
-pub(crate) fn open_keyed(path: &Path, key: &MasterKey, flags: OpenFlags) -> Result<Connection, StoreError> {
+pub(crate) fn open_keyed(
+    path: &Path,
+    key: &MasterKey,
+    flags: OpenFlags,
+) -> Result<Connection, StoreError> {
     let conn = Connection::open_with_flags(path, flags)?;
     // Errors reach us as return values; keep SQLCipher quiet on stderr.
     conn.pragma_update(None, "cipher_log_level", "NONE")?;
     conn.pragma_update(None, "key", key.sqlcipher_key().as_str())?;
-    conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
-        .map_err(|_| StoreError::BadKey)?;
+    conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
+        r.get::<_, i64>(0)
+    })
+    .map_err(|_| StoreError::BadKey)?;
     Ok(conn)
 }
 
@@ -71,24 +77,54 @@ fn configure(conn: &Connection) -> Result<(), StoreError> {
 
 /// Copies a database with SQLite's online backup API into a new file
 /// encrypted with the same key.
-pub(crate) fn backup_conn(src: &Connection, key: &MasterKey, dest: &Path) -> Result<(), StoreError> {
+pub(crate) fn backup_conn(
+    src: &Connection,
+    key: &MasterKey,
+    dest: &Path,
+) -> Result<(), StoreError> {
     if dest.exists() {
-        return Err(StoreError::Invalid(format!("{} existiert bereits", dest.display())));
+        return Err(StoreError::Invalid(format!(
+            "{} existiert bereits",
+            dest.display()
+        )));
     }
-    let mut dst = Connection::open(dest)?;
-    dst.pragma_update(None, "key", key.sqlcipher_key().as_str())?;
+    let mut target = Connection::open(dest)?;
+    target.pragma_update(None, "key", key.sqlcipher_key().as_str())?;
     {
-        let backup = rusqlite::backup::Backup::new(src, &mut dst)?;
+        let backup = rusqlite::backup::Backup::new(src, &mut target)?;
         backup.run_to_completion(256, std::time::Duration::ZERO, None)?;
     }
     // Backups are single files: fold the WAL in and switch it off.
-    dst.pragma_update(None, "journal_mode", "DELETE")?;
+    target.pragma_update(None, "journal_mode", "DELETE")?;
     Ok(())
+}
+
+/// Runs SQLite's and SQLCipher's integrity checks. A page that fails
+/// authentication is reported as a finding, not as an error.
+pub(crate) fn integrity_problems(conn: &Connection) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (pragma, ok) in [
+        ("integrity_check", Some("ok")),
+        ("cipher_integrity_check", None),
+    ] {
+        let rows: rusqlite::Result<Vec<String>> = conn
+            .prepare(&format!("PRAGMA {pragma}"))
+            .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect());
+        match rows {
+            Ok(rows) => problems.extend(rows.into_iter().filter(|r| Some(r.as_str()) != ok)),
+            Err(e) => problems.push(format!("{pragma}: {e}")),
+        }
+    }
+    problems
 }
 
 impl Store {
     /// Creates a new practice in an empty directory.
-    pub fn create(dir: &DataDir, key: &MasterKey, practice: &PracticeInfo) -> Result<Self, StoreError> {
+    pub fn create(
+        dir: &DataDir,
+        key: &MasterKey,
+        practice: &PracticeInfo,
+    ) -> Result<Self, StoreError> {
         if dir.exists() || dir.keyslots().exists() {
             return Err(StoreError::AlreadyExists(dir.root().to_owned()));
         }
@@ -103,7 +139,13 @@ impl Store {
         migrate::migrate(&mut conn, |_, _| Ok(()))?;
         KeySlots::default().save(&dir.keyslots())?;
 
-        let mut store = Self { conn, dir: dir.clone(), key: key.clone(), kdf: KdfParams::default(), _lock: lock };
+        let mut store = Self {
+            conn,
+            dir: dir.clone(),
+            key: key.clone(),
+            kdf: KdfParams::default(),
+            _lock: lock,
+        };
         store.write(None, |tx| {
             tx.execute(
                 "INSERT INTO practice (id, name, owner, address, tax_number, permit_authority, updated_at) \
@@ -141,11 +183,19 @@ impl Store {
         configure(&conn)?;
         migrate::migrate(&mut conn, |conn, from| {
             let ts = jiff::Timestamp::now().strftime("%Y%m%dT%H%M%SZ");
-            let dest = dir.backups().join(format!("vor-migration-v{from}-{ts}.opdb"));
+            let dest = dir
+                .backups()
+                .join(format!("vor-migration-v{from}-{ts}.opdb"));
             tracing::info!(from, "Sicherung vor Schema-Migration");
             backup_conn(conn, key, &dest)
         })?;
-        Ok(Self { conn, dir: dir.clone(), key: key.clone(), kdf: KdfParams::default(), _lock: lock })
+        Ok(Self {
+            conn,
+            dir: dir.clone(),
+            key: key.clone(),
+            kdf: KdfParams::default(),
+            _lock: lock,
+        })
     }
 
     /// Lists migrations that [`Store::open`] would apply, without applying them.
@@ -197,10 +247,18 @@ impl Store {
     }
 
     /// Stores (or replaces) the recovery key slot.
-    pub fn set_recovery_key(&mut self, actor: Option<UserId>, recovery: &RecoveryKey) -> Result<(), StoreError> {
+    pub fn set_recovery_key(
+        &mut self,
+        actor: Option<UserId>,
+        recovery: &RecoveryKey,
+    ) -> Result<(), StoreError> {
         let wrapped = WrappedKey::wrap(&self.key, recovery.as_secret(), self.kdf)?;
         let mut slots = self.key_slots()?;
-        slots.put(KeySlot { kind: SlotKind::Recovery, created_at: now(), wrapped });
+        slots.put(KeySlot {
+            kind: SlotKind::Recovery,
+            created_at: now(),
+            wrapped,
+        });
         self.save_key_slots(&slots)?;
         self.write(actor, |tx| {
             audit::record_system(tx, actor, "key_slot", "recovery", b"recovery key set")?;
@@ -229,7 +287,14 @@ impl Store {
             tx.execute(
                 "UPDATE practice SET name = ?1, owner = ?2, address = ?3, tax_number = ?4, \
                  permit_authority = ?5, updated_at = ?6 WHERE id = 1",
-                params![p.name, p.owner, p.address, p.tax_number, p.permit_authority, now()],
+                params![
+                    p.name,
+                    p.owner,
+                    p.address,
+                    p.tax_number,
+                    p.permit_authority,
+                    now()
+                ],
             )?;
             audit::record_row(tx, Some(actor), "practice", "1", Op::Update)?;
             Ok(())
@@ -237,7 +302,12 @@ impl Store {
     }
 
     /// Records who opened or exported which record (REQ-DS-2).
-    pub fn log_access(&mut self, user: UserId, patient: Option<&str>, action: &str) -> Result<(), StoreError> {
+    pub fn log_access(
+        &mut self,
+        user: UserId,
+        patient: Option<&str>,
+        action: &str,
+    ) -> Result<(), StoreError> {
         let id = uuid::Uuid::now_v7().to_string();
         self.write(Some(user), |tx| {
             tx.execute(
@@ -259,21 +329,9 @@ impl Store {
         audit::verify(&self.conn, expected_head)
     }
 
-    /// SQLite and SQLCipher page integrity. Empty means healthy. A page that
-    /// fails authentication is reported as a finding, not as an error.
+    /// SQLite and SQLCipher page integrity. Empty means healthy.
     pub fn integrity_check(&self) -> Result<Vec<String>, StoreError> {
-        let mut problems = Vec::new();
-        for (pragma, ok) in [("integrity_check", Some("ok")), ("cipher_integrity_check", None)] {
-            let rows: rusqlite::Result<Vec<String>> = self
-                .conn
-                .prepare(&format!("PRAGMA {pragma}"))
-                .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect());
-            match rows {
-                Ok(rows) => problems.extend(rows.into_iter().filter(|r| Some(r.as_str()) != ok)),
-                Err(e) => problems.push(format!("{pragma}: {e}")),
-            }
-        }
-        Ok(problems)
+        Ok(integrity_problems(&self.conn))
     }
 
     /// Writes a consistent, key-encrypted copy of the database to `dest`.

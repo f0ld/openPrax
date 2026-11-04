@@ -55,7 +55,12 @@ impl DataDir {
     }
 
     pub(crate) fn create_layout(&self) -> Result<(), StoreError> {
-        for dir in [self.root.clone(), self.attachments(), self.backups(), self.logs()] {
+        for dir in [
+            self.root.clone(),
+            self.attachments(),
+            self.backups(),
+            self.logs(),
+        ] {
             fs::create_dir_all(&dir).map_err(StoreError::io(&dir))?;
             restrict_to_owner(&dir)?;
         }

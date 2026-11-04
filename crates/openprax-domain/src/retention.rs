@@ -3,8 +3,8 @@
 //! Retention periods are data, not code: a [`RetentionRule`] is loaded from
 //! the versioned `retention_rule` table so a law change is a data update.
 
-use jiff::civil::Date;
 use jiff::Span;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 /// What kind of record a retention rule covers.
@@ -178,7 +178,8 @@ mod tests {
     #[test]
     fn treatment_record_kept_ten_years_from_end() {
         let rules = default_rules();
-        let rule = applicable_rule(&rules, RecordClass::TreatmentRecord, date(2026, 3, 15)).unwrap();
+        let rule =
+            applicable_rule(&rules, RecordClass::TreatmentRecord, date(2026, 3, 15)).unwrap();
         assert_eq!(rule.retain_until(date(2026, 3, 15)), date(2036, 3, 15));
     }
 

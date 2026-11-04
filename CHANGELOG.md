@@ -10,4 +10,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   (Inhaber, Therapeut, Empfang, Abrechnung).
 - Notfallschlüssel zum Entsperren, falls alle Passwörter verloren sind.
 - Fälschungssicheres Änderungsprotokoll (Hash-Kette) mit Prüfbefehl.
-- Verwaltungsprogramm `openprax-cli`: Praxis anlegen, prüfen, sichern, Schema-Migration.
+- Verschlüsselte Ablage für Anhänge; gleiche Dateien werden nur einmal gespeichert.
+- Verschlüsselte Sicherungen auf Ordner, USB-Stick oder Netzlaufwerk, mit Prüfung
+  nach dem Schreiben und automatischem Aufräumen (7 tägliche, 4 wöchentliche,
+  12 monatliche Sicherungen).
+- Wiederherstellung auf einem neuen Rechner mit Passwort oder Notfallschlüssel,
+  und „Wiederherstellung testen“ ohne Risiko für die laufenden Daten.
+- Verwaltungsprogramm `openprax-cli`: Praxis anlegen, prüfen, sichern,
+  wiederherstellen, Wiederherstellung testen, Schema-Migration.

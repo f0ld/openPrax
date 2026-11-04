@@ -48,7 +48,9 @@ impl Op {
     }
 
     fn parse(s: &str) -> Option<Self> {
-        [Op::Insert, Op::Update, Op::Purge, Op::System].into_iter().find(|o| o.as_str() == s)
+        [Op::Insert, Op::Update, Op::Purge, Op::System]
+            .into_iter()
+            .find(|o| o.as_str() == s)
     }
 }
 
@@ -91,9 +93,18 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "SELECT json_array(id, class, years, start, valid_from, legal_basis, created_at) \
          FROM retention_rule WHERE id = ?1",
     ),
+    (
+        "blob",
+        "sha256",
+        Mutability::AppendOnly,
+        "SELECT json_array(sha256, file_name, size, hex(wrapped_key), created_at) \
+         FROM blob WHERE sha256 = ?1",
+    ),
 ];
 
-fn snapshot_spec(table: &str) -> Option<&'static (&'static str, &'static str, Mutability, &'static str)> {
+fn snapshot_spec(
+    table: &str,
+) -> Option<&'static (&'static str, &'static str, Mutability, &'static str)> {
     SNAPSHOTS.iter().find(|(t, ..)| *t == table)
 }
 
@@ -146,9 +157,11 @@ impl AuditEvent {
 /// The newest event's sequence number and hash.
 pub fn head(conn: &Connection) -> Result<Option<(i64, Hash)>, StoreError> {
     Ok(conn
-        .query_row("SELECT seq, hash FROM audit_event ORDER BY seq DESC LIMIT 1", [], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })
+        .query_row(
+            "SELECT seq, hash FROM audit_event ORDER BY seq DESC LIMIT 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
         .optional()?)
 }
 
@@ -214,31 +227,59 @@ pub fn record_system(
 /// A finding of [`verify`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Problem {
-    SeqGap { expected: i64, found: i64 },
-    BrokenLink { seq: i64 },
-    BadHash { seq: i64 },
-    UnknownOp { seq: i64 },
+    SeqGap {
+        expected: i64,
+        found: i64,
+    },
+    BrokenLink {
+        seq: i64,
+    },
+    BadHash {
+        seq: i64,
+    },
+    UnknownOp {
+        seq: i64,
+    },
     /// The row differs from what the audit log recorded.
-    RowChanged { seq: i64, table: String, row_id: String },
+    RowChanged {
+        seq: i64,
+        table: String,
+        row_id: String,
+    },
     /// The audit log references a row that no longer exists.
-    RowMissing { seq: i64, table: String, row_id: String },
+    RowMissing {
+        seq: i64,
+        table: String,
+        row_id: String,
+    },
     /// A row exists without any audit event.
-    RowNotAudited { table: String, row_id: String },
+    RowNotAudited {
+        table: String,
+        row_id: String,
+    },
     /// The expected (externally stored) chain head is not part of the chain.
-    HeadNotFound { expected: Hash },
+    HeadNotFound {
+        expected: Hash,
+    },
 }
 
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Problem::SeqGap { expected, found } => {
-                write!(f, "Lücke im Protokoll: erwartet Nr. {expected}, gefunden Nr. {found}")
+                write!(
+                    f,
+                    "Lücke im Protokoll: erwartet Nr. {expected}, gefunden Nr. {found}"
+                )
             }
             Problem::BrokenLink { seq } => write!(f, "Kette unterbrochen bei Nr. {seq}"),
             Problem::BadHash { seq } => write!(f, "Prüfsumme falsch bei Nr. {seq}"),
             Problem::UnknownOp { seq } => write!(f, "Unbekannte Operation bei Nr. {seq}"),
             Problem::RowChanged { seq, table, row_id } => {
-                write!(f, "Datensatz {table}/{row_id} wurde außerhalb von openPrax verändert (Nr. {seq})")
+                write!(
+                    f,
+                    "Datensatz {table}/{row_id} wurde außerhalb von openPrax verändert (Nr. {seq})"
+                )
             }
             Problem::RowMissing { seq, table, row_id } => {
                 write!(f, "Datensatz {table}/{row_id} fehlt (Nr. {seq})")
@@ -247,7 +288,11 @@ impl fmt::Display for Problem {
                 write!(f, "Datensatz {table}/{row_id} ist nicht im Protokoll")
             }
             Problem::HeadNotFound { expected } => {
-                write!(f, "Erwarteter Kettenkopf {} ist nicht in der Kette", hex::encode(expected))
+                write!(
+                    f,
+                    "Erwarteter Kettenkopf {} ist nicht in der Kette",
+                    hex::encode(expected)
+                )
             }
         }
     }
@@ -305,7 +350,10 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
             hash: r.get(8)?,
         };
         if ev.seq != expected_seq {
-            problems.push(Problem::SeqGap { expected: expected_seq, found: ev.seq });
+            problems.push(Problem::SeqGap {
+                expected: expected_seq,
+                found: ev.seq,
+            });
         }
         if ev.prev_hash != running {
             problems.push(Problem::BrokenLink { seq: ev.seq });
@@ -321,9 +369,19 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
 
         if let Some((_, _, mutability, _)) = snapshot_spec(&ev.table) {
             if *mutability == Mutability::AppendOnly && op == Op::Insert {
-                check_row(conn, &ev.table, &ev.row_id, ev.seq, ev.payload_hash, &mut problems)?;
+                check_row(
+                    conn,
+                    &ev.table,
+                    &ev.row_id,
+                    ev.seq,
+                    ev.payload_hash,
+                    &mut problems,
+                )?;
             }
-            latest.insert((ev.table.clone(), ev.row_id.clone()), (ev.seq, op, ev.payload_hash));
+            latest.insert(
+                (ev.table.clone(), ev.row_id.clone()),
+                (ev.seq, op, ev.payload_hash),
+            );
         }
     }
 
@@ -332,7 +390,11 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
         match op {
             Op::Purge => {
                 if snapshot(conn, table, row_id)?.is_some() {
-                    problems.push(Problem::RowChanged { seq: *seq, table: table.clone(), row_id: row_id.clone() });
+                    problems.push(Problem::RowChanged {
+                        seq: *seq,
+                        table: table.clone(),
+                        row_id: row_id.clone(),
+                    });
                 }
             }
             _ if mutability == Some(Mutability::Mutable) => {
@@ -342,6 +404,27 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
         }
     }
 
+    check_unaudited_rows(conn, &latest, &mut problems)?;
+
+    if let (Some(expected), false) = (expected_head, seen_expected) {
+        problems.push(Problem::HeadNotFound { expected });
+    }
+    problems.sort_by_key(ToString::to_string);
+    problems.dedup();
+    Ok(VerifyReport {
+        events,
+        head: (events > 0).then_some(running),
+        problems,
+    })
+}
+
+/// Reports rows of audited tables that have no audit event at all, i.e. rows
+/// inserted behind the application's back.
+fn check_unaudited_rows(
+    conn: &Connection,
+    latest: &HashMap<(String, String), (i64, Op, Hash)>,
+    problems: &mut Vec<Problem>,
+) -> Result<(), StoreError> {
     for (table, pk, ..) in SNAPSHOTS {
         let audited: HashSet<&str> = latest
             .keys()
@@ -352,17 +435,14 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
         for id in stmt.query_map([], |r| r.get::<_, String>(0))? {
             let id = id?;
             if !audited.contains(id.as_str()) {
-                problems.push(Problem::RowNotAudited { table: (*table).to_owned(), row_id: id });
+                problems.push(Problem::RowNotAudited {
+                    table: (*table).to_owned(),
+                    row_id: id,
+                });
             }
         }
     }
-
-    if let (Some(expected), false) = (expected_head, seen_expected) {
-        problems.push(Problem::HeadNotFound { expected });
-    }
-    problems.sort_by_key(ToString::to_string);
-    problems.dedup();
-    Ok(VerifyReport { events, head: (events > 0).then_some(running), problems })
+    Ok(())
 }
 
 fn check_row(
@@ -374,9 +454,17 @@ fn check_row(
     problems: &mut Vec<Problem>,
 ) -> Result<(), StoreError> {
     match snapshot(conn, table, row_id)? {
-        None => problems.push(Problem::RowMissing { seq, table: table.to_owned(), row_id: row_id.to_owned() }),
+        None => problems.push(Problem::RowMissing {
+            seq,
+            table: table.to_owned(),
+            row_id: row_id.to_owned(),
+        }),
         Some(s) if sha256(s.as_bytes()) != payload_hash => {
-            problems.push(Problem::RowChanged { seq, table: table.to_owned(), row_id: row_id.to_owned() });
+            problems.push(Problem::RowChanged {
+                seq,
+                table: table.to_owned(),
+                row_id: row_id.to_owned(),
+            });
         }
         Some(_) => {}
     }

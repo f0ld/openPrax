@@ -4,6 +4,9 @@
 
 mod session;
 
+pub use openprax_store::backup::BackupReport;
 pub use openprax_store::users::User;
 pub use openprax_store::{DataDir, PracticeInfo};
-pub use session::{AppError, Session, SetupRequest, setup_practice};
+pub use session::{
+    AppError, BackupStatus, RESTORE_TEST_INTERVAL, Session, SetupRequest, setup_practice,
+};
