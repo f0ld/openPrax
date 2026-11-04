@@ -2,8 +2,9 @@ import { Palette } from "std-widgets.slint";
 import { SetupWizard } from "setup.slint";
 import { UnlockScreen } from "unlock.slint";
 import { Shell, BackupInfo } from "shell.slint";
+import { Patients, PatientRow, EntryRow, PatientForm } from "patients.slint";
 
-export { BackupInfo }
+export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm }
 
 export component AppWindow inherits Window {
     title: "openPrax";
@@ -53,6 +54,10 @@ export component AppWindow inherits Window {
     in-out property <BackupInfo> backup;
     in-out property <int> idle-minutes: 5;
     in property <string> version;
+    in-out property <bool> can-create;
+    in-out property <bool> can-edit;
+    callback show-patients();
+    callback new-patient();
     callback lock();
     callback backup-now();
     callback test-restore();
@@ -64,6 +69,10 @@ export component AppWindow inherits Window {
         capture-key-pressed(event) => {
             if (root.screen == "main" && event.modifiers.control && (event.text == "l" || event.text == "L")) {
                 root.lock();
+                return accept;
+            }
+            if (root.screen == "main" && root.can-create && event.modifiers.control && (event.text == "n" || event.text == "N")) {
+                root.new-patient();
                 return accept;
             }
             return reject;
@@ -115,6 +124,10 @@ export component AppWindow inherits Window {
             idle-minutes <=> root.idle-minutes;
             data-dir: root.data-dir;
             version: root.version;
+            can-create: root.can-create;
+            can-edit: root.can-edit;
+            show-patients => { root.show-patients(); }
+            new-patient => { root.new-patient(); }
             lock => { root.lock(); }
             backup-now => { root.backup-now(); }
             test-restore => { root.test-restore(); }

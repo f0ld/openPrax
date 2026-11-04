@@ -1,5 +1,6 @@
 import { Button, GroupBox, Slider, SpinBox, Switch, ScrollView, Palette } from "std-widgets.slint";
 import { Heading, Hint, ErrorText } from "widgets.slint";
+import { PatientsPage, PatientFormPage, CardPage } from "patients.slint";
 
 export struct BackupInfo {
     last-backup: string,
@@ -45,7 +46,7 @@ component StartPage inherits ScrollView {
         spacing: 16px;
         alignment: start;
         Heading { text: "Guten Tag, " + root.user-name; }
-        Hint { text: "Die Karteikarte mit Patientensuche folgt in Version 0.1. Diese Vorabversion enthält die verschlüsselte Datenhaltung, Benutzer und die Datensicherung."; }
+        Hint { text: "Vorabversion: Patientensuche und Karteikarte mit Schnelleintrag sind verfügbar. Bitte nur mit Testdaten arbeiten."; }
         GroupBox {
             title: "Datensicherung";
             VerticalLayout {
@@ -146,6 +147,10 @@ export component Shell inherits Rectangle {
     in-out property <int> idle-minutes;
     in property <string> data-dir;
     in property <string> version;
+    in property <bool> can-create;
+    in property <bool> can-edit;
+    callback show-patients();
+    callback new-patient();
     callback lock();
     callback backup-now();
     callback test-restore();
@@ -170,7 +175,11 @@ export component Shell inherits Rectangle {
                 spacing: 4px;
                 alignment: start;
                 NavButton { text: "Start"; active: root.page == "start"; clicked => { root.page = "start"; } }
-                NavButton { text: "Patienten (ab 0.1)"; enabled: false; }
+                NavButton {
+                    text: "Patienten";
+                    active: root.page == "patients" || root.page == "card" || root.page == "patient-form";
+                    clicked => { root.show-patients(); }
+                }
                 NavButton { text: "Einstellungen"; active: root.page == "settings"; clicked => { root.page = "settings"; } }
             }
             Rectangle {
@@ -184,6 +193,12 @@ export component Shell inherits Rectangle {
                 backup-now => { root.backup-now(); }
                 test-restore => { root.test-restore(); }
             }
+            if root.page == "patients": PatientsPage {
+                can-create: root.can-create;
+                new-patient => { root.new-patient(); }
+            }
+            if root.page == "patient-form": PatientFormPage { }
+            if root.page == "card": CardPage { can-edit: root.can-edit; }
             if root.page == "settings": SettingsPage {
                 dark <=> root.dark;
                 font-scale <=> root.font-scale;

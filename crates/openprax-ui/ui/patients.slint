@@ -1,0 +1,331 @@
+import { Button, LineEdit, ListView, ComboBox, TextEdit, ScrollView, Palette } from "std-widgets.slint";
+import { Field, Heading, Hint, ErrorText } from "widgets.slint";
+
+export struct PatientRow {
+    id: string,
+    no: string,
+    name: string,
+    birth: string,
+    city: string,
+}
+
+export struct EntryRow {
+    id: string,
+    kind: string,
+    date: string,
+    author: string,
+    body: string,
+    changed: string,
+}
+
+export struct PatientForm {
+    surname: string,
+    given: string,
+    birth: string,
+    sex: int,
+    street: string,
+    postcode: string,
+    city: string,
+    phone: string,
+    email: string,
+    insurance: int,
+    insurer: string,
+    warnings: string,
+    notes: string,
+    reason: string,
+}
+
+/// Shared state of the patient screens; Rust reads and writes it directly.
+export global Patients {
+    // List (P2-05)
+    in-out property <string> query;
+    in-out property <[PatientRow]> rows;
+    in-out property <int> selected;
+    in-out property <string> status;
+    callback search(string);
+    callback open(int);
+
+    // Form (new or edit)
+    in-out property <bool> editing;
+    in-out property <PatientForm> form;
+    in-out property <string> form-error;
+    in-out property <[string]> duplicates;
+    callback save-form(bool);
+    callback cancel-form();
+    callback edit();
+
+    // Card (P2-06..P2-08)
+    in-out property <string> card-name;
+    in-out property <string> card-facts;
+    in-out property <string> card-warnings;
+    in-out property <[string]> card-master;
+    in-out property <[EntryRow]> entries;
+    in-out property <bool> clinical-allowed;
+    in-out property <bool> more-entries;
+    in-out property <string> quick-text;
+    in-out property <string> card-error;
+    in-out property <int> scroll-request;
+    callback save-quick-entry();
+    callback load-older();
+    callback back();
+
+    // Pickers
+    out property <[string]> sex-labels: ["–", "weiblich", "männlich", "divers", "ohne Angabe"];
+    out property <[string]> insurance-labels: ["Privat versichert", "Beihilfe", "Gesetzlich + Zusatzversicherung", "Selbstzahler", "Andere"];
+}
+
+export component PatientsPage inherits FocusScope {
+    in property <bool> can-create;
+    callback new-patient();
+
+    init => { search.focus(); }
+    capture-key-pressed(event) => {
+        if (event.text == Key.DownArrow) {
+            Patients.selected = min(Patients.selected + 1, Patients.rows.length - 1);
+            root.keep-visible();
+            return accept;
+        }
+        if (event.text == Key.UpArrow) {
+            Patients.selected = max(Patients.selected - 1, 0);
+            root.keep-visible();
+            return accept;
+        }
+        if (event.text == Key.Return && Patients.rows.length > 0) {
+            Patients.open(Patients.selected);
+            return accept;
+        }
+        return reject;
+    }
+
+    /// Scrolls the list so the selected row is visible.
+    function keep-visible() {
+        if (Patients.selected * 44px < -list.content-y) {
+            list.content-y = -(Patients.selected * 44px);
+        }
+        if (Patients.selected * 44px + 44px > -list.content-y + list.visible-height) {
+            list.content-y = -(Patients.selected * 44px + 44px - list.visible-height);
+        }
+    }
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 10px;
+            search := LineEdit {
+                text <=> Patients.query;
+                placeholder-text: "Name, Geburtsdatum (12.03.1980 / 1980), #Nummer oder Telefon";
+                accessible-label: "Patientensuche";
+                edited(text) => { Patients.search(text); }
+            }
+            if root.can-create: Button {
+                text: "Neuer Patient (Strg+N)";
+                clicked => { root.new-patient(); }
+            }
+        }
+        Hint { text: Patients.status; }
+        list := ListView {
+            for row[i] in Patients.rows: Rectangle {
+                height: 44px;
+                background: i == Patients.selected ? Palette.accent-background.with-alpha(0.18) : area.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
+                border-radius: 4px;
+                accessible-role: list-item;
+                accessible-label: row.name + ", geboren " + row.birth;
+                accessible-action-default => { Patients.open(i); }
+                area := TouchArea {
+                    clicked => { Patients.selected = i; Patients.open(i); }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 12px;
+                    Text { text: row.no; width: 4rem; color: Palette.foreground.with-alpha(0.6); vertical-alignment: center; }
+                    Text { text: row.name; font-weight: 600; vertical-alignment: center; }
+                    Text { text: row.birth; vertical-alignment: center; color: Palette.foreground.with-alpha(0.75); }
+                    Text { text: row.city; vertical-alignment: center; color: Palette.foreground.with-alpha(0.75); horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
+}
+
+component FormRow inherits HorizontalLayout {
+    spacing: 12px;
+}
+
+export component PatientFormPage inherits ScrollView {
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        alignment: start;
+        Heading { text: Patients.editing ? "Stammdaten bearbeiten" : "Neuer Patient"; }
+        Hint { text: "Pflichtfelder: Nachname, Vorname, Geburtsdatum. Alle Änderungen werden mit Datum gespeichert; frühere Stände bleiben erhalten."; }
+        FormRow {
+            Field { label: "Nachname *"; text <=> Patients.form.surname; }
+            Field { label: "Vorname(n) *"; text <=> Patients.form.given; }
+            Field { label: "Geburtsdatum * (TT.MM.JJJJ)"; text <=> Patients.form.birth; }
+        }
+        FormRow {
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Geschlecht"; }
+                ComboBox {
+                    model: Patients.sex-labels;
+                    current-index <=> Patients.form.sex;
+                    accessible-label: "Geschlecht";
+                }
+            }
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Versicherung"; }
+                ComboBox {
+                    model: Patients.insurance-labels;
+                    current-index <=> Patients.form.insurance;
+                    accessible-label: "Versicherung";
+                }
+            }
+            Field { label: "Versicherer"; text <=> Patients.form.insurer; }
+        }
+        FormRow {
+            Field { label: "Straße und Hausnummer"; text <=> Patients.form.street; }
+            Field { label: "PLZ"; text <=> Patients.form.postcode; }
+            Field { label: "Ort"; text <=> Patients.form.city; }
+        }
+        FormRow {
+            Field { label: "Telefon"; text <=> Patients.form.phone; }
+            Field { label: "E-Mail"; text <=> Patients.form.email; }
+        }
+        Field { label: "Warnhinweise (Allergien, Unverträglichkeiten)"; text <=> Patients.form.warnings; }
+        Field { label: "Notizen"; text <=> Patients.form.notes; }
+        if Patients.editing: Field { label: "Grund der Änderung (optional)"; text <=> Patients.form.reason; }
+
+        if Patients.form-error != "": ErrorText { text: Patients.form-error; }
+        if Patients.duplicates.length > 0: VerticalLayout {
+            spacing: 4px;
+            ErrorText { text: "Mögliche Doppelanlage – diese Patienten haben denselben Namen und dasselbe Geburtsdatum:"; }
+            for d in Patients.duplicates: Text { text: "• " + d; }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: "Abbrechen"; clicked => { Patients.cancel-form(); } }
+            if Patients.duplicates.length > 0: Button {
+                text: "Trotzdem anlegen";
+                clicked => { Patients.save-form(true); }
+            }
+            Button {
+                text: Patients.editing ? "Speichern" : "Anlegen";
+                primary: true;
+                clicked => { Patients.save-form(false); }
+            }
+        }
+    }
+}
+
+export component CardPage inherits FocusScope {
+    in property <bool> can-edit;
+    capture-key-pressed(event) => {
+        if (event.text == Key.Escape) {
+            Patients.back();
+            return accept;
+        }
+        if (event.modifiers.control && event.text == Key.Return) {
+            Patients.save-quick-entry();
+            return accept;
+        }
+        return reject;
+    }
+    function scroll-to-end() {
+        timeline.content-y = min(0px, timeline.visible-height - timeline.content-height);
+    }
+    changed scroll-request => { root.scroll-to-end(); }
+    property <int> scroll-request: Patients.scroll-request;
+
+    VerticalLayout {
+        // Header (spec 7.1 screen 5)
+        Rectangle {
+            background: Palette.alternate-background;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 12px;
+                Button { text: "← Liste (Esc)"; horizontal-stretch: 0; clicked => { Patients.back(); } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text { text: Patients.card-name; font-size: 1.3rem; font-weight: 700; }
+                    Hint { text: Patients.card-facts; }
+                }
+            }
+        }
+        if Patients.card-warnings != "": Rectangle {
+            background: Palette.color-scheme == ColorScheme.dark ? #5c1a1a : #fde2e1;
+            accessible-role: text;
+            accessible-label: "Warnhinweis: " + Patients.card-warnings;
+            HorizontalLayout {
+                padding: 8px;
+                Text {
+                    text: "⚠ " + Patients.card-warnings;
+                    font-weight: 700;
+                    color: Palette.color-scheme == ColorScheme.dark ? #ffb4ab : #8c1d18;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        HorizontalLayout {
+            // Left column: master data
+            ScrollView {
+                width: 17rem;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+                    alignment: start;
+                    Text { text: "Stammdaten"; font-weight: 700; }
+                    for line in Patients.card-master: Text { text: line; wrap: word-wrap; }
+                    if root.can-edit: Button { text: "Bearbeiten"; clicked => { Patients.edit(); } }
+                }
+            }
+            Rectangle { width: 1px; background: Palette.border; }
+            // Centre: timeline + quick entry
+            VerticalLayout {
+                padding: 8px;
+                spacing: 8px;
+                if !Patients.clinical-allowed: Hint {
+                    text: "Medizinische Einträge sind für Ihre Rolle nicht sichtbar.";
+                }
+                if Patients.more-entries: Button { text: "Ältere Einträge laden"; clicked => { Patients.load-older(); } }
+                timeline := ListView {
+                    for e in Patients.entries: Rectangle {
+                        accessible-role: list-item;
+                        accessible-label: e.date + ", " + e.kind + ": " + e.body;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 2px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: e.date; color: Palette.foreground.with-alpha(0.7); }
+                                Text { text: e.kind; font-weight: 700; color: Palette.color-scheme == ColorScheme.dark ? #8ecae6 : #1d4e6e; }
+                                Text { text: e.author; color: Palette.foreground.with-alpha(0.7); horizontal-stretch: 1; }
+                            }
+                            Text { text: e.body; wrap: word-wrap; }
+                            if e.changed != "": Hint { text: e.changed; font-size: 0.85rem; }
+                        }
+                    }
+                }
+                if Patients.card-error != "": ErrorText { text: Patients.card-error; }
+                if Patients.clinical-allowed: HorizontalLayout {
+                    spacing: 8px;
+                    TextEdit {
+                        height: 5.5rem;
+                        text <=> Patients.quick-text;
+                        placeholder-text: "Neuer Eintrag – A: Anamnese, B: Befund, D: Diagnose, T: Therapie; ohne Präfix: Verlauf. Strg+Enter speichert.";
+                        accessible-label: "Neuer Eintrag";
+                        wrap: word-wrap;
+                    }
+                    VerticalLayout {
+                        alignment: end;
+                        Button { text: "Speichern\n(Strg+Enter)"; primary: true; clicked => { Patients.save-quick-entry(); } }
+                    }
+                }
+            }
+        }
+    }
+}

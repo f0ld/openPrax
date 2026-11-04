@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use crate::AppWindow;
+use crate::{AppWindow, Patients};
 
 fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
@@ -29,6 +29,7 @@ fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     println!("demo: {}", path.display());
 }
 
+#[allow(clippy::too_many_lines)] // a linear script of UI steps
 pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
     let dir = PathBuf::from(std::env::var_os("OPENPRAX_DEMO_DIR")?);
     std::fs::create_dir_all(&dir).ok()?;
@@ -105,7 +106,81 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 15 => {
                     snapshot(&ui, &dir, "11-wieder-entsperrt");
-                    println!("demo: screen={} done", ui.get_screen());
+                    ui.set_dark(false);
+                    ui.set_font_scale(1.0);
+                    ui.invoke_settings_changed();
+                    ui.invoke_new_patient();
+                }
+                16 => {
+                    let p = ui.global::<Patients>();
+                    let mut f = p.get_form();
+                    f.surname = "Müller".into();
+                    f.given = "Anna Maria".into();
+                    f.birth = "12.03.1980".into();
+                    f.sex = 1;
+                    f.insurance = 0;
+                    f.insurer = "Debeka".into();
+                    f.street = "Lindenstraße 4".into();
+                    f.postcode = "79098".into();
+                    f.city = "Freiburg".into();
+                    f.phone = "0761 123456".into();
+                    f.warnings = "Allergie: Pflaster, Nickel".into();
+                    p.set_form(f);
+                    snapshot(&ui, &dir, "12-neuer-patient");
+                    p.invoke_save_form(false);
+                }
+                17 => {
+                    let p = ui.global::<Patients>();
+                    for text in [
+                        "A: Seit drei Wochen zunehmende Erschöpfung, Einschlafen erschwert.",
+                        "B: RR 125/80 mmHg, Puls 72/min. Zunge belegt.",
+                        "D: Ein- und Durchschlafstörungen",
+                        "T: Akupunktur, 8 Nadeln, 20 Minuten.",
+                        "Patientin verträgt die Behandlung gut. Termin in zwei Wochen.",
+                    ] {
+                        p.set_quick_text(text.into());
+                        p.invoke_save_quick_entry();
+                    }
+                }
+                18 => snapshot(&ui, &dir, "13-karteikarte"),
+                19 => {
+                    ui.invoke_new_patient();
+                    let p = ui.global::<Patients>();
+                    let mut f = p.get_form();
+                    f.surname = "müller".into();
+                    f.given = "Anna".into();
+                    f.birth = "12.03.1980".into();
+                    p.set_form(f);
+                    p.invoke_save_form(false);
+                }
+                20 => snapshot(&ui, &dir, "14-doppelanlage"),
+                21 => {
+                    let p = ui.global::<Patients>();
+                    p.invoke_cancel_form();
+                    for (s, g, b) in [
+                        ("Weiß", "Hannah", "01.07.1992"),
+                        ("von Weizsäcker", "Clara", "23.11.1955"),
+                        ("Öztürk", "Mehmet", "05.05.1975"),
+                    ] {
+                        ui.invoke_new_patient();
+                        let mut f = p.get_form();
+                        f.surname = s.into();
+                        f.given = g.into();
+                        f.birth = b.into();
+                        p.set_form(f);
+                        p.invoke_save_form(false);
+                    }
+                    ui.invoke_show_patients();
+                    p.set_query("wei".into());
+                    p.invoke_search("wei".into());
+                }
+                22 => snapshot(&ui, &dir, "15-suche-wei"),
+                23 => {
+                    println!(
+                        "demo: screen={} page={} done",
+                        ui.get_screen(),
+                        ui.get_page()
+                    );
                     let _ = slint::quit_event_loop();
                 }
                 _ => {}

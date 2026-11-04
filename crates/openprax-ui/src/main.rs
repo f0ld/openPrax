@@ -10,6 +10,7 @@
 mod config;
 #[cfg(feature = "demo")]
 mod demo;
+mod patients_ui;
 mod wizard;
 
 /// Code generated from `ui/*.slint`. The only place `unsafe` is allowed.
@@ -39,12 +40,12 @@ use slint::ComponentHandle;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
-pub use crate::ui::{AppWindow, BackupInfo};
+pub use crate::ui::{AppWindow, BackupInfo, EntryRow, PatientForm, PatientRow, Patients};
 
 /// How often the idle check runs.
 const IDLE_CHECK: Duration = Duration::from_secs(2);
 
-enum Phase {
+pub(crate) enum Phase {
     Setup,
     Locked,
     Unlocked(Box<Session>),
@@ -52,10 +53,11 @@ enum Phase {
     Busy,
 }
 
-struct App {
+pub(crate) struct App {
     config: Config,
     config_path: PathBuf,
-    phase: Phase,
+    pub(crate) phase: Phase,
+    pub(crate) patients: patients_ui::PatientScreens,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
     /// Lock as soon as the running background task returns the session.
@@ -71,7 +73,7 @@ thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
 
-fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> R {
+pub(crate) fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> R {
     APP.with(|a| f(a.borrow_mut().as_mut().expect("app initialised")))
 }
 
@@ -132,6 +134,7 @@ fn main() -> Result<()> {
             config,
             config_path,
             phase,
+            patients: patients_ui::PatientScreens::default(),
             pending_recovery: None,
             lock_requested: false,
             last_input: Instant::now(),
@@ -141,6 +144,7 @@ fn main() -> Result<()> {
     });
 
     wire_callbacks(&ui);
+    patients_ui::wire(&ui);
     let _idle_timer = start_idle_timer(&ui);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     ui.window().on_winit_window_event(|_, event| {
@@ -408,6 +412,11 @@ fn enter_main(ui: &AppWindow) {
     let Some((name, role, practice)) = info else {
         return;
     };
+    with_app(|app| {
+        if let Phase::Unlocked(s) = &app.phase {
+            patients_ui::on_unlocked(ui, s);
+        }
+    });
     ui.set_user_name(name.into());
     ui.set_user_role(role.into());
     with_app(|app| {
@@ -445,6 +454,7 @@ fn lock(ui: &AppWindow) {
         },
     );
     if locked {
+        patients_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());

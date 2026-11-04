@@ -6,6 +6,13 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Patientenliste mit Suche beim Tippen, Pfeiltasten und Enter; „Neuer Patient“
+  (Strg+N) mit Warnung vor Doppelanlagen; Stammdaten bearbeiten mit Grund.
+- Karteikarte: Kopfzeile mit Alter, Geburtsdatum, Versicherung und rotem
+  Warnhinweis (Allergien), Stammdaten links, Zeitstrahl mit neuestem Eintrag
+  unten, Schnelleintrag mit Strg+Enter (A: Anamnese, B: Befund, D: Diagnose,
+  T: Therapie, ohne Präfix Verlauf), ältere Einträge nachladbar, Esc zurück.
+  Empfang und Abrechnung sehen keine medizinischen Einträge.
 - Patientenstammdaten mit vollständiger Änderungshistorie: jede Änderung wird als
   neue Version gespeichert, frühere Stände bleiben lesbar. Warnung bei möglichen
   Doppelanlagen (gleicher Name und Geburtsdatum).
