@@ -1,0 +1,120 @@
+//! User roles and their permissions (spec 6.1, REQ-DS-2).
+
+use std::fmt;
+use std::str::FromStr;
+
+use serde::{Deserialize, Serialize};
+
+/// The four roles of a practice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Role {
+    /// Practice owner. Full access, including blocked records and deletion.
+    Inhaber,
+    /// Practitioner. Reads and writes clinical records.
+    Therapeut,
+    /// Reception. Master data and appointments, no clinical entries.
+    Empfang,
+    /// Billing. Master data and invoices, no clinical entries.
+    Abrechnung,
+}
+
+/// An action that needs authorization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Permission {
+    ManageUsers,
+    ManagePractice,
+    ReadMasterData,
+    WriteMasterData,
+    ReadClinical,
+    WriteClinical,
+    ExportRecords,
+    /// Read records in state *Gesperrt* (spec 6.3).
+    ReadBlocked,
+    /// Confirm deletion of records past retention (spec 6.3).
+    DeleteRecords,
+    ViewAccessLog,
+    RunBackup,
+    Billing,
+}
+
+impl Role {
+    pub const ALL: [Role; 4] = [Role::Inhaber, Role::Therapeut, Role::Empfang, Role::Abrechnung];
+
+    #[must_use]
+    pub fn allows(self, permission: Permission) -> bool {
+        use Permission as P;
+        match self {
+            Role::Inhaber => true,
+            Role::Therapeut => matches!(
+                permission,
+                P::ReadMasterData
+                    | P::WriteMasterData
+                    | P::ReadClinical
+                    | P::WriteClinical
+                    | P::ExportRecords
+                    | P::RunBackup
+            ),
+            Role::Empfang => matches!(permission, P::ReadMasterData | P::WriteMasterData),
+            Role::Abrechnung => {
+                matches!(permission, P::ReadMasterData | P::WriteMasterData | P::Billing)
+            }
+        }
+    }
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Role::Inhaber => "Inhaber",
+            Role::Therapeut => "Therapeut",
+            Role::Empfang => "Empfang",
+            Role::Abrechnung => "Abrechnung",
+        }
+    }
+}
+
+impl fmt::Display for Role {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("unknown role: {0}")]
+pub struct UnknownRole(String);
+
+impl FromStr for Role {
+    type Err = UnknownRole;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Role::ALL
+            .into_iter()
+            .find(|r| r.as_str() == s)
+            .ok_or_else(|| UnknownRole(s.to_owned()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_inhaber_reads_blocked_records() {
+        for role in Role::ALL {
+            assert_eq!(role.allows(Permission::ReadBlocked), role == Role::Inhaber);
+            assert_eq!(role.allows(Permission::DeleteRecords), role == Role::Inhaber);
+        }
+    }
+
+    #[test]
+    fn reception_cannot_read_clinical_data() {
+        assert!(!Role::Empfang.allows(Permission::ReadClinical));
+        assert!(!Role::Abrechnung.allows(Permission::ReadClinical));
+    }
+
+    #[test]
+    fn role_round_trips() {
+        for role in Role::ALL {
+            assert_eq!(role.as_str().parse::<Role>().unwrap(), role);
+        }
+    }
+}

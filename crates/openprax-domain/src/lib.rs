@@ -1,0 +1,14 @@
+//! Domain model of openPrax.
+//!
+//! This crate holds entities, value objects and business rules. It performs no
+//! I/O and depends on no other openPrax crate, so every rule can be tested in
+//! isolation.
+
+pub mod ids;
+pub mod money;
+pub mod retention;
+pub mod role;
+
+pub use ids::{PatientId, UserId};
+pub use money::Cents;
+pub use role::{Permission, Role};

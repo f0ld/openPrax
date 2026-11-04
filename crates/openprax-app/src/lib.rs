@@ -1,0 +1,9 @@
+//! Application services: the use cases the UI and CLI call. Every operation
+//! runs inside a [`Session`] and checks the user's permissions here, so no
+//! front end can bypass them.
+
+mod session;
+
+pub use openprax_store::users::User;
+pub use openprax_store::{DataDir, PracticeInfo};
+pub use session::{AppError, Session, SetupRequest, setup_practice};

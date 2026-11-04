@@ -1,0 +1,15 @@
+[package]
+name = "openprax-ui"
+description = "openPrax desktop UI. Framework decided by ADR-001 (Slint vs. Tauri spike, P0-05/06)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openprax-app.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,56 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+# default-members
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/f0ld/openPrax"
+authors = ["openPrax contributors"]
+publish = false
+
+[workspace.dependencies]
+openprax-domain = { path = "crates/openprax-domain" }
+openprax-crypto = { path = "crates/openprax-crypto" }
+openprax-store = { path = "crates/openprax-store" }
+openprax-docs = { path = "crates/openprax-docs" }
+openprax-catalogs = { path = "crates/openprax-catalogs" }
+openprax-app = { path = "crates/openprax-app" }
+
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v7", "serde"] }
+jiff = { version = "0.2", features = ["serde"] }
+sha2 = "0.11"
+hex = { version = "0.4", features = ["serde"] }
+getrandom = "0.3"
+zeroize = { version = "1", features = ["derive"] }
+argon2 = "0.6"
+chacha20poly1305 = "0.11"
+age = "0.12"
+rusqlite = { version = "0.41", features = ["bundled-sqlcipher", "backup"] }
+clap = { version = "4", features = ["derive", "env"] }
+proptest = "1"
+tempfile = "3"
+rpassword = "7"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

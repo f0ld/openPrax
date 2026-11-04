@@ -1,1 +1,74 @@
 # openPrax
+
+Freie Praxisverwaltung für Heilpraktiker — lokal, verschlüsselt, quelloffen (GPL-3.0-or-later).
+
+> **Status: frühe Entwicklung (0.0.x).** Noch nicht für echte Patientendaten geeignet.
+> Versionen vor 0.2 sind ausdrücklich nur für synthetische Testdaten gedacht.
+
+## Zweckbestimmung (intended purpose)
+
+openPrax dient ausschließlich der **Verwaltung, Dokumentation und Abrechnung** in
+Heilpraktikerpraxen. Die Software berechnet oder schlägt keine Diagnosen, Dosierungen,
+Wechselwirkungen oder Therapien vor und ist kein Medizinprodukt im Sinne der
+Verordnung (EU) 2017/745 (REQ-MDR-1, REQ-MDR-2).
+
+openPrax is free practice-management software for German Heilpraktiker. It is
+intended for administration, documentation and billing only. It does not compute
+or suggest diagnoses, doses, interactions or therapies and is not a medical device
+under EU MDR 2017/745.
+
+## Principles
+
+1. **Local-first and private by default.** All data stays in one encrypted file on the practice computer. No cloud, no telemetry.
+2. **Compliance built in.** Retention, tamper-evident history and GoBD numbering are enforced by the data layer.
+3. **Fast and keyboard-driven.**
+4. **German first.** UI and documents are German; code and issues are English.
+5. **Your data is yours.** Open formats, full export, documented schema.
+
+The full specification and roadmap is in
+[`openPrax — Technical Specification & Development Roadmap.md`](openPrax%20—%20Technical%20Specification%20&%20Development%20Roadmap.md).
+
+## Building
+
+Requires Rust 1.89 or newer and a C compiler. Development builds link the system
+OpenSSL (`libcrypto`) for SQLCipher; on Fedora install `openssl-devel`, on Debian/Ubuntu
+`libssl-dev`. Release builds can compile OpenSSL from source instead:
+`cargo build --release --features openprax-store/vendored-openssl` (needs Perl with
+`FindBin` and `IPC::Cmd`).
+
+```sh
+cargo test --workspace
+cargo run -p openprax-cli -- --help
+```
+
+### Try the admin CLI
+
+```sh
+export OPENPRAX_DIR=/tmp/praxis-demo
+cargo run -p openprax-cli -- init --praxis "Naturheilpraxis Demo" --inhaber "Erika Mustermann" --login erika
+cargo run -p openprax-cli -- verify --login erika
+cargo run -p openprax-cli -- backup --login erika
+```
+
+## Workspace
+
+| Crate | Responsibility |
+| --- | --- |
+| `openprax-domain` | Entities, value objects, retention and permission rules. No I/O. |
+| `openprax-crypto` | Master key, Argon2id key wrapping, recovery key, blob sealing |
+| `openprax-store` | SQLCipher database, migrations, audit hash chain, key slots |
+| `openprax-docs` | PDF rendering (Typst) — Phase 2 |
+| `openprax-catalogs` | ICD-10-GM, GebüH, Textbausteine — Phase 2 |
+| `openprax-app` | Use cases, session, permissions |
+| `openprax-ui` | Desktop UI — framework decided by ADR-001 |
+| `openprax-cli` | Admin CLI: init, verify, backup, migrate |
+| `xtask` | Build and developer tooling |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
+
+## Licence
+
+GPL-3.0-or-later. See [LICENSE](LICENSE). openPrax comes with no warranty.
+openPrax is independent and not affiliated with any other practice-software vendor.

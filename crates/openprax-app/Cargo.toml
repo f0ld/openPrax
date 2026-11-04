@@ -1,0 +1,22 @@
+[package]
+name = "openprax-app"
+description = "openPrax application services: use cases, session, permissions."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openprax-domain.workspace = true
+openprax-crypto.workspace = true
+openprax-store.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

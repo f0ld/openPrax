@@ -1,0 +1,47 @@
+# Glossary (P0-07)
+
+German domain terms and their English names in code. UI text uses the German term;
+identifiers, issues and docs use the English one.
+
+| German (UI / law) | English (code) | Notes |
+| --- | --- | --- |
+| Praxis | `practice` | One practice = one data directory |
+| Inhaber/in | `Role::Inhaber` | Practice owner; role names stay German in code |
+| Therapeut/in | `Role::Therapeut` | |
+| Empfang | `Role::Empfang` | Reception |
+| Abrechnung | `Role::Abrechnung` | Billing staff |
+| Patient/in | `patient` | Stable identity; master data in `patient_version` |
+| Stammdaten | master data, `patient_version` | Versioned, append-only |
+| Karteikarte | `PatientRecord` | UI term for the record |
+| Behandlungsakte | treatment record, `RecordClass::TreatmentRecord` | Legal term since 6 Feb 2026 (§ 630f BGB) |
+| Eintrag | `Entry` / `entry` | One documented item on the Karteikarte |
+| Eintragsart | `EntryKind` | Anamnese, Befund, Diagnose, Therapie, Verlauf, … |
+| Korrektur / Änderung | correction, new `entry_version` | Never overwrites (REQ-DOC-2) |
+| Behandlungsfall | `treatment_case` | Optional episode grouping |
+| Behandlungsende | `treatment_end` | Starts the 10-year retention period |
+| Aufbewahrungsfrist | retention period, `RetentionRule` | Data, not code |
+| Aufbewahrungsstatus | `RetentionState` | Aktiv, Abgeschlossen, Gesperrt, Löschbar, Gelöscht |
+| Sperrung | blocking, `RetentionState::Gesperrt` | Restricted processing (Art. 18/17 DSGVO) |
+| Löschung | purge, `Op::Purge` | Only after retention ends; leaves a tombstone |
+| Aufklärung | `EntryKind::Aufklaerung` | Informed-consent talk (§ 630e BGB) |
+| Einwilligung | `consent` | |
+| Anhang | `attachment` | Encrypted blob, named by SHA-256 |
+| Textbaustein | `snippet` | `#shortcut` expansion |
+| Zugriffsprotokoll | `access_log` | Who opened or exported what (REQ-DS-2) |
+| Änderungsprotokoll | audit log, `audit_event` | Hash chain (spec 6.2) |
+| Kettenkopf | chain head | Newest audit hash; keep a copy outside the DB |
+| Notfallschlüssel | recovery key, `RecoveryKey` | Printed once at setup |
+| Hauptschlüssel | master key, `MasterKey` | Encrypts all data |
+| Schlüsselfach | key slot, `KeySlot` | Master key wrapped by a password or recovery key |
+| Sicherung | backup | |
+| Wiederherstellung | restore | |
+| Rechnung | `Invoice` | Phase 4 |
+| Storno | cancellation, `Cancellation` | Phase 4 (REQ-GOBD-1) |
+| Leistung | service, `Service` | Phase 4 |
+| GebüH | `gebueh` | Gebührenverzeichnis für Heilpraktiker |
+| Mahnung | dunning letter, `Dunning` | Phase 4 |
+| Termin | `Appointment` | Phase 5 |
+| Rezept | `Prescription` | Phase 6 |
+| Kassenbuch | cash book | Phase 7 |
+| EÜR | `Eur` (Einnahmen-Überschuss-Rechnung) | Phase 7 |
+| Verfahrensdokumentation | procedure documentation | GoBD template (REQ-GOBD-5) |

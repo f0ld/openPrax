@@ -1,0 +1,16 @@
+[package]
+name = "openprax-catalogs"
+description = "openPrax catalogues: ICD-10-GM importer, GebüH data, Textbausteine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openprax-domain.workspace = true
+openprax-store.workspace = true
+
+[lints]
+workspace = true

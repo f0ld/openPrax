@@ -1,0 +1,15 @@
+[package]
+name = "openprax-docs"
+description = "openPrax PDF rendering of records, invoices and letters (Typst templates)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openprax-domain.workspace = true
+
+[lints]
+workspace = true
