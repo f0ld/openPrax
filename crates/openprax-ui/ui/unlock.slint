@@ -1,0 +1,38 @@
+import { Button } from "std-widgets.slint";
+import { Field, Heading, Hint, ErrorText } from "widgets.slint";
+
+/// Unlock screen (spec 7.1, screen 2).
+export component UnlockScreen inherits Rectangle {
+    in property <string> practice-name;
+    in-out property <string> login;
+    in-out property <string> password;
+    in property <string> error;
+    in property <bool> busy;
+    callback unlock();
+
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            width: min(380px, root.width - 48px);
+            spacing: 14px;
+            Heading { text: "openPrax"; horizontal-alignment: center; }
+            Hint { text: root.practice-name; horizontal-alignment: center; }
+            login-field := Field { label: "Anmeldename"; text <=> root.login; enabled: !root.busy; }
+            Field {
+                label: "Passwort";
+                text <=> root.password;
+                password: true;
+                enabled: !root.busy;
+                accepted => { root.unlock(); }
+            }
+            if root.error != "": ErrorText { text: root.error; }
+            Button {
+                text: root.busy ? "Wird entsperrt …" : "Entsperren";
+                primary: true;
+                enabled: !root.busy;
+                clicked => { root.unlock(); }
+            }
+        }
+    }
+}

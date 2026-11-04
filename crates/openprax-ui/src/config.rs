@@ -1,0 +1,106 @@
+//! Per-machine settings. Contains no patient data: paths and display
+//! preferences only. Stored as JSON in the OS config directory, or at
+//! `OPENPRAX_CONFIG` if set (used by tests and portable installs).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub data_dir: PathBuf,
+    pub backup_dir: PathBuf,
+    pub dark: bool,
+    pub font_scale: f32,
+    pub idle_minutes: u32,
+    /// Set once the Inhaber has re-typed the recovery key (spec 7.1).
+    pub recovery_confirmed: bool,
+    /// Shown on the unlock screen, before the database can be read.
+    pub practice_name: String,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let data = directories::ProjectDirs::from("org", "openprax", "openPrax").map_or_else(
+            || PathBuf::from("openprax-daten"),
+            |d| d.data_dir().to_owned(),
+        );
+        Self {
+            data_dir: data.join("praxis"),
+            backup_dir: data.join("sicherungen"),
+            dark: false,
+            font_scale: 1.0,
+            idle_minutes: 5,
+            recovery_confirmed: false,
+            practice_name: String::new(),
+        }
+    }
+}
+
+impl Config {
+    pub fn path() -> PathBuf {
+        if let Some(p) = std::env::var_os("OPENPRAX_CONFIG") {
+            return PathBuf::from(p);
+        }
+        directories::ProjectDirs::from("org", "openprax", "openPrax").map_or_else(
+            || PathBuf::from("openprax.json"),
+            |d| d.config_dir().join("config.json"),
+        )
+    }
+
+    /// Loads the config; a missing file gives the defaults.
+    pub fn load(path: &Path) -> Result<Self> {
+        match fs::read(path) {
+            Ok(data) => serde_json::from_slice(&data)
+                .with_context(|| format!("{} ist ungültig", path.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(e).with_context(|| format!("{} nicht lesbar", path.display())),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> Result<()> {
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        fs::rename(&tmp, path)?;
+        Ok(())
+    }
+
+    /// Font scale clamped to the supported 100–200 % (spec 4).
+    pub fn clamped_font_scale(&self) -> f32 {
+        self.font_scale.clamp(1.0, 2.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_file_gives_defaults_and_round_trips() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("sub/config.json");
+        let mut c = Config::load(&path).unwrap();
+        assert_eq!(c, Config::default());
+        c.dark = true;
+        c.font_scale = 1.5;
+        c.save(&path).unwrap();
+        assert_eq!(Config::load(&path).unwrap(), c);
+    }
+
+    #[test]
+    fn partial_file_keeps_defaults() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("c.json");
+        fs::write(&path, br#"{"dark": true, "font_scale": 9.0}"#).unwrap();
+        let c = Config::load(&path).unwrap();
+        assert!(c.dark);
+        assert_eq!(c.idle_minutes, 5);
+        assert!((c.clamped_font_scale() - 2.0).abs() < f32::EPSILON);
+    }
+}

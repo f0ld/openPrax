@@ -1,0 +1,39 @@
+import { LineEdit, Palette } from "std-widgets.slint";
+
+export component Heading inherits Text {
+    font-size: 1.5rem;
+    font-weight: 700;
+    wrap: word-wrap;
+}
+
+export component Hint inherits Text {
+    color: Palette.foreground.with-alpha(0.7);
+    wrap: word-wrap;
+}
+
+/// Error and warning text. Both reds meet WCAG 2.2 AA (≥ 4.5:1) on their theme's background.
+export component ErrorText inherits Text {
+    color: Palette.color-scheme == ColorScheme.dark ? #ff8a80 : #b3261e;
+    wrap: word-wrap;
+    accessible-role: text;
+}
+
+/// Labelled text input.
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> password: false;
+    in property <bool> enabled: true;
+    in-out property <string> text;
+    callback accepted();
+    spacing: 4px;
+    Text { text: root.label; }
+    LineEdit {
+        text <=> root.text;
+        enabled: root.enabled;
+        placeholder-text: root.placeholder;
+        input-type: root.password ? InputType.password : InputType.text;
+        accessible-label: root.label;
+        accepted => { root.accepted(); }
+    }
+}

@@ -38,8 +38,14 @@ OpenSSL (`libcrypto`) for SQLCipher; on Fedora install `openssl-devel`, on Debia
 
 ```sh
 cargo test --workspace
+cargo run -p openprax-ui            # the desktop app (binary: openprax)
 cargo run -p openprax-cli -- --help
 ```
+
+To try the app without touching your real settings, point it at a throwaway
+config: `OPENPRAX_CONFIG=/tmp/op/config.json cargo run -p openprax-ui`. The
+`demo` feature walks through every screen and saves PNG snapshots:
+`OPENPRAX_CONFIG=/tmp/op/config.json OPENPRAX_DEMO_DIR=/tmp/op cargo run -p openprax-ui --features demo`.
 
 ### Try the admin CLI
 

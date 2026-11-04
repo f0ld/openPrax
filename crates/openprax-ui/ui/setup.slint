@@ -1,0 +1,127 @@
+import { Button, ScrollView } from "std-widgets.slint";
+import { Field, Heading, Hint, ErrorText } from "widgets.slint";
+
+/// First-run wizard (spec 7.1, screen 1). Step 4 is also shown after an unlock
+/// when the recovery key has not been confirmed yet.
+export component SetupWizard inherits Rectangle {
+    in-out property <int> step;
+    in-out property <string> practice-name;
+    in-out property <string> owner-name;
+    in-out property <string> address;
+    in-out property <string> tax-number;
+    in-out property <string> login;
+    in-out property <string> password;
+    in-out property <string> password2;
+    in-out property <string> data-dir;
+    in-out property <string> backup-dir;
+    in property <string> recovery-key;
+    in-out property <string> recovery-confirm;
+    in property <string> error;
+    in property <bool> busy;
+    callback next();
+    callback back();
+
+    ScrollView {
+        HorizontalLayout {
+            alignment: center;
+            padding: 24px;
+            VerticalLayout {
+                width: min(640px, root.width - 48px);
+                spacing: 14px;
+                alignment: start;
+
+                Hint { text: root.step < 4 ? "Einrichtung · Schritt " + (root.step + 1) + " von 4" : "Notfallschlüssel"; }
+
+                if root.step == 0: VerticalLayout {
+                    spacing: 12px;
+                    Heading { text: "Willkommen bei openPrax"; }
+                    Text {
+                        wrap: word-wrap;
+                        text: "openPrax verwaltet Ihre Praxis lokal auf diesem Rechner. Alle Daten werden verschlüsselt gespeichert und verlassen den Rechner nur, wenn Sie es ausdrücklich veranlassen.";
+                    }
+                    Hint {
+                        text: "Zweckbestimmung: openPrax dient ausschließlich der Verwaltung, Dokumentation und Abrechnung. Es schlägt keine Diagnosen, Dosierungen oder Therapien vor und ist kein Medizinprodukt.";
+                    }
+                    ErrorText {
+                        text: "Vorabversion: Bitte noch keine echten Patientendaten eingeben.";
+                    }
+                }
+
+                if root.step == 1: VerticalLayout {
+                    spacing: 12px;
+                    Heading { text: "Ihre Praxis"; }
+                    Field { label: "Name der Praxis *"; text <=> root.practice-name; placeholder: "Naturheilpraxis …"; }
+                    Field { label: "Inhaber/in *"; text <=> root.owner-name; placeholder: "Vorname Nachname"; }
+                    Field { label: "Anschrift"; text <=> root.address; placeholder: "Straße, PLZ Ort"; }
+                    Field { label: "Steuernummer"; text <=> root.tax-number; }
+                    Hint { text: "Die Angaben erscheinen später auf Rechnungen und Briefen und lassen sich jederzeit ändern."; }
+                }
+
+                if root.step == 2: VerticalLayout {
+                    spacing: 12px;
+                    Heading { text: "Ihr Benutzerkonto"; }
+                    Field { label: "Anmeldename *"; text <=> root.login; placeholder: "z. B. erika"; }
+                    Field { label: "Passwort * (mindestens 10 Zeichen)"; text <=> root.password; password: true; }
+                    Field { label: "Passwort wiederholen *"; text <=> root.password2; password: true; accepted => { root.next(); } }
+                    Hint { text: "Ihr Passwort schützt alle Praxisdaten. Wählen Sie einen langen Satz, den Sie sich gut merken können."; }
+                }
+
+                if root.step == 3: VerticalLayout {
+                    spacing: 12px;
+                    Heading { text: "Speicherorte"; }
+                    Field { label: "Datenverzeichnis"; text <=> root.data-dir; }
+                    Field { label: "Sicherungsziel (z. B. USB-Stick oder Netzlaufwerk)"; text <=> root.backup-dir; }
+                    Hint { text: "Sicherungen sind verschlüsselt. Bewahren Sie sie getrennt vom Praxisrechner auf."; }
+                }
+
+                if root.step == 4: VerticalLayout {
+                    spacing: 12px;
+                    Heading { text: "Ihr Notfallschlüssel"; }
+                    Text {
+                        wrap: word-wrap;
+                        text: "Mit diesem Schlüssel kommen Sie an Ihre Daten, wenn alle Passwörter verloren sind. Schreiben Sie ihn jetzt ab oder drucken Sie ihn aus und bewahren Sie ihn im Praxistresor auf.";
+                    }
+                    Rectangle {
+                        border-width: 2px;
+                        border-color: #22577a;
+                        border-radius: 6px;
+                        height: key-text.preferred-height + 24px;
+                        key-text := Text {
+                            text: root.recovery-key;
+                            font-size: 1.4rem;
+                            font-family: "monospace";
+                            horizontal-alignment: center;
+                            accessible-label: "Notfallschlüssel";
+                        }
+                    }
+                    ErrorText {
+                        text: "Ohne Passwort und ohne diesen Schlüssel sind die Daten unwiederbringlich verloren. Niemand – auch nicht das openPrax-Projekt – kann sie dann wiederherstellen.";
+                    }
+                    Field {
+                        label: "Zur Bestätigung den Schlüssel hier erneut eingeben";
+                        text <=> root.recovery-confirm;
+                        accepted => { root.next(); }
+                    }
+                }
+
+                if root.error != "": ErrorText { text: root.error; }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    if root.step > 0 && root.step < 4: Button {
+                        text: "Zurück";
+                        enabled: !root.busy;
+                        clicked => { root.back(); }
+                    }
+                    Button {
+                        text: root.busy ? "Bitte warten …" : root.step == 3 ? "Praxis einrichten" : root.step == 4 ? "Bestätigen" : "Weiter";
+                        primary: true;
+                        enabled: !root.busy;
+                        clicked => { root.next(); }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -6,6 +6,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Programmfenster: Einrichtungsassistent mit Notfallschlüssel (muss zur Bestätigung
+  abgetippt werden), Anmeldung, Startseite mit Datensicherung und
+  Wiederherstellungstest, Einstellungen (helles/dunkles Design, Schriftgröße
+  100–200 %, Sperrzeit). Automatische Sperre bei Inaktivität und mit Strg+L.
 - Verschlüsselte Praxisdatenbank (SQLCipher) mit Benutzerkonten und Rollen
   (Inhaber, Therapeut, Empfang, Abrechnung).
 - Notfallschlüssel zum Entsperren, falls alle Passwörter verloren sind.

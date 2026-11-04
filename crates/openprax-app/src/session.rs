@@ -19,7 +19,7 @@ pub enum AppError {
     Store(#[from] StoreError),
     #[error("Keine Berechtigung für diese Aktion")]
     Forbidden,
-    #[error("Benutzername oder Passwort falsch")]
+    #[error("Anmeldename oder Passwort falsch")]
     BadCredentials,
     #[error("Die Sitzung ist gesperrt")]
     Locked,
