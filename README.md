@@ -62,7 +62,7 @@ cargo run -p openprax-cli -- restore /media/usb/praxis-sicherung/openprax-…Z.o
 | `openprax-docs` | PDF rendering (Typst) — Phase 2 |
 | `openprax-catalogs` | ICD-10-GM, GebüH, Textbausteine — Phase 2 |
 | `openprax-app` | Use cases, session, permissions |
-| `openprax-ui` | Desktop UI — framework decided by ADR-001 |
+| `openprax-ui` | Desktop UI (Slint, ADR-001) |
 | `openprax-cli` | Admin CLI: init, verify, backup, migrate |
 | `xtask` | Build and developer tooling |
 

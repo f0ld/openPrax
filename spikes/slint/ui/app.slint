@@ -1,0 +1,77 @@
+import { LineEdit, ListView, VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+export struct PatientRow {
+    no: int,
+    name: string,
+    birth: string,
+    city: string,
+}
+
+export struct EntryRow {
+    kind: string,
+    date: string,
+    body: string,
+}
+
+export component AppWindow inherits Window {
+    title: "openPrax – Slint-Spike";
+    preferred-width: 1200px;
+    preferred-height: 800px;
+
+    in property <[PatientRow]> patients;
+    in property <[EntryRow]> entries;
+    in property <string> status;
+    in-out property <length> timeline-y <=> timeline.content-y;
+    out property <length> timeline-height: timeline.content-height;
+    callback search-changed(string);
+
+    public function focus-search() {
+        search.focus();
+    }
+
+    HorizontalBox {
+        VerticalBox {
+            width: 420px;
+            search := LineEdit {
+                placeholder-text: "Patient suchen (Name, Geburtsdatum, Nr.)";
+                accessible-label: "Patientensuche";
+                edited(text) => { root.search-changed(text); }
+            }
+            Text { text: root.status; color: #666; }
+            ListView {
+                for p in root.patients: Rectangle {
+                    height: 44px;
+                    accessible-role: list-item;
+                    accessible-label: p.name + ", geboren " + p.birth;
+                    HorizontalLayout {
+                        padding: 6px;
+                        spacing: 8px;
+                        Text { text: p.no; width: 50px; color: #888; vertical-alignment: center; }
+                        VerticalLayout {
+                            Text { text: p.name; font-weight: 600; }
+                            Text { text: p.birth + " · " + p.city; color: #666; font-size: 12px; }
+                        }
+                    }
+                }
+            }
+        }
+        VerticalBox {
+            Text { text: "Karteikarte (Zeitstrahl)"; font-size: 18px; font-weight: 700; }
+            timeline := ListView {
+                for e in root.entries: Rectangle {
+                    border-width: 0px;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 2px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: e.date; color: #666; }
+                            Text { text: e.kind; font-weight: 700; color: #22577a; }
+                        }
+                        Text { text: e.body; wrap: word-wrap; }
+                    }
+                }
+            }
+        }
+    }
+}

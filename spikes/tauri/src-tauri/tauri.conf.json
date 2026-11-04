@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "spike-tauri",
+  "version": "0.0.0",
+  "identifier": "org.openprax.spike-tauri",
+  "build": { "frontendDist": "../dist" },
+  "app": {
+    "windows": [{ "title": "openPrax – Tauri-Spike", "width": 1200, "height": 800 }],
+    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'" }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.png"] }
+}
