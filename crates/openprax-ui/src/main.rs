@@ -45,8 +45,8 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AppWindow, AttachmentRow, BackupInfo, ConsentRow, Consents, Dx, DxItem, EntryRow, HistoryRow,
-    IcdRow, PatientForm, PatientRow, Patients, SnippetRow, Snippets,
+    AppWindow, AttachmentRow, BackupInfo, ConsentRow, Consents, Dx, DxItem, EntryRow, FulltextRow,
+    HistoryRow, IcdRow, PatientForm, PatientRow, Patients, SnippetRow, Snippets,
 };
 
 /// How often the idle check runs.

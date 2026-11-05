@@ -373,3 +373,88 @@ fn consents_record_revoke_and_keep_history() {
     );
     assert!(fx.store.verify_chain(None).unwrap().is_ok());
 }
+
+fn hits(store: &Store, q: &str) -> Vec<openprax_store::fulltext::FulltextHit> {
+    store.fulltext_search(q, 10).unwrap()
+}
+
+#[test]
+fn fulltext_finds_compounds_umlauts_and_current_versions_only() {
+    let mut fx = setup();
+    let a = fx
+        .store
+        .add_entry(
+            fx.user,
+            fx.patient,
+            EntryKind::Anamnese,
+            "Seit Wochen Kopfschmerzen und Müdigkeit.",
+            None,
+        )
+        .unwrap();
+    fx.store
+        .add_entry(
+            fx.user,
+            fx.patient,
+            EntryKind::Therapie,
+            "Fußreflexzonenbehandlung, 30 Minuten.",
+            None,
+        )
+        .unwrap();
+    assert_eq!(hits(&fx.store, "schmerz").len(), 1, "compound word");
+    assert_eq!(
+        hits(&fx.store, "MUDIGKEIT")[0].entry_id,
+        a.id,
+        "umlaut and case folded"
+    );
+    assert_eq!(hits(&fx.store, "fussreflex").len(), 1, "ß folded to ss");
+    assert_eq!(
+        hits(&fx.store, "kopf müdig").len(),
+        1,
+        "all words must match"
+    );
+    assert!(hits(&fx.store, "kopf fuss").is_empty());
+    assert!(fx.store.fulltext_search("ab", 10).is_err(), "too short");
+    assert!(
+        hits(&fx.store, "schmerz")[0]
+            .snippet
+            .contains("Kopfschmerzen")
+    );
+
+    // Corrections replace the indexed text.
+    fx.store
+        .correct_entry(fx.user, a.id, "Seit Wochen Rückenschmerzen.", "")
+        .unwrap();
+    assert!(hits(&fx.store, "kopf").is_empty());
+    assert_eq!(hits(&fx.store, "rucken").len(), 1);
+
+    // Blocked records are not searchable.
+    fx.store
+        .set_blocked(fx.user, fx.patient, true, "Test")
+        .unwrap();
+    assert!(hits(&fx.store, "rucken").is_empty());
+    assert!(fx.store.verify_chain(None).unwrap().is_ok());
+}
+
+#[test]
+fn fulltext_index_can_be_rebuilt() {
+    let mut fx = setup();
+    fx.store
+        .add_entry(
+            fx.user,
+            fx.patient,
+            EntryKind::Verlauf,
+            "Besserung nach Akupunktur.",
+            None,
+        )
+        .unwrap();
+    drop(fx.store);
+    let conn = Connection::open(fx.dir.database()).unwrap();
+    conn.pragma_update(None, "key", fx.key.sqlcipher_key().as_str())
+        .unwrap();
+    conn.execute("DELETE FROM entry_fts", []).unwrap();
+    drop(conn);
+    let mut store = Store::open(&fx.dir, &fx.key).unwrap();
+    assert!(hits(&store, "akupunktur").is_empty());
+    assert_eq!(store.rebuild_fulltext_index().unwrap(), 1);
+    assert_eq!(hits(&store, "akupunktur").len(), 1);
+}

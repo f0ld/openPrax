@@ -1,6 +1,6 @@
 import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palette } from "std-widgets.slint";
 import { Heading, Hint, ErrorText } from "widgets.slint";
-import { PatientsPage, PatientFormPage, CardPage } from "patients.slint";
+import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.slint";
 import { SnippetSettings } from "snippets.slint";
 import { Patients } from "patients.slint";
 import { Dx, IcdImportSettings } from "diagnosis.slint";
@@ -205,6 +205,11 @@ export component Shell inherits Rectangle {
                     active: root.page == "patients" || root.page == "card" || root.page == "patient-form";
                     clicked => { root.show-patients(); }
                 }
+                if Patients.clinical-allowed: NavButton {
+                    text: "Volltextsuche";
+                    active: root.page == "fulltext";
+                    clicked => { root.page = "fulltext"; }
+                }
                 NavButton { text: "Einstellungen"; active: root.page == "settings"; clicked => { root.page = "settings"; } }
             }
             Rectangle {
@@ -223,6 +228,7 @@ export component Shell inherits Rectangle {
                 new-patient => { root.new-patient(); }
             }
             if root.page == "patient-form": PatientFormPage { }
+            if root.page == "fulltext": FulltextPage { }
             if root.page == "card": CardPage { can-edit: root.can-edit; can-correct: root.can-write-clinical; }
             if root.page == "settings": SettingsPage {
                 dark <=> root.dark;

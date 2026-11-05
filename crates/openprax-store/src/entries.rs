@@ -137,6 +137,7 @@ fn insert_version(
         &format!("{id}:{version}"),
         Op::Insert,
     )?;
+    crate::fulltext::index_entry(tx, id, body)?;
     Ok(())
 }
 
@@ -257,6 +258,28 @@ impl Store {
             .collect::<Result<_, _>>()?;
         rows.reverse();
         Ok(rows)
+    }
+
+    /// The entries from `from` (inclusive) to the newest, oldest first. Used
+    /// to open a card at a search hit.
+    pub fn timeline_since(
+        &self,
+        patient: PatientId,
+        from: EntryId,
+    ) -> Result<Vec<TimelineEntry>, StoreError> {
+        let Some(start) = self.entry(from)? else {
+            return Ok(Vec::new());
+        };
+        let mut stmt = self.conn().prepare_cached(&format!(
+            "{TIMELINE_SELECT} WHERE e.patient_id = ?1 AND (e.created_at > ?2 OR (e.created_at = ?2 AND e.id >= ?3)) \
+             ORDER BY e.created_at, e.id"
+        ))?;
+        Ok(stmt
+            .query_map(
+                params![patient.to_string(), start.created_at, from.to_string()],
+                timeline_from_row,
+            )?
+            .collect::<Result<_, _>>()?)
     }
 
     /// Number of entries of a patient.
@@ -386,6 +409,7 @@ impl Store {
             // Diagnoses first, so the audit snapshot of the version covers them.
             insert_diagnoses(tx, id, 1, items)?;
             audit::record_row(tx, Some(actor), "entry_version", &format!("{id}:1"), Op::Insert)?;
+            crate::fulltext::index_entry(tx, id, &body)?;
             tx.execute(
                 "UPDATE patient_current SET last_contact = max(last_contact, ?1) WHERE patient_id = ?2",
                 params![at, patient.to_string()],

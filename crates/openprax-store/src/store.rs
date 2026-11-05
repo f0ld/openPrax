@@ -186,7 +186,7 @@ impl Store {
         let lock = acquire_lock(dir)?;
         let mut conn = open_keyed(&dir.database(), key, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         configure(&conn)?;
-        migrate::migrate(&mut conn, |conn, from| {
+        let from = migrate::migrate(&mut conn, |conn, from| {
             let ts = jiff::Timestamp::now().strftime("%Y%m%dT%H%M%SZ");
             let dest = dir
                 .backups()
@@ -194,6 +194,11 @@ impl Store {
             tracing::info!(from, "Sicherung vor Schema-Migration");
             backup_conn(conn, key, &dest)
         })?;
+        // The full-text index (v6) is derived data that SQL alone cannot fold.
+        if (1..6).contains(&from) {
+            let n = crate::fulltext::rebuild(&conn)?;
+            tracing::info!(entries = n, "Volltextindex aufgebaut");
+        }
         Ok(Self {
             conn,
             dir: dir.clone(),

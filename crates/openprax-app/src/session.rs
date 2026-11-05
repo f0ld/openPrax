@@ -16,6 +16,7 @@ use openprax_store::audit::{Hash, VerifyReport};
 use openprax_store::backup::BackupReport;
 use openprax_store::consents::Consent;
 use openprax_store::entries::{EntryVersion, TimelineEntry};
+use openprax_store::fulltext::FulltextHit;
 use openprax_store::icd::IcdHit;
 use openprax_store::patient_files::Attachment;
 use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
@@ -574,6 +575,33 @@ impl Session {
         Ok(self.store.has_consent(patient, kind)?)
     }
 
+    // --- Full-text search (P2-16) ---
+
+    /// Searches all entries. Logged as a search (without the query text);
+    /// opening a hit is logged as an open.
+    pub fn fulltext_search(
+        &mut self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<FulltextHit>, AppError> {
+        self.require(Permission::ReadClinical)?;
+        let hits = self.store.fulltext_search(query, limit)?;
+        let me = self.me();
+        self.store.log_access(me, None, "fulltext_search")?;
+        Ok(hits)
+    }
+
+    /// The timeline from a search hit to the newest entry.
+    pub fn timeline_since(
+        &self,
+        patient: PatientId,
+        from: EntryId,
+    ) -> Result<Vec<TimelineEntry>, AppError> {
+        self.require(Permission::ReadClinical)?;
+        self.check_not_blocked(patient)?;
+        Ok(self.store.timeline_since(patient, from)?)
+    }
+
     // --- Integrity and backup ---
 
     pub fn verify(
@@ -994,5 +1022,34 @@ mod tests {
                 .unwrap()
         );
         assert_eq!(eva.consents(patient.id).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn fulltext_needs_clinical_access_and_opens_at_hit() {
+        let (_t, dir, mut s) = setup();
+        let patient = s
+            .create_patient(&MasterData::new(
+                "Müller",
+                "Anna",
+                jiff::civil::date(1980, 3, 12),
+            ))
+            .unwrap();
+        let hit = s
+            .add_quick_entry(patient.id, "A: Kopfschmerzen seit Wochen")
+            .unwrap();
+        s.add_quick_entry(patient.id, "Besserung").unwrap();
+        let hits = s.fulltext_search("schmerz", 10).unwrap();
+        assert_eq!(hits[0].entry_id, hit.id);
+        let from = s.timeline_since(patient.id, hit.id).unwrap();
+        assert_eq!(from.len(), 2);
+        assert_eq!(from[0].id, hit.id);
+        s.create_user("eva", "Eva", Role::Empfang, "noch-ein-passwort")
+            .unwrap();
+        let _ = s.lock();
+        let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
+        assert!(matches!(
+            eva.fulltext_search("schmerz", 10),
+            Err(AppError::Forbidden)
+        ));
     }
 }

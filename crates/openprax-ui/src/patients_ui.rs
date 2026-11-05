@@ -7,7 +7,9 @@ use std::rc::Rc;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use openprax_app::{AppError, Attachment, PatientHit, PatientRecord, Session, TimelineEntry};
+use openprax_app::{
+    AppError, Attachment, FulltextHit, PatientHit, PatientRecord, Session, TimelineEntry,
+};
 use openprax_domain::Permission;
 use openprax_domain::patient::{InsuranceKind, MasterData, Sex};
 use openprax_domain::search::parse_german_date;
@@ -16,8 +18,8 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use openprax_domain::diff;
 
 use crate::{
-    AppWindow, AttachmentRow, EntryRow, HistoryRow, PatientForm, PatientRow, Patients, Phase,
-    with_app,
+    AppWindow, AttachmentRow, EntryRow, FulltextRow, HistoryRow, PatientForm, PatientRow, Patients,
+    Phase, with_app,
 };
 
 /// Entries loaded per page of the timeline.
@@ -46,6 +48,8 @@ pub struct PatientScreens {
     scan_snapshot: crate::scan_inbox::Snapshot,
     scan_ready: Vec<std::path::PathBuf>,
     scan_timer: slint::Timer,
+    ft_hits: Vec<FulltextHit>,
+    ft_timer: slint::Timer,
     /// Text of the last saved draft for the open card.
     last_draft: String,
     draft_timer: slint::Timer,
@@ -169,6 +173,10 @@ pub fn wire(ui: &AppWindow) {
             .unwrap_or_default()
             .into(),
     );
+    let w = ui.as_weak();
+    p.on_ft_search(move |q| ft_schedule(&w.unwrap(), &q));
+    let w = ui.as_weak();
+    p.on_ft_open(move |i| ft_open(&w.unwrap(), i));
     start_draft_timer(ui);
     start_scan_timer(ui);
 }
@@ -194,6 +202,8 @@ pub fn clear(ui: &AppWindow) {
         app.patients.preview_id = None;
         app.patients.scan_ready.clear();
         app.patients.scan_snapshot.clear();
+        app.patients.ft_hits.clear();
+        app.patients.ft_timer.stop();
         app.patients.rows_model.set_vec(Vec::new());
         app.patients.entries_model.set_vec(Vec::new());
     });
@@ -217,6 +227,10 @@ pub fn clear(ui: &AppWindow) {
     p.set_attachments(ModelRc::default());
     p.set_scan_files(ModelRc::default());
     p.set_scan_status("".into());
+    p.set_ft_query("".into());
+    p.set_ft_rows(ModelRc::default());
+    p.set_ft_status("".into());
+    p.set_highlight_entry(-1);
     p.set_attach_path("".into());
     p.set_attach_status("".into());
     p.set_preview_open(false);
@@ -273,13 +287,23 @@ fn open_index(ui: &AppWindow, i: i32) {
 }
 
 fn open(ui: &AppWindow, id: openprax_domain::PatientId) {
+    open_at(ui, id, None);
+}
+
+/// Opens a card; with `from`, the timeline starts at that entry (search hit)
+/// and it is highlighted.
+fn open_at(ui: &AppWindow, id: openprax_domain::PatientId, from: Option<openprax_domain::EntryId>) {
     flush_draft(ui);
     crate::dx_ui::close(ui);
     let result = with_session(|s, screens| {
         let record = s.open_patient(id, None)?;
         let clinical = s.user().role.allows(Permission::ReadClinical);
         let (entries, total) = if clinical {
-            (s.timeline(id, PAGE, None)?, s.entry_count(id)?)
+            let entries = match from {
+                Some(e) => s.timeline_since(id, e)?,
+                None => s.timeline(id, PAGE, None)?,
+            };
+            (entries, s.entry_count(id)?)
         } else {
             (Vec::new(), 0)
         };
@@ -317,7 +341,14 @@ fn open(ui: &AppWindow, id: openprax_domain::PatientId) {
             crate::consents_ui::refresh(ui);
             p.set_card_error("".into());
             ui.set_page("card".into());
-            p.set_scroll_request(p.get_scroll_request() + 1);
+            if from.is_some() {
+                // Search hit: it is the first loaded entry; show it on top.
+                p.set_highlight_entry(0);
+                p.set_scroll_top_request(p.get_scroll_top_request() + 1);
+            } else {
+                p.set_highlight_entry(-1);
+                p.set_scroll_request(p.get_scroll_request() + 1);
+            }
         }
         Some(Err(e)) => p.set_status(e.to_string().into()),
         None => {}
@@ -408,21 +439,29 @@ fn save_quick_entry(ui: &AppWindow) {
 fn load_older(ui: &AppWindow) {
     let result = with_session(|s, screens| {
         let (Some(card), Some(first)) = (screens.card.as_ref(), screens.entries.first()) else {
-            return Ok(false);
+            return Ok((false, 0));
         };
         let older = s.timeline(card.id, PAGE, Some(first))?;
         let more = older.len() == PAGE;
+        let added = older.len();
         let mut all = older;
         all.append(&mut screens.entries);
         screens
             .entries_model
             .set_vec(all.iter().map(entry_row).collect::<Vec<_>>());
         screens.entries = all;
-        Ok::<_, AppError>(more)
+        Ok::<_, AppError>((more, added))
     });
     let p = ui.global::<Patients>();
     match result {
-        Some(Ok(more)) => p.set_more_entries(more),
+        Some(Ok((more, added))) => {
+            p.set_more_entries(more);
+            // Keep a search-hit highlight on the same entry.
+            let h = p.get_highlight_entry();
+            if h >= 0 {
+                p.set_highlight_entry(h + i32::try_from(added).unwrap_or(0));
+            }
+        }
         Some(Err(e)) => p.set_card_error(e.to_string().into()),
         None => {}
     }
@@ -843,6 +882,92 @@ fn close_preview(ui: &AppWindow) {
     p.set_preview_image(slint::Image::default());
     p.set_export_confirm(false);
     p.set_export_status("".into());
+}
+
+// --- Full-text search (P2-16) ---
+
+/// Searching waits for a pause in typing, so the access log gets one entry
+/// per search rather than one per keystroke.
+const FT_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
+const FT_LIMIT: usize = 100;
+
+fn ft_schedule(ui: &AppWindow, query: &str) {
+    let q = query.trim().to_owned();
+    let p = ui.global::<Patients>();
+    if q.chars().count() < openprax_store::fulltext::MIN_WORD {
+        with_app(|app| {
+            app.patients.ft_hits.clear();
+            app.patients.ft_timer.stop();
+        });
+        p.set_ft_rows(ModelRc::default());
+        p.set_ft_status(if q.is_empty() {
+            "".into()
+        } else {
+            "Bitte mindestens 3 Zeichen eingeben.".into()
+        });
+        return;
+    }
+    let w = ui.as_weak();
+    with_app(|app| {
+        app.patients
+            .ft_timer
+            .start(slint::TimerMode::SingleShot, FT_DELAY, move || {
+                if let Some(ui) = w.upgrade() {
+                    ft_run(&ui, &q);
+                }
+            });
+    });
+}
+
+fn ft_run(ui: &AppWindow, q: &str) {
+    let result = with_session(|s, screens| {
+        let hits = s.fulltext_search(q, FT_LIMIT)?;
+        screens.ft_hits.clone_from(&hits);
+        Ok::<_, AppError>(hits)
+    });
+    let p = ui.global::<Patients>();
+    match result {
+        Some(Ok(hits)) => {
+            let rows: Vec<FulltextRow> = hits
+                .iter()
+                .map(|h| FulltextRow {
+                    patient: h.patient_name.clone().into(),
+                    meta: format!(
+                        "{} · {}",
+                        local(&h.created_at, "%d.%m.%Y %H:%M"),
+                        h.kind.label()
+                    )
+                    .into(),
+                    snippet: h.snippet.clone().into(),
+                })
+                .collect();
+            p.set_ft_status(
+                match rows.len() {
+                    0 => "Keine Treffer.".to_owned(),
+                    n if n >= FT_LIMIT => format!(
+                        "Die {FT_LIMIT} zuletzt gespeicherten Treffer – bitte genauer suchen."
+                    ),
+                    n => format!("{n} Treffer, zuletzt gespeicherte zuerst"),
+                }
+                .into(),
+            );
+            p.set_ft_rows(ModelRc::new(VecModel::from(rows)));
+        }
+        Some(Err(e)) => p.set_ft_status(e.to_string().into()),
+        None => {}
+    }
+}
+
+fn ft_open(ui: &AppWindow, i: i32) {
+    let hit = with_app(|app| {
+        usize::try_from(i)
+            .ok()
+            .and_then(|i| app.patients.ft_hits.get(i))
+            .cloned()
+    });
+    if let Some(hit) = hit {
+        open_at(ui, hit.patient_id, Some(hit.entry_id));
+    }
 }
 
 // --- Drafts (P2-09) ---

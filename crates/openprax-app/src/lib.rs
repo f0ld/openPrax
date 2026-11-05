@@ -8,6 +8,7 @@ mod session;
 pub use openprax_store::backup::BackupReport;
 pub use openprax_store::consents::Consent;
 pub use openprax_store::entries::{EntryVersion, TimelineEntry};
+pub use openprax_store::fulltext::FulltextHit;
 pub use openprax_store::icd::IcdHit;
 pub use openprax_store::patient_files::Attachment;
 pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};

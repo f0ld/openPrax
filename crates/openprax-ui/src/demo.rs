@@ -318,6 +318,20 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 67 => {
                     snapshot(&ui, &dir, "28-scan-zugeordnet");
                     println!("demo: scan original removed={}", !dir.join("scans/Scan_2026-11-05_001.pdf").exists());
+                    ui.set_page("fulltext".into());
+                    let p = ui.global::<Patients>();
+                    p.set_ft_query("schlaf".into());
+                    p.invoke_ft_search("schlaf".into());
+                }
+                // 68: the 300 ms search delay passes.
+                69 => snapshot(&ui, &dir, "29-volltextsuche"),
+                70 => {
+                    let p = ui.global::<Patients>();
+                    let last = i32::try_from(slint::Model::row_count(&p.get_ft_rows())).unwrap_or(1) - 1;
+                    p.invoke_ft_open(last);
+                }
+                71 => snapshot(&ui, &dir, "30-treffer-in-karteikarte"),
+                72 => {
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }

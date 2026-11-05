@@ -64,6 +64,14 @@ fn bench(c: &mut Criterion) {
         t.elapsed().as_secs_f64()
     );
 
+    let size = |sql: &str| -> i64 { store.conn().query_row(sql, [], |r| r.get(0)).unwrap_or(-1) };
+    let total = size("SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()");
+    let fts = size("SELECT sum(pgsize) FROM dbstat WHERE name LIKE 'entry_fts%'");
+    eprintln!(
+        "database {} MB, of which full-text index {} MB",
+        total / 1_000_000,
+        fts / 1_000_000
+    );
     let long = ids[0];
     let mut g = c.benchmark_group("karteikarte_400k");
     g.bench_function("open: latest 50 entries (patient with 2,000)", |b| {
@@ -77,6 +85,16 @@ fn bench(c: &mut Criterion) {
             ))
         });
     });
+    for q in [
+        "besserung",
+        "therapie fortgesetzt",
+        "verlauf 39999",
+        "xyzxyz",
+    ] {
+        g.bench_function(format!("fulltext {q:?} (newest 50 of 400,000)"), |b| {
+            b.iter(|| black_box(store.fulltext_search(q, 50).unwrap()));
+        });
+    }
     g.sample_size(30);
     g.bench_function("save: quick entry", |b| {
         b.iter(|| {

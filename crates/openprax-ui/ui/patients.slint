@@ -26,6 +26,12 @@ export struct HistoryRow {
     diff: string,
 }
 
+export struct FulltextRow {
+    patient: string,
+    meta: string,
+    snippet: string,
+}
+
 export struct AttachmentRow {
     id: string,
     name: string,
@@ -103,6 +109,15 @@ export global Patients {
     callback open-attachment(int);
     callback export-attachment(bool);
     callback close-preview();
+
+    // Full-text search (P2-16)
+    in-out property <string> ft-query;
+    in-out property <[FulltextRow]> ft-rows;
+    in-out property <string> ft-status;
+    in-out property <int> highlight-entry: -1;
+    in-out property <int> scroll-top-request;
+    callback ft-search(string);
+    callback ft-open(int);
 
     // Correction (P2-10)
     in-out property <int> selected-entry: -1;
@@ -308,6 +323,8 @@ export component CardPage inherits FocusScope {
         timeline.content-y = min(0px, timeline.visible-height - timeline.content-height);
     }
     changed scroll-request => { root.scroll-to-end(); }
+    property <int> scroll-top-request: Patients.scroll-top-request;
+    changed scroll-top-request => { timeline.content-y = 0px; }
     property <int> scroll-request: Patients.scroll-request;
 
     VerticalLayout {
@@ -418,7 +435,9 @@ export component CardPage inherits FocusScope {
                         accessible-role: list-item;
                         accessible-label: e.date + ", " + e.kind + ": " + e.body;
                         accessible-action-default => { Patients.select-entry(i); }
-                        background: i == Patients.selected-entry ? Palette.accent-background.with-alpha(0.15) : entry-area.has-hover ? Palette.foreground.with-alpha(0.04) : transparent;
+                        background: i == Patients.selected-entry ? Palette.accent-background.with-alpha(0.15)
+                            : i == Patients.highlight-entry ? (Palette.color-scheme == ColorScheme.dark ? #5a4a10 : #fff3c4)
+                            : entry-area.has-hover ? Palette.foreground.with-alpha(0.04) : transparent;
                         border-radius: 4px;
                         entry-area := TouchArea {
                             enabled: Patients.clinical-allowed && root.can-correct;
@@ -541,6 +560,42 @@ export component CardPage inherits FocusScope {
                         Button { text: "Diagnose\n(Strg+D)"; clicked => { Dx.open = true; } }
                         Button { text: "Speichern\n(Strg+Enter)"; primary: true; clicked => { Patients.save-quick-entry(); } }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// Full-text search over all entries (P2-16, Ctrl+Shift+F).
+export component FulltextPage inherits FocusScope {
+    init => { query.focus(); }
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        query := LineEdit {
+            text <=> Patients.ft-query;
+            placeholder-text: "In allen Einträgen suchen (mind. 3 Zeichen; auch Wortteile: „schmerz“ findet „Kopfschmerzen“)";
+            accessible-label: "Volltextsuche";
+            edited(text) => { Patients.ft-search(text); }
+        }
+        Hint { text: Patients.ft-status; }
+        ListView {
+            for r[i] in Patients.ft-rows: Rectangle {
+                background: area.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
+                border-radius: 4px;
+                accessible-role: list-item;
+                accessible-label: r.patient + ", " + r.meta + ": " + r.snippet;
+                accessible-action-default => { Patients.ft-open(i); }
+                area := TouchArea { clicked => { Patients.ft-open(i); } }
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: r.patient; font-weight: 700; }
+                        Hint { text: r.meta; horizontal-stretch: 1; }
+                    }
+                    Text { text: r.snippet; wrap: word-wrap; }
                 }
             }
         }

@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Volltextsuche über alle Einträge (Strg+Umschalt+F): findet auch Wortteile
+  („schlaf“ findet „Einschlafen“ und „Durchschlafstörungen“), Umlaute egal.
+  Ein Klick öffnet die Karteikarte beim Treffer, farbig markiert.
 - Scan-Eingang: in den Einstellungen den Ordner des Scanners angeben. Neue
   Scans erscheinen oben auf der geöffneten Karteikarte und werden mit einem
   Klick verschlüsselt übernommen; das unverschlüsselte Original wird danach aus
