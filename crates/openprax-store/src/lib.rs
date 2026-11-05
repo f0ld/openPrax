@@ -8,6 +8,7 @@
 pub mod attachments;
 pub mod audit;
 pub mod backup;
+pub mod consents;
 mod datadir;
 pub mod entries;
 mod error;

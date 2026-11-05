@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use jiff::{SignedDuration, Timestamp};
 
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey};
+use openprax_domain::consent::ConsentKind;
 use openprax_domain::diagnosis::Diagnosis;
 use openprax_domain::entry::{EntryKind, parse_quick_entry};
 use openprax_domain::patient::MasterData;
@@ -13,6 +14,7 @@ use openprax_domain::{EntryId, PatientId};
 use openprax_domain::{Permission, Role, UserId};
 use openprax_store::audit::{Hash, VerifyReport};
 use openprax_store::backup::BackupReport;
+use openprax_store::consents::Consent;
 use openprax_store::entries::{EntryVersion, TimelineEntry};
 use openprax_store::icd::IcdHit;
 use openprax_store::patient_files::Attachment;
@@ -527,6 +529,51 @@ impl Session {
         Ok(())
     }
 
+    // --- Consents (P2-15) ---
+
+    pub fn consents(&self, patient: PatientId) -> Result<Vec<Consent>, AppError> {
+        self.require(Permission::ReadMasterData)?;
+        self.check_not_blocked(patient)?;
+        Ok(self.store.consents(patient)?)
+    }
+
+    /// Records a consent. Linking a signed scan needs clinical access,
+    /// because the scan is an attachment.
+    pub fn add_consent(
+        &mut self,
+        patient: PatientId,
+        kind: ConsentKind,
+        granted_at: jiff::civil::Date,
+        document_id: Option<&str>,
+    ) -> Result<Consent, AppError> {
+        self.require(Permission::WriteMasterData)?;
+        if document_id.is_some() {
+            self.require(Permission::ReadClinical)?;
+        }
+        self.check_not_blocked(patient)?;
+        let me = self.me();
+        Ok(self
+            .store
+            .add_consent(me, patient, kind, granted_at, document_id)?)
+    }
+
+    pub fn revoke_consent(
+        &mut self,
+        id: &str,
+        revoked_at: jiff::civil::Date,
+    ) -> Result<Consent, AppError> {
+        self.require(Permission::WriteMasterData)?;
+        let c = self.store.consent(id)?.ok_or(AppError::NotFound)?;
+        self.check_not_blocked(c.patient_id)?;
+        let me = self.me();
+        Ok(self.store.revoke_consent(me, id, revoked_at)?)
+    }
+
+    pub fn has_consent(&self, patient: PatientId, kind: ConsentKind) -> Result<bool, AppError> {
+        self.require(Permission::ReadMasterData)?;
+        Ok(self.store.has_consent(patient, kind)?)
+    }
+
     // --- Integrity and backup ---
 
     pub fn verify(
@@ -910,5 +957,42 @@ mod tests {
                 format!("attachment_export: {}", a.id)
             ]
         );
+    }
+
+    #[test]
+    fn reception_records_consents_but_cannot_link_scans() {
+        let (_t, dir, mut s) = setup();
+        let patient = s
+            .create_patient(&MasterData::new(
+                "Müller",
+                "Anna",
+                jiff::civil::date(1980, 3, 12),
+            ))
+            .unwrap();
+        let scan = s
+            .add_attachment(patient.id, "einwilligung.pdf", b"%PDF-1.4 x")
+            .unwrap();
+        s.create_user("eva", "Eva", Role::Empfang, "noch-ein-passwort")
+            .unwrap();
+        let _ = s.lock();
+        let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
+        let today = jiff::Zoned::now().date();
+        let c = eva
+            .add_consent(patient.id, ConsentKind::Terminerinnerung, today, None)
+            .unwrap();
+        assert!(
+            eva.has_consent(patient.id, ConsentKind::Terminerinnerung)
+                .unwrap()
+        );
+        assert!(matches!(
+            eva.add_consent(patient.id, ConsentKind::EmailKontakt, today, Some(&scan.id)),
+            Err(AppError::Forbidden)
+        ));
+        eva.revoke_consent(&c.id, today).unwrap();
+        assert!(
+            !eva.has_consent(patient.id, ConsentKind::Terminerinnerung)
+                .unwrap()
+        );
+        assert_eq!(eva.consents(patient.id).unwrap().len(), 1);
     }
 }

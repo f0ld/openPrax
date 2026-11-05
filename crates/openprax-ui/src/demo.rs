@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use crate::{AppWindow, Dx, Patients, Snippets};
+use crate::{AppWindow, Consents, Dx, Patients, Snippets};
 
 fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
@@ -282,6 +282,29 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 44 => {
                     println!("demo: exported={}", dir.join("export-labor.pdf").exists());
+                    ui.global::<Patients>().invoke_close_preview();
+                    let c = ui.global::<Consents>();
+                    c.set_adding(true);
+                    c.set_new_kind(0); // Datenschutzhinweis erhalten
+                    c.set_new_doc(2); // the scanned PDF
+                    c.invoke_add();
+                    c.set_adding(true);
+                    c.set_new_kind(2); // Terminerinnerungen
+                    c.invoke_add();
+                    c.set_adding(true);
+                    c.set_new_kind(1); // Kontakt per E-Mail
+                    c.invoke_add();
+                }
+                45 => {
+                    let c = ui.global::<Consents>();
+                    c.invoke_request_revoke(1);
+                }
+                46 => {
+                    snapshot(&ui, &dir, "25-widerruf-bestaetigen");
+                    ui.global::<Consents>().invoke_confirm_revoke();
+                }
+                47 => snapshot(&ui, &dir, "26-einwilligungen"),
+                48 => {
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }

@@ -1,6 +1,7 @@
 import { Button, LineEdit, ListView, ComboBox, TextEdit, ScrollView, Palette } from "std-widgets.slint";
 import { Field, Heading, Hint, ErrorText } from "widgets.slint";
 import { Dx, DiagnosisPanel } from "diagnosis.slint";
+import { ConsentPanel } from "consents.slint";
 
 export struct PatientRow {
     id: string,
@@ -335,14 +336,16 @@ export component CardPage inherits FocusScope {
         HorizontalLayout {
             // Left column: master data
             ScrollView {
-                width: 17rem;
+                width: 19rem;
                 VerticalLayout {
                     padding: 12px;
+                    padding-right: 18px; // room for the scrollbar
                     spacing: 6px;
                     alignment: start;
                     Text { text: "Stammdaten"; font-weight: 700; }
                     for line in Patients.card-master: Text { text: line; wrap: word-wrap; }
                     if root.can-edit: Button { text: "Bearbeiten"; clicked => { Patients.edit(); } }
+                    ConsentPanel { }
                     if Patients.clinical-allowed: VerticalLayout {
                         spacing: 4px;
                         padding-top: 12px;

@@ -294,6 +294,8 @@ fn open(ui: &AppWindow, id: openprax_domain::PatientId) {
             close_preview(ui);
             show_attachments(ui);
             p.set_attach_status("".into());
+            crate::consents_ui::clear(ui);
+            crate::consents_ui::refresh(ui);
             p.set_card_error("".into());
             ui.set_page("card".into());
             p.set_scroll_request(p.get_scroll_request() + 1);
@@ -618,6 +620,7 @@ pub fn attach_file(ui: &AppWindow, path: &std::path::Path) {
             p.set_attach_path("".into());
             p.set_attach_status(format!("„{}“ verschlüsselt gespeichert.", a.filename).into());
             show_attachments(ui);
+            crate::consents_ui::refresh(ui);
         }
         Some(Err(e)) => p.set_attach_status(e.to_string().into()),
         None => {}
@@ -841,6 +844,17 @@ fn open_history(ui: &AppWindow) {
         Some(Err(e)) => p.set_card_error(e.to_string().into()),
         None => {}
     }
+}
+
+/// The open card's attachments as (id, filename), for linking documents.
+pub fn attachment_choices() -> Vec<(String, String)> {
+    with_app(|app| {
+        app.patients
+            .attachments
+            .iter()
+            .map(|a| (a.id.clone(), a.filename.clone()))
+            .collect()
+    })
 }
 
 /// The patient whose card is open.

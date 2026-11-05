@@ -8,6 +8,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod config;
+mod consents_ui;
 #[cfg(feature = "demo")]
 mod demo;
 mod dx_ui;
@@ -43,8 +44,8 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AppWindow, AttachmentRow, BackupInfo, Dx, DxItem, EntryRow, HistoryRow, IcdRow, PatientForm,
-    PatientRow, Patients, SnippetRow, Snippets,
+    AppWindow, AttachmentRow, BackupInfo, ConsentRow, Consents, Dx, DxItem, EntryRow, HistoryRow,
+    IcdRow, PatientForm, PatientRow, Patients, SnippetRow, Snippets,
 };
 
 /// How often the idle check runs.
@@ -64,6 +65,7 @@ pub(crate) struct App {
     pub(crate) phase: Phase,
     pub(crate) patients: patients_ui::PatientScreens,
     pub(crate) dx: dx_ui::DxState,
+    pub(crate) consents: consents_ui::ConsentState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
     /// Lock as soon as the running background task returns the session.
@@ -142,6 +144,7 @@ fn main() -> Result<()> {
             phase,
             patients: patients_ui::PatientScreens::default(),
             dx: dx_ui::DxState::default(),
+            consents: consents_ui::ConsentState::default(),
             pending_recovery: None,
             lock_requested: false,
             last_input: Instant::now(),
@@ -154,6 +157,7 @@ fn main() -> Result<()> {
     patients_ui::wire(&ui);
     snippets_ui::wire(&ui);
     dx_ui::wire(&ui);
+    consents_ui::wire(&ui);
     let _idle_timer = start_idle_timer(&ui);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     let drop_target = ui.as_weak();
@@ -478,6 +482,7 @@ fn lock(ui: &AppWindow) {
         patients_ui::clear(ui);
         snippets_ui::clear(ui);
         dx_ui::close(ui);
+        consents_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());

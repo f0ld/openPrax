@@ -1,0 +1,87 @@
+import { Button, LineEdit, ComboBox, Palette } from "std-widgets.slint";
+import { Hint, ErrorText } from "widgets.slint";
+
+export struct ConsentRow {
+    id: string,
+    label: string,
+    info: string,
+    active: bool,
+}
+
+/// Consents on the card (P2-15); Rust reads and writes this directly.
+export global Consents {
+    in-out property <[ConsentRow]> rows;
+    in-out property <bool> can-edit;
+    in-out property <[string]> kind-labels;
+    in-out property <int> new-kind;
+    in-out property <string> new-date;
+    in-out property <[string]> doc-labels: ["ohne Dokument"];
+    in-out property <int> new-doc;
+    in-out property <bool> adding;
+    in-out property <string> error;
+    in-out property <int> revoke-pending: -1;
+    in-out property <string> revoke-text;
+    callback add();
+    callback request-revoke(int);
+    callback confirm-revoke();
+}
+
+export component ConsentPanel inherits VerticalLayout {
+    spacing: 4px;
+    padding-top: 12px;
+    Text { text: "Einwilligungen"; font-weight: 700; }
+    if Consents.rows.length == 0: Hint { text: "Keine erfasst"; font-size: 0.85rem; }
+    for c[i] in Consents.rows: VerticalLayout {
+        spacing: 2px;
+        accessible-role: list-item;
+        accessible-label: c.label + ", " + c.info;
+        // Stacked, not side by side: wrapped text next to a button reports
+        // the wrong height in Slint layouts and overlaps what follows.
+        Text {
+            text: (c.active ? "✓ " : "✗ ") + c.label;
+            wrap: word-wrap;
+            color: c.active ? Palette.foreground : Palette.foreground.with-alpha(0.55);
+        }
+        Hint { text: c.info; font-size: 0.85rem; }
+        if c.active && Consents.can-edit && Consents.revoke-pending < 0: HorizontalLayout {
+            alignment: start;
+            Button { text: "Widerrufen"; clicked => { Consents.request-revoke(i); } }
+        }
+    }
+    // One confirmation below the list (a nested block inside the repeated
+    // rows gets its height wrong when the warning wraps).
+    if Consents.revoke-pending >= 0: ErrorText { text: Consents.revoke-text; font-size: 0.9rem; }
+    if Consents.revoke-pending >= 0: HorizontalLayout {
+        spacing: 6px;
+        Button { text: "Abbrechen"; clicked => { Consents.revoke-pending = -1; } }
+        Button { text: "Widerruf erfassen"; primary: true; clicked => { Consents.confirm-revoke(); } }
+    }
+    if Consents.can-edit && !Consents.adding && Consents.revoke-pending < 0: Button {
+        text: "Einwilligung erfassen";
+        clicked => { Consents.adding = true; }
+    }
+    if Consents.can-edit && Consents.adding: VerticalLayout {
+        spacing: 4px;
+        ComboBox {
+            model: Consents.kind-labels;
+            current-index <=> Consents.new-kind;
+            accessible-label: "Art der Einwilligung";
+        }
+        LineEdit {
+            text <=> Consents.new-date;
+            placeholder-text: "Datum TT.MM.JJJJ";
+            accessible-label: "Datum der Einwilligung";
+        }
+        if Consents.doc-labels.length > 1: ComboBox {
+            model: Consents.doc-labels;
+            current-index <=> Consents.new-doc;
+            accessible-label: "Unterschriebenes Dokument";
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Button { text: "Abbrechen"; clicked => { Consents.adding = false; Consents.error = ""; } }
+            Button { text: "Speichern"; primary: true; clicked => { Consents.add(); } }
+        }
+    }
+    if Consents.error != "": ErrorText { text: Consents.error; font-size: 0.9rem; }
+}

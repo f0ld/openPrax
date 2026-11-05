@@ -6,6 +6,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Einwilligungen auf der Karteikarte: Datenschutzhinweis erhalten, Kontakt per
+  E-Mail, Terminerinnerungen, Datenweitergabe, Fotodokumentation – mit Datum
+  und optional dem unterschriebenen Dokument. Ein Widerruf wird mit Datum
+  festgehalten (die Einwilligung bleibt nachvollziehbar); vor dem Widerruf
+  zeigt openPrax, was er bewirkt. Auch der Empfang kann Einwilligungen erfassen.
 - Anhänge auf der Karteikarte: Datei auf das Fenster ziehen oder Pfad angeben;
   Dateien werden verschlüsselt gespeichert. Bilder mit Vorschau im Programm;
   Export einer unverschlüsselten Kopie nur nach ausdrücklicher Bestätigung.

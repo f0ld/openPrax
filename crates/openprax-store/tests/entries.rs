@@ -271,3 +271,105 @@ fn structured_diagnoses_are_stored_and_audited() {
     let store = Store::open(&fx.dir, &fx.key).unwrap();
     assert!(!store.verify_chain(None).unwrap().is_ok());
 }
+
+#[test]
+fn consents_record_revoke_and_keep_history() {
+    use jiff::civil::date;
+    use openprax_domain::consent::ConsentKind;
+    let mut fx = setup();
+    let today = jiff::Zoned::now().date();
+    let c = fx
+        .store
+        .add_consent(
+            fx.user,
+            fx.patient,
+            ConsentKind::EmailKontakt,
+            date(2026, 1, 10),
+            None,
+        )
+        .unwrap();
+    assert!(
+        fx.store
+            .has_consent(fx.patient, ConsentKind::EmailKontakt)
+            .unwrap()
+    );
+    assert!(
+        !fx.store
+            .has_consent(fx.patient, ConsentKind::Terminerinnerung)
+            .unwrap()
+    );
+    assert!(
+        fx.store
+            .add_consent(
+                fx.user,
+                fx.patient,
+                ConsentKind::Fotodokumentation,
+                today.tomorrow().unwrap(),
+                None
+            )
+            .is_err()
+    );
+
+    assert!(
+        fx.store
+            .revoke_consent(fx.user, &c.id, date(2025, 12, 1))
+            .is_err(),
+        "before granted"
+    );
+    let r = fx.store.revoke_consent(fx.user, &c.id, today).unwrap();
+    assert_eq!(r.revoked_at, Some(today));
+    assert!(
+        fx.store.revoke_consent(fx.user, &c.id, today).is_err(),
+        "only once"
+    );
+    assert!(
+        !fx.store
+            .has_consent(fx.patient, ConsentKind::EmailKontakt)
+            .unwrap()
+    );
+
+    // Given again: a new consent; the revoked one stays in the record.
+    fx.store
+        .add_consent(fx.user, fx.patient, ConsentKind::EmailKontakt, today, None)
+        .unwrap();
+    let all = fx.store.consents(fx.patient).unwrap();
+    assert_eq!(all.len(), 2);
+    assert!(all[0].is_active() && !all[1].is_active());
+
+    // A document must belong to the same patient.
+    let other = fx
+        .store
+        .create_patient(
+            fx.user,
+            &MasterData::new("Weiß", "Hannah", date(1990, 1, 1)),
+        )
+        .unwrap()
+        .id;
+    let doc = fx
+        .store
+        .add_attachment(fx.user, other, None, "scan.pdf", b"%PDF-1.4 x")
+        .unwrap();
+    assert!(
+        fx.store
+            .add_consent(
+                fx.user,
+                fx.patient,
+                ConsentKind::Datenweitergabe,
+                today,
+                Some(&doc.id)
+            )
+            .is_err()
+    );
+    assert!(
+        fx.store
+            .add_consent(
+                fx.user,
+                other,
+                ConsentKind::Datenweitergabe,
+                today,
+                Some(&doc.id)
+            )
+            .is_ok()
+    );
+    assert!(fx.store.verify_chain(None).unwrap().is_ok());
+}
