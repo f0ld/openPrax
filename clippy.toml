@@ -1,1 +1,1 @@
-doc-valid-idents = ["SQLCipher", "SQLite", "UUIDv7", "GebüH", "ICD-10-GM", "PStG", "BGB", "DSGVO", "..", ]
+doc-valid-idents = ["SQLCipher", "SQLite", "UUIDv7", "GebüH", "ICD-10-GM", "PStG", "BGB", "DSGVO", "BfArM", "ClaML", "..", ]

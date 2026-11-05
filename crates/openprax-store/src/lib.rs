@@ -11,6 +11,7 @@ pub mod backup;
 mod datadir;
 pub mod entries;
 mod error;
+pub mod icd;
 pub mod keyslots;
 mod migrate;
 pub mod patients;

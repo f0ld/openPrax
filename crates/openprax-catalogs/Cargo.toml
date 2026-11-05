@@ -11,6 +11,13 @@ publish.workspace = true
 [dependencies]
 openprax-domain.workspace = true
 openprax-store.workspace = true
+thiserror.workspace = true
+quick-xml.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+openprax-crypto.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

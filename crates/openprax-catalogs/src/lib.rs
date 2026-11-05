@@ -1,3 +1,3 @@
-//! Catalogues: ICD-10-GM importer, GebüH data and Textbausteine.
-//!
-//! Implemented in Phase 2 (P2-12).
+//! Catalogues: ICD-10-GM importer (P2-12); GebüH data follows in Phase 4.
+
+pub mod icd;
