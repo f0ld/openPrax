@@ -20,6 +20,8 @@ pub struct Config {
     pub recovery_confirmed: bool,
     /// Shown on the unlock screen, before the database can be read.
     pub practice_name: String,
+    /// Folder the scanner writes into (Scan-Eingang); none if empty.
+    pub scan_dir: Option<PathBuf>,
 }
 
 impl Default for Config {
@@ -36,6 +38,7 @@ impl Default for Config {
             idle_minutes: 5,
             recovery_confirmed: false,
             practice_name: String::new(),
+            scan_dir: None,
         }
     }
 }

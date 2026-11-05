@@ -13,6 +13,7 @@ mod consents_ui;
 mod demo;
 mod dx_ui;
 mod patients_ui;
+mod scan_inbox;
 mod snippets_ui;
 mod wizard;
 
@@ -60,8 +61,8 @@ pub(crate) enum Phase {
 }
 
 pub(crate) struct App {
-    config: Config,
-    config_path: PathBuf,
+    pub(crate) config: Config,
+    pub(crate) config_path: PathBuf,
     pub(crate) phase: Phase,
     pub(crate) patients: patients_ui::PatientScreens,
     pub(crate) dx: dx_ui::DxState,

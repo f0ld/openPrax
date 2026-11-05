@@ -6,6 +6,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Scan-Eingang: in den Einstellungen den Ordner des Scanners angeben. Neue
+  Scans erscheinen oben auf der geöffneten Karteikarte und werden mit einem
+  Klick verschlüsselt übernommen; das unverschlüsselte Original wird danach aus
+  dem Ordner gelöscht.
 - Einwilligungen auf der Karteikarte: Datenschutzhinweis erhalten, Kontakt per
   E-Mail, Terminerinnerungen, Datenweitergabe, Fotodokumentation – mit Datum
   und optional dem unterschriebenen Dokument. Ein Widerruf wird mit Datum

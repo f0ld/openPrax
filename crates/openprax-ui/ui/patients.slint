@@ -94,6 +94,12 @@ export global Patients {
     in-out property <bool> export-confirm;
     in-out property <string> export-status;
     callback attach-from-path();
+    // Scan-Eingang
+    in-out property <[string]> scan-files;
+    in-out property <string> scan-dir;
+    in-out property <string> scan-status;
+    callback assign-scan(int);
+    callback save-scan-dir();
     callback open-attachment(int);
     callback export-attachment(bool);
     callback close-preview();
@@ -342,6 +348,24 @@ export component CardPage inherits FocusScope {
                     padding-right: 18px; // room for the scrollbar
                     spacing: 6px;
                     alignment: start;
+                    // Waiting scans first, so they are noticed (P2-14 scan inbox).
+                    if root.can-correct && Patients.clinical-allowed && Patients.scan-files.length > 0: Rectangle {
+                        background: Palette.accent-background.with-alpha(0.12);
+                        border-radius: 6px;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 4px;
+                            Text { text: "Scan-Eingang (" + Patients.scan-files.length + ")"; font-weight: 700; }
+                            for f[i] in Patients.scan-files: VerticalLayout {
+                                spacing: 2px;
+                                Text { text: f; wrap: word-wrap; }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Button { text: "Diesem Patienten zuordnen"; clicked => { Patients.assign-scan(i); } }
+                                }
+                            }
+                        }
+                    }
                     Text { text: "Stammdaten"; font-weight: 700; }
                     for line in Patients.card-master: Text { text: line; wrap: word-wrap; }
                     if root.can-edit: Button { text: "Bearbeiten"; clicked => { Patients.edit(); } }

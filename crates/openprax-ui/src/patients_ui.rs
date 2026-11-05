@@ -43,6 +43,9 @@ pub struct PatientScreens {
     entries_model: Rc<VecModel<EntryRow>>,
     attachments: Vec<Attachment>,
     preview_id: Option<String>,
+    scan_snapshot: crate::scan_inbox::Snapshot,
+    scan_ready: Vec<std::path::PathBuf>,
+    scan_timer: slint::Timer,
     /// Text of the last saved draft for the open card.
     last_draft: String,
     draft_timer: slint::Timer,
@@ -155,7 +158,19 @@ pub fn wire(ui: &AppWindow) {
     p.on_export_attachment(move |c| export_attachment(&w.unwrap(), c));
     let w = ui.as_weak();
     p.on_close_preview(move || close_preview(&w.unwrap()));
+    let w = ui.as_weak();
+    p.on_assign_scan(move |i| assign_scan(&w.unwrap(), i));
+    let w = ui.as_weak();
+    p.on_save_scan_dir(move || save_scan_dir(&w.unwrap()));
+    let scan_dir = with_app(|app| app.config.scan_dir.clone());
+    p.set_scan_dir(
+        scan_dir
+            .map(|d| d.to_string_lossy().into_owned())
+            .unwrap_or_default()
+            .into(),
+    );
     start_draft_timer(ui);
+    start_scan_timer(ui);
 }
 
 /// Sets role-dependent flags after unlocking.
@@ -177,6 +192,8 @@ pub fn clear(ui: &AppWindow) {
         app.patients.last_draft.clear();
         app.patients.attachments.clear();
         app.patients.preview_id = None;
+        app.patients.scan_ready.clear();
+        app.patients.scan_snapshot.clear();
         app.patients.rows_model.set_vec(Vec::new());
         app.patients.entries_model.set_vec(Vec::new());
     });
@@ -198,6 +215,8 @@ pub fn clear(ui: &AppWindow) {
     p.set_selected_entry(-1);
     p.set_show_history(false);
     p.set_attachments(ModelRc::default());
+    p.set_scan_files(ModelRc::default());
+    p.set_scan_status("".into());
     p.set_attach_path("".into());
     p.set_attach_status("".into());
     p.set_preview_open(false);
@@ -592,15 +611,19 @@ fn show_attachments(ui: &AppWindow) {
         .set_attachments(ModelRc::new(VecModel::from(rows)));
 }
 
-/// Attaches a file to the open card (path field or drag and drop).
-pub fn attach_file(ui: &AppWindow, path: &std::path::Path) {
+/// Attaches a file to the open card (path field, drag and drop, scan inbox).
+/// Returns whether the file is now stored.
+pub fn attach_file(ui: &AppWindow, path: &std::path::Path) -> bool {
     let p = ui.global::<Patients>();
     if ui.get_page() != "card" {
-        return;
+        return false;
     }
     let data = match std::fs::read(path) {
         Ok(d) => d,
-        Err(e) => return p.set_attach_status(format!("Datei nicht lesbar: {e}").into()),
+        Err(e) => {
+            p.set_attach_status(format!("Datei nicht lesbar: {e}").into());
+            return false;
+        }
     };
     let name = path
         .file_name()
@@ -621,10 +644,121 @@ pub fn attach_file(ui: &AppWindow, path: &std::path::Path) {
             p.set_attach_status(format!("„{}“ verschlüsselt gespeichert.", a.filename).into());
             show_attachments(ui);
             crate::consents_ui::refresh(ui);
+            true
         }
-        Some(Err(e)) => p.set_attach_status(e.to_string().into()),
-        None => {}
+        Some(Err(e)) => {
+            p.set_attach_status(e.to_string().into());
+            false
+        }
+        None => false,
     }
+}
+
+// --- Scan-Eingang (watched folder, P2-14) ---
+
+const SCAN_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3);
+
+fn start_scan_timer(ui: &AppWindow) {
+    let w = ui.as_weak();
+    with_app(|app| {
+        app.patients
+            .scan_timer
+            .start(slint::TimerMode::Repeated, SCAN_INTERVAL, move || {
+                if let Some(ui) = w.upgrade() {
+                    poll_scans(&ui);
+                }
+            });
+    });
+}
+
+/// Polls the scan folder while unlocked and shows ready files on the card.
+pub fn poll_scans(ui: &AppWindow) {
+    let changed = with_app(|app| {
+        let (Phase::Unlocked(_), Some(dir)) = (&app.phase, app.config.scan_dir.clone()) else {
+            return None;
+        };
+        let (ready, snapshot) = crate::scan_inbox::poll(&dir, &app.patients.scan_snapshot);
+        app.patients.scan_snapshot = snapshot;
+        (ready != app.patients.scan_ready).then(|| {
+            app.patients.scan_ready.clone_from(&ready);
+            ready
+        })
+    });
+    if let Some(ready) = changed {
+        let names: Vec<SharedString> = ready
+            .iter()
+            .map(|p| {
+                p.file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+                    .into()
+            })
+            .collect();
+        ui.global::<Patients>()
+            .set_scan_files(ModelRc::new(VecModel::from(names)));
+    }
+}
+
+fn assign_scan(ui: &AppWindow, i: i32) {
+    let path = with_app(|app| {
+        usize::try_from(i)
+            .ok()
+            .and_then(|i| app.patients.scan_ready.get(i))
+            .cloned()
+    });
+    let Some(path) = path else { return };
+    if attach_file(ui, &path) {
+        // The plaintext original leaves the scan folder once it is stored
+        // encrypted. (A plain delete: on SSDs an overwrite would not reliably
+        // erase it either; the practice computer itself should be encrypted.)
+        if let Err(e) = std::fs::remove_file(&path) {
+            ui.global::<Patients>().set_attach_status(
+                format!("Gespeichert, aber das Original konnte nicht gelöscht werden: {e}").into(),
+            );
+        }
+        with_app(|app| {
+            app.patients.scan_ready.retain(|p| p != &path);
+            app.patients.scan_snapshot.remove(&path);
+        });
+        let names: Vec<SharedString> = with_app(|app| {
+            app.patients
+                .scan_ready
+                .iter()
+                .map(|p| {
+                    p.file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+                        .into()
+                })
+                .collect()
+        });
+        ui.global::<Patients>()
+            .set_scan_files(ModelRc::new(VecModel::from(names)));
+    }
+}
+
+fn save_scan_dir(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let text = p.get_scan_dir().trim().to_owned();
+    let dir = (!text.is_empty()).then(|| std::path::PathBuf::from(&text));
+    if let Some(d) = &dir
+        && !d.is_dir()
+    {
+        return p.set_scan_status(format!("{text} ist kein Ordner.").into());
+    }
+    with_app(|app| {
+        app.config.scan_dir.clone_from(&dir);
+        app.patients.scan_snapshot.clear();
+        app.patients.scan_ready.clear();
+        let _ = app.config.save(&app.config_path);
+    });
+    p.set_scan_files(ModelRc::default());
+    p.set_scan_status(
+        if dir.is_some() {
+            "Scan-Ordner gespeichert."
+        } else {
+            "Scan-Eingang ausgeschaltet."
+        }
+        .into(),
+    );
 }
 
 fn decode_preview(data: &[u8]) -> Option<slint::Image> {

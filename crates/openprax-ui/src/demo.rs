@@ -305,6 +305,19 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 47 => snapshot(&ui, &dir, "26-einwilligungen"),
                 48 => {
+                    let scans = dir.join("scans");
+                    std::fs::create_dir_all(&scans).unwrap();
+                    let p = ui.global::<Patients>();
+                    p.set_scan_dir(scans.to_string_lossy().into_owned().into());
+                    p.invoke_save_scan_dir();
+                    std::fs::write(scans.join("Scan_2026-11-05_001.pdf"), b"%PDF-1.4\n% synthetischer Scan\n").unwrap();
+                }
+                // 49..=64: idle while the 3 s poll sees the file twice.
+                65 => snapshot(&ui, &dir, "27-scan-eingang"),
+                66 => ui.global::<Patients>().invoke_assign_scan(0),
+                67 => {
+                    snapshot(&ui, &dir, "28-scan-zugeordnet");
+                    println!("demo: scan original removed={}", !dir.join("scans/Scan_2026-11-05_001.pdf").exists());
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }

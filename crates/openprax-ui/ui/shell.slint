@@ -1,7 +1,8 @@
-import { Button, GroupBox, Slider, SpinBox, Switch, ScrollView, Palette } from "std-widgets.slint";
+import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palette } from "std-widgets.slint";
 import { Heading, Hint, ErrorText } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage } from "patients.slint";
 import { SnippetSettings } from "snippets.slint";
+import { Patients } from "patients.slint";
 import { Dx, IcdImportSettings } from "diagnosis.slint";
 
 export struct BackupInfo {
@@ -125,6 +126,24 @@ component SettingsPage inherits ScrollView {
         }
         if root.show-snippets: SnippetSettings { }
         if Dx.can-import: IcdImportSettings { }
+        if root.show-snippets: GroupBox {
+            title: "Scan-Eingang";
+            VerticalLayout {
+                spacing: 8px;
+                Hint { text: "Ordner, in den Ihr Scanner speichert. Neue Dateien erscheinen auf der geöffneten Karteikarte und werden beim Zuordnen verschlüsselt übernommen; das Original wird aus dem Ordner gelöscht. Leer lassen, um die Funktion abzuschalten."; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LineEdit {
+                        text <=> Patients.scan-dir;
+                        placeholder-text: "/pfad/zum/scan-ordner";
+                        accessible-label: "Scan-Ordner";
+                        accepted => { Patients.save-scan-dir(); }
+                    }
+                    Button { text: "Speichern"; clicked => { Patients.save-scan-dir(); } }
+                }
+                if Patients.scan-status != "": Text { text: Patients.scan-status; wrap: word-wrap; }
+            }
+        }
         GroupBox {
             title: "Über openPrax";
             VerticalLayout {
