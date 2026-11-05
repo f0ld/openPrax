@@ -68,15 +68,16 @@ impl DataDir {
     }
 }
 
-/// Makes a directory accessible to its owner only (mode 0700). On Windows
-/// the user profile ACLs already restrict access.
+/// Makes a directory accessible to its owner only (mode 0700).
+#[cfg(unix)]
 fn restrict_to_owner(dir: &Path) -> Result<(), StoreError> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).map_err(StoreError::io(dir))?;
-    }
-    #[cfg(not(unix))]
-    let _ = dir;
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).map_err(StoreError::io(dir))
+}
+
+/// On Windows the user profile ACLs already restrict access.
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)] // same signature as the Unix version
+fn restrict_to_owner(_dir: &Path) -> Result<(), StoreError> {
     Ok(())
 }

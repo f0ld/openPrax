@@ -1,0 +1,6 @@
+# cargo-audit configuration. Keep in sync with deny.toml [advisories].
+[advisories]
+# crypto-bigint 0.5 via age 0.12 -> p256; openPrax uses X25519 identities only,
+# so the affected code never runs. Remove once age updates.
+ignore = ["RUSTSEC-2026-0387"]
+informational_warnings = ["unmaintained", "unsound", "notice"]

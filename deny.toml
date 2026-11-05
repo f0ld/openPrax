@@ -6,12 +6,28 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+# Report unmaintained crates only among our direct dependencies; transitive
+# ones (Slint, AccessKit, winit, age) are tracked through their upstreams.
+unmaintained = "workspace"
+ignore = [
+    # crypto-bigint 0.5 timing issues, pulled in by age 0.12 -> p256 for its
+    # P-256 recipient type. openPrax uses X25519 identities only, so the
+    # affected code never runs. Remove once age moves to crypto-bigint >= 0.7.6.
+    { id = "RUSTSEC-2026-0387", reason = "p256 path in age is unused (X25519 only)" },
+]
 
 [licenses]
 version = 2
 # Everything must be compatible with GPL-3.0-or-later.
 allow = [
     "GPL-3.0-or-later",
+    # Slint is used under its GPL-3.0-only option (ADR-001).
+    "GPL-3.0-only",
+    "MPL-2.0",
+    "Unlicense",
+    "WTFPL",
+    # SQLite's public-domain "blessing" (bundled SQLCipher).
+    "blessing",
     "LGPL-2.1-or-later",
     "MIT",
     "MIT-0",
