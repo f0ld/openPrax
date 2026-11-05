@@ -5,6 +5,7 @@
 //! readable forever and no API removes one.
 
 use jiff::Timestamp;
+use openprax_domain::diagnosis::{Certainty, Diagnosis, Laterality, render_all};
 use openprax_domain::entry::EntryKind;
 use openprax_domain::{EntryId, PatientId, UserId};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
@@ -322,5 +323,98 @@ impl Store {
                 |r| r.get(0),
             )
             .optional()?)
+    }
+}
+
+fn insert_diagnoses(
+    tx: &Transaction<'_>,
+    id: EntryId,
+    version: u32,
+    items: &[Diagnosis],
+) -> Result<(), StoreError> {
+    let mut stmt = tx.prepare_cached(
+        "INSERT INTO diagnosis (entry_id, version, position, icd_code, icd_version, text, certainty, laterality) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+    )?;
+    for (pos, d) in items.iter().enumerate() {
+        stmt.execute(params![
+            id.to_string(),
+            version,
+            i64::try_from(pos).unwrap_or(i64::MAX),
+            d.icd_code.as_deref().unwrap_or(""),
+            d.icd_version.as_deref().unwrap_or(""),
+            d.text.trim(),
+            d.certainty.code(),
+            d.laterality.code()
+        ])?;
+    }
+    Ok(())
+}
+
+impl Store {
+    /// Saves a Diagnose entry with structured diagnoses (P2-13). The body is
+    /// the rendered list, so the timeline and exports show it as text too.
+    pub fn add_diagnoses(
+        &mut self,
+        actor: UserId,
+        patient: PatientId,
+        items: &[Diagnosis],
+    ) -> Result<TimelineEntry, StoreError> {
+        if items.is_empty() || items.iter().any(|d| d.text.trim().is_empty()) {
+            return Err(StoreError::Invalid(
+                "Jede Diagnose braucht einen Text.".into(),
+            ));
+        }
+        let body = render_all(items);
+        let at = now();
+        let id = self.write(Some(actor), |tx| {
+            let id = EntryId::new();
+            let n = tx.execute(
+                "INSERT INTO entry (id, patient_id, case_id, kind, created_at, author_id) \
+                 SELECT ?1, ?2, NULL, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM patient WHERE id = ?2)",
+                params![id.to_string(), patient.to_string(), EntryKind::Diagnose.code(), at, actor.to_string()],
+            )?;
+            if n == 0 {
+                return Err(StoreError::Invalid("Patient nicht gefunden".into()));
+            }
+            audit::record_row(tx, Some(actor), "entry", &id.to_string(), Op::Insert)?;
+            tx.execute(
+                "INSERT INTO entry_version (entry_id, version, body, structured_json, valid_from, author_id, reason) \
+                 VALUES (?1, 1, ?2, '{}', ?3, ?4, '')",
+                params![id.to_string(), body, now(), actor.to_string()],
+            )?;
+            // Diagnoses first, so the audit snapshot of the version covers them.
+            insert_diagnoses(tx, id, 1, items)?;
+            audit::record_row(tx, Some(actor), "entry_version", &format!("{id}:1"), Op::Insert)?;
+            tx.execute(
+                "UPDATE patient_current SET last_contact = max(last_contact, ?1) WHERE patient_id = ?2",
+                params![at, patient.to_string()],
+            )?;
+            Ok(id)
+        })?;
+        Ok(self.entry(id)?.expect("just created"))
+    }
+
+    /// The structured diagnoses of an entry's current version.
+    pub fn diagnoses(&self, id: EntryId) -> Result<Vec<Diagnosis>, StoreError> {
+        let mut stmt = self.conn().prepare_cached(
+            "SELECT icd_code, icd_version, text, certainty, laterality FROM diagnosis \
+             WHERE entry_id = ?1 AND version = (SELECT max(version) FROM entry_version WHERE entry_id = ?1) \
+             ORDER BY position",
+        )?;
+        let rows = stmt.query_map([id.to_string()], |r| {
+            let code: String = r.get(0)?;
+            let version: String = r.get(1)?;
+            let certainty: String = r.get(3)?;
+            let laterality: String = r.get(4)?;
+            Ok(Diagnosis {
+                icd_code: (!code.is_empty()).then_some(code),
+                icd_version: (!version.is_empty()).then_some(version),
+                text: r.get(2)?,
+                certainty: Certainty::from_code(&certainty).unwrap_or_default(),
+                laterality: Laterality::from_code(&laterality).unwrap_or_default(),
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 }

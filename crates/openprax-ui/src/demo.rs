@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use crate::{AppWindow, Patients, Snippets};
+use crate::{AppWindow, Dx, Patients, Snippets};
 
 fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
@@ -215,11 +215,43 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 34 => snapshot(&ui, &dir, "18-verlauf"),
                 35 => {
-                    println!(
-                        "demo: screen={} page={} done",
-                        ui.get_screen(),
-                        ui.get_page()
-                    );
+                    // Import a small synthetic code list through the settings field.
+                    let list = dir.join("icd-test.csv");
+                    std::fs::write(&list, "M54.5;Kreuzschmerz\nM54.4;Lumboischialgie\nG47.0;Ein- und Durchschlafstörungen\nR51;Kopfschmerz\n").unwrap();
+                    let d = ui.global::<Dx>();
+                    d.set_import_path(list.to_string_lossy().into_owned().into());
+                    d.invoke_import();
+                    ui.set_page("settings".into());
+                }
+                36 => {
+                    snapshot(&ui, &dir, "19-icd-import");
+                    let p = ui.global::<Patients>();
+                    ui.invoke_show_patients();
+                    p.set_query("müller".into());
+                    p.invoke_search("müller".into());
+                    p.invoke_open(0);
+                    let d = ui.global::<Dx>();
+                    d.set_open(true);
+                    d.set_query("kreuz".into());
+                    d.invoke_search("kreuz".into());
+                }
+                37 => {
+                    let d = ui.global::<Dx>();
+                    d.invoke_add(0);
+                    d.invoke_set_laterality(0, 2);
+                    d.set_free_text("Erschöpfungssyndrom".into());
+                    d.invoke_add_free();
+                    d.invoke_set_certainty(1, 1);
+                    d.set_query("schlaf".into());
+                    d.invoke_search("schlaf".into());
+                }
+                38 => {
+                    snapshot(&ui, &dir, "20-diagnosen");
+                    ui.global::<Dx>().invoke_save();
+                }
+                39 => snapshot(&ui, &dir, "21-karteikarte-diagnosen"),
+                40 => {
+                    println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }
                 // 24..=29 and beyond: idle ticks, letting the 2 s draft timer fire.

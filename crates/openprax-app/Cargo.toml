@@ -12,6 +12,7 @@ publish.workspace = true
 openprax-domain.workspace = true
 openprax-crypto.workspace = true
 openprax-store.workspace = true
+openprax-catalogs.workspace = true
 thiserror.workspace = true
 jiff.workspace = true
 tracing.workspace = true

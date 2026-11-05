@@ -231,3 +231,43 @@ fn snippets_save_replace_delete_and_audit() {
         fx.store.verify_chain(None).unwrap().problems
     );
 }
+
+#[test]
+fn structured_diagnoses_are_stored_and_audited() {
+    use openprax_domain::diagnosis::{Certainty, Diagnosis, Laterality};
+    let mut fx = setup();
+    let items = vec![
+        Diagnosis {
+            icd_code: Some("M54.5".into()),
+            icd_version: Some("ICD-10-GM 2026".into()),
+            text: "Kreuzschmerz".into(),
+            certainty: Certainty::Gesichert,
+            laterality: Laterality::Keine,
+        },
+        Diagnosis {
+            icd_code: None,
+            icd_version: None,
+            text: "Erschöpfungssyndrom".into(),
+            certainty: Certainty::Verdacht,
+            laterality: Laterality::Keine,
+        },
+    ];
+    let e = fx.store.add_diagnoses(fx.user, fx.patient, &items).unwrap();
+    assert_eq!(e.kind, EntryKind::Diagnose);
+    assert_eq!(e.body, "M54.5 G Kreuzschmerz\nV Erschöpfungssyndrom");
+    assert_eq!(fx.store.diagnoses(e.id).unwrap(), items);
+    assert!(fx.store.verify_chain(None).unwrap().is_ok());
+
+    // Tampering with a diagnosis row is detected via the entry version snapshot.
+    drop(fx.store);
+    let conn = Connection::open(fx.dir.database()).unwrap();
+    conn.pragma_update(None, "key", fx.key.sqlcipher_key().as_str())
+        .unwrap();
+    conn.execute_batch(
+        "DROP TRIGGER diagnosis_no_update; UPDATE diagnosis SET icd_code = 'F32.9';",
+    )
+    .unwrap();
+    drop(conn);
+    let store = Store::open(&fx.dir, &fx.key).unwrap();
+    assert!(!store.verify_chain(None).unwrap().is_ok());
+}

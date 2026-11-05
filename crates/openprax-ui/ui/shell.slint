@@ -2,6 +2,7 @@ import { Button, GroupBox, Slider, SpinBox, Switch, ScrollView, Palette } from "
 import { Heading, Hint, ErrorText } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage } from "patients.slint";
 import { SnippetSettings } from "snippets.slint";
+import { Dx, IcdImportSettings } from "diagnosis.slint";
 
 export struct BackupInfo {
     last-backup: string,
@@ -123,6 +124,7 @@ component SettingsPage inherits ScrollView {
             }
         }
         if root.show-snippets: SnippetSettings { }
+        if Dx.can-import: IcdImportSettings { }
         GroupBox {
             title: "Über openPrax";
             VerticalLayout {

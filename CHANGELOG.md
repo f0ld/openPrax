@@ -6,6 +6,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- ICD-10-GM: den eigenen BfArM-Download (ClaML) in den Einstellungen importieren.
+- Diagnosen erfassen (Strg+D auf der Karteikarte): ICD-Suche nach Kode oder
+  Begriff, Sicherheit (G/V/Z/A) und Seite (rechts/links/beidseits) je Diagnose,
+  Freitext-Diagnosen ohne Kode weiterhin möglich.
 - Textbausteine: in den Einstellungen anlegen, im Eintrag „#kürzel“ tippen und
   Leertaste drücken – der Text wird eingesetzt (auch beim Speichern).
 - Nichts geht verloren: ungespeicherte Einträge werden alle 2 Sekunden und

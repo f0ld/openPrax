@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use jiff::{SignedDuration, Timestamp};
 
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey};
+use openprax_domain::diagnosis::Diagnosis;
 use openprax_domain::entry::{EntryKind, parse_quick_entry};
 use openprax_domain::patient::MasterData;
 use openprax_domain::search::PatientQuery;
@@ -13,6 +14,7 @@ use openprax_domain::{Permission, Role, UserId};
 use openprax_store::audit::{Hash, VerifyReport};
 use openprax_store::backup::BackupReport;
 use openprax_store::entries::{EntryVersion, TimelineEntry};
+use openprax_store::icd::IcdHit;
 use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 use openprax_store::snippets::Snippet;
 use openprax_store::users::{User, unlock};
@@ -421,6 +423,49 @@ impl Session {
         snippet::expand_all(text, |k| self.store.snippet_text(k).ok().flatten())
     }
 
+    // --- Diagnoses and ICD-10-GM (P2-12, P2-13) ---
+
+    /// Searches the imported ICD-10-GM catalogue.
+    pub fn search_icd(&self, query: &str, limit: usize) -> Result<Vec<IcdHit>, AppError> {
+        self.require(Permission::ReadClinical)?;
+        Ok(self.store.search_icd(query, limit)?)
+    }
+
+    /// The newest imported catalogue version, if any.
+    pub fn icd_version(&self) -> Result<Option<String>, AppError> {
+        Ok(self.store.icd_versions()?.into_iter().next())
+    }
+
+    /// Imports a BfArM ICD-10-GM download (ClaML) or a `code;title` list.
+    pub fn import_icd(
+        &mut self,
+        bytes: &[u8],
+        fallback_version: &str,
+    ) -> Result<(String, usize), AppError> {
+        self.require(Permission::ManagePractice)?;
+        let me = self.me();
+        openprax_catalogs::icd::import(&mut self.store, me, bytes, fallback_version).map_err(|e| {
+            match e {
+                openprax_catalogs::icd::ImportError::Store(s) => AppError::Store(s),
+                openprax_catalogs::icd::ImportError::Parse(p) => {
+                    AppError::Store(StoreError::Invalid(p.to_string()))
+                }
+            }
+        })
+    }
+
+    /// Saves a Diagnose entry with structured diagnoses.
+    pub fn add_diagnoses(
+        &mut self,
+        patient: PatientId,
+        items: &[Diagnosis],
+    ) -> Result<TimelineEntry, AppError> {
+        self.require(Permission::WriteClinical)?;
+        self.check_not_blocked(patient)?;
+        let me = self.me();
+        Ok(self.store.add_diagnoses(me, patient, items)?)
+    }
+
     // --- Integrity and backup ---
 
     pub fn verify(
@@ -715,5 +760,46 @@ mod tests {
             (e.kind, e.body.as_str()),
             (EntryKind::Therapie, "Akupunktur, 20 Minuten, gut vertragen")
         );
+    }
+
+    #[test]
+    fn icd_import_is_inhaber_only_and_diagnoses_are_saved() {
+        use openprax_domain::diagnosis::{Certainty, Laterality};
+        let (_t, dir, mut s) = setup();
+        assert_eq!(s.icd_version().unwrap(), None);
+        let (version, count) = s
+            .import_icd(b"M54.5;Kreuzschmerz\nR51;Kopfschmerz\n", "Test 2026")
+            .unwrap();
+        assert_eq!((version.as_str(), count), ("Test 2026", 2));
+        let hit = &s.search_icd("kreuz", 5).unwrap()[0];
+        let patient = s
+            .create_patient(&MasterData::new(
+                "Müller",
+                "Anna",
+                jiff::civil::date(1980, 3, 12),
+            ))
+            .unwrap();
+        let e = s
+            .add_diagnoses(
+                patient.id,
+                &[Diagnosis {
+                    icd_code: Some(hit.entry.code.clone()),
+                    icd_version: Some(hit.version.clone()),
+                    text: hit.entry.title.clone(),
+                    certainty: Certainty::Gesichert,
+                    laterality: Laterality::Links,
+                }],
+            )
+            .unwrap();
+        assert_eq!(e.body, "M54.5 G L Kreuzschmerz");
+        s.create_user("tom", "Tom", Role::Therapeut, "tom-passwort-1")
+            .unwrap();
+        let _ = s.lock();
+        let mut tom = Session::unlock_with_kdf(&dir, "tom", "tom-passwort-1", KDF).unwrap();
+        assert!(matches!(
+            tom.import_icd(b"R51;x\n", "v"),
+            Err(AppError::Forbidden)
+        ));
+        assert_eq!(tom.search_icd("m54", 5).unwrap().len(), 1);
     }
 }

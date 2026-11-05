@@ -226,6 +226,7 @@ fn open_index(ui: &AppWindow, i: i32) {
 
 fn open(ui: &AppWindow, id: openprax_domain::PatientId) {
     flush_draft(ui);
+    crate::dx_ui::close(ui);
     let result = with_session(|s, screens| {
         let record = s.open_patient(id, None)?;
         let clinical = s.user().role.allows(Permission::ReadClinical);
@@ -634,6 +635,21 @@ fn open_history(ui: &AppWindow) {
         Some(Err(e)) => p.set_card_error(e.to_string().into()),
         None => {}
     }
+}
+
+/// The patient whose card is open.
+pub fn current_patient() -> Option<openprax_domain::PatientId> {
+    with_app(|app| app.patients.card.as_ref().map(|c| c.id))
+}
+
+/// Adds a saved entry to the open timeline and scrolls to it.
+pub fn append_entry(ui: &AppWindow, entry: TimelineEntry) {
+    with_app(|app| {
+        app.patients.entries_model.push(entry_row(&entry));
+        app.patients.entries.push(entry);
+    });
+    let p = ui.global::<Patients>();
+    p.set_scroll_request(p.get_scroll_request() + 1);
 }
 
 #[cfg(test)]

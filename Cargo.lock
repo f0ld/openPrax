@@ -4273,6 +4273,7 @@ name = "openprax-app"
 version = "0.0.1"
 dependencies = [
  "jiff",
+ "openprax-catalogs",
  "openprax-crypto",
  "openprax-domain",
  "openprax-store",

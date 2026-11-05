@@ -7,6 +7,7 @@ mod session;
 
 pub use openprax_store::backup::BackupReport;
 pub use openprax_store::entries::{EntryVersion, TimelineEntry};
+pub use openprax_store::icd::IcdHit;
 pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 pub use openprax_store::snippets::Snippet;
 pub use openprax_store::users::User;

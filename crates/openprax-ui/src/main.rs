@@ -10,6 +10,7 @@
 mod config;
 #[cfg(feature = "demo")]
 mod demo;
+mod dx_ui;
 mod patients_ui;
 mod snippets_ui;
 mod wizard;
@@ -42,8 +43,8 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AppWindow, BackupInfo, EntryRow, HistoryRow, PatientForm, PatientRow, Patients, SnippetRow,
-    Snippets,
+    AppWindow, BackupInfo, Dx, DxItem, EntryRow, HistoryRow, IcdRow, PatientForm, PatientRow,
+    Patients, SnippetRow, Snippets,
 };
 
 /// How often the idle check runs.
@@ -62,6 +63,7 @@ pub(crate) struct App {
     config_path: PathBuf,
     pub(crate) phase: Phase,
     pub(crate) patients: patients_ui::PatientScreens,
+    pub(crate) dx: dx_ui::DxState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
     /// Lock as soon as the running background task returns the session.
@@ -139,6 +141,7 @@ fn main() -> Result<()> {
             config_path,
             phase,
             patients: patients_ui::PatientScreens::default(),
+            dx: dx_ui::DxState::default(),
             pending_recovery: None,
             lock_requested: false,
             last_input: Instant::now(),
@@ -150,6 +153,7 @@ fn main() -> Result<()> {
     wire_callbacks(&ui);
     patients_ui::wire(&ui);
     snippets_ui::wire(&ui);
+    dx_ui::wire(&ui);
     let _idle_timer = start_idle_timer(&ui);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     ui.window().on_winit_window_event(|_, event| {
@@ -420,6 +424,7 @@ fn enter_main(ui: &AppWindow) {
     with_app(|app| {
         if let Phase::Unlocked(s) = &app.phase {
             patients_ui::on_unlocked(ui, s);
+            dx_ui::on_unlocked(ui, s);
         }
     });
     snippets_ui::refresh(ui);
@@ -464,6 +469,7 @@ fn lock(ui: &AppWindow) {
     if locked {
         patients_ui::clear(ui);
         snippets_ui::clear(ui);
+        dx_ui::close(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());

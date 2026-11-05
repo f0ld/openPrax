@@ -1,5 +1,6 @@
 import { Button, LineEdit, ListView, ComboBox, TextEdit, ScrollView, Palette } from "std-widgets.slint";
 import { Field, Heading, Hint, ErrorText } from "widgets.slint";
+import { Dx, DiagnosisPanel } from "diagnosis.slint";
 
 export struct PatientRow {
     id: string,
@@ -245,7 +246,9 @@ export component CardPage inherits FocusScope {
     in property <bool> can-correct;
     capture-key-pressed(event) => {
         if (event.text == Key.Escape) {
-            if (Patients.show-history) {
+            if (Dx.open) {
+                Dx.cancel();
+            } else if (Patients.show-history) {
                 Patients.show-history = false;
             } else if (Patients.selected-entry >= 0) {
                 Patients.cancel-edit();
@@ -254,8 +257,14 @@ export component CardPage inherits FocusScope {
             }
             return accept;
         }
+        if (event.modifiers.control && (event.text == "d" || event.text == "D") && root.can-correct && Patients.clinical-allowed) {
+            Dx.open = true;
+            return accept;
+        }
         if (event.modifiers.control && event.text == Key.Return) {
-            if (Patients.selected-entry >= 0) {
+            if (Dx.open) {
+                Dx.save();
+            } else if (Patients.selected-entry >= 0) {
                 Patients.save-correction();
             } else {
                 Patients.save-quick-entry();
@@ -348,7 +357,8 @@ export component CardPage inherits FocusScope {
                     }
                 }
                 if Patients.card-error != "": ErrorText { text: Patients.card-error; }
-                if Patients.selected-entry >= 0 && !Patients.show-history: VerticalLayout {
+                if Dx.open: DiagnosisPanel { vertical-stretch: 0; }
+                if Patients.selected-entry >= 0 && !Patients.show-history && !Dx.open: VerticalLayout {
                     spacing: 6px;
                     vertical-stretch: 0;
                     Text { text: "Eintrag korrigieren – das Original bleibt erhalten und ist im Verlauf sichtbar."; font-weight: 700; }
@@ -392,7 +402,7 @@ export component CardPage inherits FocusScope {
                         }
                     }
                 }
-                if Patients.clinical-allowed && root.can-correct && Patients.selected-entry < 0: HorizontalLayout {
+                if Patients.clinical-allowed && root.can-correct && Patients.selected-entry < 0 && !Dx.open: HorizontalLayout {
                     spacing: 8px;
                     vertical-stretch: 0;
                     TextEdit {
@@ -405,6 +415,8 @@ export component CardPage inherits FocusScope {
                     }
                     VerticalLayout {
                         alignment: end;
+                        spacing: 6px;
+                        Button { text: "Diagnose\n(Strg+D)"; clicked => { Dx.open = true; } }
                         Button { text: "Speichern\n(Strg+Enter)"; primary: true; clicked => { Patients.save-quick-entry(); } }
                     }
                 }
