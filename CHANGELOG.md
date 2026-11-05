@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Befehlspalette (Strg+K): Aktionen und Patienten in einem Suchfeld finden und
+  mit Enter ausführen bzw. öffnen. F1 zeigt alle Tastenkürzel.
 - Volltextsuche über alle Einträge (Strg+Umschalt+F): findet auch Wortteile
   („schlaf“ findet „Einschlafen“ und „Durchschlafstörungen“), Umlaute egal.
   Ein Klick öffnet die Karteikarte beim Treffer, farbig markiert.

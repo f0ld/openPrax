@@ -6,8 +6,9 @@ import { Patients, PatientRow, EntryRow, PatientForm, HistoryRow, AttachmentRow,
 import { Snippets, SnippetRow } from "snippets.slint";
 import { Dx, IcdRow, DxItem } from "diagnosis.slint";
 import { Consents, ConsentRow } from "consents.slint";
+import { Commands, CommandRow, ShortcutRow, CommandPalette, ShortcutHelp } from "commands.slint";
 
-export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow }
+export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow }
 
 export component AppWindow inherits Window {
     title: "openPrax";
@@ -73,6 +74,16 @@ export component AppWindow inherits Window {
         capture-key-pressed(event) => {
             if (root.screen == "main" && event.modifiers.control && (event.text == "l" || event.text == "L")) {
                 root.lock();
+                return accept;
+            }
+            if (root.screen == "main" && event.modifiers.control && (event.text == "k" || event.text == "K")) {
+                Commands.query = "";
+                Commands.search("");
+                Commands.open = true;
+                return accept;
+            }
+            if (root.screen == "main" && event.text == Key.F1) {
+                Commands.help-open = !Commands.help-open;
                 return accept;
             }
             if (root.screen == "main" && Patients.clinical-allowed && event.modifiers.control && event.modifiers.shift && (event.text == "f" || event.text == "F")) {
@@ -141,6 +152,15 @@ export component AppWindow inherits Window {
             backup-now => { root.backup-now(); }
             test-restore => { root.test-restore(); }
             settings-changed => { root.settings-changed(); }
+        }
+
+        if root.screen == "main" && Commands.open: CommandPalette {
+            width: 100%;
+            height: 100%;
+        }
+        if root.screen == "main" && Commands.help-open: ShortcutHelp {
+            width: 100%;
+            height: 100%;
         }
     }
 }

@@ -7,6 +7,8 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod commands;
+mod commands_ui;
 mod config;
 mod consents_ui;
 #[cfg(feature = "demo")]
@@ -45,8 +47,9 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AppWindow, AttachmentRow, BackupInfo, ConsentRow, Consents, Dx, DxItem, EntryRow, FulltextRow,
-    HistoryRow, IcdRow, PatientForm, PatientRow, Patients, SnippetRow, Snippets,
+    AppWindow, AttachmentRow, BackupInfo, CommandRow, Commands, ConsentRow, Consents, Dx, DxItem,
+    EntryRow, FulltextRow, HistoryRow, IcdRow, PatientForm, PatientRow, Patients, ShortcutRow,
+    SnippetRow, Snippets,
 };
 
 /// How often the idle check runs.
@@ -67,6 +70,7 @@ pub(crate) struct App {
     pub(crate) patients: patients_ui::PatientScreens,
     pub(crate) dx: dx_ui::DxState,
     pub(crate) consents: consents_ui::ConsentState,
+    pub(crate) commands: commands_ui::CommandState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
     /// Lock as soon as the running background task returns the session.
@@ -146,6 +150,7 @@ fn main() -> Result<()> {
             patients: patients_ui::PatientScreens::default(),
             dx: dx_ui::DxState::default(),
             consents: consents_ui::ConsentState::default(),
+            commands: commands_ui::CommandState::default(),
             pending_recovery: None,
             lock_requested: false,
             last_input: Instant::now(),
@@ -159,6 +164,7 @@ fn main() -> Result<()> {
     snippets_ui::wire(&ui);
     dx_ui::wire(&ui);
     consents_ui::wire(&ui);
+    commands_ui::wire(&ui);
     let _idle_timer = start_idle_timer(&ui);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     let drop_target = ui.as_weak();
@@ -484,6 +490,7 @@ fn lock(ui: &AppWindow) {
         snippets_ui::clear(ui);
         dx_ui::close(ui);
         consents_ui::clear(ui);
+        commands_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());

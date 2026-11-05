@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use crate::{AppWindow, Consents, Dx, Patients, Snippets};
+use crate::{AppWindow, Commands, Consents, Dx, Patients, Snippets};
 
 fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
@@ -332,6 +332,30 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 71 => snapshot(&ui, &dir, "30-treffer-in-karteikarte"),
                 72 => {
+                    ui.invoke_show_patients();
+                    let c = ui.global::<Commands>();
+                    c.set_query("sicher".into());
+                    c.invoke_search("sicher".into());
+                    c.set_open(true);
+                }
+                73 => {
+                    snapshot(&ui, &dir, "31-befehlspalette-aktionen");
+                    let c = ui.global::<Commands>();
+                    c.set_query("müller".into());
+                    c.invoke_search("müller".into());
+                }
+                74 => {
+                    snapshot(&ui, &dir, "32-befehlspalette-patient");
+                    let c = ui.global::<Commands>();
+                    let last = i32::try_from(slint::Model::row_count(&c.get_rows())).unwrap_or(1) - 1;
+                    c.invoke_run(last);
+                }
+                75 => {
+                    println!("demo: palette opened page={}", ui.get_page());
+                    ui.global::<Commands>().set_help_open(true);
+                }
+                76 => snapshot(&ui, &dir, "33-tastenkuerzel"),
+                77 => {
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }

@@ -1116,6 +1116,11 @@ pub fn attachment_choices() -> Vec<(String, String)> {
     })
 }
 
+/// Opens a patient's card (command palette).
+pub fn open_patient(ui: &AppWindow, id: openprax_domain::PatientId) {
+    open(ui, id);
+}
+
 /// The patient whose card is open.
 pub fn current_patient() -> Option<openprax_domain::PatientId> {
     with_app(|app| app.patients.card.as_ref().map(|c| c.id))
