@@ -11,6 +11,7 @@ mod config;
 #[cfg(feature = "demo")]
 mod demo;
 mod patients_ui;
+mod snippets_ui;
 mod wizard;
 
 /// Code generated from `ui/*.slint`. The only place `unsafe` is allowed.
@@ -41,7 +42,8 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AppWindow, BackupInfo, EntryRow, HistoryRow, PatientForm, PatientRow, Patients,
+    AppWindow, BackupInfo, EntryRow, HistoryRow, PatientForm, PatientRow, Patients, SnippetRow,
+    Snippets,
 };
 
 /// How often the idle check runs.
@@ -147,6 +149,7 @@ fn main() -> Result<()> {
 
     wire_callbacks(&ui);
     patients_ui::wire(&ui);
+    snippets_ui::wire(&ui);
     let _idle_timer = start_idle_timer(&ui);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     ui.window().on_winit_window_event(|_, event| {
@@ -419,6 +422,7 @@ fn enter_main(ui: &AppWindow) {
             patients_ui::on_unlocked(ui, s);
         }
     });
+    snippets_ui::refresh(ui);
     ui.set_user_name(name.into());
     ui.set_user_role(role.into());
     with_app(|app| {
@@ -459,6 +463,7 @@ fn lock(ui: &AppWindow) {
     );
     if locked {
         patients_ui::clear(ui);
+        snippets_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());

@@ -72,6 +72,7 @@ export global Patients {
     in-out property <string> card-error;
     in-out property <int> scroll-request;
     callback save-quick-entry();
+    callback quick-edited(string);
 
     // Correction (P2-10)
     in-out property <int> selected-entry: -1;
@@ -397,7 +398,8 @@ export component CardPage inherits FocusScope {
                     TextEdit {
                         height: 5.5rem;
                         text <=> Patients.quick-text;
-                        placeholder-text: "Neuer Eintrag – A: Anamnese, B: Befund, D: Diagnose, T: Therapie; ohne Präfix: Verlauf. Strg+Enter speichert.";
+                        placeholder-text: "Neuer Eintrag – A: Anamnese, B: Befund, D: Diagnose, T: Therapie; ohne Präfix: Verlauf. #kürzel für Textbausteine. Strg+Enter speichert.";
+                        edited(text) => { Patients.quick-edited(text); }
                         accessible-label: "Neuer Eintrag";
                         wrap: word-wrap;
                     }

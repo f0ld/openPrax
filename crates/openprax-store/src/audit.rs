@@ -277,6 +277,18 @@ pub fn record_row(
     append_raw(conn, user, table, row_id, op, sha256(snap.as_bytes()))
 }
 
+/// Records that a row was removed (retention purge, deleted snippet). The
+/// payload is the hash of an empty snapshot; [`verify`] then expects the row
+/// to be absent.
+pub fn record_purge(
+    conn: &Connection,
+    user: Option<UserId>,
+    table: &str,
+    row_id: &str,
+) -> Result<AuditEvent, StoreError> {
+    append_raw(conn, user, table, row_id, Op::Purge, sha256(b""))
+}
+
 /// Records an event that is not a row change, e.g. a password change. The
 /// payload is hashed; only the hash is stored.
 pub fn record_system(

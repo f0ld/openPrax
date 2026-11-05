@@ -202,3 +202,32 @@ fn drafts_survive_reopen_and_are_per_user() {
     assert_eq!(store.draft(fx.user, fx.patient).unwrap(), None);
     assert!(store.verify_chain(None).unwrap().is_ok());
 }
+
+#[test]
+fn snippets_save_replace_delete_and_audit() {
+    let mut fx = setup();
+    fx.store
+        .save_snippet(fx.user, "#AKU", "Akupunktur, 20 Minuten")
+        .unwrap();
+    fx.store
+        .save_snippet(fx.user, "aku", "Akupunktur, 25 Minuten")
+        .unwrap();
+    fx.store.save_snippet(fx.user, "rr", "Blutdruck").unwrap();
+    assert!(fx.store.save_snippet(fx.user, "zwei worte", "x").is_err());
+    let all = fx.store.snippets().unwrap();
+    assert_eq!(
+        all.iter().map(|s| s.shortcut.as_str()).collect::<Vec<_>>(),
+        vec!["aku", "rr"]
+    );
+    assert_eq!(
+        fx.store.snippet_text("aku").unwrap().as_deref(),
+        Some("Akupunktur, 25 Minuten")
+    );
+    fx.store.delete_snippet(fx.user, "rr").unwrap();
+    assert_eq!(fx.store.snippet_text("rr").unwrap(), None);
+    assert!(
+        fx.store.verify_chain(None).unwrap().is_ok(),
+        "{:?}",
+        fx.store.verify_chain(None).unwrap().problems
+    );
+}

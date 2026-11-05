@@ -1,0 +1,50 @@
+import { Button, LineEdit, GroupBox, Palette } from "std-widgets.slint";
+import { Hint, ErrorText } from "widgets.slint";
+
+export struct SnippetRow {
+    shortcut: string,
+    text: string,
+}
+
+/// Textbausteine (P2-11); Rust reads and writes this directly.
+export global Snippets {
+    in-out property <[SnippetRow]> rows;
+    in-out property <string> new-shortcut;
+    in-out property <string> new-text;
+    in-out property <string> error;
+    callback save();
+    callback delete(string);
+    callback edit(string, string);
+}
+
+export component SnippetSettings inherits GroupBox {
+    title: "Textbausteine";
+    VerticalLayout {
+        spacing: 8px;
+        Hint { text: "Im Eintrag „#kürzel“ tippen, dann Leertaste: der Text wird eingesetzt. Gilt für die ganze Praxis."; }
+        for s in Snippets.rows: HorizontalLayout {
+            spacing: 8px;
+            Text { text: "#" + s.shortcut; font-weight: 700; width: 8rem; vertical-alignment: center; }
+            Text { text: s.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            Button { text: "Bearbeiten"; clicked => { Snippets.edit(s.shortcut, s.text); } }
+            Button { text: "Löschen"; clicked => { Snippets.delete(s.shortcut); } }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                width: 8rem;
+                text <=> Snippets.new-shortcut;
+                placeholder-text: "Kürzel";
+                accessible-label: "Kürzel";
+            }
+            LineEdit {
+                text <=> Snippets.new-text;
+                placeholder-text: "Text des Bausteins";
+                accessible-label: "Text des Bausteins";
+                accepted => { Snippets.save(); }
+            }
+            Button { text: "Speichern"; clicked => { Snippets.save(); } }
+        }
+        if Snippets.error != "": ErrorText { text: Snippets.error; }
+    }
+}

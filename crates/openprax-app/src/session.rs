@@ -7,12 +7,14 @@ use openprax_crypto::{KdfParams, MasterKey, RecoveryKey};
 use openprax_domain::entry::{EntryKind, parse_quick_entry};
 use openprax_domain::patient::MasterData;
 use openprax_domain::search::PatientQuery;
+use openprax_domain::snippet;
 use openprax_domain::{EntryId, PatientId};
 use openprax_domain::{Permission, Role, UserId};
 use openprax_store::audit::{Hash, VerifyReport};
 use openprax_store::backup::BackupReport;
 use openprax_store::entries::{EntryVersion, TimelineEntry};
 use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
+use openprax_store::snippets::Snippet;
 use openprax_store::users::{User, unlock};
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
 
@@ -316,7 +318,7 @@ impl Session {
         patient: PatientId,
         text: &str,
     ) -> Result<TimelineEntry, AppError> {
-        let (kind, body) = parse_quick_entry(text);
+        let (kind, body) = parse_quick_entry(&self.expand_snippets(text));
         self.add_entry(patient, kind, &body, None)
     }
 
@@ -386,6 +388,37 @@ impl Session {
     pub fn draft(&self, patient: PatientId) -> Result<Option<String>, AppError> {
         self.require(Permission::WriteClinical)?;
         Ok(self.store.draft(self.me(), patient)?)
+    }
+
+    // --- Textbausteine (P2-11) ---
+
+    pub fn snippets(&self) -> Result<Vec<Snippet>, AppError> {
+        self.require(Permission::WriteClinical)?;
+        Ok(self.store.snippets()?)
+    }
+
+    pub fn save_snippet(&mut self, shortcut: &str, text: &str) -> Result<Snippet, AppError> {
+        self.require(Permission::WriteClinical)?;
+        let me = self.me();
+        Ok(self.store.save_snippet(me, shortcut, text)?)
+    }
+
+    pub fn delete_snippet(&mut self, shortcut: &str) -> Result<(), AppError> {
+        self.require(Permission::WriteClinical)?;
+        let me = self.me();
+        Ok(self.store.delete_snippet(me, shortcut)?)
+    }
+
+    /// Live expansion while typing: see [`snippet::expand_last`].
+    #[must_use]
+    pub fn expand_snippet_while_typing(&self, text: &str) -> Option<String> {
+        snippet::expand_last(text, |k| self.store.snippet_text(k).ok().flatten())
+    }
+
+    /// Expands every `#kürzel` in `text`.
+    #[must_use]
+    pub fn expand_snippets(&self, text: &str) -> String {
+        snippet::expand_all(text, |k| self.store.snippet_text(k).ok().flatten())
     }
 
     // --- Integrity and backup ---
@@ -660,5 +693,27 @@ mod tests {
             eva.add_quick_entry(p.id, "x"),
             Err(AppError::Forbidden)
         ));
+    }
+
+    #[test]
+    fn snippets_expand_in_quick_entries() {
+        let (_t, _d, mut s) = setup();
+        s.save_snippet("aku", "Akupunktur, 20 Minuten").unwrap();
+        assert_eq!(
+            s.expand_snippet_while_typing("T: #aku ").as_deref(),
+            Some("T: Akupunktur, 20 Minuten ")
+        );
+        let p = s
+            .create_patient(&MasterData::new(
+                "Müller",
+                "Anna",
+                jiff::civil::date(1980, 3, 12),
+            ))
+            .unwrap();
+        let e = s.add_quick_entry(p.id, "T: #aku, gut vertragen").unwrap();
+        assert_eq!(
+            (e.kind, e.body.as_str()),
+            (EntryKind::Therapie, "Akupunktur, 20 Minuten, gut vertragen")
+        );
     }
 }

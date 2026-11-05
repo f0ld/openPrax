@@ -1,6 +1,7 @@
 import { Button, GroupBox, Slider, SpinBox, Switch, ScrollView, Palette } from "std-widgets.slint";
 import { Heading, Hint, ErrorText } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage } from "patients.slint";
+import { SnippetSettings } from "snippets.slint";
 
 export struct BackupInfo {
     last-backup: string,
@@ -75,6 +76,7 @@ component SettingsPage inherits ScrollView {
     in-out property <int> idle-minutes;
     in property <string> data-dir;
     in property <string> version;
+    in property <bool> show-snippets;
     callback changed();
 
     VerticalLayout {
@@ -120,6 +122,7 @@ component SettingsPage inherits ScrollView {
                 }
             }
         }
+        if root.show-snippets: SnippetSettings { }
         GroupBox {
             title: "Über openPrax";
             VerticalLayout {
@@ -206,6 +209,7 @@ export component Shell inherits Rectangle {
                 idle-minutes <=> root.idle-minutes;
                 data-dir: root.data-dir;
                 version: root.version;
+                show-snippets: root.can-write-clinical;
                 changed => { root.settings-changed(); }
             }
         }

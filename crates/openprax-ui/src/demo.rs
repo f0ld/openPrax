@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use crate::{AppWindow, Patients};
+use crate::{AppWindow, Patients, Snippets};
 
 fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
@@ -88,6 +88,10 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 9 => snapshot(&ui, &dir, "08-gesichert-getestet"),
                 10 => {
                     ui.set_page("settings".into());
+                    let sn = ui.global::<Snippets>();
+                    sn.set_new_shortcut("aku".into());
+                    sn.set_new_text("Akupunktur, 8 Nadeln, 20 Minuten Liegezeit.".into());
+                    sn.invoke_save();
                     ui.set_dark(true);
                     ui.set_font_scale(1.3);
                     ui.invoke_settings_changed();
@@ -135,7 +139,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         "A: Seit drei Wochen zunehmende Erschöpfung, Einschlafen erschwert.",
                         "B: RR 125/80 mmHg, Puls 72/min. Zunge belegt.",
                         "D: Ein- und Durchschlafstörungen",
-                        "T: Akupunktur, 8 Nadeln, 20 Minuten.",
+                        "T: #aku",
                         "Patientin verträgt die Behandlung gut. Termin in zwei Wochen.",
                     ] {
                         p.set_quick_text(text.into());

@@ -12,6 +12,7 @@ pub mod patient;
 pub mod retention;
 pub mod role;
 pub mod search;
+pub mod snippet;
 
 pub use ids::{EntryId, PatientId, UserId};
 pub use money::Cents;

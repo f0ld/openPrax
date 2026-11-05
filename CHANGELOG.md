@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Textbausteine: in den Einstellungen anlegen, im Eintrag „#kürzel“ tippen und
+  Leertaste drücken – der Text wird eingesetzt (auch beim Speichern).
 - Nichts geht verloren: ungespeicherte Einträge werden alle 2 Sekunden und
   beim Sperren verschlüsselt als Entwurf gesichert und beim nächsten Öffnen der
   Karteikarte wiederhergestellt.

@@ -14,6 +14,7 @@ mod error;
 pub mod keyslots;
 mod migrate;
 pub mod patients;
+pub mod snippets;
 mod store;
 pub mod users;
 
