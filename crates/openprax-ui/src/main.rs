@@ -43,8 +43,8 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AppWindow, BackupInfo, Dx, DxItem, EntryRow, HistoryRow, IcdRow, PatientForm, PatientRow,
-    Patients, SnippetRow, Snippets,
+    AppWindow, AttachmentRow, BackupInfo, Dx, DxItem, EntryRow, HistoryRow, IcdRow, PatientForm,
+    PatientRow, Patients, SnippetRow, Snippets,
 };
 
 /// How often the idle check runs.
@@ -156,8 +156,16 @@ fn main() -> Result<()> {
     dx_ui::wire(&ui);
     let _idle_timer = start_idle_timer(&ui);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
-    ui.window().on_winit_window_event(|_, event| {
+    let drop_target = ui.as_weak();
+    ui.window().on_winit_window_event(move |_, event| {
         use winit::event::WindowEvent as E;
+        // Drag and drop onto the open Karteikarte attaches the file (P2-14).
+        if let E::DroppedFile(path) = event
+            && let Some(ui) = drop_target.upgrade()
+        {
+            patients_ui::attach_file(&ui, path);
+            return EventResult::Propagate;
+        }
         if matches!(
             event,
             E::KeyboardInput { .. }

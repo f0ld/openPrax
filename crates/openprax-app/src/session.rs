@@ -15,6 +15,7 @@ use openprax_store::audit::{Hash, VerifyReport};
 use openprax_store::backup::BackupReport;
 use openprax_store::entries::{EntryVersion, TimelineEntry};
 use openprax_store::icd::IcdHit;
+use openprax_store::patient_files::Attachment;
 use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 use openprax_store::snippets::Snippet;
 use openprax_store::users::{User, unlock};
@@ -466,6 +467,66 @@ impl Session {
         Ok(self.store.add_diagnoses(me, patient, items)?)
     }
 
+    // --- Attachments (P2-14) ---
+
+    /// Attaches a file to a patient's record; it is stored encrypted.
+    pub fn add_attachment(
+        &mut self,
+        patient: PatientId,
+        filename: &str,
+        data: &[u8],
+    ) -> Result<Attachment, AppError> {
+        self.require(Permission::WriteClinical)?;
+        self.check_not_blocked(patient)?;
+        let me = self.me();
+        Ok(self
+            .store
+            .add_attachment(me, patient, None, filename, data)?)
+    }
+
+    pub fn attachments(&self, patient: PatientId) -> Result<Vec<Attachment>, AppError> {
+        self.require(Permission::ReadClinical)?;
+        self.check_not_blocked(patient)?;
+        Ok(self.store.attachments(patient)?)
+    }
+
+    /// Decrypts an attachment for viewing inside openPrax. Access-logged.
+    pub fn open_attachment(&mut self, id: &str) -> Result<(Attachment, Vec<u8>), AppError> {
+        self.require(Permission::ReadClinical)?;
+        let (a, data) = self.store.attachment_data(id)?;
+        self.check_not_blocked(a.patient_id)?;
+        let me = self.me();
+        self.store.log_access(
+            me,
+            Some(&a.patient_id.to_string()),
+            &format!("attachment_open: {}", a.id),
+        )?;
+        Ok((a, data))
+    }
+
+    /// Writes an attachment *decrypted* to `dest` (the UI confirms first:
+    /// the copy leaves openPrax's protection, REQ-SEC-1). Access-logged.
+    pub fn export_attachment(&mut self, id: &str, dest: &Path) -> Result<(), AppError> {
+        self.require(Permission::ExportRecords)?;
+        let (a, data) = self.store.attachment_data(id)?;
+        self.check_not_blocked(a.patient_id)?;
+        if dest.exists() {
+            return Err(AppError::Store(StoreError::Invalid(format!(
+                "{} existiert bereits",
+                dest.display()
+            ))));
+        }
+        std::fs::write(dest, &data)
+            .map_err(|e| AppError::Store(StoreError::Invalid(e.to_string())))?;
+        let me = self.me();
+        self.store.log_access(
+            me,
+            Some(&a.patient_id.to_string()),
+            &format!("attachment_export: {}", a.id),
+        )?;
+        Ok(())
+    }
+
     // --- Integrity and backup ---
 
     pub fn verify(
@@ -801,5 +862,53 @@ mod tests {
             Err(AppError::Forbidden)
         ));
         assert_eq!(tom.search_icd("m54", 5).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn attachments_are_logged_and_export_needs_permission() {
+        let (t, dir, mut s) = setup();
+        let patient = s
+            .create_patient(&MasterData::new(
+                "Müller",
+                "Anna",
+                jiff::civil::date(1980, 3, 12),
+            ))
+            .unwrap();
+        let a = s
+            .add_attachment(patient.id, "befund.pdf", b"%PDF-1.7 test")
+            .unwrap();
+        let (_, data) = s.open_attachment(&a.id).unwrap();
+        assert_eq!(data, b"%PDF-1.7 test");
+        let dest = t.path().join("export.pdf");
+        s.export_attachment(&a.id, &dest).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"%PDF-1.7 test");
+        assert!(
+            s.export_attachment(&a.id, &dest).is_err(),
+            "never overwrites"
+        );
+        s.create_user("eva", "Eva", Role::Empfang, "noch-ein-passwort")
+            .unwrap();
+        let _ = s.lock();
+        let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
+        assert!(matches!(
+            eva.open_attachment(&a.id),
+            Err(AppError::Forbidden)
+        ));
+        let log: Vec<String> = eva
+            .store
+            .conn()
+            .prepare("SELECT action FROM access_log WHERE patient_id = ?1 ORDER BY at")
+            .unwrap()
+            .query_map([patient.id.to_string()], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(
+            log,
+            vec![
+                format!("attachment_open: {}", a.id),
+                format!("attachment_export: {}", a.id)
+            ]
+        );
     }
 }

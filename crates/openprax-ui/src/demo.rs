@@ -251,6 +251,37 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 39 => snapshot(&ui, &dir, "21-karteikarte-diagnosen"),
                 40 => {
+                    // Synthetic attachments: a drawn test image and a minimal PDF.
+                    let png = dir.join("Zungenbefund.png");
+                    let img = image::RgbImage::from_fn(640, 400, |x, y| {
+                        let r = u8::try_from(x * 255 / 640).unwrap_or(0);
+                        let g = u8::try_from(y * 255 / 400).unwrap_or(0);
+                        image::Rgb([r, g, 160])
+                    });
+                    img.save(&png).unwrap();
+                    let pdf = dir.join("Laborbefund.pdf");
+                    std::fs::write(&pdf, b"%PDF-1.4\n% synthetische Testdatei\n").unwrap();
+                    crate::patients_ui::attach_file(&ui, &pdf);
+                    crate::patients_ui::attach_file(&ui, &png);
+                }
+                41 => {
+                    snapshot(&ui, &dir, "22-anhaenge");
+                    ui.global::<Patients>().invoke_open_attachment(0);
+                }
+                42 => {
+                    snapshot(&ui, &dir, "23-bildvorschau");
+                    let p = ui.global::<Patients>();
+                    p.invoke_close_preview();
+                    p.invoke_open_attachment(1);
+                    p.set_export_path(dir.join("export-labor.pdf").to_string_lossy().into_owned().into());
+                    p.invoke_export_attachment(false);
+                }
+                43 => {
+                    snapshot(&ui, &dir, "24-export-bestaetigen");
+                    ui.global::<Patients>().invoke_export_attachment(true);
+                }
+                44 => {
+                    println!("demo: exported={}", dir.join("export-labor.pdf").exists());
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }

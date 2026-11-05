@@ -6,6 +6,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Anhänge auf der Karteikarte: Datei auf das Fenster ziehen oder Pfad angeben;
+  Dateien werden verschlüsselt gespeichert. Bilder mit Vorschau im Programm;
+  Export einer unverschlüsselten Kopie nur nach ausdrücklicher Bestätigung.
+  Öffnen und Export werden protokolliert.
 - ICD-10-GM: den eigenen BfArM-Download (ClaML) in den Einstellungen importieren.
 - Diagnosen erfassen (Strg+D auf der Karteikarte): ICD-Suche nach Kode oder
   Begriff, Sicherheit (G/V/Z/A) und Seite (rechts/links/beidseits) je Diagnose,

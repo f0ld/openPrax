@@ -25,6 +25,12 @@ export struct HistoryRow {
     diff: string,
 }
 
+export struct AttachmentRow {
+    id: string,
+    name: string,
+    info: string,
+}
+
 export struct PatientForm {
     surname: string,
     given: string,
@@ -74,6 +80,22 @@ export global Patients {
     in-out property <int> scroll-request;
     callback save-quick-entry();
     callback quick-edited(string);
+
+    // Attachments (P2-14)
+    in-out property <[AttachmentRow]> attachments;
+    in-out property <string> attach-path;
+    in-out property <string> attach-status;
+    in-out property <bool> preview-open;
+    in-out property <bool> preview-is-image;
+    in-out property <image> preview-image;
+    in-out property <string> preview-title;
+    in-out property <string> export-path;
+    in-out property <bool> export-confirm;
+    in-out property <string> export-status;
+    callback attach-from-path();
+    callback open-attachment(int);
+    callback export-attachment(bool);
+    callback close-preview();
 
     // Correction (P2-10)
     in-out property <int> selected-entry: -1;
@@ -246,7 +268,9 @@ export component CardPage inherits FocusScope {
     in property <bool> can-correct;
     capture-key-pressed(event) => {
         if (event.text == Key.Escape) {
-            if (Dx.open) {
+            if (Patients.preview-open) {
+                Patients.close-preview();
+            } else if (Dx.open) {
                 Dx.cancel();
             } else if (Patients.show-history) {
                 Patients.show-history = false;
@@ -319,6 +343,37 @@ export component CardPage inherits FocusScope {
                     Text { text: "Stammdaten"; font-weight: 700; }
                     for line in Patients.card-master: Text { text: line; wrap: word-wrap; }
                     if root.can-edit: Button { text: "Bearbeiten"; clicked => { Patients.edit(); } }
+                    if Patients.clinical-allowed: VerticalLayout {
+                        spacing: 4px;
+                        padding-top: 12px;
+                        Text { text: "Anhänge (" + Patients.attachments.length + ")"; font-weight: 700; }
+                        for a[i] in Patients.attachments: Rectangle {
+                            height: att-text.preferred-height + 8px;
+                            border-radius: 4px;
+                            background: att-area.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
+                            accessible-role: list-item;
+                            accessible-label: "Anhang " + a.name + ", " + a.info;
+                            accessible-action-default => { Patients.open-attachment(i); }
+                            att-area := TouchArea { clicked => { Patients.open-attachment(i); } }
+                            att-text := VerticalLayout {
+                                padding: 4px;
+                                Text { text: a.name; color: Palette.accent-background; overflow: elide; }
+                                Hint { text: a.info; font-size: 0.85rem; }
+                            }
+                        }
+                        if root.can-correct: VerticalLayout {
+                            spacing: 4px;
+                            Hint { text: "Datei auf das Fenster ziehen oder Pfad angeben:"; font-size: 0.85rem; }
+                            LineEdit {
+                                text <=> Patients.attach-path;
+                                placeholder-text: "/pfad/zur/datei.pdf";
+                                accessible-label: "Pfad der Datei";
+                                accepted => { Patients.attach-from-path(); }
+                            }
+                            Button { text: "Anhängen"; clicked => { Patients.attach-from-path(); } }
+                        }
+                        if Patients.attach-status != "": Hint { text: Patients.attach-status; font-size: 0.85rem; }
+                    }
                 }
             }
             Rectangle { width: 1px; background: Palette.border; }
@@ -357,7 +412,47 @@ export component CardPage inherits FocusScope {
                     }
                 }
                 if Patients.card-error != "": ErrorText { text: Patients.card-error; }
-                if Dx.open: DiagnosisPanel { vertical-stretch: 0; }
+                if Patients.preview-open: VerticalLayout {
+                    spacing: 6px;
+                    vertical-stretch: 0;
+                    height: 24rem;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: Patients.preview-title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                        Button { text: "Schließen (Esc)"; clicked => { Patients.close-preview(); } }
+                    }
+                    if Patients.preview-is-image: Image {
+                        source: Patients.preview-image;
+                        image-fit: contain;
+                        vertical-stretch: 1;
+                        accessible-role: image;
+                        accessible-label: Patients.preview-title;
+                    }
+                    if !Patients.preview-is-image: Hint {
+                        vertical-stretch: 1;
+                        text: "Für diesen Dateityp gibt es in dieser Version noch keine Vorschau. Sie können eine entschlüsselte Kopie exportieren.";
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit {
+                            text <=> Patients.export-path;
+                            placeholder-text: "Zieldatei für den Export";
+                            accessible-label: "Zieldatei für den Export";
+                        }
+                        Button { text: "Exportieren …"; horizontal-stretch: 0; clicked => { Patients.export-attachment(false); } }
+                    }
+                    if Patients.export-confirm: HorizontalLayout {
+                        spacing: 8px;
+                        ErrorText {
+                            horizontal-stretch: 1;
+                            text: "Die exportierte Kopie ist NICHT verschlüsselt und unterliegt nicht mehr dem Schutz von openPrax. Der Export wird protokolliert.";
+                        }
+                        Button { text: "Abbrechen"; clicked => { Patients.export-confirm = false; } }
+                        Button { text: "Ja, exportieren"; primary: true; clicked => { Patients.export-attachment(true); } }
+                    }
+                    if Patients.export-status != "": Hint { text: Patients.export-status; }
+                }
+                if Dx.open && !Patients.preview-open: DiagnosisPanel { vertical-stretch: 0; }
                 if Patients.selected-entry >= 0 && !Patients.show-history && !Dx.open: VerticalLayout {
                     spacing: 6px;
                     vertical-stretch: 0;

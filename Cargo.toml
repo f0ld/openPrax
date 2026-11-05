@@ -44,6 +44,7 @@ criterion = { version = "0.7", default-features = false }
 tempfile = "3"
 tar = "0.4"
 quick-xml = "0.42"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 directories = "6"
 slint = { version = "1.18", features = ["unstable-winit-030"] }
 slint-build = "1.18"

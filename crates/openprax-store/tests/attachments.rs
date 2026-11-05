@@ -102,3 +102,43 @@ fn missing_blob_file_is_reported() {
     .unwrap();
     assert_eq!(store.verify_blobs().unwrap().len(), 1);
 }
+
+#[test]
+fn patient_attachment_round_trip_and_sha_matches() {
+    use openprax_domain::Role;
+    use openprax_domain::patient::MasterData;
+    let (_t, _d, _k, store) = setup();
+    let mut store = store.with_kdf(openprax_crypto::KdfParams::insecure_for_tests());
+    let user = store
+        .create_user(None, "erika", "Erika", Role::Inhaber, "ein-langes-passwort")
+        .unwrap()
+        .id;
+    let p = store
+        .create_patient(
+            user,
+            &MasterData::new("Müller", "Anna", jiff::civil::date(1980, 3, 12)),
+        )
+        .unwrap();
+    let pdf = b"%PDF-1.7\nLaborbefund".repeat(50);
+    let a = store
+        .add_attachment(user, p.id, None, "/scans/Labor 2026.pdf", &pdf)
+        .unwrap();
+    assert_eq!(
+        (a.filename.as_str(), a.mime.as_str(), a.size),
+        ("Labor 2026.pdf", "application/pdf", pdf.len() as u64)
+    );
+    assert_eq!(a.sha256, ContentHash::of(&pdf));
+    let (_, back) = store.attachment_data(&a.id).unwrap();
+    assert_eq!(
+        ContentHash::of(&back),
+        a.sha256,
+        "SHA-256 matches after export (spec 7.2)"
+    );
+    assert_eq!(store.attachments(p.id).unwrap().len(), 1);
+    assert!(
+        store
+            .add_attachment(user, p.id, None, "leer.txt", b"")
+            .is_err()
+    );
+    assert!(store.verify_chain(None).unwrap().is_ok());
+}

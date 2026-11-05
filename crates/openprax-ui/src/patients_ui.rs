@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use openprax_app::{AppError, PatientHit, PatientRecord, Session, TimelineEntry};
+use openprax_app::{AppError, Attachment, PatientHit, PatientRecord, Session, TimelineEntry};
 use openprax_domain::Permission;
 use openprax_domain::patient::{InsuranceKind, MasterData, Sex};
 use openprax_domain::search::parse_german_date;
@@ -15,7 +15,10 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use openprax_domain::diff;
 
-use crate::{AppWindow, EntryRow, HistoryRow, PatientForm, PatientRow, Patients, Phase, with_app};
+use crate::{
+    AppWindow, AttachmentRow, EntryRow, HistoryRow, PatientForm, PatientRow, Patients, Phase,
+    with_app,
+};
 
 /// Entries loaded per page of the timeline.
 const PAGE: usize = 50;
@@ -38,6 +41,8 @@ pub struct PatientScreens {
     entries: Vec<TimelineEntry>,
     rows_model: Rc<VecModel<PatientRow>>,
     entries_model: Rc<VecModel<EntryRow>>,
+    attachments: Vec<Attachment>,
+    preview_id: Option<String>,
     /// Text of the last saved draft for the open card.
     last_draft: String,
     draft_timer: slint::Timer,
@@ -136,6 +141,20 @@ pub fn wire(ui: &AppWindow) {
     p.on_cancel_edit(move || cancel_edit(&w.unwrap()));
     let w = ui.as_weak();
     p.on_open_history(move || open_history(&w.unwrap()));
+    let w = ui.as_weak();
+    p.on_attach_from_path(move || {
+        let ui = w.unwrap();
+        let path = ui.global::<Patients>().get_attach_path().trim().to_owned();
+        if !path.is_empty() {
+            attach_file(&ui, std::path::Path::new(&path));
+        }
+    });
+    let w = ui.as_weak();
+    p.on_open_attachment(move |i| open_attachment(&w.unwrap(), i));
+    let w = ui.as_weak();
+    p.on_export_attachment(move |c| export_attachment(&w.unwrap(), c));
+    let w = ui.as_weak();
+    p.on_close_preview(move || close_preview(&w.unwrap()));
     start_draft_timer(ui);
 }
 
@@ -156,6 +175,8 @@ pub fn clear(ui: &AppWindow) {
         app.patients.card = None;
         app.patients.entries.clear();
         app.patients.last_draft.clear();
+        app.patients.attachments.clear();
+        app.patients.preview_id = None;
         app.patients.rows_model.set_vec(Vec::new());
         app.patients.entries_model.set_vec(Vec::new());
     });
@@ -176,6 +197,14 @@ pub fn clear(ui: &AppWindow) {
     p.set_edit_reason("".into());
     p.set_selected_entry(-1);
     p.set_show_history(false);
+    p.set_attachments(ModelRc::default());
+    p.set_attach_path("".into());
+    p.set_attach_status("".into());
+    p.set_preview_open(false);
+    p.set_preview_image(slint::Image::default());
+    p.set_export_path("".into());
+    p.set_export_confirm(false);
+    p.set_export_status("".into());
 }
 
 fn show_list(ui: &AppWindow) {
@@ -235,6 +264,12 @@ fn open(ui: &AppWindow, id: openprax_domain::PatientId) {
         } else {
             (Vec::new(), 0)
         };
+        screens.attachments = if clinical {
+            s.attachments(id)?
+        } else {
+            Vec::new()
+        };
+        screens.preview_id = None;
         screens
             .entries_model
             .set_vec(entries.iter().map(entry_row).collect::<Vec<_>>());
@@ -256,6 +291,9 @@ fn open(ui: &AppWindow, id: openprax_domain::PatientId) {
             p.set_more_entries(more);
             p.set_quick_text(draft.into());
             cancel_edit(ui);
+            close_preview(ui);
+            show_attachments(ui);
+            p.set_attach_status("".into());
             p.set_card_error("".into());
             ui.set_page("card".into());
             p.set_scroll_request(p.get_scroll_request() + 1);
@@ -500,6 +538,174 @@ fn save_form(ui: &AppWindow, force: bool) {
         Some(Err(e)) => p.set_form_error(e.to_string().into()),
         None => {}
     }
+}
+
+// --- Attachments (P2-14) ---
+
+/// Longest side of an image preview, in pixels.
+const PREVIEW_MAX: u32 = 1600;
+
+fn size_label(bytes: u64) -> String {
+    #[allow(clippy::cast_precision_loss)] // display only
+    let b = bytes as f64;
+    if b >= 1024.0 * 1024.0 {
+        format!("{:.1} MB", b / 1024.0 / 1024.0).replace('.', ",")
+    } else {
+        format!("{} KB", bytes.div_ceil(1024))
+    }
+}
+
+fn kind_label(mime: &str) -> &'static str {
+    match mime {
+        "application/pdf" => "PDF",
+        m if m.starts_with("image/") => "Bild",
+        "text/plain" => "Text",
+        _ => "Datei",
+    }
+}
+
+fn attachment_row(a: &Attachment) -> AttachmentRow {
+    AttachmentRow {
+        id: a.id.clone().into(),
+        name: a.filename.clone().into(),
+        info: format!(
+            "{} · {} · {}",
+            kind_label(&a.mime),
+            size_label(a.size),
+            local(&a.imported_at, "%d.%m.%Y")
+        )
+        .into(),
+    }
+}
+
+fn show_attachments(ui: &AppWindow) {
+    let rows: Vec<AttachmentRow> = with_app(|app| {
+        app.patients
+            .attachments
+            .iter()
+            .map(attachment_row)
+            .collect()
+    });
+    ui.global::<Patients>()
+        .set_attachments(ModelRc::new(VecModel::from(rows)));
+}
+
+/// Attaches a file to the open card (path field or drag and drop).
+pub fn attach_file(ui: &AppWindow, path: &std::path::Path) {
+    let p = ui.global::<Patients>();
+    if ui.get_page() != "card" {
+        return;
+    }
+    let data = match std::fs::read(path) {
+        Ok(d) => d,
+        Err(e) => return p.set_attach_status(format!("Datei nicht lesbar: {e}").into()),
+    };
+    let name = path
+        .file_name()
+        .map_or_else(|| "Anhang".to_owned(), |n| n.to_string_lossy().into_owned());
+    let result = with_session(|s, screens| {
+        let id = screens
+            .card
+            .as_ref()
+            .map(|c| c.id)
+            .ok_or(AppError::NotFound)?;
+        let a = s.add_attachment(id, &name, &data)?;
+        screens.attachments.insert(0, a.clone());
+        Ok::<_, AppError>(a)
+    });
+    match result {
+        Some(Ok(a)) => {
+            p.set_attach_path("".into());
+            p.set_attach_status(format!("„{}“ verschlüsselt gespeichert.", a.filename).into());
+            show_attachments(ui);
+        }
+        Some(Err(e)) => p.set_attach_status(e.to_string().into()),
+        None => {}
+    }
+}
+
+fn decode_preview(data: &[u8]) -> Option<slint::Image> {
+    let img = image::load_from_memory(data)
+        .ok()?
+        .thumbnail(PREVIEW_MAX, PREVIEW_MAX)
+        .to_rgba8();
+    let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+    );
+    Some(slint::Image::from_rgba8(buf))
+}
+
+fn open_attachment(ui: &AppWindow, i: i32) {
+    let p = ui.global::<Patients>();
+    let result = with_session(|s, screens| {
+        let id = usize::try_from(i)
+            .ok()
+            .and_then(|i| screens.attachments.get(i))
+            .map(|a| a.id.clone())
+            .ok_or(AppError::NotFound)?;
+        let (a, data) = s.open_attachment(&id)?;
+        screens.preview_id = Some(a.id.clone());
+        Ok::<_, AppError>((a, data))
+    });
+    match result {
+        Some(Ok((a, data))) => {
+            let image = a
+                .mime
+                .starts_with("image/")
+                .then(|| decode_preview(&data))
+                .flatten();
+            p.set_preview_is_image(image.is_some());
+            p.set_preview_image(image.unwrap_or_default());
+            p.set_preview_title(
+                format!(
+                    "{} ({}, {})",
+                    a.filename,
+                    kind_label(&a.mime),
+                    size_label(a.size)
+                )
+                .into(),
+            );
+            p.set_export_confirm(false);
+            p.set_export_status("".into());
+            p.set_export_path("".into());
+            p.set_preview_open(true);
+        }
+        Some(Err(e)) => p.set_attach_status(e.to_string().into()),
+        None => {}
+    }
+}
+
+fn export_attachment(ui: &AppWindow, confirmed: bool) {
+    let p = ui.global::<Patients>();
+    let dest = p.get_export_path().trim().to_owned();
+    if dest.is_empty() {
+        return p.set_export_status("Bitte eine Zieldatei angeben.".into());
+    }
+    if !confirmed {
+        // Safe default (spec 4, UX 5): state the consequence, then ask.
+        return p.set_export_confirm(true);
+    }
+    p.set_export_confirm(false);
+    let result = with_session(|s, screens| {
+        let id = screens.preview_id.clone().ok_or(AppError::NotFound)?;
+        s.export_attachment(&id, std::path::Path::new(&dest))
+    });
+    match result {
+        Some(Ok(())) => p.set_export_status(format!("Exportiert nach {dest}").into()),
+        Some(Err(e)) => p.set_export_status(e.to_string().into()),
+        None => {}
+    }
+}
+
+fn close_preview(ui: &AppWindow) {
+    with_app(|app| app.patients.preview_id = None);
+    let p = ui.global::<Patients>();
+    p.set_preview_open(false);
+    p.set_preview_image(slint::Image::default());
+    p.set_export_confirm(false);
+    p.set_export_status("".into());
 }
 
 // --- Drafts (P2-09) ---
