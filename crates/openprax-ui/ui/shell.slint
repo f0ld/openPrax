@@ -4,6 +4,7 @@ import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.
 import { SnippetSettings } from "snippets.slint";
 import { Patients } from "patients.slint";
 import { Dx, IcdImportSettings } from "diagnosis.slint";
+import { Records, RetentionPage, ReviewReminder } from "records.slint";
 
 export struct BackupInfo {
     last-backup: string,
@@ -50,6 +51,10 @@ component StartPage inherits ScrollView {
         alignment: start;
         Heading { text: "Guten Tag, " + root.user-name; }
         Hint { text: "Vorabversion: Patientensuche und Karteikarte mit Schnelleintrag sind verfügbar. Bitte nur mit Testdaten arbeiten."; }
+        if Records.review-due: GroupBox {
+            title: "Aufbewahrungsfristen";
+            ReviewReminder { }
+        }
         GroupBox {
             title: "Datensicherung";
             VerticalLayout {
@@ -210,6 +215,11 @@ export component Shell inherits Rectangle {
                     active: root.page == "fulltext";
                     clicked => { root.page = "fulltext"; }
                 }
+                if Records.can-review: NavButton {
+                    text: "Aufbewahrung";
+                    active: root.page == "retention";
+                    clicked => { Records.load-review(); }
+                }
                 NavButton { text: "Einstellungen"; active: root.page == "settings"; clicked => { root.page = "settings"; } }
             }
             Rectangle {
@@ -230,6 +240,7 @@ export component Shell inherits Rectangle {
             if root.page == "patient-form": PatientFormPage { }
             if root.page == "fulltext": FulltextPage { }
             if root.page == "card": CardPage { can-edit: root.can-edit; can-correct: root.can-write-clinical; }
+            if root.page == "retention": RetentionPage { }
             if root.page == "settings": SettingsPage {
                 dark <=> root.dark;
                 font-scale <=> root.font-scale;

@@ -339,6 +339,8 @@ fn open_at(ui: &AppWindow, id: openprax_domain::PatientId, from: Option<openprax
             p.set_attach_status("".into());
             crate::consents_ui::clear(ui);
             crate::consents_ui::refresh(ui);
+            crate::records_ui::clear(ui);
+            crate::records_ui::refresh(ui);
             p.set_card_error("".into());
             ui.set_page("card".into());
             if from.is_some() {
@@ -683,6 +685,7 @@ pub fn attach_file(ui: &AppWindow, path: &std::path::Path) -> bool {
             p.set_attach_status(format!("„{}“ verschlüsselt gespeichert.", a.filename).into());
             show_attachments(ui);
             crate::consents_ui::refresh(ui);
+            crate::records_ui::refresh(ui);
             true
         }
         Some(Err(e)) => {
@@ -1134,6 +1137,7 @@ pub fn append_entry(ui: &AppWindow, entry: TimelineEntry) {
     });
     let p = ui.global::<Patients>();
     p.set_scroll_request(p.get_scroll_request() + 1);
+    crate::records_ui::refresh(ui);
 }
 
 #[cfg(test)]

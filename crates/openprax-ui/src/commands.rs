@@ -11,6 +11,7 @@ pub enum Action {
     NewPatient,
     Fulltext,
     Diagnosis,
+    RetentionReview,
     Backup,
     RestoreTest,
     Settings,
@@ -32,11 +33,12 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 9] = [
+    pub const ALL: [Action; 10] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
         Action::Diagnosis,
+        Action::RetentionReview,
         Action::Backup,
         Action::RestoreTest,
         Action::Settings,
@@ -51,6 +53,7 @@ impl Action {
             Action::NewPatient => "Neuer Patient",
             Action::Fulltext => "Volltextsuche",
             Action::Diagnosis => "Diagnose erfassen",
+            Action::RetentionReview => "Aufbewahrung prüfen",
             Action::Backup => "Jetzt sichern",
             Action::RestoreTest => "Wiederherstellung testen",
             Action::Settings => "Einstellungen",
@@ -66,6 +69,7 @@ impl Action {
             Action::NewPatient => "anlegen aufnehmen",
             Action::Fulltext => "suchen einträge text",
             Action::Diagnosis => "icd kode",
+            Action::RetentionReview => "fristen löschen löschbar akten",
             Action::Backup => "sicherung backup",
             Action::RestoreTest => "sicherung backup prüfen",
             Action::Settings => "optionen design schrift textbausteine",
@@ -80,7 +84,11 @@ impl Action {
             Action::NewPatient => "Strg+N",
             Action::Fulltext => "Strg+Umschalt+F",
             Action::Diagnosis => "Strg+D",
-            Action::Patients | Action::Backup | Action::RestoreTest | Action::Settings => "",
+            Action::Patients
+            | Action::RetentionReview
+            | Action::Backup
+            | Action::RestoreTest
+            | Action::Settings => "",
             Action::Shortcuts => "F1",
             Action::Lock => "Strg+L",
         }
@@ -91,6 +99,7 @@ impl Action {
             Action::NewPatient => ctx.can(Permission::WriteMasterData),
             Action::Fulltext => ctx.can(Permission::ReadClinical),
             Action::Diagnosis => ctx.card_open && ctx.can(Permission::WriteClinical),
+            Action::RetentionReview => ctx.can(Permission::DeleteRecords),
             Action::Backup | Action::RestoreTest => ctx.can(Permission::RunBackup),
             Action::Patients => ctx.can(Permission::ReadMasterData),
             Action::Settings | Action::Shortcuts | Action::Lock => true,
@@ -184,7 +193,7 @@ mod tests {
         let offered = matching("", ctx);
         assert!(offered.contains(&Action::NewPatient) && offered.contains(&Action::Lock));
         assert!(!offered.contains(&Action::Fulltext) && !offered.contains(&Action::Diagnosis));
-        assert!(!offered.contains(&Action::Backup));
+        assert!(!offered.contains(&Action::Backup) && !offered.contains(&Action::RetentionReview));
     }
 
     #[test]

@@ -2,6 +2,7 @@ import { Button, LineEdit, ListView, ComboBox, TextEdit, ScrollView, Palette } f
 import { Field, Heading, Hint, ErrorText } from "widgets.slint";
 import { Dx, DiagnosisPanel } from "diagnosis.slint";
 import { ConsentPanel } from "consents.slint";
+import { TreatmentPanel } from "records.slint";
 
 export struct PatientRow {
     id: string,
@@ -386,6 +387,7 @@ export component CardPage inherits FocusScope {
                     Text { text: "Stammdaten"; font-weight: 700; }
                     for line in Patients.card-master: Text { text: line; wrap: word-wrap; }
                     if root.can-edit: Button { text: "Bearbeiten"; clicked => { Patients.edit(); } }
+                    TreatmentPanel { }
                     ConsentPanel { }
                     if Patients.clinical-allowed: VerticalLayout {
                         spacing: 4px;

@@ -12,6 +12,7 @@ pub use openprax_store::fulltext::FulltextHit;
 pub use openprax_store::icd::IcdHit;
 pub use openprax_store::patient_files::Attachment;
 pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
+pub use openprax_store::retention::{RetentionInfo, ReviewItem, today};
 pub use openprax_store::snippets::Snippet;
 pub use openprax_store::users::User;
 pub use openprax_store::{DataDir, PracticeInfo};

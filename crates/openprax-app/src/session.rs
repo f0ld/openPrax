@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp};
 
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey};
@@ -20,6 +21,7 @@ use openprax_store::fulltext::FulltextHit;
 use openprax_store::icd::IcdHit;
 use openprax_store::patient_files::Attachment;
 use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
+use openprax_store::retention::{RetentionInfo, ReviewItem};
 use openprax_store::snippets::Snippet;
 use openprax_store::users::{User, unlock};
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
@@ -602,6 +604,55 @@ impl Session {
         Ok(self.store.timeline_since(patient, from)?)
     }
 
+    // --- Retention (P2-18, spec 6.3) ---
+
+    /// Treatment end, retention deadline and blocking state of a record.
+    pub fn retention(&self, patient: PatientId) -> Result<RetentionInfo, AppError> {
+        self.require(Permission::ReadMasterData)?;
+        self.store.retention(patient)?.ok_or(AppError::NotFound)
+    }
+
+    /// Sets the Behandlungsende (`Some`) or reopens the treatment (`None`).
+    /// For a blocked record only the Inhaber may do this.
+    pub fn set_treatment_end(
+        &mut self,
+        patient: PatientId,
+        end: Option<Date>,
+    ) -> Result<RetentionInfo, AppError> {
+        self.require(Permission::WriteClinical)?;
+        if !self.user.role.allows(Permission::BlockRecords) {
+            self.check_not_blocked(patient)?;
+        }
+        let me = self.me();
+        Ok(self.store.set_treatment_end(me, patient, end)?)
+    }
+
+    /// The yearly review list: records past their retention deadline
+    /// (*Löschbar*). Inhaber only; the review itself is logged.
+    pub fn retention_review(&mut self, today: Date) -> Result<Vec<ReviewItem>, AppError> {
+        self.require(Permission::DeleteRecords)?;
+        let items = self.store.retention_review(today)?;
+        let me = self.me();
+        self.store.log_access(me, None, RETENTION_REVIEW_ACTION)?;
+        Ok(items)
+    }
+
+    /// Whether to remind the Inhaber of the yearly review: records are
+    /// waiting and the last review is more than a year ago.
+    pub fn retention_review_due(&self, today: Date) -> Result<bool, AppError> {
+        if !self.user.role.allows(Permission::DeleteRecords) {
+            return Ok(false);
+        }
+        let last = self.store.last_logged(RETENTION_REVIEW_ACTION)?;
+        let year_ago = today
+            .checked_sub(jiff::Span::new().years(1))
+            .expect("date in range");
+        let recent = last
+            .and_then(|t| t.parse::<Timestamp>().ok())
+            .is_some_and(|t| t.to_zoned(jiff::tz::TimeZone::system()).date() > year_ago);
+        Ok(!recent && !self.store.retention_review(today)?.is_empty())
+    }
+
     // --- Integrity and backup ---
 
     pub fn verify(
@@ -643,6 +694,9 @@ impl Session {
         })
     }
 }
+
+/// Access-log action written when the Inhaber opens the review list.
+const RETENTION_REVIEW_ACTION: &str = "retention_review";
 
 /// How often the UI asks for a restore test (spec 9.2).
 pub const RESTORE_TEST_INTERVAL: SignedDuration = SignedDuration::from_hours(90 * 24);
@@ -1051,5 +1105,43 @@ mod tests {
             eva.fulltext_search("schmerz", 10),
             Err(AppError::Forbidden)
         ));
+    }
+
+    #[test]
+    fn retention_review_is_inhaber_only_and_yearly() {
+        let (_t, dir, mut s) = setup();
+        let today = openprax_store::retention::today();
+        let p = s
+            .create_patient(&MasterData::new(
+                "Alt",
+                "Anna",
+                jiff::civil::date(1950, 1, 1),
+            ))
+            .unwrap();
+        assert!(!s.retention_review_due(today).unwrap(), "nothing to review");
+        let r = s
+            .set_treatment_end(p.id, Some(jiff::civil::date(2010, 6, 30)))
+            .unwrap();
+        assert_eq!(r.retain_until, Some(jiff::civil::date(2020, 6, 30)));
+        assert!(s.retention_review_due(today).unwrap());
+        assert_eq!(s.retention_review(today).unwrap().len(), 1);
+        assert!(!s.retention_review_due(today).unwrap(), "reviewed today");
+        let next_year = today.checked_add(jiff::Span::new().years(1)).unwrap();
+        assert!(s.retention_review_due(next_year).unwrap());
+
+        s.create_user("tom", "Tom", Role::Therapeut, "tom-passwort-1")
+            .unwrap();
+        let _ = s.lock();
+        let mut tom = Session::unlock_with_kdf(&dir, "tom", "tom-passwort-1", KDF).unwrap();
+        assert!(matches!(
+            tom.retention_review(today),
+            Err(AppError::Forbidden)
+        ));
+        assert!(!tom.retention_review_due(today).unwrap());
+        // The Therapeut may close and reopen treatments.
+        assert_eq!(
+            tom.set_treatment_end(p.id, None).unwrap().treatment_end,
+            None
+        );
     }
 }

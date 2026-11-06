@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Behandlung abschließen: auf der Karteikarte das Behandlungsende eintragen;
+  openPrax zeigt, bis wann die Akte aufzubewahren ist (10 Jahre, § 630f Abs. 3
+  BGB). Wird danach noch etwas dokumentiert, verlängert sich die Frist
+  automatisch. „Wieder aufnehmen“ hebt das Behandlungsende auf.
+- Aufbewahrung prüfen (nur Praxisinhaber): Liste der Akten mit abgelaufener
+  Frist. Einmal im Jahr erinnert die Startseite an die Prüfung.
 - Befehlspalette (Strg+K): Aktionen und Patienten in einem Suchfeld finden und
   mit Enter ausführen bzw. öffnen. F1 zeigt alle Tastenkürzel.
 - Volltextsuche über alle Einträge (Strg+Umschalt+F): findet auch Wortteile

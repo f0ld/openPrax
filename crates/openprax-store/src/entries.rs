@@ -138,7 +138,15 @@ fn insert_version(
         Op::Insert,
     )?;
     crate::fulltext::index_entry(tx, id, body)?;
-    Ok(())
+    let patient: PatientId = tx
+        .query_row(
+            "SELECT patient_id FROM entry WHERE id = ?1",
+            [id.to_string()],
+            |r| r.get::<_, String>(0),
+        )?
+        .parse()
+        .map_err(|e| StoreError::Invalid(format!("Patient-ID: {e}")))?;
+    crate::retention::refresh(tx, Some(actor), patient)
 }
 
 impl Store {

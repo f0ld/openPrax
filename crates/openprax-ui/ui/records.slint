@@ -1,0 +1,102 @@
+import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { Heading, Hint, ErrorText } from "widgets.slint";
+
+export struct ReviewRow {
+    name: string,
+    info: string,
+    blocked: bool,
+}
+
+/// Treatment end and retention (P2-18, spec 6.3); Rust reads and writes this.
+export global Records {
+    // Card panel
+    in-out property <string> status;
+    in-out property <string> info;
+    in-out property <bool> closed;
+    in-out property <bool> can-close;
+    in-out property <bool> closing;
+    in-out property <string> end-date;
+    in-out property <string> error;
+    callback close-treatment();
+    callback reopen();
+
+    // Yearly review list (Inhaber)
+    in-out property <bool> can-review;
+    in-out property <bool> review-due;
+    in-out property <[ReviewRow]> review-rows;
+    in-out property <string> review-status;
+    callback load-review();
+    callback review-open(int);
+}
+
+export component TreatmentPanel inherits VerticalLayout {
+    spacing: 4px;
+    padding-top: 12px;
+    Text { text: "Behandlung"; font-weight: 700; }
+    Text { text: Records.status; wrap: word-wrap; }
+    if Records.info != "": Hint { text: Records.info; font-size: 0.85rem; }
+    if Records.can-close && !Records.closed && !Records.closing: HorizontalLayout {
+        alignment: start;
+        Button { text: "Behandlung abschließen"; clicked => { Records.closing = true; } }
+    }
+    if Records.can-close && Records.closing: VerticalLayout {
+        spacing: 4px;
+        LineEdit {
+            text <=> Records.end-date;
+            placeholder-text: "Behandlungsende TT.MM.JJJJ";
+            accessible-label: "Behandlungsende";
+            accepted => { Records.close-treatment(); }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Button { text: "Abbrechen"; clicked => { Records.closing = false; Records.error = ""; } }
+            Button { text: "Abschließen"; primary: true; clicked => { Records.close-treatment(); } }
+        }
+    }
+    if Records.can-close && Records.closed: HorizontalLayout {
+        alignment: start;
+        Button { text: "Behandlung wieder aufnehmen"; clicked => { Records.reopen(); } }
+    }
+    if Records.error != "": ErrorText { text: Records.error; font-size: 0.9rem; }
+}
+
+/// Records past their retention deadline (spec 6.3 *Löschbar*).
+export component RetentionPage inherits ScrollView {
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        alignment: start;
+        Heading { text: "Aufbewahrung prüfen"; }
+        Hint {
+            text: "Akten, deren Aufbewahrungsfrist abgelaufen ist (10 Jahre nach Behandlungsende bzw. letzter Dokumentation, § 630f Abs. 3 BGB). Prüfen Sie einmal im Jahr, ob eine Akte gelöscht werden kann oder aus anderen Gründen länger aufbewahrt werden muss.";
+        }
+        Hint { text: Records.review-status; }
+        for r[i] in Records.review-rows: Rectangle {
+            height: row-text.preferred-height + 8px;
+            border-radius: 4px;
+            background: row-area.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
+            accessible-role: list-item;
+            accessible-label: r.name + ", " + r.info;
+            accessible-action-default => { Records.review-open(i); }
+            row-area := TouchArea { clicked => { Records.review-open(i); } }
+            row-text := VerticalLayout {
+                padding: 4px;
+                Text { text: r.name + (r.blocked ? " · gesperrt" : ""); color: Palette.accent-background; }
+                Hint { text: r.info; font-size: 0.85rem; }
+            }
+        }
+    }
+}
+
+/// Reminder on the start page when the yearly review is due.
+export component ReviewReminder inherits VerticalLayout {
+    spacing: 8px;
+    Text {
+        text: "Die jährliche Prüfung der Aufbewahrungsfristen steht an: Es gibt Akten, deren Frist abgelaufen ist.";
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button { text: "Aufbewahrung prüfen"; clicked => { Records.load-review(); } }
+    }
+}

@@ -329,6 +329,16 @@ impl Store {
         })
     }
 
+    /// When `action` was last logged without a patient (e.g. the yearly
+    /// retention review).
+    pub fn last_logged(&self, action: &str) -> Result<Option<String>, StoreError> {
+        Ok(self.conn.query_row(
+            "SELECT max(at) FROM access_log WHERE patient_id IS NULL AND action = ?1",
+            [action],
+            |r| r.get(0),
+        )?)
+    }
+
     /// The newest audit hash (spec 6.2), printed on backup reports.
     pub fn chain_head(&self) -> Result<Option<Hash>, StoreError> {
         Ok(audit::head(&self.conn)?.map(|(_, h)| h))

@@ -121,7 +121,8 @@ impl Store {
                     actor.to_string()
                 ],
             )?;
-            audit::record_row(tx, Some(actor), "attachment", &id, Op::Insert)
+            audit::record_row(tx, Some(actor), "attachment", &id, Op::Insert)?;
+            crate::retention::refresh(tx, Some(actor), patient)
         })?;
         Ok(self.attachment(&id)?.expect("just inserted"))
     }

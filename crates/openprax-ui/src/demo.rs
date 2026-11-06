@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use crate::{AppWindow, Commands, Consents, Dx, Patients, Snippets};
+use crate::{AppWindow, Commands, Consents, Dx, Patients, Records, Snippets};
 
 fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
@@ -356,6 +356,39 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 76 => snapshot(&ui, &dir, "33-tastenkuerzel"),
                 77 => {
+                    ui.global::<Commands>().set_help_open(false);
+                    let r = ui.global::<Records>();
+                    r.set_closing(true);
+                }
+                78 => {
+                    snapshot(&ui, &dir, "34-behandlung-abschliessen");
+                    ui.global::<Records>().invoke_close_treatment();
+                }
+                79 => {
+                    snapshot(&ui, &dir, "35-behandlung-abgeschlossen");
+                    // A synthetic record whose retention ran out long ago.
+                    crate::with_app(|app| {
+                        if let crate::Phase::Unlocked(s) = &mut app.phase {
+                            let p = s
+                                .create_patient(&openprax_domain::patient::MasterData::new(
+                                    "Altbestand",
+                                    "Berta",
+                                    jiff::civil::date(1941, 7, 9),
+                                ))
+                                .unwrap();
+                            s.set_treatment_end(p.id, Some(jiff::civil::date(2014, 2, 28)))
+                                .unwrap();
+                        }
+                    });
+                    crate::records_ui::refresh_due(&ui);
+                    ui.set_page("start".into());
+                }
+                80 => {
+                    snapshot(&ui, &dir, "36-erinnerung-aufbewahrung");
+                    ui.global::<Records>().invoke_load_review();
+                }
+                81 => snapshot(&ui, &dir, "37-aufbewahrung-pruefen"),
+                82 => {
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }
