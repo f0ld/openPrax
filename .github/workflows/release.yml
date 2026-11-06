@@ -1,0 +1,137 @@
+name: Release
+
+# Pushing a tag like v0.1.0-alpha.1 builds unsigned binaries for Linux,
+# Windows and macOS and attaches them to a DRAFT GitHub release. Nothing is
+# published until a maintainer reviews the draft and clicks "Publish".
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest supported runner, so the binary runs on older glibc too.
+          - name: linux-x86_64
+            os: ubuntu-22.04
+          - name: windows-x86_64
+            os: windows-latest
+          - name: macos-universal
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ matrix.name == 'macos-universal' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - name: Install system libraries (Slint)
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y pkg-config
+          libfontconfig1-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev
+
+      # OpenSSL is compiled in (vendored) everywhere: no dependency on the
+      # system's libssl version.
+      - name: Test
+        shell: bash
+        run: cargo test --workspace --release --features openprax-store/vendored-openssl
+
+      - name: Package (Linux)
+        if: matrix.name == 'linux-x86_64'
+        shell: bash
+        run: |
+          cargo build --release -p openprax-ui -p openprax-cli --features openprax-store/vendored-openssl
+          dir="openprax-${GITHUB_REF_NAME}-linux-x86_64"
+          mkdir "$dir"
+          cp target/release/openprax target/release/openprax-cli "$dir/"
+          cp LICENSE README.md CHANGELOG.md docs/schnellstart.md docs/bekannte-probleme.md "$dir/"
+          tar czf "$dir.tar.gz" "$dir"
+          echo "ASSET=$dir.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Package (Windows)
+        if: matrix.name == 'windows-x86_64'
+        shell: bash
+        run: |
+          cargo build --release -p openprax-ui -p openprax-cli --features openprax-store/vendored-openssl
+          dir="openprax-${GITHUB_REF_NAME}-windows-x86_64"
+          mkdir "$dir"
+          cp target/release/openprax.exe target/release/openprax-cli.exe "$dir/"
+          cp LICENSE README.md CHANGELOG.md docs/schnellstart.md docs/bekannte-probleme.md "$dir/"
+          7z a "$dir.zip" "$dir" > /dev/null
+          echo "ASSET=$dir.zip" >> "$GITHUB_ENV"
+
+      - name: Package (macOS, universal app)
+        if: matrix.name == 'macos-universal'
+        shell: bash
+        run: |
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release -p openprax-ui -p openprax-cli --target "$t" --features openprax-store/vendored-openssl
+          done
+          version="${GITHUB_REF_NAME#v}"
+          app="openPrax.app"
+          mkdir -p "$app/Contents/MacOS"
+          lipo -create -output "$app/Contents/MacOS/openprax" \
+            target/aarch64-apple-darwin/release/openprax target/x86_64-apple-darwin/release/openprax
+          lipo -create -output openprax-cli \
+            target/aarch64-apple-darwin/release/openprax-cli target/x86_64-apple-darwin/release/openprax-cli
+          cat > "$app/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>openPrax</string>
+            <key>CFBundleDisplayName</key><string>openPrax</string>
+            <key>CFBundleIdentifier</key><string>org.openprax.openPrax</string>
+            <key>CFBundleVersion</key><string>${version}</string>
+            <key>CFBundleShortVersionString</key><string>${version}</string>
+            <key>CFBundleExecutable</key><string>openprax</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>LSMinimumSystemVersion</key><string>13.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PLIST
+          dir="openprax-${GITHUB_REF_NAME}-macos-universal"
+          mkdir "$dir"
+          mv "$app" openprax-cli "$dir/"
+          cp LICENSE README.md CHANGELOG.md docs/schnellstart.md docs/bekannte-probleme.md "$dir/"
+          ditto -c -k --keepParent "$dir" "$dir.zip"
+          echo "ASSET=$dir.zip" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+
+  draft:
+    name: Draft release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --draft --prerelease \
+            --title "openPrax ${GITHUB_REF_NAME#v} (Vorabversion, nur Testdaten)" \
+            --notes-file docs/release-notes.md

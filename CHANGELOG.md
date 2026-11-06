@@ -5,6 +5,15 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+## [0.1.0-alpha.1] – 2026-11-06
+
+Erste Vorabversion (nur Testdaten). Schnellstart: `docs/schnellstart.md`,
+bekannte Einschränkungen: `docs/bekannte-probleme.md`.
+
+### Neu
+- `openprax-cli user-add`: weitere Benutzer mit Rolle anlegen (die
+  Oberfläche dafür folgt).
+
 ### Verbessert
 - Bedienung ganz ohne Maus: alle Elemente einschließlich Seitenleiste und
   Listeneinträgen (Anhänge, Einträge, Suchtreffer, Prüflisten) sind mit Tab

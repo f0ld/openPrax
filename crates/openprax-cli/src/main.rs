@@ -78,6 +78,22 @@ enum Cmd {
         /// Sicherungsdatei (Standard: neueste in <dir>/backups)
         datei: Option<PathBuf>,
     },
+    /// Weiteren Benutzer anlegen (nur Praxisinhaber). Das Passwort des neuen
+    /// Benutzers wird abgefragt oder aus `OPENPRAX_NEW_PASSWORD` gelesen.
+    UserAdd {
+        /// Anmeldename des Praxisinhabers
+        #[arg(long)]
+        login: String,
+        /// Anmeldename des neuen Benutzers
+        #[arg(long)]
+        neu: String,
+        /// Anzeigename, z. B. „Tom Beispiel“
+        #[arg(long)]
+        name: String,
+        /// Rolle: Inhaber, Therapeut, Empfang oder Abrechnung
+        #[arg(long)]
+        rolle: openprax_domain::Role,
+    },
     /// Ausstehende Schema-Migrationen anzeigen bzw. ausführen
     Migrate {
         #[arg(long)]
@@ -132,6 +148,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
         } => restore_cmd(&datei, &nach, login, recovery),
         Cmd::RestoreTest { login, datei } => restore_test(&dir, &login, datei),
         Cmd::Migrate { login, dry_run } => migrate(&dir, &login, dry_run),
+        Cmd::UserAdd {
+            login,
+            neu,
+            name,
+            rolle,
+        } => user_add(&dir, &login, &neu, &name, rolle),
     }
 }
 
@@ -202,6 +224,28 @@ fn verify(
         println!("Prüfung FEHLGESCHLAGEN.");
         Ok(ExitCode::from(2))
     }
+}
+
+fn user_add(
+    dir: &DataDir,
+    login: &str,
+    new_login: &str,
+    name: &str,
+    role: openprax_domain::Role,
+) -> Result<ExitCode> {
+    let mut session = Session::unlock(dir, login, &password("Ihr Passwort: ")?)?;
+    let new_password = if let Ok(pw) = std::env::var("OPENPRAX_NEW_PASSWORD") {
+        pw
+    } else {
+        let pw = rpassword::prompt_password("Passwort des neuen Benutzers: ")?;
+        if pw != rpassword::prompt_password("Wiederholen: ")? {
+            bail!("Die Passwörter stimmen nicht überein");
+        }
+        pw
+    };
+    let user = session.create_user(new_login, name, role, &new_password)?;
+    println!("Benutzer „{}“ ({}) angelegt.", user.display_name, user.role);
+    Ok(ExitCode::SUCCESS)
 }
 
 fn backup_cmd(dir: &DataDir, login: &str, ziel: Option<PathBuf>) -> Result<ExitCode> {

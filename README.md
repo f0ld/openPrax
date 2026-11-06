@@ -28,6 +28,16 @@ under EU MDR 2017/745.
 The full specification and roadmap is in
 [`openPrax — Technical Specification & Development Roadmap.md`](openPrax%20—%20Technical%20Specification%20&%20Development%20Roadmap.md).
 
+## Download
+
+Unsigned alpha builds for Windows, macOS and Linux are attached to the
+GitHub releases. Start with the German quick-start guide
+[`docs/schnellstart.md`](docs/schnellstart.md) and read the known issues in
+[`docs/bekannte-probleme.md`](docs/bekannte-probleme.md). Test data only.
+
+A release is made by pushing a tag `v<version>`: the `Release` workflow tests
+and builds all three platforms and creates a draft release for review.
+
 ## Building
 
 Requires Rust 1.89 or newer and a C compiler. Development builds link the system
@@ -53,6 +63,7 @@ config: `OPENPRAX_CONFIG=/tmp/op/config.json cargo run -p openprax-ui`. The
 export OPENPRAX_DIR=/tmp/praxis-demo
 cargo run -p openprax-cli -- init --praxis "Naturheilpraxis Demo" --inhaber "Erika Mustermann" --login erika
 cargo run -p openprax-cli -- verify --login erika
+cargo run -p openprax-cli -- user-add --login erika --neu tom --name "Tom Beispiel" --rolle Therapeut
 cargo run -p openprax-cli -- backup --login erika --ziel /media/usb/praxis-sicherung
 cargo run -p openprax-cli -- restore-test --login erika
 cargo run -p openprax-cli -- restore /media/usb/praxis-sicherung/openprax-…Z.opbak --nach /tmp/praxis-neu --login erika
