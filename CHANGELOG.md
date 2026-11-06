@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Patienten aus CSV importieren (Einstellungen oder Strg+K, nur
+  Praxisinhaber): Trennzeichen und Zeichensatz (auch Excel unter Windows)
+  werden erkannt, Spalten werden anhand der Überschriften vorgeschlagen und
+  lassen sich zuordnen. Jede Zeile wird vorab geprüft; fehlerhafte Zeilen und
+  mögliche Doppelte (auch „Weiß“/„Weiss“) werden angezeigt und nicht
+  übernommen. Der Import erfolgt ganz oder gar nicht.
 - Datenauskunft nach Art. 15 DSGVO (Karteikarte → „Datenauskunft“): eine
   ZIP-Datei mit Karteikarte als PDF, allen gespeicherten Daten
   einschließlich aller früheren Fassungen als JSON (Aufbau veröffentlicht in

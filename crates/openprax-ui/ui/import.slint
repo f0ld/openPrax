@@ -1,0 +1,117 @@
+import { Button, LineEdit, ComboBox, CheckBox, GroupBox, ScrollView, Palette } from "std-widgets.slint";
+import { Heading, Hint, ErrorText } from "widgets.slint";
+
+export struct ImportColumn {
+    header: string,
+    sample: string,
+    target: int,
+}
+
+export struct ImportPreviewRow {
+    line: string,
+    text: string,
+    problem: string,
+    // 0 ok, 1 possible duplicate, 2 error
+    kind: int,
+}
+
+/// CSV import of patient master data (P2-23); Rust reads and writes this.
+export global Import {
+    in-out property <bool> can-import;
+    in-out property <string> path;
+    in-out property <string> file-info;
+    in-out property <string> error;
+    in-out property <[ImportColumn]> columns;
+    in-out property <[string]> target-labels;
+    in-out property <[ImportPreviewRow]> rows;
+    in-out property <string> summary;
+    in-out property <bool> skip-duplicates: true;
+    in-out property <int> ready;
+    in-out property <string> done;
+    callback open-page();
+    callback load();
+    callback set-target(int, int);
+    callback run();
+}
+
+/// Entry point in the settings.
+export component ImportSettings inherits GroupBox {
+    title: "Patienten importieren";
+    VerticalLayout {
+        spacing: 8px;
+        Hint { text: "Stammdaten aus einer CSV-Datei übernehmen, z. B. aus dem Export eines anderen Praxisprogramms oder einer Tabellenkalkulation."; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "CSV-Import öffnen"; clicked => { Import.open-page(); } }
+        }
+    }
+}
+
+export component ImportPage inherits ScrollView {
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        alignment: start;
+        Heading { text: "Patienten aus CSV importieren"; }
+        Hint { text: "Erste Zeile: Spaltennamen. Trennzeichen (; , Tab) und Zeichensatz (UTF-8 oder Windows) werden erkannt. Übernommen werden nur Stammdaten; jede Zeile wird geprüft, bevor etwas gespeichert wird."; }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                text <=> Import.path;
+                placeholder-text: "/pfad/zur/patienten.csv";
+                accessible-label: "CSV-Datei";
+                accepted => { Import.load(); }
+            }
+            Button { text: "Datei lesen"; horizontal-stretch: 0; clicked => { Import.load(); } }
+        }
+        if Import.error != "": ErrorText { text: Import.error; }
+        if Import.done != "": Text { text: Import.done; font-weight: 700; wrap: word-wrap; }
+        if Import.file-info != "": Hint { text: Import.file-info; }
+
+        if Import.columns.length > 0: Text { text: "Spalten zuordnen"; font-weight: 700; font-size: 1.1rem; }
+        for c[i] in Import.columns: HorizontalLayout {
+            spacing: 12px;
+            Text { text: c.header; width: 12rem; vertical-alignment: center; overflow: elide; font-weight: 700; }
+            Text { text: c.sample; width: 14rem; vertical-alignment: center; overflow: elide; color: Palette.foreground.with-alpha(0.7); }
+            ComboBox {
+                width: 16rem;
+                model: Import.target-labels;
+                current-index: c.target;
+                accessible-label: "Spalte " + c.header + " übernehmen als";
+                selected => { Import.set-target(i, self.current-index); }
+            }
+        }
+
+        if Import.columns.length > 0: Text { text: "Prüfung"; font-weight: 700; font-size: 1.1rem; }
+        if Import.summary != "": Text { text: Import.summary; wrap: word-wrap; }
+        for r in Import.rows: HorizontalLayout {
+            spacing: 12px;
+            accessible-role: list-item;
+            accessible-label: "Zeile " + r.line + ": " + r.text + " " + r.problem;
+            Text { text: r.line; width: 3rem; horizontal-alignment: right; color: Palette.foreground.with-alpha(0.6); }
+            Text { text: r.text; width: 22rem; overflow: elide; }
+            Text {
+                text: r.problem;
+                horizontal-stretch: 1;
+                overflow: elide;
+                color: r.kind == 2 ? (Palette.color-scheme == ColorScheme.dark ? #ff8a80 : #b3261e)
+                    : r.kind == 1 ? (Palette.color-scheme == ColorScheme.dark ? #ffcc80 : #8a4b00)
+                    : Palette.foreground.with-alpha(0.6);
+            }
+        }
+        if Import.columns.length > 0: CheckBox {
+            text: "Mögliche Doppelte überspringen";
+            checked <=> Import.skip-duplicates;
+            toggled => { Import.set-target(-1, 0); }
+        }
+        if Import.columns.length > 0: HorizontalLayout {
+            alignment: start;
+            Button {
+                text: Import.ready == 1 ? "1 Patient importieren" : Import.ready + " Patienten importieren";
+                primary: true;
+                enabled: Import.ready > 0;
+                clicked => { Import.run(); }
+            }
+        }
+    }
+}

@@ -24,6 +24,9 @@ pub fn action_label(action: &str) -> String {
         "export_pdf" => "Karteikarte als PDF exportiert",
         "export_art15" => "Datenauskunft exportiert (Art. 15 DSGVO)",
         "fulltext_search" => "Volltextsuche",
+        "csv_import" => {
+            return format!("Patienten importiert (CSV): {}", detail.unwrap_or_default());
+        }
         "retention_review" => "Aufbewahrungsfristen geprüft",
         VIEW_ACTION => "Zugriffsprotokoll angesehen",
         _ => return action.to_owned(),

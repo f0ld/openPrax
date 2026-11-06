@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use crate::{AccessLog, AppWindow, Commands, Consents, Dx, Patients, Records, Snippets};
+use crate::{AccessLog, AppWindow, Commands, Consents, Dx, Import, Patients, Records, Snippets};
 
 fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
@@ -452,6 +452,24 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     println!("demo: zip={}", dir.join("datenauskunft.zip").exists());
                 }
                 93 => {
+                    // Synthetic export of another program: Windows-1252, semicolons.
+                    let csv = b"Name;Vorname;Geb.-Datum;Stra\xdfe;PLZ;Ort;Telefon privat;Kundennr.\r\n\
+                        Schr\xf6der;J\xfcrgen;03.04.1955;Bahnhofstra\xdfe 2;79100;Freiburg;0761 22233;K-17\r\n\
+                        Wei\xdf;Gr\xe9ta;1990-07-21;Am Markt 5;79098;Freiburg;;K-18\r\n\
+                        M\xfcller;Anna Maria;12.03.1980;Lindenstra\xdfe 4;79098;Freiburg;0761 123456;K-19\r\n\
+                        Ohnedatum;Otto;;Weg 1;79098;Freiburg;;K-20\r\n";
+                    std::fs::write(dir.join("patienten.csv"), csv).unwrap();
+                    let im = ui.global::<Import>();
+                    im.invoke_open_page();
+                    im.set_path(dir.join("patienten.csv").to_string_lossy().into_owned().into());
+                    im.invoke_load();
+                }
+                94 => {
+                    snapshot(&ui, &dir, "48-csv-import-pruefen");
+                    ui.global::<Import>().invoke_run();
+                }
+                95 => snapshot(&ui, &dir, "49-csv-importiert"),
+                96 => {
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }

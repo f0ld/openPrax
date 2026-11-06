@@ -6,6 +6,7 @@ import { Patients } from "patients.slint";
 import { Dx, IcdImportSettings } from "diagnosis.slint";
 import { Records, RetentionPage, ReviewReminder } from "records.slint";
 import { AccessLog, AccessLogPage } from "accesslog.slint";
+import { Import, ImportPage, ImportSettings } from "import.slint";
 
 export struct BackupInfo {
     last-backup: string,
@@ -132,6 +133,7 @@ component SettingsPage inherits ScrollView {
         }
         if root.show-snippets: SnippetSettings { }
         if Dx.can-import: IcdImportSettings { }
+        if Import.can-import: ImportSettings { }
         if root.show-snippets: GroupBox {
             title: "Scan-Eingang";
             VerticalLayout {
@@ -252,6 +254,7 @@ export component Shell inherits Rectangle {
             }
             if root.page == "retention": RetentionPage { }
             if root.page == "access-log": AccessLogPage { }
+            if root.page == "import": ImportPage { }
             if root.page == "settings": SettingsPage {
                 dark <=> root.dark;
                 font-scale <=> root.font-scale;

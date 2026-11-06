@@ -15,6 +15,7 @@ mod consents_ui;
 #[cfg(feature = "demo")]
 mod demo;
 mod dx_ui;
+mod import_ui;
 mod patients_ui;
 mod records_ui;
 mod scan_inbox;
@@ -50,8 +51,9 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, CommandRow, Commands, ConsentRow,
-    Consents, Dx, DxItem, EntryRow, FulltextRow, HistoryRow, IcdRow, PatientForm, PatientRow,
-    Patients, Records, ReviewRow, ShortcutRow, SnippetRow, Snippets,
+    Consents, Dx, DxItem, EntryRow, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn,
+    ImportPreviewRow, PatientForm, PatientRow, Patients, Records, ReviewRow, ShortcutRow,
+    SnippetRow, Snippets,
 };
 
 /// Opens a file with the system's default program (PDF viewer for printing).
@@ -93,6 +95,7 @@ pub(crate) struct App {
     pub(crate) commands: commands_ui::CommandState,
     pub(crate) records: records_ui::RecordsState,
     pub(crate) access_log: accesslog_ui::AccessLogState,
+    pub(crate) import: import_ui::ImportState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
     /// The printable recovery sheet: a private temp file, deleted on drop
@@ -178,6 +181,7 @@ fn main() -> Result<()> {
             commands: commands_ui::CommandState::default(),
             records: records_ui::RecordsState::default(),
             access_log: accesslog_ui::AccessLogState::default(),
+            import: import_ui::ImportState::default(),
             pending_recovery: None,
             recovery_pdf: None,
             lock_requested: false,
@@ -195,6 +199,7 @@ fn main() -> Result<()> {
     commands_ui::wire(&ui);
     records_ui::wire(&ui);
     accesslog_ui::wire(&ui);
+    import_ui::wire(&ui);
     let _idle_timer = start_idle_timer(&ui);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     let drop_target = ui.as_weak();
@@ -506,6 +511,7 @@ fn enter_main(ui: &AppWindow) {
             dx_ui::on_unlocked(ui, s);
             records_ui::on_unlocked(ui, s);
             accesslog_ui::on_unlocked(ui, s, &mut app.access_log);
+            import_ui::on_unlocked(ui, s);
         }
     });
     snippets_ui::refresh(ui);
@@ -556,6 +562,7 @@ fn lock(ui: &AppWindow) {
         commands_ui::clear(ui);
         records_ui::reset(ui);
         accesslog_ui::clear(ui);
+        import_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());

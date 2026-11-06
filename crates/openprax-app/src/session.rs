@@ -789,6 +789,63 @@ impl Session {
         Ok(())
     }
 
+    // --- CSV import (P2-23) ---
+
+    /// Maps and checks CSV rows before an import: invalid rows carry the
+    /// reason, possible duplicates (in the practice or earlier in the file)
+    /// the name found. Inhaber only.
+    pub fn check_import(
+        &self,
+        table: &crate::csv_import::CsvTable,
+        mapping: &[crate::csv_import::Target],
+        today: Date,
+    ) -> Result<Vec<ImportRow>, AppError> {
+        self.require(Permission::ManagePractice)?;
+        let mut seen: Vec<(String, String, Date)> = Vec::new();
+        crate::csv_import::map_rows(table, mapping, today)
+            .into_iter()
+            .map(|row| {
+                let duplicate = match &row.data {
+                    Ok(d) => {
+                        let key = (
+                            openprax_domain::patient::search_key(&d.surname),
+                            openprax_domain::patient::search_key(&d.given_names),
+                            d.birth_date,
+                        );
+                        let in_file = seen.contains(&key);
+                        seen.push(key);
+                        if in_file {
+                            Some("doppelt in der Datei".to_owned())
+                        } else {
+                            self.store.find_duplicates(d)?.first().map(|h| {
+                                format!(
+                                    "schon vorhanden: {} (Nr. {})",
+                                    h.display_name, h.patient_no
+                                )
+                            })
+                        }
+                    }
+                    Err(_) => None,
+                };
+                Ok(ImportRow {
+                    line: row.line,
+                    data: row.data,
+                    duplicate,
+                })
+            })
+            .collect()
+    }
+
+    /// Creates the patients in one transaction: all or none. Inhaber only.
+    pub fn import_patients(&mut self, records: &[MasterData]) -> Result<usize, AppError> {
+        self.require(Permission::ManagePractice)?;
+        let me = self.me();
+        let ids = self.store.import_patients(me, records)?;
+        self.store
+            .log_access(me, None, &format!("csv_import: {}", ids.len()))?;
+        Ok(ids.len())
+    }
+
     // --- Access log (P2-20, REQ-DS-2) ---
 
     /// Who opened or exported which record, newest first; optionally only
@@ -859,6 +916,15 @@ pub fn recovery_sheet_pdf(practice: &str, key: &RecoveryKey) -> Result<Vec<u8>, 
         key: key.display_grouped(),
         created: format!("Erstellt am {}", jiff::Zoned::now().strftime("%d.%m.%Y")),
     })?)
+}
+
+/// One CSV row checked for import.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportRow {
+    pub line: usize,
+    pub data: Result<MasterData, String>,
+    /// Why this may be a duplicate, if it may be one.
+    pub duplicate: Option<String>,
 }
 
 /// Access-log action written when the Inhaber opens the review list.
@@ -1587,5 +1653,52 @@ mod tests {
             })
             .unwrap();
         assert_eq!(log[0].action, "export_art15");
+    }
+
+    #[test]
+    fn csv_import_flags_duplicates_and_is_inhaber_only() {
+        use crate::csv_import::{Target, read_table};
+        let (_t, dir, mut s) = setup();
+        s.create_patient(&MasterData::new(
+            "Weiß",
+            "Anna",
+            jiff::civil::date(1980, 3, 12),
+        ))
+        .unwrap();
+        let table = read_table(
+            "Nachname;Vorname;Geburtsdatum
+             Weiss;Anna;12.03.1980
+             Neu;Nora;01.01.2000
+             Neu;Nora;01.01.2000
+             Kaputt;Karl;gestern
+"
+            .as_bytes(),
+        )
+        .unwrap();
+        let mapping = [Target::Surname, Target::GivenNames, Target::BirthDate];
+        let today = jiff::Zoned::now().date();
+        let rows = s.check_import(&table, &mapping, today).unwrap();
+        assert!(rows[0].duplicate.as_deref().unwrap().contains("Nr. 1"));
+        assert_eq!(rows[1].duplicate, None);
+        assert_eq!(rows[2].duplicate.as_deref(), Some("doppelt in der Datei"));
+        assert!(rows[3].data.is_err());
+
+        let ok: Vec<MasterData> = rows
+            .iter()
+            .filter(|r| r.duplicate.is_none())
+            .filter_map(|r| r.data.clone().ok())
+            .collect();
+        assert_eq!(s.import_patients(&ok).unwrap(), 1);
+        assert_eq!(s.search_patients("", 10).unwrap().total, 2);
+
+        s.create_user("eva", "Eva", Role::Empfang, "noch-ein-passwort")
+            .unwrap();
+        let _ = s.lock();
+        let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
+        assert!(matches!(
+            eva.check_import(&table, &mapping, today),
+            Err(AppError::Forbidden)
+        ));
+        assert!(matches!(eva.import_patients(&ok), Err(AppError::Forbidden)));
     }
 }
