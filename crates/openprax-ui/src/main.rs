@@ -54,6 +54,24 @@ pub use crate::ui::{
     Patients, Records, ReviewRow, ShortcutRow, SnippetRow, Snippets,
 };
 
+/// Opens a file with the system's default program (PDF viewer for printing).
+pub(crate) fn open_with_system(path: &std::path::Path) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", ""]);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("open");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    cmd.arg(path)
+        .spawn()
+        .map(drop)
+        .map_err(|e| format!("Konnte die Datei nicht öffnen: {e}"))
+}
+
 /// How often the idle check runs.
 const IDLE_CHECK: Duration = Duration::from_secs(2);
 
@@ -77,6 +95,9 @@ pub(crate) struct App {
     pub(crate) access_log: accesslog_ui::AccessLogState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
+    /// The printable recovery sheet: a private temp file, deleted on drop
+    /// (after confirmation, on lock and on exit).
+    recovery_pdf: Option<tempfile::NamedTempFile>,
     /// Lock as soon as the running background task returns the session.
     lock_requested: bool,
     /// Last user input, monotonic and wall-clock. The wall clock also advances
@@ -158,6 +179,7 @@ fn main() -> Result<()> {
             records: records_ui::RecordsState::default(),
             access_log: accesslog_ui::AccessLogState::default(),
             pending_recovery: None,
+            recovery_pdf: None,
             lock_requested: false,
             last_input: Instant::now(),
             last_input_wall: SystemTime::now(),
@@ -232,6 +254,8 @@ fn touch(app: &mut App) {
 fn wire_callbacks(ui: &AppWindow) {
     let weak = ui.as_weak();
     ui.on_setup_next(move || on_setup_next(&weak.unwrap()));
+    let weak = ui.as_weak();
+    ui.on_print_recovery(move || print_recovery(&weak.unwrap()));
     let weak = ui.as_weak();
     ui.on_setup_back(move || {
         let ui = weak.unwrap();
@@ -348,6 +372,33 @@ fn start_setup(ui: &AppWindow) {
     );
 }
 
+/// Writes the Notfallschlüssel sheet to a private temp file and opens it in
+/// the PDF viewer for printing. The file is deleted once the key is confirmed.
+fn print_recovery(ui: &AppWindow) {
+    let result = with_app(|app| {
+        let key = app
+            .pending_recovery
+            .as_ref()
+            .ok_or("Kein Notfallschlüssel angezeigt.")?;
+        let pdf = openprax_app::recovery_sheet_pdf(&ui.get_practice_name(), key)
+            .map_err(|e| e.to_string())?;
+        let mut file = tempfile::Builder::new()
+            .prefix("openprax-notfallschluessel-")
+            .suffix(".pdf")
+            .tempfile()
+            .map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut file, &pdf).map_err(|e| e.to_string())?;
+        let path = file.path().to_owned();
+        app.recovery_pdf = Some(file);
+        Ok::<_, String>(path)
+    });
+    let status = match result.and_then(|path| open_with_system(&path)) {
+        Ok(()) => "Das PDF wird im Standardprogramm geöffnet. Nach dem Bestätigen wird die Datei wieder gelöscht.".to_owned(),
+        Err(e) => e,
+    };
+    ui.set_recovery_print_status(status.into());
+}
+
 fn confirm_recovery(ui: &AppWindow) {
     let typed = ui.get_recovery_confirm();
     let result = with_app(|app| {
@@ -357,6 +408,7 @@ fn confirm_recovery(ui: &AppWindow) {
             .ok_or("Kein Notfallschlüssel angezeigt.")?;
         wizard::check_recovery(shown, &typed)?;
         app.pending_recovery = None;
+        app.recovery_pdf = None;
         app.config.recovery_confirmed = true;
         app.config.save(&app.config_path).map_err(|e| e.to_string())
     });
@@ -482,6 +534,7 @@ fn lock(ui: &AppWindow) {
             Phase::Unlocked(s) => {
                 let _ = s.lock();
                 app.pending_recovery = None;
+                app.recovery_pdf = None;
                 true
             }
             Phase::Busy => {

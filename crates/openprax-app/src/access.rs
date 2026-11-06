@@ -21,6 +21,7 @@ pub fn action_label(action: &str) -> String {
         "entry_history" => "Verlauf eines Eintrags angesehen",
         "attachment_open" => "Anhang geöffnet",
         "attachment_export" => "Anhang exportiert",
+        "export_pdf" => "Karteikarte als PDF exportiert",
         "fulltext_search" => "Volltextsuche",
         "retention_review" => "Aufbewahrungsfristen geprüft",
         VIEW_ACTION => "Zugriffsprotokoll angesehen",

@@ -428,8 +428,22 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     c.invoke_run(last);
                     ui.global::<AccessLog>().invoke_show_for_card();
                 }
-                89 => snapshot(&ui, &dir, "44-zugriffe-einer-akte"),
+                89 => {
+                    snapshot(&ui, &dir, "44-zugriffe-einer-akte");
+                    ui.set_page("card".into());
+                    let r = ui.global::<Records>();
+                    r.invoke_pdf_prepare();
+                    r.set_pdf_path(dir.join("karteikarte.pdf").to_string_lossy().into_owned().into());
+                }
                 90 => {
+                    snapshot(&ui, &dir, "45-karteikarte-pdf");
+                    ui.global::<Records>().invoke_pdf_save();
+                }
+                91 => {
+                    snapshot(&ui, &dir, "46-pdf-gespeichert");
+                    println!("demo: pdf={}", dir.join("karteikarte.pdf").exists());
+                }
+                92 => {
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }

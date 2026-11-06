@@ -45,6 +45,8 @@ export component AppWindow inherits Window {
     in-out property <string> backup-dir;
     in-out property <string> recovery-key;
     in-out property <string> recovery-confirm;
+    in-out property <string> recovery-print-status;
+    callback print-recovery();
     callback setup-next();
     callback setup-back();
 
@@ -114,6 +116,8 @@ export component AppWindow inherits Window {
             backup-dir <=> root.backup-dir;
             recovery-key: root.recovery-key;
             recovery-confirm <=> root.recovery-confirm;
+            print-status: root.recovery-print-status;
+            print-recovery => { root.print-recovery(); }
             error: root.error;
             busy: root.busy;
             next => { root.setup-next(); }

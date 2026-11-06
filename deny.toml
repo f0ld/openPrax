@@ -14,6 +14,12 @@ ignore = [
     # P-256 recipient type. openPrax uses X25519 identities only, so the
     # affected code never runs. Remove once age moves to crypto-bigint >= 0.7.6.
     { id = "RUSTSEC-2026-0387", reason = "p256 path in age is unused (X25519 only)" },
+    # quick-xml 0.38 via typst -> hayagriva -> citationberg, which parses CSL
+    # bibliography styles. openPrax templates use no bibliography, and the
+    # Typst world (openprax-docs) refuses every file but its own JSON data, so
+    # no untrusted XML reaches it. Remove once citationberg moves to >= 0.41.
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml in typst's CSL parser; no untrusted XML" },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml in typst's CSL parser; no untrusted XML" },
 ]
 
 [licenses]

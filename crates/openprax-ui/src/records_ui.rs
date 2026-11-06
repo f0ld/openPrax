@@ -50,6 +50,18 @@ pub fn wire(ui: &AppWindow) {
     r.on_unblock(move || block(&w.unwrap(), false));
     let w = ui.as_weak();
     r.on_delete_record(move || delete(&w.unwrap()));
+    let w = ui.as_weak();
+    r.on_pdf_prepare(move || pdf_prepare(&w.unwrap()));
+    let w = ui.as_weak();
+    r.on_pdf_save(move || pdf_save(&w.unwrap()));
+    let w = ui.as_weak();
+    r.on_pdf_show(move || {
+        let ui = w.unwrap();
+        let r = ui.global::<Records>();
+        if let Err(e) = crate::open_with_system(std::path::Path::new(&r.get_pdf_saved())) {
+            r.set_pdf_status(e.into());
+        }
+    });
 }
 
 /// After unlock: permissions and the yearly reminder.
@@ -108,12 +120,13 @@ pub fn refresh(ui: &AppWindow) {
                 role.allows(Permission::WriteClinical),
                 role.allows(Permission::BlockRecords),
                 role.allows(Permission::DeleteRecords),
+                role.allows(Permission::ExportRecords) && role.allows(Permission::ReadClinical),
             )
         })
     });
     let r = ui.global::<Records>();
     match result {
-        Some(Ok((info, can_close, can_block, can_delete))) => {
+        Some(Ok((info, can_close, can_block, can_delete, can_print))) => {
             let day = today();
             let (status, text) = describe(&info, day);
             r.set_status(status.into());
@@ -123,6 +136,7 @@ pub fn refresh(ui: &AppWindow) {
             r.set_blocked(info.blocked);
             r.set_can_block(can_block);
             r.set_deletable(can_delete && info.state(day).may_delete());
+            r.set_can_print(can_print);
             let p = ui.global::<crate::Patients>();
             r.set_delete_text(
                 format!(
@@ -159,6 +173,11 @@ pub fn clear(ui: &AppWindow) {
     r.set_deletable(false);
     r.set_delete_confirm(false);
     r.set_delete_text("".into());
+    r.set_can_print(false);
+    r.set_pdf_open(false);
+    r.set_pdf_path("".into());
+    r.set_pdf_status("".into());
+    r.set_pdf_saved("".into());
 }
 
 /// Forgets everything (lock).
@@ -199,6 +218,47 @@ fn set_end(ui: &AppWindow, end: Option<jiff::civil::Date>) {
             refresh_due(ui);
         }
         Some(Err(e)) => r.set_error(e.to_string().into()),
+        None => {}
+    }
+}
+
+/// Suggests `Dokumente/Karteikarte-Nr-<no>-<date>.pdf`; the patient number,
+/// not the name, so the file name itself reveals nothing.
+fn pdf_prepare(ui: &AppWindow) {
+    let Some(no) = patients_ui::current_patient_no() else {
+        return;
+    };
+    let dir = directories::UserDirs::new()
+        .and_then(|u| u.document_dir().map(std::path::Path::to_path_buf))
+        .unwrap_or_default();
+    let name = format!(
+        "Karteikarte-Nr-{no}-{}.pdf",
+        jiff::Zoned::now().strftime("%Y-%m-%d")
+    );
+    let r = ui.global::<Records>();
+    r.set_pdf_path(dir.join(name).to_string_lossy().into_owned().into());
+    r.set_pdf_status("".into());
+    r.set_pdf_saved("".into());
+    r.set_pdf_open(true);
+}
+
+fn pdf_save(ui: &AppWindow) {
+    let Some(patient) = patients_ui::current_patient() else {
+        return;
+    };
+    let r = ui.global::<Records>();
+    let dest = r.get_pdf_path().trim().to_owned();
+    if dest.is_empty() {
+        return r.set_pdf_status("Bitte eine Zieldatei angeben.".into());
+    }
+    let result = with_session(|s, _| s.save_card_pdf(patient, std::path::Path::new(&dest)));
+    match result {
+        Some(Ok(())) => {
+            r.set_pdf_open(false);
+            r.set_pdf_status(format!("Gespeichert: {dest}").into());
+            r.set_pdf_saved(dest.into());
+        }
+        Some(Err(e)) => r.set_pdf_status(e.to_string().into()),
         None => {}
     }
 }

@@ -47,6 +47,8 @@ pub enum AppError {
     RecordBlocked,
     #[error("Patient nicht gefunden")]
     NotFound,
+    #[error(transparent)]
+    Document(#[from] openprax_docs::DocError),
 }
 
 /// What the setup wizard collects (spec 7.1, screen 1).
@@ -703,6 +705,49 @@ impl Session {
         Ok(self.store.deletion_log()?)
     }
 
+    // --- Documents (P2-21) ---
+
+    /// Writes the Karteikarte PDF to `dest`, never overwriting a file. The
+    /// UI confirms first: the copy is not encrypted (REQ-SEC-1).
+    pub fn save_card_pdf(&mut self, patient: PatientId, dest: &Path) -> Result<(), AppError> {
+        if dest.exists() {
+            return Err(AppError::Store(StoreError::Invalid(format!(
+                "{} existiert bereits",
+                dest.display()
+            ))));
+        }
+        let pdf = self.card_pdf(patient)?;
+        std::fs::write(dest, pdf).map_err(|e| AppError::Store(StoreError::Invalid(e.to_string())))
+    }
+
+    /// The whole Karteikarte as PDF: master data, status, consents and the
+    /// current version of every entry. Logged as an export.
+    pub fn card_pdf(&mut self, patient: PatientId) -> Result<Vec<u8>, AppError> {
+        self.require(Permission::ExportRecords)?;
+        self.require(Permission::ReadClinical)?;
+        self.check_readable(patient)?;
+        let record = self.store.patient(patient)?.ok_or(AppError::NotFound)?;
+        let retention = self.store.retention(patient)?.ok_or(AppError::NotFound)?;
+        let consents = self.store.consents(patient)?;
+        let count = self.store.entry_count(patient)?;
+        let entries = self.store.timeline(patient, count.max(1), None)?;
+        let practice = self.store.practice()?;
+        let doc = crate::export::card_doc(&crate::export::CardParts {
+            practice: &practice,
+            record: &record,
+            retention: &retention,
+            consents: &consents,
+            entries: &entries,
+            printed_by: &self.user.display_name,
+            now: jiff::Zoned::now(),
+        });
+        let pdf = openprax_docs::card_pdf(&doc)?;
+        let me = self.me();
+        self.store
+            .log_access(me, Some(&patient.to_string()), "export_pdf")?;
+        Ok(pdf)
+    }
+
     // --- Access log (P2-20, REQ-DS-2) ---
 
     /// Who opened or exported which record, newest first; optionally only
@@ -764,6 +809,15 @@ impl Session {
             restore_test_due,
         })
     }
+}
+
+/// The Notfallschlüssel sheet to print during setup (spec 7.1 screen 1).
+pub fn recovery_sheet_pdf(practice: &str, key: &RecoveryKey) -> Result<Vec<u8>, AppError> {
+    Ok(openprax_docs::recovery_pdf(&openprax_docs::RecoveryDoc {
+        practice: practice.to_owned(),
+        key: key.display_grouped(),
+        created: format!("Erstellt am {}", jiff::Zoned::now().strftime("%d.%m.%Y")),
+    })?)
 }
 
 /// Access-log action written when the Inhaber opens the review list.
@@ -1369,5 +1423,32 @@ mod tests {
         let mine = s.access_log(Some(s.user().id), None, 100).unwrap();
         assert_eq!(mine.len(), 3);
         assert!(mine.iter().all(|r| r.action == "access_log_view"));
+    }
+
+    #[test]
+    fn card_pdf_is_logged_and_needs_clinical_rights() {
+        let (_t, dir, mut s) = setup();
+        let p = s
+            .create_patient(&MasterData::new(
+                "Müller",
+                "Anna",
+                jiff::civil::date(1980, 3, 12),
+            ))
+            .unwrap();
+        s.add_quick_entry(p.id, "A: Kopfschmerz seit Montag")
+            .unwrap();
+        let pdf = s.card_pdf(p.id).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        let log = s.store.access_log(openprax_store::access::AccessQuery {
+            limit: 10,
+            ..Default::default()
+        });
+        assert_eq!(log.unwrap()[0].action, "export_pdf");
+
+        s.create_user("eva", "Eva", Role::Empfang, "noch-ein-passwort")
+            .unwrap();
+        let _ = s.lock();
+        let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
+        assert!(matches!(eva.card_pdf(p.id), Err(AppError::Forbidden)));
     }
 }

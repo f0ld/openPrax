@@ -30,6 +30,17 @@ export global Records {
     callback block();
     callback unblock();
 
+    // Karteikarte as PDF (P2-21)
+    in-out property <bool> can-print;
+    in-out property <bool> pdf-open;
+    in-out property <string> pdf-path;
+    in-out property <bool> pdf-confirm;
+    in-out property <string> pdf-status;
+    in-out property <string> pdf-saved;
+    callback pdf-prepare();
+    callback pdf-save();
+    callback pdf-show();
+
     // Deletion after retention (Inhaber)
     in-out property <bool> deletable;
     in-out property <bool> delete-confirm;
@@ -129,6 +140,37 @@ export component TreatmentPanel inherits VerticalLayout {
         alignment: start;
         Button { text: "Zugriffe auf diese Akte"; clicked => { AccessLog.show-for-card(); } }
     }
+}
+
+/// "Als PDF speichern" on the card (P2-21).
+export component PrintPanel inherits VerticalLayout {
+    spacing: 4px;
+    padding-top: 12px;
+    Text { text: "Drucken"; font-weight: 700; }
+    if !Records.pdf-open: HorizontalLayout {
+        alignment: start;
+        Button { text: "Karteikarte als PDF …"; clicked => { Records.pdf-prepare(); } }
+    }
+    if Records.pdf-open: LineEdit {
+        text <=> Records.pdf-path;
+        placeholder-text: "Zieldatei, z. B. …/Karteikarte.pdf";
+        accessible-label: "Zieldatei für das PDF";
+    }
+    // Direct children: wrapped text in nested blocks overlaps (Slint).
+    if Records.pdf-open: ErrorText {
+        text: "Das PDF ist NICHT verschlüsselt und unterliegt nicht mehr dem Schutz von openPrax. Der Export wird protokolliert.";
+        font-size: 0.85rem;
+    }
+    if Records.pdf-open: HorizontalLayout {
+        spacing: 6px;
+        Button { text: "Abbrechen"; clicked => { Records.pdf-open = false; Records.pdf-status = ""; } }
+        Button { text: "Speichern"; primary: true; clicked => { Records.pdf-save(); } }
+    }
+    if Records.pdf-saved != "": HorizontalLayout {
+        alignment: start;
+        Button { text: "Zum Drucken öffnen"; clicked => { Records.pdf-show(); } }
+    }
+    if Records.pdf-status != "": Hint { text: Records.pdf-status; font-size: 0.85rem; }
 }
 
 component RecordList inherits VerticalLayout {

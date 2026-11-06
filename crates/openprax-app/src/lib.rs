@@ -3,6 +3,7 @@
 //! front end can bypass them.
 
 mod access;
+mod export;
 pub mod logging;
 mod session;
 
@@ -22,5 +23,6 @@ pub use openprax_store::snippets::Snippet;
 pub use openprax_store::users::User;
 pub use openprax_store::{DataDir, PracticeInfo};
 pub use session::{
-    AppError, BackupStatus, RESTORE_TEST_INTERVAL, Session, SetupRequest, setup_practice,
+    AppError, BackupStatus, RESTORE_TEST_INTERVAL, Session, SetupRequest, recovery_sheet_pdf,
+    setup_practice,
 };

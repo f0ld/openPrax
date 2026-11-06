@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Karteikarte als PDF (Karteikarte → „Drucken“): Stammdaten, Status,
+  Einwilligungen und alle Einträge mit Autor, Zeit und Änderungsvermerk;
+  Seitenzahlen und Vertraulichkeitshinweis. Der Dateiname enthält nur die
+  Patientennummer. Speichern nur nach Bestätigung (die Datei ist nicht
+  verschlüsselt) und wird protokolliert; danach „Zum Drucken öffnen“.
+- Notfallschlüssel drucken: im Einrichtungsassistenten öffnet „Zum Drucken
+  öffnen (PDF)“ ein Blatt mit Schlüssel und Hinweisen. Die Datei wird nach
+  dem Bestätigen des Schlüssels wieder gelöscht.
 - Zugriffsprotokoll (nur Praxisinhaber): wer wann welche Akte geöffnet,
   Verläufe oder Anhänge angesehen oder exportiert hat, filterbar nach
   Benutzer und Patientennummer. Auf der Karteikarte zeigt „Zugriffe auf diese

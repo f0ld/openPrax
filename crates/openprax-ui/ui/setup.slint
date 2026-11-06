@@ -18,6 +18,8 @@ export component SetupWizard inherits Rectangle {
     in-out property <string> recovery-confirm;
     in property <string> error;
     in property <bool> busy;
+    in property <string> print-status;
+    callback print-recovery();
     callback next();
     callback back();
 
@@ -94,6 +96,11 @@ export component SetupWizard inherits Rectangle {
                             accessible-label: "Notfallschlüssel";
                         }
                     }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button { text: "Zum Drucken öffnen (PDF)"; clicked => { root.print-recovery(); } }
+                    }
+                    if root.print-status != "": Hint { text: root.print-status; }
                     ErrorText {
                         text: "Ohne Passwort und ohne diesen Schlüssel sind die Daten unwiederbringlich verloren. Niemand – auch nicht das openPrax-Projekt – kann sie dann wiederherstellen.";
                     }

@@ -48,6 +48,9 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T17 | I | Attachment file names reveal content | Names are keyed hashes (ADR-004) | Done |
 | T18 | I | Blocked record read by staff (Art. 18 DSGVO) | Hidden from lists and searches; readable only by the Inhaber after giving a reason, which goes to the access log; no changes while blocked | Done |
 | T19 | I | Deleted record survives somewhere (REQ-DS-4) | Purge removes every content row, its full-text index rows (FTS5 secure-delete) and unshared attachment files; `secure_delete` zeroes freed pages; WAL is checkpointed; backup `blobs/` is pruned once no backup lists a file. Residue: existing backups until rotated out (≤ about 12 months); free-text reasons in the access log | Done; residue documented |
+| T20 | I | Exported PDFs leave the encryption | Export only after a confirmation that names the consequence; logged; file name has the patient number, not the name; never overwrites | Done |
+| T21 | I | Printable recovery sheet left on disk | Written to a private temp file (0600), deleted when the key is confirmed, on lock and on exit | Done; a viewer that still holds the file open (Windows) can keep it |
+| T22 | T | Template injection through record text | Typst gets the data as JSON, never as source; the Typst world serves no files but that JSON; no packages, no system fonts | Done |
 | T15 | S | Forged update | Updates opt-in and minisign-verified | Phase 3 |
 
 ## Open points
