@@ -1,0 +1,49 @@
+//! Readable labels for access-log actions (P2-20).
+
+/// Access-log action written when the Inhaber views the log itself.
+pub(crate) const VIEW_ACTION: &str = "access_log_view";
+
+/// German label for a stored action code. Unknown codes are shown as stored.
+#[must_use]
+pub fn action_label(action: &str) -> String {
+    let (code, detail) = action
+        .split_once(": ")
+        .map_or((action, None), |(c, d)| (c, Some(d)));
+    let label = match code {
+        "open" => "Karteikarte geöffnet",
+        "open_blocked" => {
+            return format!(
+                "Gesperrte Akte geöffnet – Grund: {}",
+                detail.unwrap_or_default()
+            );
+        }
+        "history" => "Stammdaten-Verlauf angesehen",
+        "entry_history" => "Verlauf eines Eintrags angesehen",
+        "attachment_open" => "Anhang geöffnet",
+        "attachment_export" => "Anhang exportiert",
+        "fulltext_search" => "Volltextsuche",
+        "retention_review" => "Aufbewahrungsfristen geprüft",
+        VIEW_ACTION => "Zugriffsprotokoll angesehen",
+        _ => return action.to_owned(),
+    };
+    label.to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels() {
+        assert_eq!(action_label("open"), "Karteikarte geöffnet");
+        assert_eq!(
+            action_label("open_blocked: Auskunftsersuchen"),
+            "Gesperrte Akte geöffnet – Grund: Auskunftsersuchen"
+        );
+        assert_eq!(
+            action_label("attachment_export: 0192-abc"),
+            "Anhang exportiert"
+        );
+        assert_eq!(action_label("etwas_neues"), "etwas_neues");
+    }
+}

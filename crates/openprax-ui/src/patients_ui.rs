@@ -1161,6 +1161,11 @@ pub fn open_patient(ui: &AppWindow, id: openprax_domain::PatientId) {
     open(ui, id);
 }
 
+/// Patient number of the open card.
+pub fn current_patient_no() -> Option<u32> {
+    with_app(|app| app.patients.card.as_ref().map(|c| c.patient_no))
+}
+
 /// The patient whose card is open.
 pub fn current_patient() -> Option<openprax_domain::PatientId> {
     with_app(|app| app.patients.card.as_ref().map(|c| c.id))

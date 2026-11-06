@@ -13,6 +13,7 @@ use openprax_domain::search::PatientQuery;
 use openprax_domain::snippet;
 use openprax_domain::{EntryId, PatientId};
 use openprax_domain::{Permission, Role, UserId};
+use openprax_store::access::{AccessQuery, AccessRecord};
 use openprax_store::audit::{Hash, VerifyReport};
 use openprax_store::backup::BackupReport;
 use openprax_store::consents::Consent;
@@ -702,6 +703,27 @@ impl Session {
         Ok(self.store.deletion_log()?)
     }
 
+    // --- Access log (P2-20, REQ-DS-2) ---
+
+    /// Who opened or exported which record, newest first; optionally only
+    /// one user or one patient number. Inhaber only; viewing is logged too.
+    pub fn access_log(
+        &mut self,
+        user: Option<UserId>,
+        patient_no: Option<u32>,
+        limit: usize,
+    ) -> Result<Vec<AccessRecord>, AppError> {
+        self.require(Permission::ViewAccessLog)?;
+        let me = self.me();
+        self.store
+            .log_access(me, None, crate::access::VIEW_ACTION)?;
+        Ok(self.store.access_log(AccessQuery {
+            user,
+            patient_no,
+            limit,
+        })?)
+    }
+
     // --- Integrity and backup ---
 
     pub fn verify(
@@ -1292,5 +1314,60 @@ mod tests {
         let log = s.deletion_log().unwrap();
         assert_eq!((log.len(), log[0].patient_no), (1, 1));
         assert!(s.verify(None).unwrap().0.is_ok());
+    }
+
+    #[test]
+    fn req_ds_2_access_log_shows_who_opened_what_to_the_inhaber_only() {
+        let (_t, dir, mut s) = setup();
+        let p = s
+            .create_patient(&MasterData::new(
+                "Müller",
+                "Anna",
+                jiff::civil::date(1980, 3, 12),
+            ))
+            .unwrap();
+        let q = s
+            .create_patient(&MasterData::new(
+                "Schmidt",
+                "Peter",
+                jiff::civil::date(1975, 1, 2),
+            ))
+            .unwrap();
+        let tom_id = s
+            .create_user("tom", "Tom", Role::Therapeut, "tom-passwort-1")
+            .unwrap()
+            .id;
+        let _ = s.lock();
+        let mut tom = Session::unlock_with_kdf(&dir, "tom", "tom-passwort-1", KDF).unwrap();
+        tom.open_patient(p.id, None).unwrap();
+        tom.open_patient(q.id, None).unwrap();
+        tom.fulltext_search("kopf", 10).unwrap();
+        assert!(matches!(
+            tom.access_log(None, None, 100),
+            Err(AppError::Forbidden)
+        ));
+        let _ = tom.lock();
+
+        let mut s = Session::unlock_with_kdf(&dir, "erika", "ein-langes-passwort", KDF).unwrap();
+        let all = s.access_log(Some(tom_id), None, 100).unwrap();
+        let shown: Vec<(Option<u32>, &str, &str)> = all
+            .iter()
+            .map(|r| (r.patient_no, r.patient_name.as_str(), r.action.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            vec![
+                (None, "", "fulltext_search"),
+                (Some(2), "Schmidt, Peter", "open"),
+                (Some(1), "Müller, Anna", "open"),
+            ]
+        );
+        assert!(all.iter().all(|r| r.user_name == "Tom"));
+        let one = s.access_log(None, Some(1), 100).unwrap();
+        assert_eq!(one.len(), 1);
+        // Viewing the log is itself logged.
+        let mine = s.access_log(Some(s.user().id), None, 100).unwrap();
+        assert_eq!(mine.len(), 3);
+        assert!(mine.iter().all(|r| r.action == "access_log_view"));
     }
 }

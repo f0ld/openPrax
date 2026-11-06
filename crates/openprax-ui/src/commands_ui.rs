@@ -5,7 +5,8 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::commands::{Action, Context, SHORTCUTS, matching};
 use crate::{
-    AppWindow, CommandRow, Commands, Dx, Phase, Records, ShortcutRow, patients_ui, with_app,
+    AccessLog, AppWindow, CommandRow, Commands, Dx, Phase, Records, ShortcutRow, patients_ui,
+    with_app,
 };
 
 /// Patients shown in the palette below the actions.
@@ -106,6 +107,10 @@ fn run(ui: &AppWindow, i: i32) {
             Action::Fulltext => ui.set_page("fulltext".into()),
             Action::Diagnosis => ui.global::<Dx>().set_open(true),
             Action::RetentionReview => ui.global::<Records>().invoke_load_review(),
+            Action::AccessLog => {
+                ui.set_page("access-log".into());
+                ui.global::<AccessLog>().invoke_load();
+            }
             Action::Backup => {
                 ui.set_page("start".into());
                 ui.invoke_backup_now();

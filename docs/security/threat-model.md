@@ -37,7 +37,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T5 | T | Editing history behind the app's back (with the key) | Append-only triggers, hash chain, row snapshots, verify at start; external chain head | Done for P1 tables |
 | T6 | T | Rewriting the whole chain with the key | Out of scope for the chain alone; external copy of the chain head on backup reports | Partly; head printing done |
 | T7 | T | Bit rot or tampering of the file without the key | SQLCipher page HMAC; `cipher_integrity_check` | Done |
-| T8 | R | User denies having opened a record | Access log, append-only and audited | Table done; logging on open P2-20 |
+| T8 | R | User denies having opened a record | Access log, append-only and audited: opening a card, history, attachments (open/export), searches; viewer for the Inhaber, whose viewing is logged too | Done |
 | T9 | D | Deleted or corrupted key slot file | Recovery key; backups include `keyslots.json`; verified backups and restore tests | Done |
 | T10 | D | Two instances writing at once | Exclusive lock file | Done |
 | T11 | I | Patient data in logs or crash reports | No PII in `tracing` fields; logs stay in the 0700 data dir; test runs all P1 workflows at TRACE and checks for names, logins, passwords, recovery key | Done |

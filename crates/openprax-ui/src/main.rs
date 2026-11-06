@@ -7,6 +7,7 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod accesslog_ui;
 mod commands;
 mod commands_ui;
 mod config;
@@ -48,9 +49,9 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AppWindow, AttachmentRow, BackupInfo, CommandRow, Commands, ConsentRow, Consents, Dx, DxItem,
-    EntryRow, FulltextRow, HistoryRow, IcdRow, PatientForm, PatientRow, Patients, Records,
-    ReviewRow, ShortcutRow, SnippetRow, Snippets,
+    AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, CommandRow, Commands, ConsentRow,
+    Consents, Dx, DxItem, EntryRow, FulltextRow, HistoryRow, IcdRow, PatientForm, PatientRow,
+    Patients, Records, ReviewRow, ShortcutRow, SnippetRow, Snippets,
 };
 
 /// How often the idle check runs.
@@ -73,6 +74,7 @@ pub(crate) struct App {
     pub(crate) consents: consents_ui::ConsentState,
     pub(crate) commands: commands_ui::CommandState,
     pub(crate) records: records_ui::RecordsState,
+    pub(crate) access_log: accesslog_ui::AccessLogState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
     /// Lock as soon as the running background task returns the session.
@@ -154,6 +156,7 @@ fn main() -> Result<()> {
             consents: consents_ui::ConsentState::default(),
             commands: commands_ui::CommandState::default(),
             records: records_ui::RecordsState::default(),
+            access_log: accesslog_ui::AccessLogState::default(),
             pending_recovery: None,
             lock_requested: false,
             last_input: Instant::now(),
@@ -169,6 +172,7 @@ fn main() -> Result<()> {
     consents_ui::wire(&ui);
     commands_ui::wire(&ui);
     records_ui::wire(&ui);
+    accesslog_ui::wire(&ui);
     let _idle_timer = start_idle_timer(&ui);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     let drop_target = ui.as_weak();
@@ -449,6 +453,7 @@ fn enter_main(ui: &AppWindow) {
             patients_ui::on_unlocked(ui, s);
             dx_ui::on_unlocked(ui, s);
             records_ui::on_unlocked(ui, s);
+            accesslog_ui::on_unlocked(ui, s, &mut app.access_log);
         }
     });
     snippets_ui::refresh(ui);
@@ -497,6 +502,7 @@ fn lock(ui: &AppWindow) {
         consents_ui::clear(ui);
         commands_ui::clear(ui);
         records_ui::reset(ui);
+        accesslog_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());

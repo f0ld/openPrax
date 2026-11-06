@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use crate::{AppWindow, Commands, Consents, Dx, Patients, Records, Snippets};
+use crate::{AccessLog, AppWindow, Commands, Consents, Dx, Patients, Records, Snippets};
 
 fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
@@ -415,8 +415,21 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     snapshot(&ui, &dir, "41-loeschen-bestaetigen");
                     ui.global::<Records>().invoke_delete_record();
                 }
-                87 => snapshot(&ui, &dir, "42-loeschprotokoll"),
+                87 => {
+                    snapshot(&ui, &dir, "42-loeschprotokoll");
+                    ui.set_page("access-log".into());
+                    ui.global::<AccessLog>().invoke_load();
+                }
                 88 => {
+                    snapshot(&ui, &dir, "43-zugriffsprotokoll");
+                    let c = ui.global::<Commands>();
+                    c.invoke_search("müller".into());
+                    let last = i32::try_from(slint::Model::row_count(&c.get_rows())).unwrap_or(1) - 1;
+                    c.invoke_run(last);
+                    ui.global::<AccessLog>().invoke_show_for_card();
+                }
+                89 => snapshot(&ui, &dir, "44-zugriffe-einer-akte"),
+                90 => {
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }

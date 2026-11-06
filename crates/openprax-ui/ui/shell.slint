@@ -5,6 +5,7 @@ import { SnippetSettings } from "snippets.slint";
 import { Patients } from "patients.slint";
 import { Dx, IcdImportSettings } from "diagnosis.slint";
 import { Records, RetentionPage, ReviewReminder } from "records.slint";
+import { AccessLog, AccessLogPage } from "accesslog.slint";
 
 export struct BackupInfo {
     last-backup: string,
@@ -220,6 +221,11 @@ export component Shell inherits Rectangle {
                     active: root.page == "retention";
                     clicked => { Records.load-review(); }
                 }
+                if AccessLog.can-view: NavButton {
+                    text: "Zugriffsprotokoll";
+                    active: root.page == "access-log";
+                    clicked => { root.page = "access-log"; AccessLog.load(); }
+                }
                 NavButton { text: "Einstellungen"; active: root.page == "settings"; clicked => { root.page = "settings"; } }
             }
             Rectangle {
@@ -245,6 +251,7 @@ export component Shell inherits Rectangle {
                 can-correct: root.can-write-clinical && !Records.blocked;
             }
             if root.page == "retention": RetentionPage { }
+            if root.page == "access-log": AccessLogPage { }
             if root.page == "settings": SettingsPage {
                 dark <=> root.dark;
                 font-scale <=> root.font-scale;

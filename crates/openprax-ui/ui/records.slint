@@ -1,5 +1,6 @@
 import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
 import { Heading, Hint, ErrorText } from "widgets.slint";
+import { AccessLog } from "accesslog.slint";
 
 export struct ReviewRow {
     name: string,
@@ -124,6 +125,10 @@ export component TreatmentPanel inherits VerticalLayout {
         Button { text: "Endgültig löschen"; primary: true; clicked => { Records.delete-record(); } }
     }
     if Records.error != "": ErrorText { text: Records.error; font-size: 0.9rem; }
+    if AccessLog.can-view && !Records.delete-confirm && !Records.blocking: HorizontalLayout {
+        alignment: start;
+        Button { text: "Zugriffe auf diese Akte"; clicked => { AccessLog.show-for-card(); } }
+    }
 }
 
 component RecordList inherits VerticalLayout {

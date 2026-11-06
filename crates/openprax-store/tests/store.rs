@@ -426,7 +426,7 @@ fn migration_from_v1_takes_backup_first() {
     }
     assert_eq!(
         Store::pending_migrations(&dir, &key).unwrap(),
-        vec![2, 3, 4, 5, 6, 7]
+        vec![2, 3, 4, 5, 6, 7, 8]
     );
     let store = Store::open(&dir, &key).unwrap();
     assert!(Store::pending_migrations(&dir, &key).is_ok());

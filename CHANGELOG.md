@@ -6,6 +6,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Zugriffsprotokoll (nur Praxisinhaber): wer wann welche Akte geöffnet,
+  Verläufe oder Anhänge angesehen oder exportiert hat, filterbar nach
+  Benutzer und Patientennummer. Auf der Karteikarte zeigt „Zugriffe auf diese
+  Akte“ das Protokoll einer Akte.
 - Behandlung abschließen: auf der Karteikarte das Behandlungsende eintragen;
   openPrax zeigt, bis wann die Akte aufzubewahren ist (10 Jahre, § 630f Abs. 3
   BGB). Wird danach noch etwas dokumentiert, verlängert sich die Frist
