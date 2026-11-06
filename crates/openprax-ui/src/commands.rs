@@ -1,0 +1,233 @@
+//! Command palette (Ctrl+K) and shortcut map (P2-17, spec 4 UX 2).
+//!
+//! One table of actions feeds both the palette and the F1 shortcut overview.
+
+use openprax_domain::patient::search_key;
+use openprax_domain::{Permission, Role};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Patients,
+    NewPatient,
+    Fulltext,
+    Diagnosis,
+    RetentionReview,
+    AccessLog,
+    Import,
+    Backup,
+    RestoreTest,
+    Settings,
+    Shortcuts,
+    Lock,
+}
+
+/// Context deciding which actions are offered.
+#[derive(Debug, Clone, Copy)]
+pub struct Context {
+    pub role: Role,
+    pub card_open: bool,
+}
+
+impl Context {
+    fn can(self, p: Permission) -> bool {
+        self.role.allows(p)
+    }
+}
+
+impl Action {
+    pub const ALL: [Action; 12] = [
+        Action::Patients,
+        Action::NewPatient,
+        Action::Fulltext,
+        Action::Diagnosis,
+        Action::RetentionReview,
+        Action::AccessLog,
+        Action::Import,
+        Action::Backup,
+        Action::RestoreTest,
+        Action::Settings,
+        Action::Shortcuts,
+        Action::Lock,
+    ];
+
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Action::Patients => "Patientenliste",
+            Action::NewPatient => "Neuer Patient",
+            Action::Fulltext => "Volltextsuche",
+            Action::Diagnosis => "Diagnose erfassen",
+            Action::RetentionReview => "Aufbewahrung prüfen",
+            Action::AccessLog => "Zugriffsprotokoll",
+            Action::Import => "Patienten importieren (CSV)",
+            Action::Backup => "Jetzt sichern",
+            Action::RestoreTest => "Wiederherstellung testen",
+            Action::Settings => "Einstellungen",
+            Action::Shortcuts => "Tastenkürzel anzeigen",
+            Action::Lock => "Sperren",
+        }
+    }
+
+    /// Extra words the action can be found by.
+    const fn keywords(self) -> &'static str {
+        match self {
+            Action::Patients => "suche liste patienten",
+            Action::NewPatient => "anlegen aufnehmen",
+            Action::Fulltext => "suchen einträge text",
+            Action::Diagnosis => "icd kode",
+            Action::RetentionReview => "fristen löschen löschbar akten gesperrt",
+            Action::AccessLog => "wer geöffnet protokoll zugriffe datenschutz",
+            Action::Import => "übernehmen datenübernahme excel tabelle",
+            Action::Backup => "sicherung backup",
+            Action::RestoreTest => "sicherung backup prüfen",
+            Action::Settings => "optionen design schrift textbausteine",
+            Action::Shortcuts => "hilfe tastatur",
+            Action::Lock => "abmelden pause",
+        }
+    }
+
+    #[must_use]
+    pub const fn shortcut(self) -> &'static str {
+        match self {
+            Action::NewPatient => "Strg+N",
+            Action::Fulltext => "Strg+Umschalt+F",
+            Action::Diagnosis => "Strg+D",
+            Action::Patients
+            | Action::RetentionReview
+            | Action::AccessLog
+            | Action::Import
+            | Action::Backup
+            | Action::RestoreTest
+            | Action::Settings => "",
+            Action::Shortcuts => "F1",
+            Action::Lock => "Strg+L",
+        }
+    }
+
+    fn available(self, ctx: Context) -> bool {
+        match self {
+            Action::NewPatient => ctx.can(Permission::WriteMasterData),
+            Action::Fulltext => ctx.can(Permission::ReadClinical),
+            Action::Diagnosis => ctx.card_open && ctx.can(Permission::WriteClinical),
+            Action::RetentionReview => ctx.can(Permission::DeleteRecords),
+            Action::AccessLog => ctx.can(Permission::ViewAccessLog),
+            Action::Import => ctx.can(Permission::ManagePractice),
+            Action::Backup | Action::RestoreTest => ctx.can(Permission::RunBackup),
+            Action::Patients => ctx.can(Permission::ReadMasterData),
+            Action::Settings | Action::Shortcuts | Action::Lock => true,
+        }
+    }
+}
+
+/// Actions matching `query`: every query word must occur in the title or
+/// keywords (folded, so umlauts and case do not matter). Empty query: all.
+#[must_use]
+pub fn matching(query: &str, ctx: Context) -> Vec<Action> {
+    let words: Vec<String> = search_key(query)
+        .split(' ')
+        .filter(|w| !w.is_empty())
+        .map(str::to_owned)
+        .collect();
+    Action::ALL
+        .into_iter()
+        .filter(|a| a.available(ctx))
+        .filter(|a| {
+            let hay = search_key(&format!("{} {}", a.title(), a.keywords()));
+            words.iter().all(|w| hay.contains(w.as_str()))
+        })
+        .collect()
+}
+
+/// Every shortcut, for the F1 overview: (keys, what it does).
+pub const SHORTCUTS: &[(&str, &str)] = &[
+    ("Strg+K", "Befehlspalette: Aktionen und Patienten suchen"),
+    ("F1", "Diese Übersicht der Tastenkürzel"),
+    ("Strg+N", "Neuer Patient"),
+    ("Strg+Umschalt+F", "Volltextsuche in allen Einträgen"),
+    ("Strg+L", "Sperren"),
+    (
+        "Tab / Umschalt+Tab",
+        "Zum nächsten bzw. vorigen Bedienelement (auch Listeneinträge)",
+    ),
+    (
+        "Enter oder Leertaste",
+        "Ausgewähltes Element öffnen oder auslösen",
+    ),
+    (
+        "↑ / ↓ und Enter",
+        "Patientenliste und Befehlspalette: auswählen und öffnen",
+    ),
+    (
+        "Strg+Enter",
+        "Karteikarte: Eintrag, Korrektur oder Diagnosen speichern",
+    ),
+    ("Strg+D", "Karteikarte: Diagnose erfassen"),
+    (
+        "A: B: D: T: M: N:",
+        "Schnelleintrag: Anamnese, Befund, Diagnose, Therapie, Medikation, Notiz",
+    ),
+    ("#kürzel + Leertaste", "Textbaustein einsetzen"),
+    ("Esc", "Schließen bzw. zurück zur Liste"),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matching_is_folded_and_word_based() {
+        let ctx = Context {
+            role: Role::Inhaber,
+            card_open: false,
+        };
+        assert_eq!(matching("neu", ctx), vec![Action::NewPatient]);
+        assert_eq!(
+            matching("SICHER", ctx),
+            vec![Action::Backup, Action::RestoreTest]
+        );
+        assert_eq!(matching("tastenkurzel", ctx), vec![Action::Shortcuts]);
+        assert_eq!(matching("sicherung prüfen", ctx), vec![Action::RestoreTest]);
+        assert!(matching("xyz", ctx).is_empty());
+        assert!(
+            !matching("", ctx).contains(&Action::Diagnosis),
+            "only on an open card"
+        );
+        assert!(
+            matching(
+                "",
+                Context {
+                    role: Role::Inhaber,
+                    card_open: true
+                }
+            )
+            .contains(&Action::Diagnosis)
+        );
+    }
+
+    #[test]
+    fn roles_limit_actions() {
+        let ctx = Context {
+            role: Role::Empfang,
+            card_open: true,
+        };
+        let offered = matching("", ctx);
+        assert!(offered.contains(&Action::NewPatient) && offered.contains(&Action::Lock));
+        assert!(!offered.contains(&Action::Fulltext) && !offered.contains(&Action::Diagnosis));
+        assert!(
+            !offered.contains(&Action::Backup)
+                && !offered.contains(&Action::RetentionReview)
+                && !offered.contains(&Action::AccessLog)
+        );
+    }
+
+    #[test]
+    fn every_action_shortcut_is_documented() {
+        for a in Action::ALL {
+            let s = a.shortcut();
+            assert!(
+                s.is_empty() || SHORTCUTS.iter().any(|(k, _)| *k == s),
+                "{s}"
+            );
+        }
+    }
+}

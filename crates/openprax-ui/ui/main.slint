@@ -1,0 +1,173 @@
+import { Palette } from "std-widgets.slint";
+import { SetupWizard } from "setup.slint";
+import { UnlockScreen } from "unlock.slint";
+import { Shell, BackupInfo } from "shell.slint";
+import { Patients, PatientRow, EntryRow, PatientForm, HistoryRow, AttachmentRow, FulltextRow } from "patients.slint";
+import { Snippets, SnippetRow } from "snippets.slint";
+import { Dx, IcdRow, DxItem } from "diagnosis.slint";
+import { Consents, ConsentRow } from "consents.slint";
+import { Commands, CommandRow, ShortcutRow, CommandPalette, ShortcutHelp } from "commands.slint";
+import { Records, ReviewRow } from "records.slint";
+import { AccessLog, AccessRow } from "accesslog.slint";
+import { Import, ImportColumn, ImportPreviewRow } from "import.slint";
+
+export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow }
+
+export component AppWindow inherits Window {
+    title: "openPrax";
+    preferred-width: 1100px;
+    preferred-height: 720px;
+    min-width: 760px;
+    min-height: 520px;
+    icon: @image-url("icon.png");
+
+    // "setup", "unlock" or "main"
+    in-out property <string> screen: "unlock";
+    in-out property <bool> busy;
+    in-out property <string> error;
+
+    // Appearance (spec 4: themes, 100–200 % font size)
+    in-out property <bool> dark;
+    in-out property <float> font-scale: 1.0;
+    default-font-size: 14px * root.font-scale;
+    changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+
+    // Setup
+    in-out property <int> setup-step;
+    in-out property <string> practice-name;
+    in-out property <string> owner-name;
+    in-out property <string> address;
+    in-out property <string> tax-number;
+    in-out property <string> setup-login;
+    in-out property <string> setup-password;
+    in-out property <string> setup-password2;
+    in-out property <string> data-dir;
+    in-out property <string> backup-dir;
+    in-out property <string> recovery-key;
+    in-out property <string> recovery-confirm;
+    in-out property <string> recovery-print-status;
+    callback print-recovery();
+    callback setup-next();
+    callback setup-back();
+
+    // Unlock
+    in-out property <string> login;
+    in-out property <string> password;
+    callback unlock();
+
+    // Main
+    in-out property <string> user-name;
+    in-out property <string> user-role;
+    in-out property <string> page: "start";
+    in-out property <BackupInfo> backup;
+    in-out property <int> idle-minutes: 5;
+    in property <string> version;
+    in-out property <bool> can-create;
+    in-out property <bool> can-edit;
+    in-out property <bool> can-write-clinical;
+    callback show-patients();
+    callback new-patient();
+    callback lock();
+    callback backup-now();
+    callback test-restore();
+    callback settings-changed();
+
+    FocusScope {
+        width: 100%;
+        height: 100%;
+        capture-key-pressed(event) => {
+            if (root.screen == "main" && event.modifiers.control && (event.text == "l" || event.text == "L")) {
+                root.lock();
+                return accept;
+            }
+            if (root.screen == "main" && event.modifiers.control && (event.text == "k" || event.text == "K")) {
+                Commands.query = "";
+                Commands.search("");
+                Commands.open = true;
+                return accept;
+            }
+            if (root.screen == "main" && event.text == Key.F1) {
+                Commands.help-open = !Commands.help-open;
+                return accept;
+            }
+            if (root.screen == "main" && Patients.clinical-allowed && event.modifiers.control && event.modifiers.shift && (event.text == "f" || event.text == "F")) {
+                root.page = "fulltext";
+                return accept;
+            }
+            if (root.screen == "main" && root.can-create && event.modifiers.control && (event.text == "n" || event.text == "N")) {
+                root.new-patient();
+                return accept;
+            }
+            return reject;
+        }
+
+        if root.screen == "setup": SetupWizard {
+            width: 100%;
+            height: 100%;
+            step <=> root.setup-step;
+            practice-name <=> root.practice-name;
+            owner-name <=> root.owner-name;
+            address <=> root.address;
+            tax-number <=> root.tax-number;
+            login <=> root.setup-login;
+            password <=> root.setup-password;
+            password2 <=> root.setup-password2;
+            data-dir <=> root.data-dir;
+            backup-dir <=> root.backup-dir;
+            recovery-key: root.recovery-key;
+            recovery-confirm <=> root.recovery-confirm;
+            print-status: root.recovery-print-status;
+            print-recovery => { root.print-recovery(); }
+            error: root.error;
+            busy: root.busy;
+            next => { root.setup-next(); }
+            back => { root.setup-back(); }
+        }
+
+        if root.screen == "unlock": UnlockScreen {
+            width: 100%;
+            height: 100%;
+            practice-name: root.practice-name;
+            login <=> root.login;
+            password <=> root.password;
+            error: root.error;
+            busy: root.busy;
+            unlock => { root.unlock(); }
+        }
+
+        if root.screen == "main": Shell {
+            width: 100%;
+            height: 100%;
+            practice-name: root.practice-name;
+            user-name: root.user-name;
+            user-role: root.user-role;
+            page <=> root.page;
+            backup: root.backup;
+            busy: root.busy;
+            dark <=> root.dark;
+            font-scale <=> root.font-scale;
+            idle-minutes <=> root.idle-minutes;
+            data-dir: root.data-dir;
+            version: root.version;
+            can-create: root.can-create;
+            can-edit: root.can-edit;
+            can-write-clinical: root.can-write-clinical;
+            show-patients => { root.show-patients(); }
+            new-patient => { root.new-patient(); }
+            lock => { root.lock(); }
+            backup-now => { root.backup-now(); }
+            test-restore => { root.test-restore(); }
+            settings-changed => { root.settings-changed(); }
+        }
+
+        if root.screen == "main" && Commands.open: CommandPalette {
+            width: 100%;
+            height: 100%;
+        }
+        if root.screen == "main" && Commands.help-open: ShortcutHelp {
+            width: 100%;
+            height: 100%;
+        }
+    }
+}

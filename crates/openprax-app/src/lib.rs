@@ -1,0 +1,29 @@
+//! Application services: the use cases the UI and CLI call. Every operation
+//! runs inside a [`Session`] and checks the user's permissions here, so no
+//! front end can bypass them.
+
+mod access;
+pub mod csv_import;
+mod export;
+pub mod logging;
+mod session;
+
+pub use access::action_label;
+pub use openprax_store::access::AccessRecord;
+
+pub use openprax_store::backup::BackupReport;
+pub use openprax_store::consents::Consent;
+pub use openprax_store::entries::{EntryVersion, TimelineEntry};
+pub use openprax_store::fulltext::FulltextHit;
+pub use openprax_store::icd::IcdHit;
+pub use openprax_store::patient_files::Attachment;
+pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
+pub use openprax_store::purge::{DeletionLogEntry, PurgeReport};
+pub use openprax_store::retention::{BlockedItem, RetentionInfo, ReviewItem, today};
+pub use openprax_store::snippets::Snippet;
+pub use openprax_store::users::User;
+pub use openprax_store::{DataDir, PracticeInfo};
+pub use session::{
+    AppError, BackupStatus, ImportRow, RESTORE_TEST_INTERVAL, Session, SetupRequest,
+    recovery_sheet_pdf, setup_practice,
+};

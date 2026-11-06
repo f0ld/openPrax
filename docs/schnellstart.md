@@ -1,0 +1,113 @@
+# openPrax – Schnellstart
+
+> **Vorabversion 0.1 (Alpha).** Bitte nur mit erfundenen Testdaten arbeiten,
+> nicht mit echten Patientendaten. Das Datenformat kann sich bis zur Version
+> 1.0 noch ändern.
+
+## 1. Herunterladen und starten
+
+Die Vorabversionen sind nicht signiert. Das Betriebssystem warnt deshalb
+beim ersten Start; so geht es trotzdem:
+
+**Windows (10/11, 64 Bit)**
+1. ZIP-Datei entpacken (Rechtsklick → „Alle extrahieren“).
+2. `openprax.exe` doppelklicken.
+3. Erscheint „Der Computer wurde durch Windows geschützt“: auf
+   „Weitere Informationen“ klicken, dann „Trotzdem ausführen“.
+
+**macOS (ab 13, Apple-Chip und Intel)**
+1. ZIP-Datei doppelklicken; `openPrax.app` in den Ordner „Programme“ ziehen.
+2. Beim ersten Mal **mit Rechtsklick → „Öffnen“** starten und die Nachfrage
+   mit „Öffnen“ bestätigen. (Ein Doppelklick zeigt nur „kann nicht geöffnet
+   werden“.)
+3. Falls macOS weiterhin blockiert: Systemeinstellungen → Datenschutz &
+   Sicherheit → unten „Dennoch öffnen“.
+
+**Linux (x86_64, glibc ab 2.35, z. B. Ubuntu 22.04, Fedora 36)**
+```sh
+tar xzf openprax-*-linux-x86_64.tar.gz
+cd openprax-*-linux-x86_64
+./openprax
+```
+
+## 2. Einrichtung (einmalig)
+
+Beim ersten Start führt ein Assistent durch fünf Schritte:
+
+1. **Praxisdaten:** Name der Praxis, Inhaberin oder Inhaber, Anschrift.
+2. **Ihr Konto:** Anmeldename und ein Passwort mit mindestens 10 Zeichen.
+   Das Passwort schützt alle Daten; es gibt kein „Passwort vergessen“ per
+   E-Mail.
+3. **Speicherorte:** wo die Praxisdaten liegen und wohin gesichert wird
+   (am besten ein USB-Stick oder eine externe Festplatte).
+4. **Notfallschlüssel:** „Zum Drucken öffnen (PDF)“, ausdrucken und an einem
+   sicheren Ort aufbewahren (Tresor, Steuerberatung). Zur Bestätigung den
+   Schlüssel einmal abtippen. Ohne Passwort *und* ohne diesen Schlüssel
+   kann niemand die Daten wiederherstellen.
+5. Fertig – openPrax öffnet die Startseite.
+
+## 3. Der Praxisalltag
+
+| Aufgabe | So geht es |
+| --- | --- |
+| Patient suchen | „Patienten“ (oder Strg+K) und lostippen: Name, Geburtsdatum (`12.03.1980` oder `1980`), Patientennummer oder Telefon |
+| Neuer Patient | Strg+N; Pflicht sind nur Nachname, Vorname, Geburtsdatum. Bei möglichen Doppelten warnt openPrax |
+| Karteikarte | Enter in der Liste öffnet sie: links Stammdaten, Behandlung, Einwilligungen, Anhänge; Mitte der Verlauf |
+| Eintrag schreiben | Unten tippen, Strg+Enter speichert. Vorsilben legen die Art fest: `A:` Anamnese, `B:` Befund, `D:` Diagnose, `T:` Therapie, `M:` Medikation, `N:` Notiz |
+| Textbausteine | In den Einstellungen anlegen; im Eintrag `#kürzel` und Leertaste tippen |
+| Diagnose mit ICD | Strg+D (ICD-10-GM vorher in den Einstellungen aus dem eigenen BfArM-Download importieren; Freitext geht immer) |
+| Eintrag korrigieren | Eintrag anklicken (oder mit Tab wählen und Enter), ändern, Grund angeben. Das Original bleibt erhalten |
+| Anhang | Datei auf das Fenster ziehen oder Pfad eingeben. Wird verschlüsselt gespeichert |
+| Einwilligung | Auf der Karteikarte „Einwilligung erfassen“; Widerruf mit Datum |
+| Volltextsuche | Strg+Umschalt+F: findet auch Wortteile in allen Einträgen |
+| Alles andere | Strg+K öffnet die Befehlspalette; F1 zeigt alle Tastenkürzel |
+
+openPrax sichert ungespeicherte Einträge alle zwei Sekunden als Entwurf und
+sperrt sich nach 5 Minuten ohne Eingabe (einstellbar). Strg+L sperrt sofort.
+
+## 4. Datensicherung
+
+Startseite → „Jetzt sichern“ schreibt eine verschlüsselte Sicherung in den
+Sicherungsordner und prüft sie sofort. „Wiederherstellung testen“ spielt die
+neueste Sicherung probeweise zurück – bitte mindestens alle drei Monate; die
+Startseite erinnert daran. Ältere Sicherungen werden automatisch ausgedünnt
+(7 tägliche, 4 wöchentliche, 12 monatliche).
+
+## 5. Datenschutz-Funktionen
+
+- **Behandlung abschließen** (Karteikarte): openPrax berechnet, bis wann die
+  Akte aufzubewahren ist (10 Jahre, § 630f BGB).
+- **Aufbewahrung** (nur Praxisinhaber): Liste der Akten mit abgelaufener
+  Frist, gesperrte Akten, Löschprotokoll. Einmal im Jahr erinnert die
+  Startseite.
+- **Akte sperren** (Art. 18 DSGVO): z. B. bei einem Löschwunsch während der
+  Frist. Gesperrte Akten verschwinden aus allen Listen.
+- **Akte löschen**: erst nach Fristablauf, nur durch die Praxisleitung.
+- **Datenauskunft** (Art. 15 DSGVO): Karteikarte → „Datenauskunft“ erzeugt
+  eine ZIP-Datei mit allem, was gespeichert ist.
+- **Zugriffsprotokoll**: wer wann welche Akte geöffnet hat.
+
+## 6. Benutzer und Rollen
+
+Die Praxisinhaberin bzw. der Praxisinhaber sieht alles. Weitere Rollen:
+Therapeut (Karteikarte), Empfang und Abrechnung (nur Stammdaten). In dieser
+Vorabversion legt man weitere Benutzer mit dem mitgelieferten
+Kommandozeilenprogramm an (Programm vorher schließen):
+
+```sh
+openprax-cli --dir <Datenverzeichnis> user-add --login <Ihr Anmeldename> \
+  --neu tom --name "Tom Beispiel" --rolle Therapeut
+```
+
+Rollen: `Inhaber`, `Therapeut`, `Empfang`, `Abrechnung`.
+
+## 7. Wo liegen die Daten?
+
+Einstellungen → „Über openPrax“ zeigt das Datenverzeichnis. Alles darin ist
+verschlüsselt. Zum Entfernen: Programm löschen, dann das Datenverzeichnis
+(vorher sichern!).
+
+## Rückmeldungen
+
+Fehler und Wünsche bitte als Issue im Projekt melden – ohne echte
+Patientendaten, auch nicht in Bildschirmfotos.

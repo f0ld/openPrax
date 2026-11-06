@@ -1,0 +1,274 @@
+import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { Heading, Hint, ErrorText, Pressable } from "widgets.slint";
+import { AccessLog } from "accesslog.slint";
+
+export struct ReviewRow {
+    name: string,
+    info: string,
+    blocked: bool,
+}
+
+/// Treatment end, retention, Sperrung and deletion (P2-18, P2-19, spec 6.3).
+/// Rust reads and writes this.
+export global Records {
+    // Card panel
+    in-out property <string> status;
+    in-out property <string> info;
+    in-out property <bool> closed;
+    in-out property <bool> can-close;
+    in-out property <bool> closing;
+    in-out property <string> end-date;
+    in-out property <string> error;
+    callback close-treatment();
+    callback reopen();
+
+    // Sperrung (Inhaber)
+    in-out property <bool> blocked;
+    in-out property <bool> can-block;
+    in-out property <bool> blocking;
+    in-out property <string> block-reason;
+    callback block();
+    callback unblock();
+
+    // Karteikarte as PDF (P2-21)
+    in-out property <bool> can-print;
+    in-out property <bool> pdf-open;
+    in-out property <string> pdf-path;
+    in-out property <bool> pdf-confirm;
+    in-out property <string> pdf-status;
+    in-out property <string> pdf-saved;
+    // false: Karteikarte PDF; true: Datenauskunft ZIP (Art. 15, P2-22)
+    in-out property <bool> pdf-zip;
+    callback pdf-prepare(bool);
+    callback pdf-save();
+    callback pdf-show();
+
+    // Deletion after retention (Inhaber)
+    in-out property <bool> deletable;
+    in-out property <bool> delete-confirm;
+    in-out property <string> delete-text;
+    callback delete-record();
+
+    // Aufbewahrung page (Inhaber)
+    in-out property <bool> can-review;
+    in-out property <bool> review-due;
+    in-out property <[ReviewRow]> review-rows;
+    in-out property <string> review-status;
+    in-out property <[ReviewRow]> blocked-rows;
+    in-out property <[ReviewRow]> deletion-rows;
+    in-out property <string> page-message;
+    callback load-review();
+    callback review-open(int);
+    callback blocked-open(int);
+    // Opening a blocked record asks for a reason, which is logged.
+    in-out property <string> open-for;
+    in-out property <string> open-reason;
+    in-out property <string> open-error;
+    callback confirm-open();
+}
+
+export component TreatmentPanel inherits VerticalLayout {
+    spacing: 4px;
+    padding-top: 12px;
+    Text { text: "Behandlung"; font-weight: 700; }
+    Text { text: Records.status; wrap: word-wrap; }
+    if Records.info != "": Hint { text: Records.info; font-size: 0.85rem; }
+    if Records.can-close && !Records.closed && !Records.closing: HorizontalLayout {
+        alignment: start;
+        Button { text: "Behandlung abschließen"; clicked => { Records.closing = true; } }
+    }
+    if Records.can-close && Records.closing: VerticalLayout {
+        spacing: 4px;
+        LineEdit {
+            text <=> Records.end-date;
+            placeholder-text: "Behandlungsende TT.MM.JJJJ";
+            accessible-label: "Behandlungsende";
+            accepted => { Records.close-treatment(); }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Button { text: "Abbrechen"; clicked => { Records.closing = false; Records.error = ""; } }
+            Button { text: "Abschließen"; primary: true; clicked => { Records.close-treatment(); } }
+        }
+    }
+    if Records.can-close && Records.closed && !Records.delete-confirm: HorizontalLayout {
+        alignment: start;
+        Button { text: "Behandlung wieder aufnehmen"; clicked => { Records.reopen(); } }
+    }
+
+    // Sperrung
+    if Records.can-block && !Records.blocked && !Records.blocking && !Records.delete-confirm: HorizontalLayout {
+        alignment: start;
+        Button { text: "Akte sperren …"; clicked => { Records.blocking = true; } }
+    }
+    if Records.can-block && Records.blocking: Hint {
+        text: "Gesperrte Akten erscheinen nicht mehr in Listen und Suchen und können nur von der Praxisleitung mit Angabe eines Grundes geöffnet werden. Änderungen sind nicht mehr möglich.";
+        font-size: 0.85rem;
+    }
+    if Records.can-block && Records.blocking: VerticalLayout {
+        spacing: 4px;
+        LineEdit {
+            text <=> Records.block-reason;
+            placeholder-text: "Grund, z. B. Löschwunsch, Frist läuft";
+            accessible-label: "Grund der Sperrung";
+            accepted => { Records.block(); }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Button { text: "Abbrechen"; clicked => { Records.blocking = false; Records.error = ""; } }
+            Button { text: "Sperren"; primary: true; clicked => { Records.block(); } }
+        }
+    }
+    if Records.can-block && Records.blocked && !Records.delete-confirm: HorizontalLayout {
+        alignment: start;
+        Button { text: "Sperrung aufheben"; clicked => { Records.unblock(); } }
+    }
+
+    // Deletion
+    if Records.deletable && !Records.delete-confirm && !Records.blocking: HorizontalLayout {
+        alignment: start;
+        Button { text: "Akte endgültig löschen …"; clicked => { Records.delete-confirm = true; } }
+    }
+    // Direct children, not nested: wrapped text in a nested block gets its
+    // height wrong in Slint layouts and overlaps what follows.
+    if Records.delete-confirm: ErrorText { text: Records.delete-text; font-size: 0.9rem; }
+    if Records.delete-confirm: HorizontalLayout {
+        spacing: 6px;
+        Button { text: "Abbrechen"; clicked => { Records.delete-confirm = false; } }
+        Button { text: "Endgültig löschen"; primary: true; clicked => { Records.delete-record(); } }
+    }
+    if Records.error != "": ErrorText { text: Records.error; font-size: 0.9rem; }
+    if AccessLog.can-view && !Records.delete-confirm && !Records.blocking: HorizontalLayout {
+        alignment: start;
+        Button { text: "Zugriffe auf diese Akte"; clicked => { AccessLog.show-for-card(); } }
+    }
+}
+
+/// "Als PDF speichern" on the card (P2-21).
+export component PrintPanel inherits VerticalLayout {
+    spacing: 4px;
+    padding-top: 12px;
+    Text { text: "Drucken und Auskunft"; font-weight: 700; }
+    if !Records.pdf-open: HorizontalLayout {
+        alignment: start;
+        Button { text: "Karteikarte als PDF …"; clicked => { Records.pdf-prepare(false); } }
+    }
+    if !Records.pdf-open: HorizontalLayout {
+        alignment: start;
+        Button { text: "Datenauskunft (Art. 15) …"; clicked => { Records.pdf-prepare(true); } }
+    }
+    if Records.pdf-open && Records.pdf-zip: Hint {
+        text: "Eine ZIP-Datei mit Karteikarte (PDF), allen gespeicherten Daten einschließlich früherer Fassungen (JSON) und allen Anhängen.";
+        font-size: 0.85rem;
+    }
+    if Records.pdf-open: LineEdit {
+        text <=> Records.pdf-path;
+        placeholder-text: "Zieldatei";
+        accessible-label: "Zieldatei für das PDF";
+    }
+    // Direct children: wrapped text in nested blocks overlaps (Slint).
+    if Records.pdf-open: ErrorText {
+        text: "Die Datei ist NICHT verschlüsselt und unterliegt nicht mehr dem Schutz von openPrax. Der Export wird protokolliert.";
+        font-size: 0.85rem;
+    }
+    if Records.pdf-open: HorizontalLayout {
+        spacing: 6px;
+        Button { text: "Abbrechen"; clicked => { Records.pdf-open = false; Records.pdf-status = ""; } }
+        Button { text: "Speichern"; primary: true; clicked => { Records.pdf-save(); } }
+    }
+    if Records.pdf-saved != "": HorizontalLayout {
+        alignment: start;
+        Button { text: Records.pdf-zip ? "Öffnen" : "Zum Drucken öffnen"; clicked => { Records.pdf-show(); } }
+    }
+    if Records.pdf-status != "": Hint { text: Records.pdf-status; font-size: 0.85rem; }
+}
+
+component RecordList inherits VerticalLayout {
+    in property <[ReviewRow]> rows;
+    in property <bool> clickable: true;
+    callback open(int);
+    spacing: 2px;
+    for r[i] in root.rows: row := Pressable {
+        height: row-text.preferred-height + 8px;
+        enabled: root.clickable;
+        accessible-role: list-item;
+        accessible-label: r.name + ", " + r.info;
+        activated => { root.open(i); }
+        Rectangle {
+            border-radius: 4px;
+            background: root.clickable && row.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+        }
+        row-text := VerticalLayout {
+            padding: 4px;
+            Text {
+                text: r.name + (r.blocked ? " · gesperrt" : "");
+                color: root.clickable ? Palette.accent-background : Palette.foreground;
+            }
+            Hint { text: r.info; font-size: 0.85rem; }
+        }
+    }
+}
+
+/// Retention review, blocked records and deletion log (spec 6.3).
+export component RetentionPage inherits ScrollView {
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        alignment: start;
+        Heading { text: "Aufbewahrung"; }
+        if Records.page-message != "": Text { text: Records.page-message; wrap: word-wrap; font-weight: 700; }
+
+        // Reason prompt for a blocked record
+        if Records.open-for != "": Rectangle {
+            background: Palette.accent-background.with-alpha(0.12);
+            border-radius: 6px;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 6px;
+                Text { text: "Gesperrte Akte öffnen: " + Records.open-for; font-weight: 700; wrap: word-wrap; }
+                Hint { text: "Der Grund wird im Zugriffsprotokoll festgehalten."; font-size: 0.85rem; }
+                LineEdit {
+                    text <=> Records.open-reason;
+                    placeholder-text: "Grund, z. B. Auskunftsersuchen";
+                    accessible-label: "Grund für das Öffnen";
+                    accepted => { Records.confirm-open(); }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Button { text: "Abbrechen"; clicked => { Records.open-for = ""; Records.open-error = ""; } }
+                    Button { text: "Öffnen"; primary: true; clicked => { Records.confirm-open(); } }
+                }
+                if Records.open-error != "": ErrorText { text: Records.open-error; font-size: 0.9rem; }
+            }
+        }
+
+        Text { text: "Frist abgelaufen"; font-weight: 700; font-size: 1.1rem; }
+        Hint {
+            text: "Akten, deren Aufbewahrungsfrist abgelaufen ist (10 Jahre nach Behandlungsende bzw. letzter Dokumentation, § 630f Abs. 3 BGB). Prüfen Sie einmal im Jahr, ob eine Akte gelöscht werden kann oder aus anderen Gründen länger aufbewahrt werden muss. Gelöscht wird auf der Karteikarte.";
+        }
+        Hint { text: Records.review-status; }
+        RecordList { rows: Records.review-rows; open(i) => { Records.review-open(i); } }
+
+        Text { text: "Gesperrte Akten"; font-weight: 700; font-size: 1.1rem; }
+        if Records.blocked-rows.length == 0: Hint { text: "Keine."; }
+        RecordList { rows: Records.blocked-rows; open(i) => { Records.blocked-open(i); } }
+
+        Text { text: "Löschprotokoll"; font-weight: 700; font-size: 1.1rem; }
+        if Records.deletion-rows.length == 0: Hint { text: "Noch keine Akte gelöscht."; }
+        RecordList { rows: Records.deletion-rows; clickable: false; }
+    }
+}
+
+/// Reminder on the start page when the yearly review is due.
+export component ReviewReminder inherits VerticalLayout {
+    spacing: 8px;
+    Text {
+        text: "Die jährliche Prüfung der Aufbewahrungsfristen steht an: Es gibt Akten, deren Frist abgelaufen ist.";
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button { text: "Aufbewahrung prüfen"; clicked => { Records.load-review(); } }
+    }
+}

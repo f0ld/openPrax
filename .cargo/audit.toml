@@ -1,0 +1,8 @@
+# cargo-audit configuration. Keep in sync with deny.toml [advisories].
+[advisories]
+# crypto-bigint 0.5 via age 0.12 -> p256; openPrax uses X25519 identities only,
+# so the affected code never runs. Remove once age updates.
+# quick-xml 0.38 via typst -> citationberg (CSL styles): no bibliography is
+# used and the Typst world reads no files but its JSON data (see deny.toml).
+ignore = ["RUSTSEC-2026-0387", "RUSTSEC-2026-0194", "RUSTSEC-2026-0195"]
+informational_warnings = ["unmaintained", "unsound", "notice"]

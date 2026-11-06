@@ -1,0 +1,65 @@
+# cargo-deny: licences, advisories, bans and sources (spec 9.3).
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+# Report unmaintained crates only among our direct dependencies; transitive
+# ones (Slint, AccessKit, winit, age) are tracked through their upstreams.
+unmaintained = "workspace"
+ignore = [
+    # crypto-bigint 0.5 timing issues, pulled in by age 0.12 -> p256 for its
+    # P-256 recipient type. openPrax uses X25519 identities only, so the
+    # affected code never runs. Remove once age moves to crypto-bigint >= 0.7.6.
+    { id = "RUSTSEC-2026-0387", reason = "p256 path in age is unused (X25519 only)" },
+    # quick-xml 0.38 via typst -> hayagriva -> citationberg, which parses CSL
+    # bibliography styles. openPrax templates use no bibliography, and the
+    # Typst world (openprax-docs) refuses every file but its own JSON data, so
+    # no untrusted XML reaches it. Remove once citationberg moves to >= 0.41.
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml in typst's CSL parser; no untrusted XML" },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml in typst's CSL parser; no untrusted XML" },
+]
+
+[licenses]
+version = 2
+# Everything must be compatible with GPL-3.0-or-later.
+allow = [
+    "GPL-3.0-or-later",
+    # Slint is used under its GPL-3.0-only option (ADR-001).
+    "GPL-3.0-only",
+    "MPL-2.0",
+    "Unlicense",
+    "WTFPL",
+    # SQLite's public-domain "blessing" (bundled SQLCipher).
+    "blessing",
+    "LGPL-2.1-or-later",
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "OpenSSL",
+    "BSL-1.0",
+]
+confidence-threshold = 0.9
+
+[[licenses.clarify]]
+crate = "openssl-src"
+expression = "Apache-2.0 AND MIT"
+license-files = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

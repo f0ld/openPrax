@@ -1,0 +1,475 @@
+# openPrax — Technical Specification & Development Roadmap
+
+Nov 4, 2026 · f0ld
+
+## 1. Summary
+
+openPrax is a free, open-source (GPL-3.0-or-later) practice management program for German Heilpraktiker. It is written in Rust, runs offline on Linux, Windows and macOS, and targets feature parity with SoliPrax. The first release is the electronic Karteikarte (patient record); billing, appointments, prescriptions and accounting follow in later phases.
+
+**Product principles**
+
+1. **Local-first and private by default.** All data stays in one encrypted file on the practice computer. No cloud, no telemetry, no account with us.
+2. **Compliance is built into the design.** Retention, tamper-evident history and GoBD numbering are enforced by the data layer, not left to user discipline.
+3. **Fast and keyboard-driven.** Every common action is reachable without the mouse, and every screen meets a hard performance budget (section 4).
+4. **German first.** UI, documents and terminology are German; the code, issues and this spec are in English.
+5. **Your data is yours.** Open formats, full export at any time, documented schema.
+
+**Non-goals**
+
+- No statutory health insurance (GKV/KV) billing, Telematikinfrastruktur, eGK or KBV certification. Heilpraktiker bill privately, so none of this applies.
+- No diagnostic or therapeutic decision support (no dosage calculators, interaction checks or diagnosis suggestions). This keeps openPrax outside the Medical Device Regulation (section 3.7).
+- No hosted SaaS in v1. A self-hosted multi-workstation mode comes in Phase 8.
+- No billing-agency (Abrechnungsstelle) integration in v1.
+
+**Naming and clean-room rule.** The project is called openPrax. A TMview search on 2026-11-04 found no registered or pending "openPrax" mark. psyprax GmbH holds the EU mark "4prax" in software classes 9 and 42, so do a professional clearance check before investing in branding. Never copy SoliPrax code, screenshots, texts, product database or trademarks; importing a user's own data from SoliPrax is fine.
+
+**Disclaimer.** This spec reflects research as of November 2026 and is not legal or tax advice. Every item marked *Legal review* must be confirmed by a lawyer, a tax advisor (Steuerberater) and a data-protection officer before the first production release. Each practice remains the controller (Verantwortlicher) of its own data.
+
+## 2. Feature parity with SoliPrax
+
+SoliPrax is a Windows-only, on-premises program for Heilpraktiker. It costs from €29/year in its base version, with paid add-ons for accounting, dunning and extensions ([SoftGuide](https://www.softguide.de/programm/soliprax-abrechnungssoftware-fuer-heilpraktiker), [heise download](https://www.heise.de/download/product/soliprax-42010)). openPrax matches its feature set module by module, in the order below.
+
+| Module | SoliPrax (public listing) | openPrax phase | Notes |
+| --- | --- | --- | --- |
+| Patient master data and record | Patient management, electronic patient file | **Phase 2 (MVP)** | Karteikarte with tamper-evident history, attachments, ICD-10-GM, search |
+| Backup, archive, password protection | Included | Phase 1 | Encrypted DB, encrypted backups, user accounts |
+| Billing per GebüH 85 + own services | Included; 6 preset billing types, standard phrases | Phase 4 | Invoice numbering, cancellation (Storno), PDF, email |
+| Payments, open items, dunning | Open items included; dunning letters paid add-on | Phase 4 | 3-level dunning, all free |
+| Calendar and appointments | Included; online booking extra | Phase 5 | Online booking is out of scope for v1 |
+| Prescriptions (Rezepte) | Included, with sponsored product database | Phase 6 | User-maintained product list, no sponsored data |
+| Accounting (EÜR, Kassenbuch, AfA) | Paid add-on | Phase 7 | DATEV and GoBD export |
+| TSE for cash income | Optional extra | Phase 7, optional | Behind *Legal review*; see 3.6 |
+| Statistics | Included | Phase 7 | Revenue, patients, services |
+| Staff, multi-user, network | Included | Phase 8 | Roles in Phase 1, network mode in Phase 8 |
+| Diagnoses catalogue | 72,000+ diagnoses incl. ICD-10 | Phase 2 | Official ICD-10-GM from BfArM |
+| Platforms | Windows; Mac via Parallels | All phases | Native Linux, Windows, macOS |
+
+openPrax adds things SoliPrax does not advertise: native Linux and macOS builds, a documented open data format, an Art. 15 DSGVO patient export, and a migration assistant from SoliPrax (Phase 3).
+
+## 3. Regulatory and compliance requirements
+
+openPrax must satisfy eight legal areas. Each requirement below has an ID (REQ-x) that tests and tickets reference. The practice, not the project, is legally responsible; openPrax must make compliance the default and make non-compliance hard.
+
+### 3.1 Treatment documentation — §§ 630f–630h BGB
+
+Heilpraktiker are treating persons under § 630a BGB and must document treatment in a record kept for 10 years after treatment ends ([§ 630f overview](https://nexvyra.de/fakten/dokumentationspflicht-630f-bgb)). Since 6 Feb 2026 the law calls this record the *Behandlungsakte* instead of *Patientenakte*; the duties are unchanged. Use "Behandlungsakte" in legal texts and keep "Karteikarte" as the familiar UI term.
+
+- **REQ-DOC-1** Entries are recorded with author and timestamp, close in time to the treatment.
+- **REQ-DOC-2** Corrections never overwrite. The original text and the date of every change stay visible, and the history is tamper-evident (§ 630f Abs. 1 S. 2–3).
+- **REQ-DOC-3** Each patient has a *Behandlungsende* date; the retention period runs 10 years from it. Records cannot be deleted before that, even on request.
+- **REQ-DOC-4** Export the full record (PDF + machine-readable JSON) for the patient's right of access (§ 630g BGB, Art. 15 DSGVO).
+- **REQ-DOC-5** Record Aufklärung and consent as dated, typed entries with optional signed scans (§ 630e).
+
+### 3.2 Data protection — DSGVO / BDSG
+
+Treatment data is special-category health data under Art. 9 DSGVO; the legal basis is Art. 9 Abs. 2 lit. h.
+
+- **REQ-DS-1** Encryption at rest of the database, attachments and backups (Art. 32).
+- **REQ-DS-2** User accounts with roles, auto-lock after inactivity, and an access log of who opened which record.
+- **REQ-DS-3** Privacy by default (Art. 25): no telemetry, no network calls except an opt-in update check.
+- **REQ-DS-4** Right to erasure (Art. 17) is implemented as *Sperrung* (restricted processing) while retention runs, then deletion with a deletion log entry.
+- **REQ-DS-5** Ship templates for the practice's records of processing (Art. 30), TOMs and data-protection impact assessment (Art. 35), and the patient information notice (Art. 13).
+
+### 3.3 Professional secrecy — § 203 StGB
+
+- **REQ-SEC-1** No patient data ever leaves the practice through openPrax without an explicit user action.
+- **REQ-SEC-2** Emailed documents are sent only as encrypted PDFs (AES-256, password sent on a second channel), and only after a confirmation dialog.
+- **REQ-SEC-3** Support works on anonymized data only. Remote support access is not a feature.
+
+### 3.4 Bookkeeping integrity — GoBD, §§ 146, 147 AO
+
+- **REQ-GOBD-1** Invoices and payments are immutable once issued. Corrections are made by cancellation (Storno) plus a new document.
+- **REQ-GOBD-2** Invoice numbers are unique and gap-free per series. Every gap must be explainable from the log.
+- **REQ-GOBD-3** Retention: booking records (invoices, receipts) 8 years for documents from 2025 on, books and annual statements 10 years, business letters 6 years ([IHK Karlsruhe on BEG IV](https://www.ihk.de/karlsruhe/fachthemen/steuerrecht/aktuelles/neuer-inhalt4-buerokratieentlastungsgesetz-6347138)). Make periods configurable data, not code.
+- **REQ-GOBD-4** Data export for tax audits (*Datenzugriff*, Z3): CSV + index.xml in the GDPdU/IDEA description standard.
+- **REQ-GOBD-5** Ship a *Verfahrensdokumentation* template that the practice completes.
+
+### 3.5 Invoices — UStG and GebüH
+
+- **REQ-INV-1** Every invoice carries the § 14 Abs. 4 UStG mandatory fields: names and addresses, tax number, date, sequential number, service description and date, amounts.
+- **REQ-INV-2** Healing treatments are VAT-exempt under § 4 Nr. 14 UStG and the invoice must say so ([sevdesk guide](https://sevdesk.de/ratgeber/buchhaltung-finanzen/rechnungen/rechnung-als-heilpraktiker/)). Product sales or wellness services can be taxable, so the VAT rate is set per line.
+- **REQ-INV-3** Support Kleinunternehmer (§ 19 UStG) and small-amount invoices under €250 (§ 33 UStDV).
+- **REQ-INV-4** No obligation to issue e-invoices: tax-free § 4 Nr. 14 services and B2C invoices are exempt ([overview](https://kostenlose-erechnung.de/ratgeber/e-rechnung-arzt-physio-heilberufe/)). ZUGFeRD output is an optional later feature.
+- **REQ-INV-5** Line items reference GebüH numbers with a configurable fee per practice. Insurers usually reimburse only up to GebüH rates, so warn when a fee exceeds the GebüH maximum.
+
+### 3.6 Cash registers — KassenSichV, § 146a AO
+
+If practice software has a cash module, tax authorities consider it an electronic recording system that needs a certified TSE, receipts and registration with the tax office ([IWW](https://www.iww.de/pfb/steuergestaltung/betriebspruefung-in-der-zahnarztpraxis-zertifizierte-technische-sicherheitseinrichtung-ztse-und-verfahrensdokumentation-f144326), [IFK](https://www.ifk.de/print/pdf/node/16831)). Using such a module is optional, but once activated it must be used.
+
+- **REQ-KASSE-1** Up to Phase 7, openPrax has **no cash register function**. Payments are recorded only as bank or card transfers against an invoice; cash is booked in the practice's separate cash book.
+- **REQ-KASSE-2** A TSE-backed cash module (cloud TSE + DSFinV-K export) is an optional Phase 7 module, built only after *Legal review*.
+
+### 3.7 Medical Device Regulation (EU 2017/745)
+
+Software qualifies as a medical device only through a diagnostic or therapeutic intended purpose; purely administrative and documentation software does not.
+
+- **REQ-MDR-1** The intended purpose (*Zweckbestimmung*) is stated in the README and About dialog: administration, documentation and billing only.
+- **REQ-MDR-2** No features that compute or suggest diagnoses, doses, interactions or therapies. Any such proposal requires an architecture decision record and *Legal review*.
+
+### 3.8 Catalogues and third-party content
+
+- **REQ-CAT-1** ICD-10-GM comes from BfArM free of charge, but downloading it creates a usage contract ([BfArM](https://www.bfarm.de/EN/Code-systems/Classifications/ICD/ICD-10-GM/_node.html)). Until redistribution is cleared, the app imports the user's own BfArM download on first run.
+- **REQ-CAT-2** The GebüH is published by the German Heilpraktiker associations. Ship only the numbers and short titles, and clear permission for longer texts (*Legal review*).
+- **REQ-CAT-3** Heilpraktiker may not prescribe prescription-only medicines. The prescription module warns when an item is flagged *verschreibungspflichtig*.
+
+## 4. Non-functional requirements
+
+"Fast and intuitive" is defined as the hard budgets below. CI benchmarks fail the build when a budget is exceeded on the reference dataset: 20,000 patients, 400,000 record entries, 5 GB of attachments.
+
+| Metric | Budget | Measured on |
+| --- | --- | --- |
+| Cold start to unlock screen | < 1.0 s | Reference laptop, SSD |
+| Unlock (Argon2id + DB open) | < 1.5 s | Same |
+| Patient search, results while typing | < 50 ms per keystroke | 20,000 patients |
+| Open a Karteikarte (latest 50 entries) | < 100 ms | 400,000 entries total |
+| Save an entry | < 30 ms | Same |
+| Full-text search across all records | < 300 ms | Same |
+| Input latency (keypress to glyph) | < 16 ms (one frame at 60 Hz) | Any screen |
+| Idle memory | < 150 MB | Same |
+| Installer size | < 40 MB | Per platform |
+
+The reference machine is a mid-range 2022 laptop (4 cores, 8 GB RAM, SSD). Development benchmarks also run on the maintainer's Framework 13.
+
+**UX principles**
+
+1. **One screen per job.** A patient's card shows master data, timeline and quick entry at once, without tabs inside tabs.
+2. **Keyboard first.** Ctrl+K opens a global command palette for patients and actions. Every frequent action has a shortcut, shown in tooltips.
+3. **Never lose input.** Drafts autosave every 2 s locally and survive crashes.
+4. **Plain German.** UI copy avoids jargon; legal terms appear only where the law uses them.
+5. **Safe defaults.** Destructive or legally relevant actions (Storno, Sperrung, export) need a confirmation that states the consequence.
+6. **Validated with users.** Each phase ends with a usability test of at least 3 practising Heilpraktiker (task success ≥ 90%, SUS score ≥ 75).
+
+**Accessibility.** Keyboard reachability of every control, screen-reader labels (via AccessKit), contrast of at least WCAG 2.2 AA, and scalable font sizes (100–200%). Light and dark themes.
+
+**Platforms.** Linux x86\_64 (AppImage, Flatpak, .deb), Windows 10/11 x64 (MSI), macOS 13+ universal (signed and notarized .dmg). ARM64 builds for Linux and Windows in Phase 3.
+
+**Reliability.** No data loss on power failure (SQLite WAL with `synchronous=FULL`). Database integrity and the audit chain are verified at every start and before every backup.
+
+## 5. Architecture and tech stack
+
+openPrax is one native Rust desktop binary built from a Cargo workspace of layered crates. The UI depends on application services, services depend on the domain and storage, and the domain depends on nothing. All business rules live in Rust crates that can be tested without a UI.
+
+### 5.1 Workspace crates
+
+| Crate | Responsibility | Depends on |
+| --- | --- | --- |
+| `openprax-domain` | Entities, value objects, validation, retention rules, invoice rules. No I/O. | — |
+| `openprax-crypto` | Argon2id key derivation, key wrapping, recovery key, backup encryption | domain |
+| `openprax-store` | SQLCipher database, migrations, repositories, audit hash chain, FTS5 search | domain, crypto |
+| `openprax-docs` | PDF rendering of records, invoices and letters from Typst templates | domain |
+| `openprax-catalogs` | ICD-10-GM importer, GebüH data, Textbausteine | domain, store |
+| `openprax-app` | Application services (use cases), session, permissions, view models | all above |
+| `openprax-ui` | Slint UI, keyboard shortcuts, command palette | app |
+| `openprax-cli` | Admin CLI: backup, restore, verify, export, import | app |
+| `xtask` | Build, packaging, release, benchmark tooling | — |
+
+### 5.2 Technology choices
+
+| Concern | Choice | Why | Alternative |
+| --- | --- | --- | --- |
+| Language | Rust stable, edition 2024, MSRV pinned | Memory safety, speed, one binary | — |
+| GUI | **Slint** (GPLv3 licence option) | Native rendering, declarative `.slint` markup, small binary, AccessKit accessibility, no web engine | Tauri 2 + Svelte (better for complex forms, but uneven WebKitGTK on Linux) |
+| Database | SQLite via `rusqlite` with bundled **SQLCipher** | Single encrypted file, zero admin, FTS5 full-text search, proven durability | — |
+| Migrations | `rusqlite_migration`, forward-only, embedded | Upgrades run automatically after a backup | `refinery` |
+| Password hashing / KDF | `argon2` (Argon2id, 64 MiB, 3 passes) | Current OWASP recommendation | — |
+| Backup encryption | `age` crate (X25519 + passphrase) | Simple, audited format | — |
+| PDF | `typst` as a library | Excellent typography; templates editable by users | `printpdf` |
+| Dates, money | `jiff` for time zones, integer cents for money (`i64`) | No floating-point currency bugs | `chrono`, `rust_decimal` |
+| Errors, logging | `thiserror`, `anyhow` (app only), `tracing` with local file logs, no PII | Structured diagnostics | — |
+| Serialization | `serde`, JSON for exports | Open, documented formats | — |
+| Packaging | `cargo-dist` or `cargo-packager`, AppImage, Flatpak, cargo-wix MSI, dmg | Native installers per OS | — |
+| Auto-update | Opt-in, signed (Velopack or minisign-verified download) | Never silent | Manual download |
+
+**Decision record ADR-001 (GUI framework).** Slint is chosen provisionally. In Phase 0, spend one week building the same patient-search screen and a 2,000-row timeline in Slint and in Tauri 2. Decide on measured input latency, accessibility and developer speed, and record the outcome as ADR-001. The layering in 5.1 keeps the cost of switching limited to `openprax-ui`.
+
+### 5.3 Runtime layout
+
+- One practice = one data directory: `praxis.opdb` (SQLCipher database), `attachments/` (encrypted blobs named by SHA-256), `backups/`, `logs/`.
+- The app runs one writer. Phase 8 adds a small sync server for multiple workstations; until then, opening the same database from two machines is blocked by a lock file.
+- Attachments are encrypted with a per-file key that is wrapped by the database master key. They are deduplicated by content hash.
+
+## 6. Data model
+
+All clinical and financial facts are stored append-only: a change writes a new version row and never updates or deletes the old one. Every write also appends to a hash-chained audit log, so any tampering with the database file breaks the chain and is detected at the next start.
+
+### 6.1 Core tables (Phase 1–2)
+
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `practice` | name, owner, address, tax\_number, Heilpraktiker-Erlaubnis authority, logo | One row; used on documents |
+| `user` | id, display\_name, role, password\_hash (Argon2id), active, created\_at | Roles: Inhaber, Therapeut, Empfang, Abrechnung |
+| `patient` | id (UUIDv7), patient\_no, status, created\_at | Stable identity only |
+| `patient_version` | patient\_id, version, surname, given\_names, birth\_date, sex, address, phone, email, insurance\_kind, insurer, billing\_recipient\_id, notes, valid\_from, author\_id | Master-data history (append-only) |
+| `treatment_case` | id, patient\_id, title, opened\_at, closed\_at | Optional episode grouping; Behandlungsende = last closed case |
+| `entry` | id (UUIDv7), patient\_id, case\_id, kind, created\_at, author\_id, current\_version | Kinds: Anamnese, Befund, Diagnose, Therapie, Verlauf, Medikation, Aufklärung, Einwilligung, Notiz, Brief |
+| `entry_version` | entry\_id, version, body (Markdown subset), structured\_json, valid\_from, author\_id, reason | Corrections keep every prior version (REQ-DOC-2) |
+| `diagnosis` | entry\_id, icd\_code, icd\_version, text, certainty (V/G/Z/A), laterality | ICD-10-GM plus free text |
+| `attachment` | id, patient\_id, entry\_id, filename, mime, sha256, size, imported\_at | Blob stored encrypted on disk |
+| `consent` | patient\_id, kind, granted\_at, revoked\_at, document\_id | Email contact, reminders, data sharing |
+| `snippet` | shortcut, text, owner\_id | Textbausteine |
+| `retention` | patient\_id, treatment\_end, retain\_until, state | States below |
+| `access_log` | user\_id, patient\_id, action, at | Who viewed or exported what (REQ-DS-2) |
+| `audit_event` | seq, at, user\_id, table, row\_id, op, payload\_hash, prev\_hash, hash | Hash chain (6.2) |
+
+Money is stored as integer cents. All timestamps are UTC with a separate local-time display. IDs are UUIDv7, so they sort by creation time and never collide across workstations in Phase 8.
+
+### 6.2 Audit hash chain
+
+Each `audit_event.hash` = SHA-256(`prev_hash` ‖ `seq` ‖ `at` ‖ `user_id` ‖ `table` ‖ `row_id` ‖ `op` ‖ `payload_hash`). The newest hash (the *chain head*) is printed on every backup report and can optionally be written to a second location, such as a USB stick or the practice's email. Verification walks the chain and recomputes each `payload_hash` from the stored rows. This gives tamper evidence for REQ-DOC-2 and REQ-GOBD-1; it does not stop someone with the key from rewriting everything, which is why the external copy of the chain head matters.
+
+Database triggers reject `UPDATE` and `DELETE` on version tables and on `audit_event`. The only exception is the retention purge (6.3), which runs in a dedicated, logged transaction.
+
+### 6.3 Retention states
+
+1. **Aktiv** — treatment ongoing.
+2. **Abgeschlossen** — Behandlungsende set; `retain_until` = end + 10 years (records) or the longest applicable period of linked financial documents (8 or 10 years per REQ-GOBD-3).
+3. **Gesperrt** — erasure requested or retention required only; hidden from normal lists, readable only by the Inhaber role with a logged reason.
+4. **Löschbar** — `retain_until` passed; shown on a yearly review list. Deletion needs an explicit confirmation by the Inhaber.
+5. **Gelöscht** — content purged; a tombstone keeps patient\_no, the deletion date and the user, but no personal data.
+
+Retention periods live in a versioned `retention_rule` table, so a law change is a data update, not a code change.
+
+## 7. Module spec: Patient cards (Karteikarte) — MVP
+
+The MVP (v0.1) lets one Heilpraktiker run all patient documentation in openPrax, with no billing yet. It is done when a practitioner can work a full day of 10 patients in it faster than on paper or in SoliPrax, and an export reproduces every record completely.
+
+### 7.1 Screens
+
+1. **Setup wizard** (first run): practice data, Inhaber account and password, printed recovery key (Notfallschlüssel) with a mandatory confirmation, data directory, backup target, optional ICD-10-GM import.
+2. **Unlock screen**: user and password; auto-lock after a configurable idle time (default 5 min).
+3. **Home**: today's recently opened patients, a search field with focus on start, and the command palette (Ctrl+K).
+4. **Patient list**: incremental search by name, birth date (`12.03.1980` or `1980`), patient number or phone; filter by status; sorted by last contact.
+5. **Patient card** (the main screen), three zones:
+   - Header: name, age, birth date, insurance kind, warnings (allergy or intolerance notes as a red banner), status, Behandlungsende.
+   - Left column: master data (editable form with history), cases, consents, attachments.
+   - Centre: chronological timeline of entries, newest at the bottom, with a quick-entry box pinned below.
+6. **Entry editor**: kind selector, date (defaults to now), Markdown-lite text with snippet expansion, ICD picker for diagnoses, attachment drop zone.
+7. **History view**: every version of an entry or of master data, with diffs, authors and timestamps.
+8. **Export dialog**: Karteikarte PDF, Art. 15 export (PDF + JSON + attachments as a ZIP), date range.
+9. **Settings**: practice, users and roles, snippets, backup schedule, retention review, theme and font size.
+
+### 7.2 Key workflows and acceptance criteria
+
+**New patient.** Ctrl+N opens a form with only surname, given name and birth date required. A duplicate check warns on matching name + birth date. *Accept:* saved in < 30 ms, appears in search immediately.
+
+**Quick entry.** On the card, typing in the quick-entry box and pressing Ctrl+Enter saves a Verlauf entry. A prefix such as `A:`, `B:`, `D:`, `T:` sets the kind (Anamnese, Befund, Diagnose, Therapie). Typing `#` plus a shortcut expands a snippet. *Accept:* a 3-line entry takes < 10 s for a trained user; the entry shows author and time.
+
+**Correcting an entry.** Edit opens the editor with the current text. Saving asks for an optional reason and creates a new version. The timeline shows „geändert am …“ with a link to the original. *Accept:* no API exists that removes a prior version; a test proves the original is still readable and the audit chain verifies.
+
+**Diagnosis with ICD.** In a Diagnose entry, typing text or a code searches ICD-10-GM (code and title, accent- and umlaut-tolerant) in < 50 ms. Free-text diagnoses without a code are allowed, as is common in naturopathy. *Accept:* the code, catalogue version and text are stored together.
+
+**Attachments.** Drag files onto the card or an entry, or scan from a folder that is watched. PDFs and images get an inline preview. *Accept:* the file is encrypted on disk; its SHA-256 matches after export.
+
+**Closing treatment.** „Behandlung abschließen“ sets the Behandlungsende and shows the retention date. Reopening is allowed and logged.
+
+**Patient access request.** Export → Art. 15 produces a ZIP with a readable PDF, a JSON file following the published schema, and all attachments, and writes an access-log entry. *Accept:* JSON validates against `schema/patient-export-v1.json`.
+
+**Search everything.** Ctrl+Shift+F searches all entries (FTS5, German stemming via unicode61 + custom umlaut folding). Results open the card at the matching entry.
+
+### 7.3 MVP scope boundaries
+
+In scope: everything above, one workstation, multiple users taking turns, backup and restore, CSV import of patient master data. Out of scope until later phases: invoices, calendar, prescriptions, letters with templates (only plain PDF export), email sending, SoliPrax import (Phase 3).
+
+## 8. Later modules
+
+Each later module gets its own detailed spec section, like section 7, written at the start of its phase. The essentials are fixed here so that the Phase 1 data model does not block them.
+
+### 8.1 Billing (Phase 4)
+
+- Service catalogue: GebüH numbers with short titles, the GebüH range, the practice's own fee, and own non-GebüH services (e.g. Homöopathische Erstanamnese as a flat fee).
+- Services are captured on the Karteikarte („Leistung erfassen“, shortcut L) and collected into invoices per patient and period.
+- Invoice series with gap-free numbering (e.g. `2027-00042`), state machine Entwurf → Gestellt → (Teil-)Bezahlt / Storniert. Issued invoices are frozen as PDF and data (REQ-GOBD-1).
+- Billing recipient can differ from the patient (parents, guardians). Diagnoses on the invoice are opt-in per invoice, because insurers need them but patients may not want them shown.
+- Payments: manual entry and CAMT.053 bank-statement import with matching. Open items list. Dunning in 3 configurable levels with letter templates.
+- Exports: invoice journal CSV, DATEV Buchungsstapel CSV, GoBD Z3 export.
+
+### 8.2 Calendar (Phase 5)
+
+- Day, week and month views; rooms and practitioners as resources; recurring series; opening hours and holidays (German public holidays per Bundesland).
+- Appointment opens the patient card; a completed appointment proposes services for billing.
+- iCalendar export (read-only feed file). Reminders by email or SMS only with recorded consent (Phase 5b).
+
+### 8.3 Prescriptions and products (Phase 6)
+
+- Privatrezept and recommendation printouts from a user-maintained product list (name, PZN, manufacturer, form, dosage text written by the practitioner).
+- Warning on items flagged as prescription-only (REQ-CAT-3). No dosage calculation (REQ-MDR-2).
+- Optional sale of products with 7% / 19% VAT lines on invoices.
+
+### 8.4 Accounting and statistics (Phase 7)
+
+- EÜR (Einnahmen-Überschuss-Rechnung) with SKR 03/04 mapping, expense receipts with attachments, AfA list, cash book (manual entries only), private-share calculation.
+- Year-end EÜR summary that matches the Anlage EÜR line items, as a helper for the tax return (no ELSTER submission).
+- Statistics: revenue by month, service and payer type; new versus returning patients.
+- Optional TSE cash module per REQ-KASSE-2.
+
+### 8.5 Multi-workstation (Phase 8)
+
+- `openprax-server`: a small daemon on a practice PC or NAS, holding the SQLCipher database and exposing a mutual-TLS gRPC or HTTP API on the LAN only.
+- Clients keep a read cache for speed; writes go through the server. Conflicts are rare because data is append-only; master-data edits use optimistic versioning.
+- The single-workstation mode stays the default.
+
+## 9. Security, backup, testing and releases
+
+### 9.1 Key management
+
+1. At setup, openPrax generates a random 256-bit **master key** (MK) that encrypts the database and wraps the attachment keys.
+2. Each user's password is stretched with Argon2id into a key-encryption key that wraps a copy of MK. Changing a password rewraps; it never re-encrypts the data.
+3. A **recovery key** (24-word or 32-character code) also wraps MK. It is printed once at setup with instructions to store it in the practice safe. Without a password and without the recovery key, the data is unrecoverable by design, and the UI says so plainly.
+4. Optional: store the unlocked key in the OS keychain (Windows Credential Manager, macOS Keychain, Secret Service) for quick unlock on a single-user machine, only with an explicit opt-in.
+
+### 9.2 Backup and restore
+
+- Automatic encrypted backup (`age`) when the app closes and daily at a set time, using SQLite's online backup API plus changed attachments.
+- Retention: 7 daily, 4 weekly, 12 monthly copies. Targets: a local folder, a USB drive or a network share. Cloud targets only as already-encrypted files.
+- Each backup is verified after writing (decrypt, integrity check, chain verification) and the result is shown in the status bar.
+- „Wiederherstellung testen“ restores into a temporary directory to prove backups work; the UI nags if no test ran in 90 days.
+
+### 9.3 Secure development
+
+- `cargo-deny` (licences, advisories, banned crates) and `cargo-audit` in CI; dependency updates via Renovate weekly.
+- No `unsafe` outside vetted dependencies (`#![forbid(unsafe_code)]` in own crates).
+- CycloneDX SBOM attached to every release; reproducible builds checked in CI.
+- Releases signed with minisign; Windows binaries signed (SignPath Foundation offers free signing for OSS); macOS signed and notarized (Apple Developer Program, about €99/year).
+- Threat model (STRIDE) in `docs/security/threat-model.md`, reviewed each phase. Vulnerability reporting via `SECURITY.md`.
+- No patient data in logs, crash reports or test fixtures. Synthetic test data comes from a seeded generator (`xtask fake-data`).
+
+### 9.4 Testing strategy
+
+| Layer | Tooling | Target |
+| --- | --- | --- |
+| Domain rules | Unit tests, `proptest` | 90% line coverage in `openprax-domain` |
+| Storage | Integration tests on real SQLCipher files; migration tests from every released schema | Every migration tested |
+| Compliance | One test per REQ-ID (e.g. `req_doc_2_original_preserved`) | 100% of REQs covered |
+| Documents | `insta` snapshot tests of rendered PDFs (text layer) | All templates |
+| Importers | `cargo-fuzz` on ICD, CSV and SoliPrax importers | No panics in 1 h of fuzzing |
+| UI | Slint testing backend; scripted end-to-end flows | Main workflows of section 7.2 |
+| Performance | `criterion` benchmarks against section 4 budgets | CI fails on regression > 10% |
+| Usability | Moderated tests with 3–5 Heilpraktiker per phase | Task success ≥ 90%, SUS ≥ 75 |
+
+CI runs on GitHub Actions for all three platforms on every pull request.
+
+### 9.5 Release process
+
+- Semantic versioning. 0.x releases are explicitly marked as not yet for production patient data; 1.0 requires the *Legal review* items closed.
+- Channels: nightly, beta, stable. Stable releases at most monthly, with a German changelog for practitioners.
+- Schema migrations always create a backup first and can be tested with `openprax-cli migrate --dry-run`.
+- Long-term support: each stable release receives security fixes for 12 months.
+
+## 10. Roadmap and milestones
+
+The patient-card MVP (v0.1) is planned for 2 May 2027 and v1.0 with full SoliPrax parity for 30 July 2028. The plan assumes about 12 hours per week from 16 November 2026. Dates are targets: a phase ends when its exit criteria are met, not when the calendar says so.
+
+&#91;embedded content: openPrax roadmap · 9 phases, 4 release gates\]
+
+P2 is highlighted because it is the first release practitioners can use; everything before it is groundwork, and everything after it adds modules on the same core.
+
+**Exit criteria per gate**
+
+1. **P0 done** — repo, licence, CI on 3 OSes green; ADR-001 (GUI) decided by measurement; legal-review list sent to advisors; glossary and threat model drafted.
+2. **P1 done** — encrypted DB, users and roles, audit chain with `verify` command, backup and tested restore, all REQ-DS-1/2 and REQ-DOC-2 tests green.
+3. **v0.1 alpha (end of P2)** — every workflow in 7.2 passes its acceptance criteria; performance budgets met on the reference dataset; one Heilpraktiker uses it with synthetic patients for a week.
+4. **v0.2 beta (end of P3)** — signed installers on all 3 OSes; usability test with ≥ 3 Heilpraktiker (SUS ≥ 75); SoliPrax/CSV import; DSFA, TOM and Verfahrensdokumentation templates; *Legal review* of the documentation module closed. First real-data pilot practices.
+5. **v0.5 billing (end of P4)** — GoBD-compliant invoices, Storno, payments, dunning, Z3 and DATEV exports; tax-advisor review passed.
+6. **v1.0 (end of P8)** — all parity modules shipped; all *Legal review* items closed; 3 practices running openPrax in production for ≥ 3 months; 12-month security support committed.
+
+**Effort estimate.** About 85 weeks × 12 h ≈ 1,000 hours to v1.0, roughly 40% of it on P0–P3. Additional contributors shorten P4–P8 most, because those modules are independent of each other once the core is stable.
+
+## 11. Work-through backlog (Phases 0–2)
+
+Work through these tickets in order; each is sized at 2–8 hours and ends with a merged pull request with tests. A ticket is done when its tests pass on all 3 OSes, the relevant REQ tests are green, and user-visible changes are in the changelog.
+
+### Phase 0 — Foundations (4 weeks)
+
+- [ ] **P0-01** Create GitHub org/repo `openprax`, GPL-3.0-or-later `LICENSE`, `README` with intended purpose (REQ-MDR-1), `CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY.md`.
+- [ ] **P0-02** Cargo workspace with the 9 crates of 5.1 as empty skeletons; `rust-toolchain.toml`; `#![forbid(unsafe_code)]`; clippy pedantic config.
+- [ ] **P0-03** CI: build, test, clippy, rustfmt, cargo-deny, cargo-audit on Linux, Windows, macOS.
+- [ ] **P0-04** `xtask fake-data`: seeded generator for 20,000 synthetic patients and 400,000 entries (German names, addresses, plausible texts).
+- [ ] **P0-05** GUI spike in Slint: patient search list + scrolling 2,000-entry timeline; measure input latency and memory.
+- [ ] **P0-06** Same spike in Tauri 2 + Svelte; write ADR-001 with measurements and decide.
+- [ ] **P0-07** Domain glossary (German term → English code name), e.g. Karteikarte = `PatientRecord`, Eintrag = `Entry`, Behandlungsende = `treatment_end`.
+- [ ] **P0-08** Threat model v1 (STRIDE) and data-flow diagram in `docs/security/`.
+- [ ] **P0-09** Legal-review list: every *Legal review* item of section 3, with the questions to ask a lawyer, tax advisor and data-protection officer. Send it out.
+- [ ] **P0-10** Interview 3 Heilpraktiker about their daily documentation; record pain points with SoliPrax or paper.
+
+### Phase 1 — Secure core (8 weeks)
+
+- [ ] **P1-01** `openprax-crypto`: master key generation, Argon2id KEK, key wrap/unwrap, recovery key encoding; property tests.
+- [ ] **P1-02** `openprax-store`: open/create SQLCipher DB, pragma setup (WAL, `synchronous=FULL`, `foreign_keys`), lock file against second writer.
+- [ ] **P1-03** Migration framework with forward-only migrations and a pre-migration backup hook.
+- [ ] **P1-04** Schema v1: `practice`, `user`, `audit_event`, `access_log`, `retention_rule`.
+- [ ] **P1-05** Audit hash chain: append API, triggers blocking UPDATE/DELETE, `verify` routine; tamper tests that flip one byte and expect detection.
+- [ ] **P1-06** Users and roles: create, password change (rewrap), deactivate; permission checks in `openprax-app`.
+- [ ] **P1-07** Session: unlock, auto-lock on idle, lock on OS sleep.
+- [ ] **P1-08** Encrypted attachment store: put/get by SHA-256, per-file keys, dedup.
+- [ ] **P1-09** Backup: online backup + `age` encryption, rotation (7/4/12), verification after write.
+- [ ] **P1-10** Restore and „Wiederherstellung testen“ into a temp directory.
+- [ ] **P1-11** `openprax-cli`: `init`, `backup`, `restore`, `verify`, `migrate --dry-run`.
+- [ ] **P1-12** UI shell: unlock screen, setup wizard with recovery-key printout, main window frame, theme, font scaling.
+- [ ] **P1-13** Logging with `tracing` to local files; a test that asserts no patient fields appear in logs.
+
+### Phase 2 — Karteikarte MVP (12 weeks)
+
+- [ ] **P2-01** Schema v2: `patient`, `patient_version`, `treatment_case`, `entry`, `entry_version`, `diagnosis`, `attachment`, `consent`, `snippet`, `retention`.
+- [ ] **P2-02** Domain: patient master data validation (names, birth date, German postcode, phone, email).
+- [ ] **P2-03** Patient create/edit with version history and duplicate warning.
+- [ ] **P2-04** Patient search: prefix index on names, birth-date parsing, patient number; benchmark < 50 ms.
+- [ ] **P2-05** Patient list screen with filters and keyboard navigation.
+- [ ] **P2-06** Patient card layout: header with warnings, left column, timeline.
+- [ ] **P2-07** Timeline virtualization for long records; benchmark open < 100 ms.
+- [ ] **P2-08** Quick entry with kind prefixes and Ctrl+Enter.
+- [ ] **P2-09** Entry editor with Markdown-lite rendering and autosaved drafts.
+- [ ] **P2-10** Entry correction flow: new version, reason, „geändert am“ marker, history view with diff.
+- [ ] **P2-11** Snippets (Textbausteine): management screen and `#shortcut` expansion.
+- [ ] **P2-12** ICD-10-GM importer for the BfArM ClaML/CSV download; fuzz target.
+- [ ] **P2-13** Diagnosis picker with umlaut-tolerant search; free-text diagnoses; certainty flags.
+- [ ] **P2-14** Attachments: drag and drop, preview for PDF and images, watched scan folder.
+- [ ] **P2-15** Consents: record, revoke, show on card.
+- [ ] **P2-16** Full-text search with FTS5 over entries; jump to hit.
+- [ ] **P2-17** Command palette (Ctrl+K) and shortcut map; shortcut help overlay.
+- [ ] **P2-18** Treatment end, retention states and yearly review list (6.3).
+- [ ] **P2-19** Sperrung and deletion flow with tombstones; REQ-DS-4 tests.
+- [ ] **P2-20** Access log on open and export; viewer for the Inhaber role.
+- [ ] **P2-21** `openprax-docs`: Typst template for the Karteikarte PDF.
+- [ ] **P2-22** Art. 15 export (PDF + JSON + attachments ZIP); publish `schema/patient-export-v1.json`.
+- [ ] **P2-23** CSV import of patient master data with a column-mapping dialog.
+- [ ] **P2-24** Performance pass against all section 4 budgets on the reference dataset.
+- [ ] **P2-25** Accessibility pass: keyboard-only run-through, screen-reader labels, contrast check.
+- [ ] **P2-26** Release v0.1 alpha: unsigned builds, German quick-start guide, known-issues list.
+
+## 12. Open questions, risks and sources
+
+### 12.1 Open questions (Legal review)
+
+- [ ] Does recording a cash payment against an invoice (without a cash drawer) already make openPrax an electronic recording system under § 146a AO? Tax advisor.
+- [ ] May the GebüH numbers, titles and fee ranges be redistributed in an open-source app? Ask the DDH associations.
+- [ ] Do the BfArM ICD-10-GM usage terms allow bundling the catalogue in GPL releases?
+- [ ] Is the hash-chain design sufficient as tamper evidence under § 630f Abs. 1 S. 3 BGB and the GoBD? Lawyer + tax advisor.
+- [ ] Which DSFA template and TOM list should ship, and does the project need its own data-protection statement for the website? Data-protection officer.
+- [ ] Can SoliPrax data be exported in a usable format (CSV, database file)? Needs a SoliPrax trial installation and a user's permission.
+
+### 12.2 Risks
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| One maintainer, part-time | Slips, project stalls | Small tickets; recruit 1–2 contributors at v0.1; documented architecture |
+| Liability for data loss or legal errors | Practices harmed, reputational damage | GPL no-warranty clause; tested backups; *Legal review* gates; clear 0.x „not for production“ label until v0.2 |
+| Lost password and recovery key | Practice loses all records | Forced recovery-key confirmation at setup; yearly reminder to check it |
+| Slint gaps for complex forms and tables | UI work slows | ADR-001 spike in P0; UI layer isolated so it can be replaced |
+| Low adoption (switching cost from SoliPrax) | Little impact | SoliPrax import in P3; pilot with associations and Heilpraktiker schools |
+| Law changes (retention periods, KassenSichV, e-invoicing) | Rework | Rules as data; yearly compliance review each January |
+| Code-signing costs | Install warnings on Windows and macOS | SignPath Foundation for Windows; Apple Developer fee covered by donations |
+
+### 12.3 Sources
+
+As of 4 November 2026.
+
+- [SoliPrax on SoftGuide](https://www.softguide.de/programm/soliprax-abrechnungssoftware-fuer-heilpraktiker) — features, price, platform
+- [SoliPrax on heise download](https://www.heise.de/download/product/soliprax-42010) — diagnoses catalogue, modules
+- [§ 630f BGB overview (nexvyra)](https://nexvyra.de/fakten/dokumentationspflicht-630f-bgb) — 10-year retention, tamper-evident history, „Behandlungsakte“ since Feb 2026
+- [IHK Karlsruhe: BEG IV](https://www.ihk.de/karlsruhe/fachthemen/steuerrecht/aktuelles/neuer-inhalt4-buerokratieentlastungsgesetz-6347138) — 8-year retention for booking records
+- [IWW: TSE in practice software](https://www.iww.de/pfb/steuergestaltung/betriebspruefung-in-der-zahnarztpraxis-zertifizierte-technische-sicherheitseinrichtung-ztse-und-verfahrensdokumentation-f144326) and [IFK: registration duty for practice cash modules](https://www.ifk.de/print/pdf/node/16831)
+- [sevdesk: Heilpraktiker invoices](https://sevdesk.de/ratgeber/buchhaltung-finanzen/rechnungen/rechnung-als-heilpraktiker/) — § 4 Nr. 14 UStG note, GebüH
+- [E-invoicing for healthcare professions](https://kostenlose-erechnung.de/ratgeber/e-rechnung-arzt-physio-heilberufe/) — exemption for § 4 Nr. 14 services
+- [BfArM: ICD-10-GM](https://www.bfarm.de/EN/Code-systems/Classifications/ICD/ICD-10-GM/_node.html) — free download, usage contract
+- [Forvis Mazars: MDR software classification](https://www.forvismazars.com/de/en/who-we-are/news/press-media/newsletters/newsletter-healthcare/newsletter-healthcare-3-2025/klassifizierung-medizinischer-software) — intended purpose decides
+- TMview trademark search for „openprax“ and „open prax“, run 4 Nov 2026

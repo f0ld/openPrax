@@ -1,0 +1,132 @@
+import { Button, LineEdit, ListView, ComboBox, GroupBox, Palette } from "std-widgets.slint";
+import { Hint, ErrorText, Pressable } from "widgets.slint";
+
+export struct IcdRow {
+    code: string,
+    title: string,
+    terminal: bool,
+}
+
+export struct DxItem {
+    code: string,
+    text: string,
+    certainty: int,
+    laterality: int,
+}
+
+/// Diagnosis picker (P2-13) and ICD import (P2-12); Rust reads and writes this.
+export global Dx {
+    in-out property <bool> open;
+    in-out property <string> query;
+    in-out property <[IcdRow]> hits;
+    in-out property <[DxItem]> items;
+    in-out property <string> free-text;
+    in-out property <string> error;
+    in-out property <string> catalog;
+    out property <[string]> certainty-labels: ["G – gesichert", "V – Verdacht", "Z – Zustand nach", "A – Ausschluss", "ohne Angabe"];
+    out property <[string]> laterality-labels: ["–", "rechts", "links", "beidseits"];
+    callback search(string);
+    callback add(int);
+    callback add-free();
+    callback remove(int);
+    callback set-certainty(int, int);
+    callback set-laterality(int, int);
+    callback save();
+    callback cancel();
+
+    // ICD import (settings, Inhaber only)
+    in-out property <bool> can-import;
+    in-out property <string> import-path;
+    in-out property <string> import-status;
+    callback import();
+}
+
+export component DiagnosisPanel inherits VerticalLayout {
+    spacing: 6px;
+    HorizontalLayout {
+        Text { text: "Diagnosen erfassen"; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+        Hint { text: Dx.catalog; vertical-alignment: center; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        search := LineEdit {
+            text <=> Dx.query;
+            placeholder-text: "ICD-Kode oder Begriff suchen, z. B. M54 oder kreuz";
+            accessible-label: "ICD-Suche";
+            edited(text) => { Dx.search(text); }
+            accepted => { if (Dx.hits.length > 0) { Dx.add(0); } }
+        }
+    }
+    if Dx.hits.length > 0: ListView {
+        height: 9rem;
+        for h[i] in Dx.hits: hit := Pressable {
+            height: 30px;
+            accessible-role: list-item;
+            accessible-label: h.code + " " + h.title;
+            activated => { Dx.add(i); }
+            Rectangle { background: hit.hovered ? Palette.foreground.with-alpha(0.06) : transparent; }
+            HorizontalLayout {
+                padding-left: 6px;
+                spacing: 10px;
+                Text { text: h.code; width: 5rem; font-weight: h.terminal ? 700 : 400; vertical-alignment: center; }
+                Text { text: h.title; vertical-alignment: center; color: h.terminal ? Palette.foreground : Palette.foreground.with-alpha(0.6); }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        LineEdit {
+            text <=> Dx.free-text;
+            placeholder-text: "Freitext-Diagnose ohne Kode";
+            accessible-label: "Freitext-Diagnose";
+            accepted => { Dx.add-free(); }
+        }
+        Button { text: "Hinzufügen"; horizontal-stretch: 0; clicked => { Dx.add-free(); } }
+    }
+    for d[i] in Dx.items: HorizontalLayout {
+        spacing: 8px;
+        Text { text: d.code == "" ? "Freitext" : d.code; width: 5rem; font-weight: 700; vertical-alignment: center; }
+        Text { text: d.text; horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
+        ComboBox {
+            width: 11rem;
+            model: Dx.certainty-labels;
+            current-index: d.certainty;
+            accessible-label: "Diagnosesicherheit";
+            selected => { Dx.set-certainty(i, self.current-index); }
+        }
+        ComboBox {
+            width: 7rem;
+            model: Dx.laterality-labels;
+            current-index: d.laterality;
+            accessible-label: "Seite";
+            selected => { Dx.set-laterality(i, self.current-index); }
+        }
+        Button { text: "Entfernen"; clicked => { Dx.remove(i); } }
+    }
+    if Dx.error != "": ErrorText { text: Dx.error; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: "Abbrechen (Esc)"; clicked => { Dx.cancel(); } }
+        Button { text: "Diagnosen speichern"; primary: true; enabled: Dx.items.length > 0; clicked => { Dx.save(); } }
+    }
+}
+
+export component IcdImportSettings inherits GroupBox {
+    title: "ICD-10-GM-Katalog";
+    VerticalLayout {
+        spacing: 8px;
+        Hint { text: "Laden Sie die ICD-10-GM (ClaML-XML) bei BfArM herunter und geben Sie hier den Dateipfad an. Aktuell: " + Dx.catalog; }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                text <=> Dx.import-path;
+                placeholder-text: "/pfad/zu/icd10gm2026syst_claml.xml";
+                accessible-label: "Pfad der ICD-Datei";
+                accepted => { Dx.import(); }
+            }
+            Button { text: "Importieren"; clicked => { Dx.import(); } }
+        }
+        if Dx.import-status != "": Text { text: Dx.import-status; wrap: word-wrap; }
+    }
+}

@@ -1,0 +1,129 @@
+# Änderungsprotokoll
+
+Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
+[Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
+
+## [Unveröffentlicht]
+
+## [0.1.0-alpha.1] – 2026-11-06
+
+Erste Vorabversion (nur Testdaten). Schnellstart: `docs/schnellstart.md`,
+bekannte Einschränkungen: `docs/bekannte-probleme.md`.
+
+### Neu
+- `openprax-cli user-add`: weitere Benutzer mit Rolle anlegen (die
+  Oberfläche dafür folgt).
+
+### Verbessert
+- Bedienung ganz ohne Maus: alle Elemente einschließlich Seitenleiste und
+  Listeneinträgen (Anhänge, Einträge, Suchtreffer, Prüflisten) sind mit Tab
+  erreichbar und mit Enter oder Leertaste auszulösen; ein Fokusrahmen zeigt,
+  wo man ist. Alle Eingabefelder sind für Screenreader beschriftet, alle Texte
+  erfüllen den Kontrast nach WCAG 2.2 AA (geprüft bei jedem Build).
+- Leistung geprüft am Referenzdatenbestand (20.000 Patienten, 400.000
+  Einträge): alle Zielwerte deutlich unterschritten (Ergebnisse in
+  `docs/performance.md`); CI bricht ab, wenn ein Zielwert überschritten wird.
+  Programmdatei 8 MB kleiner, weniger Speicherbedarf nach dem PDF-Druck.
+
+### Neu
+- Patienten aus CSV importieren (Einstellungen oder Strg+K, nur
+  Praxisinhaber): Trennzeichen und Zeichensatz (auch Excel unter Windows)
+  werden erkannt, Spalten werden anhand der Überschriften vorgeschlagen und
+  lassen sich zuordnen. Jede Zeile wird vorab geprüft; fehlerhafte Zeilen und
+  mögliche Doppelte (auch „Weiß“/„Weiss“) werden angezeigt und nicht
+  übernommen. Der Import erfolgt ganz oder gar nicht.
+- Datenauskunft nach Art. 15 DSGVO (Karteikarte → „Datenauskunft“): eine
+  ZIP-Datei mit Karteikarte als PDF, allen gespeicherten Daten
+  einschließlich aller früheren Fassungen als JSON (Aufbau veröffentlicht in
+  `schema/patient-export-v1.json`) und allen Anhängen im Original. Dient auch
+  zur Datenübertragung (Art. 20). Protokolliert, überschreibt nie.
+- Karteikarte als PDF (Karteikarte → „Drucken“): Stammdaten, Status,
+  Einwilligungen und alle Einträge mit Autor, Zeit und Änderungsvermerk;
+  Seitenzahlen und Vertraulichkeitshinweis. Der Dateiname enthält nur die
+  Patientennummer. Speichern nur nach Bestätigung (die Datei ist nicht
+  verschlüsselt) und wird protokolliert; danach „Zum Drucken öffnen“.
+- Notfallschlüssel drucken: im Einrichtungsassistenten öffnet „Zum Drucken
+  öffnen (PDF)“ ein Blatt mit Schlüssel und Hinweisen. Die Datei wird nach
+  dem Bestätigen des Schlüssels wieder gelöscht.
+- Zugriffsprotokoll (nur Praxisinhaber): wer wann welche Akte geöffnet,
+  Verläufe oder Anhänge angesehen oder exportiert hat, filterbar nach
+  Benutzer und Patientennummer. Auf der Karteikarte zeigt „Zugriffe auf diese
+  Akte“ das Protokoll einer Akte.
+- Behandlung abschließen: auf der Karteikarte das Behandlungsende eintragen;
+  openPrax zeigt, bis wann die Akte aufzubewahren ist (10 Jahre, § 630f Abs. 3
+  BGB). Wird danach noch etwas dokumentiert, verlängert sich die Frist
+  automatisch. „Wieder aufnehmen“ hebt das Behandlungsende auf.
+- Aufbewahrung prüfen (nur Praxisinhaber): Liste der Akten mit abgelaufener
+  Frist. Einmal im Jahr erinnert die Startseite an die Prüfung.
+- Akte sperren (Art. 18 DSGVO, z. B. bei einem Löschwunsch während der
+  Aufbewahrungsfrist): gesperrte Akten verschwinden aus Listen und Suchen,
+  lassen sich nicht mehr ändern und nur von der Praxisleitung mit Angabe eines
+  Grundes öffnen (protokolliert).
+- Akte endgültig löschen, frühestens nach Ablauf der Aufbewahrungsfrist und nur
+  nach ausdrücklicher Bestätigung durch die Praxisleitung: alle Einträge,
+  Diagnosen, Anhänge und Einwilligungen werden entfernt. Das Löschprotokoll
+  zeigt nur Patientennummer, Datum und wer gelöscht hat. Nicht mehr benötigte
+  Anhänge verschwinden auch aus dem Sicherungsordner, sobald keine Sicherung
+  sie mehr enthält.
+- Befehlspalette (Strg+K): Aktionen und Patienten in einem Suchfeld finden und
+  mit Enter ausführen bzw. öffnen. F1 zeigt alle Tastenkürzel.
+- Volltextsuche über alle Einträge (Strg+Umschalt+F): findet auch Wortteile
+  („schlaf“ findet „Einschlafen“ und „Durchschlafstörungen“), Umlaute egal.
+  Ein Klick öffnet die Karteikarte beim Treffer, farbig markiert.
+- Scan-Eingang: in den Einstellungen den Ordner des Scanners angeben. Neue
+  Scans erscheinen oben auf der geöffneten Karteikarte und werden mit einem
+  Klick verschlüsselt übernommen; das unverschlüsselte Original wird danach aus
+  dem Ordner gelöscht.
+- Einwilligungen auf der Karteikarte: Datenschutzhinweis erhalten, Kontakt per
+  E-Mail, Terminerinnerungen, Datenweitergabe, Fotodokumentation – mit Datum
+  und optional dem unterschriebenen Dokument. Ein Widerruf wird mit Datum
+  festgehalten (die Einwilligung bleibt nachvollziehbar); vor dem Widerruf
+  zeigt openPrax, was er bewirkt. Auch der Empfang kann Einwilligungen erfassen.
+- Anhänge auf der Karteikarte: Datei auf das Fenster ziehen oder Pfad angeben;
+  Dateien werden verschlüsselt gespeichert. Bilder mit Vorschau im Programm;
+  Export einer unverschlüsselten Kopie nur nach ausdrücklicher Bestätigung.
+  Öffnen und Export werden protokolliert.
+- ICD-10-GM: den eigenen BfArM-Download (ClaML) in den Einstellungen importieren.
+- Diagnosen erfassen (Strg+D auf der Karteikarte): ICD-Suche nach Kode oder
+  Begriff, Sicherheit (G/V/Z/A) und Seite (rechts/links/beidseits) je Diagnose,
+  Freitext-Diagnosen ohne Kode weiterhin möglich.
+- Textbausteine: in den Einstellungen anlegen, im Eintrag „#kürzel“ tippen und
+  Leertaste drücken – der Text wird eingesetzt (auch beim Speichern).
+- Nichts geht verloren: ungespeicherte Einträge werden alle 2 Sekunden und
+  beim Sperren verschlüsselt als Entwurf gesichert und beim nächsten Öffnen der
+  Karteikarte wiederhergestellt.
+- Einträge korrigieren: Klick auf einen Eintrag, Text ändern, optional Grund
+  angeben. Das Original bleibt erhalten; der Zeitstrahl zeigt „geändert am …“,
+  der Verlauf alle Versionen mit den geänderten Wörtern.
+- Patientenliste mit Suche beim Tippen, Pfeiltasten und Enter; „Neuer Patient“
+  (Strg+N) mit Warnung vor Doppelanlagen; Stammdaten bearbeiten mit Grund.
+- Karteikarte: Kopfzeile mit Alter, Geburtsdatum, Versicherung und rotem
+  Warnhinweis (Allergien), Stammdaten links, Zeitstrahl mit neuestem Eintrag
+  unten, Schnelleintrag mit Strg+Enter (A: Anamnese, B: Befund, D: Diagnose,
+  T: Therapie, ohne Präfix Verlauf), ältere Einträge nachladbar, Esc zurück.
+  Empfang und Abrechnung sehen keine medizinischen Einträge.
+- Patientenstammdaten mit vollständiger Änderungshistorie: jede Änderung wird als
+  neue Version gespeichert, frühere Stände bleiben lesbar. Warnung bei möglichen
+  Doppelanlagen (gleicher Name und Geburtsdatum).
+- Patientensuche nach Namensanfang (Umlaute egal: „mull“ findet „Müller“),
+  Geburtsdatum („12.03.1980“, „1980“, „12.03.“), Patientennummer („#42“) oder
+  Telefonnummer; Sortierung wie im Telefonbuch („von Weizsäcker“ unter W).
+- Sperrung von Patientenakten (nur Inhaber/in): gesperrte Akten erscheinen nicht
+  mehr in Listen und lassen sich nur mit Begründung öffnen; jedes Öffnen wird
+  protokolliert.
+- Programmfenster: Einrichtungsassistent mit Notfallschlüssel (muss zur Bestätigung
+  abgetippt werden), Anmeldung, Startseite mit Datensicherung und
+  Wiederherstellungstest, Einstellungen (helles/dunkles Design, Schriftgröße
+  100–200 %, Sperrzeit). Automatische Sperre bei Inaktivität und mit Strg+L.
+- Verschlüsselte Praxisdatenbank (SQLCipher) mit Benutzerkonten und Rollen
+  (Inhaber, Therapeut, Empfang, Abrechnung).
+- Notfallschlüssel zum Entsperren, falls alle Passwörter verloren sind.
+- Fälschungssicheres Änderungsprotokoll (Hash-Kette) mit Prüfbefehl.
+- Verschlüsselte Ablage für Anhänge; gleiche Dateien werden nur einmal gespeichert.
+- Verschlüsselte Sicherungen auf Ordner, USB-Stick oder Netzlaufwerk, mit Prüfung
+  nach dem Schreiben und automatischem Aufräumen (7 tägliche, 4 wöchentliche,
+  12 monatliche Sicherungen).
+- Wiederherstellung auf einem neuen Rechner mit Passwort oder Notfallschlüssel,
+  und „Wiederherstellung testen“ ohne Risiko für die laufenden Daten.
+- Verwaltungsprogramm `openprax-cli`: Praxis anlegen, prüfen, sichern,
+  wiederherstellen, Wiederherstellung testen, Schema-Migration.

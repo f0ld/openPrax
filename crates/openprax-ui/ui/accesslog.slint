@@ -1,0 +1,68 @@
+import { Button, LineEdit, ComboBox, ScrollView, Palette } from "std-widgets.slint";
+import { Heading, Hint } from "widgets.slint";
+
+export struct AccessRow {
+    when: string,
+    who: string,
+    patient: string,
+    what: string,
+}
+
+/// Access-log viewer for the Inhaber (P2-20, REQ-DS-2).
+export global AccessLog {
+    in-out property <bool> can-view;
+    in-out property <[AccessRow]> rows;
+    in-out property <[string]> user-labels: ["Alle Benutzer"];
+    in-out property <int> user-index;
+    in-out property <string> patient-no;
+    in-out property <string> status;
+    callback load();
+    // From the card: the open record's log.
+    callback show-for-card();
+}
+
+export component AccessLogPage inherits VerticalLayout {
+    padding: 24px;
+    spacing: 12px;
+    Heading { text: "Zugriffsprotokoll"; }
+    Hint {
+        text: "Wer hat wann welche Akte geöffnet, Anhänge angesehen oder exportiert (Art. 5 Abs. 2, Art. 32 DSGVO). Das Protokoll kann nicht geändert werden.";
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        ComboBox {
+            width: 14rem;
+            model: AccessLog.user-labels;
+            current-index <=> AccessLog.user-index;
+            accessible-label: "Benutzer";
+            selected => { AccessLog.load(); }
+        }
+        LineEdit {
+            width: 12rem;
+            text <=> AccessLog.patient-no;
+            placeholder-text: "Patientennummer";
+            accessible-label: "Patientennummer";
+            accepted => { AccessLog.load(); }
+        }
+        Button { text: "Anzeigen"; clicked => { AccessLog.load(); } }
+    }
+    Hint { text: AccessLog.status; }
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            for r in AccessLog.rows: HorizontalLayout {
+                spacing: 12px;
+                padding-top: 3px;
+                padding-bottom: 3px;
+                accessible-role: list-item;
+                accessible-label: r.when + ", " + r.who + ", " + r.patient + ", " + r.what;
+                Text { text: r.when; width: 9.5rem; }
+                Text { text: r.who; width: 10rem; overflow: elide; }
+                Text { text: r.patient; width: 14rem; overflow: elide; }
+                Text { text: r.what; horizontal-stretch: 1; overflow: elide; }
+            }
+        }
+    }
+}

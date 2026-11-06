@@ -1,0 +1,167 @@
+//! PDF rendering of records, invoices and letters from Typst templates
+//! (P2-21; spec 5.1 `openprax-docs`).
+//!
+//! Templates are compiled in-process with Typst. The data goes in as a JSON
+//! file the template reads with `json(...)`, never as Typst source, so text
+//! typed by users cannot change the template. The fonts (Libertinus Serif,
+//! `DejaVu Sans Mono`) are compiled in; nothing is read from the system, so a
+//! PDF looks the same on every machine.
+
+mod world;
+
+use serde::Serialize;
+
+pub use world::DocError;
+
+/// Practice letterhead.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct PracticeHeader {
+    pub name: String,
+    pub owner: String,
+    pub address: String,
+}
+
+/// One labelled line of master data, e.g. ("Telefon", "0761 123456").
+#[derive(Debug, Clone, Serialize)]
+pub struct Field {
+    pub label: String,
+    pub value: String,
+}
+
+/// One Karteikarte entry, already formatted.
+#[derive(Debug, Clone, Serialize)]
+pub struct EntryLine {
+    /// e.g. "06.11.2026 11:14"
+    pub date: String,
+    /// e.g. "Anamnese"
+    pub kind: String,
+    pub author: String,
+    pub body: String,
+    /// e.g. "geändert am 07.11.2026 (Version 2)", or empty.
+    pub note: String,
+}
+
+/// Everything printed on a Karteikarte PDF. All texts are pre-formatted.
+#[derive(Debug, Clone, Serialize)]
+pub struct CardDoc {
+    pub practice: PracticeHeader,
+    /// "Müller, Anna Maria"
+    pub patient_name: String,
+    /// "geb. 12.03.1980 · Nr. 1 · Privat versichert"
+    pub patient_facts: String,
+    pub warnings: String,
+    pub master: Vec<Field>,
+    /// "In Behandlung", "Abgeschlossen am …"
+    pub status: String,
+    pub consents: Vec<String>,
+    pub entries: Vec<EntryLine>,
+    /// "Gedruckt am 06.11.2026, 11:30 Uhr von Erika Musterfrau"
+    pub printed: String,
+}
+
+/// The Notfallschlüssel sheet printed during setup (spec 7.1 screen 1).
+#[derive(Debug, Clone, Serialize)]
+pub struct RecoveryDoc {
+    pub practice: String,
+    /// Grouped key, e.g. "ABCD-EFGH-…"
+    pub key: String,
+    /// "Erstellt am 06.11.2026"
+    pub created: String,
+}
+
+const CARD: &str = include_str!("../templates/karteikarte.typ");
+const RECOVERY: &str = include_str!("../templates/notfallschluessel.typ");
+
+/// Renders a Karteikarte as PDF.
+pub fn card_pdf(doc: &CardDoc) -> Result<Vec<u8>, DocError> {
+    world::render(CARD, &serde_json::to_vec(doc)?)
+}
+
+/// Renders the Notfallschlüssel sheet as PDF.
+pub fn recovery_pdf(doc: &RecoveryDoc) -> Result<Vec<u8>, DocError> {
+    world::render(RECOVERY, &serde_json::to_vec(doc)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> CardDoc {
+        CardDoc {
+            practice: PracticeHeader {
+                name: "Naturheilpraxis Sonnenblume".into(),
+                owner: "Erika Musterfrau".into(),
+                address: "Lindenstraße 1, 12345 Musterstadt".into(),
+            },
+            patient_name: "Müller, Anna Maria".into(),
+            patient_facts: "geb. 12.03.1980 · Nr. 1 · Privat versichert".into(),
+            warnings: "Allergie: Pflaster, Nickel".into(),
+            master: vec![Field {
+                label: "Telefon".into(),
+                value: "0761 123456".into(),
+            }],
+            status: "In Behandlung".into(),
+            consents: vec!["Datenschutzhinweis erhalten, erteilt am 06.11.2026".into()],
+            entries: vec![
+                EntryLine {
+                    date: "06.11.2026 11:14".into(),
+                    kind: "Anamnese".into(),
+                    author: "Erika Musterfrau".into(),
+                    // Markup and code must print literally.
+                    body: "Seit drei Wochen *müde* #panic(\"x\") $x$ [link]\nzweite Zeile".into(),
+                    note: String::new(),
+                },
+                EntryLine {
+                    date: "06.11.2026 11:15".into(),
+                    kind: "Befund".into(),
+                    author: "Erika Musterfrau".into(),
+                    body: "RR 130/80 mmHg".into(),
+                    note: "geändert am 06.11.2026 (Version 2)".into(),
+                },
+            ],
+            printed: "Gedruckt am 06.11.2026 von Erika Musterfrau".into(),
+        }
+    }
+
+    #[test]
+    fn card_renders_to_pdf() {
+        let pdf = card_pdf(&sample()).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        // For a look at the result: OPENPRAX_DOCS_OUT=/some/dir cargo test
+        if let Some(dir) = std::env::var_os("OPENPRAX_DOCS_OUT") {
+            std::fs::write(std::path::Path::new(&dir).join("karteikarte.pdf"), &pdf).unwrap();
+        }
+        assert!(pdf.len() > 1000);
+    }
+
+    #[test]
+    fn many_entries_flow_over_pages() {
+        let mut doc = sample();
+        let e = doc.entries[0].clone();
+        doc.entries = vec![e; 300];
+        let pdf = card_pdf(&doc).unwrap();
+        let pages = pdf
+            .windows(10)
+            .filter(|w| w == b"/Type /Page" || w.starts_with(b"/Type/Page"))
+            .count();
+        assert!(pages > 3, "{pages}");
+    }
+
+    #[test]
+    fn recovery_sheet_renders() {
+        let pdf = recovery_pdf(&RecoveryDoc {
+            practice: "Naturheilpraxis Sonnenblume".into(),
+            key: "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789".into(),
+            created: "Erstellt am 06.11.2026".into(),
+        })
+        .unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        if let Some(dir) = std::env::var_os("OPENPRAX_DOCS_OUT") {
+            std::fs::write(
+                std::path::Path::new(&dir).join("notfallschluessel.pdf"),
+                &pdf,
+            )
+            .unwrap();
+        }
+    }
+}

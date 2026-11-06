@@ -1,0 +1,509 @@
+//! Development aid: drives the real UI through every screen and writes a PNG
+//! snapshot of each into `$OPENPRAX_DEMO_DIR`. Uses synthetic data only.
+//! Run with a throwaway `OPENPRAX_CONFIG` so the real configuration is untouched.
+
+use std::cell::Cell;
+use std::fs::File;
+use std::io::BufWriter;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+
+use slint::ComponentHandle;
+
+use crate::{AccessLog, AppWindow, Commands, Consents, Dx, Import, Patients, Records, Snippets};
+
+fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
+    let Ok(buf) = ui.window().take_snapshot() else {
+        eprintln!("demo: snapshot {name} failed");
+        return;
+    };
+    let path = dir.join(format!("{name}.png"));
+    let file = BufWriter::new(File::create(&path).expect("create snapshot"));
+    let mut enc = png::Encoder::new(file, buf.width(), buf.height());
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()
+        .and_then(|mut w| w.write_image_data(buf.as_bytes()))
+        .expect("write snapshot");
+    println!("demo: {}", path.display());
+}
+
+#[allow(clippy::too_many_lines)] // a linear script of UI steps
+pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
+    let dir = PathBuf::from(std::env::var_os("OPENPRAX_DEMO_DIR")?);
+    std::fs::create_dir_all(&dir).ok()?;
+    let step = Rc::new(Cell::new(0u32));
+    let timer = slint::Timer::default();
+    let weak = ui.as_weak();
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(400),
+        move || {
+            let ui = weak.unwrap();
+            if ui.get_busy() {
+                return;
+            }
+            let s = step.get();
+            step.set(s + 1);
+            match s {
+                0 => snapshot(&ui, &dir, "01-willkommen"),
+                1 => ui.invoke_setup_next(),
+                2 => {
+                    ui.set_practice_name("Naturheilpraxis Sonnenblume".into());
+                    ui.set_owner_name("Erika Musterfrau".into());
+                    ui.set_address("Lindenstraße 1, 12345 Musterstadt".into());
+                    snapshot(&ui, &dir, "02-praxis");
+                    ui.invoke_setup_next();
+                }
+                3 => {
+                    ui.set_setup_login("erika".into());
+                    ui.set_setup_password("ein-langes-passwort".into());
+                    ui.set_setup_password2("ein-langes-passwort".into());
+                    snapshot(&ui, &dir, "03-konto");
+                    ui.invoke_setup_next();
+                }
+                4 => {
+                    ui.set_data_dir(dir.join("praxis").to_string_lossy().into_owned().into());
+                    ui.set_backup_dir(dir.join("usb").to_string_lossy().into_owned().into());
+                    snapshot(&ui, &dir, "04-speicherorte");
+                    ui.invoke_setup_next();
+                }
+                5 => {
+                    ui.set_recovery_confirm("falsch".into());
+                    ui.invoke_setup_next();
+                    snapshot(&ui, &dir, "05-notfallschluessel-falsch");
+                }
+                6 => {
+                    ui.set_recovery_confirm(ui.get_recovery_key());
+                    ui.set_error("".into());
+                    snapshot(&ui, &dir, "06-notfallschluessel");
+                    ui.invoke_setup_next();
+                }
+                7 => {
+                    snapshot(&ui, &dir, "07-start");
+                    ui.invoke_backup_now();
+                }
+                8 => ui.invoke_test_restore(),
+                9 => snapshot(&ui, &dir, "08-gesichert-getestet"),
+                10 => {
+                    ui.set_page("settings".into());
+                    let sn = ui.global::<Snippets>();
+                    sn.set_new_shortcut("aku".into());
+                    sn.set_new_text("Akupunktur, 8 Nadeln, 20 Minuten Liegezeit.".into());
+                    sn.invoke_save();
+                    ui.set_dark(true);
+                    ui.set_font_scale(1.3);
+                    ui.invoke_settings_changed();
+                }
+                11 => snapshot(&ui, &dir, "09-einstellungen-dunkel-130"),
+                12 => {
+                    ui.invoke_lock();
+                    ui.set_login("erika".into());
+                    ui.set_password("falsches-passwort".into());
+                    ui.invoke_unlock();
+                }
+                13 => snapshot(&ui, &dir, "10-entsperren-falsch"),
+                14 => {
+                    ui.set_password("ein-langes-passwort".into());
+                    ui.invoke_unlock();
+                }
+                15 => {
+                    snapshot(&ui, &dir, "11-wieder-entsperrt");
+                    ui.set_dark(false);
+                    ui.set_font_scale(1.0);
+                    ui.invoke_settings_changed();
+                    ui.invoke_new_patient();
+                }
+                16 => {
+                    let p = ui.global::<Patients>();
+                    let mut f = p.get_form();
+                    f.surname = "Müller".into();
+                    f.given = "Anna Maria".into();
+                    f.birth = "12.03.1980".into();
+                    f.sex = 1;
+                    f.insurance = 0;
+                    f.insurer = "Debeka".into();
+                    f.street = "Lindenstraße 4".into();
+                    f.postcode = "79098".into();
+                    f.city = "Freiburg".into();
+                    f.phone = "0761 123456".into();
+                    f.warnings = "Allergie: Pflaster, Nickel".into();
+                    p.set_form(f);
+                    snapshot(&ui, &dir, "12-neuer-patient");
+                    p.invoke_save_form(false);
+                }
+                17 => {
+                    let p = ui.global::<Patients>();
+                    for text in [
+                        "A: Seit drei Wochen zunehmende Erschöpfung, Einschlafen erschwert.",
+                        "B: RR 125/80 mmHg, Puls 72/min. Zunge belegt.",
+                        "D: Ein- und Durchschlafstörungen",
+                        "T: #aku",
+                        "Patientin verträgt die Behandlung gut. Termin in zwei Wochen.",
+                    ] {
+                        p.set_quick_text(text.into());
+                        p.invoke_save_quick_entry();
+                    }
+                }
+                18 => snapshot(&ui, &dir, "13-karteikarte"),
+                19 => {
+                    ui.invoke_new_patient();
+                    let p = ui.global::<Patients>();
+                    let mut f = p.get_form();
+                    f.surname = "müller".into();
+                    f.given = "Anna".into();
+                    f.birth = "12.03.1980".into();
+                    p.set_form(f);
+                    p.invoke_save_form(false);
+                }
+                20 => snapshot(&ui, &dir, "14-doppelanlage"),
+                21 => {
+                    let p = ui.global::<Patients>();
+                    p.invoke_cancel_form();
+                    for (s, g, b) in [
+                        ("Weiß", "Hannah", "01.07.1992"),
+                        ("von Weizsäcker", "Clara", "23.11.1955"),
+                        ("Öztürk", "Mehmet", "05.05.1975"),
+                    ] {
+                        ui.invoke_new_patient();
+                        let mut f = p.get_form();
+                        f.surname = s.into();
+                        f.given = g.into();
+                        f.birth = b.into();
+                        p.set_form(f);
+                        p.invoke_save_form(false);
+                    }
+                    ui.invoke_show_patients();
+                    p.set_query("wei".into());
+                    p.invoke_search("wei".into());
+                }
+                22 => snapshot(&ui, &dir, "15-suche-wei"),
+                23 => {
+                    let p = ui.global::<Patients>();
+                    p.set_query("müller".into());
+                    p.invoke_search("müller".into());
+                    p.invoke_open(0);
+                    p.set_quick_text("Entwurf: Patientin ruft wegen Terminverschiebung an".into());
+                }
+                30 => {
+                    ui.invoke_lock();
+                    ui.set_login("erika".into());
+                    ui.set_password("ein-langes-passwort".into());
+                    ui.invoke_unlock();
+                }
+                31 => {
+                    let p = ui.global::<Patients>();
+                    ui.invoke_show_patients();
+                    p.set_query("müller".into());
+                    p.invoke_search("müller".into());
+                    p.invoke_open(0);
+                }
+                32 => {
+                    snapshot(&ui, &dir, "16-entwurf-wiederhergestellt");
+                    let p = ui.global::<Patients>();
+                    p.invoke_select_entry(1);
+                    p.set_edit_text("RR 130/80 mmHg, Puls 72/min. Zunge belegt.".into());
+                    p.set_edit_reason("Messwert korrigiert".into());
+                    snapshot(&ui, &dir, "17-korrektur");
+                    p.invoke_save_correction();
+                }
+                33 => {
+                    let p = ui.global::<Patients>();
+                    p.invoke_select_entry(1);
+                    p.invoke_open_history();
+                }
+                34 => snapshot(&ui, &dir, "18-verlauf"),
+                35 => {
+                    // Import a small synthetic code list through the settings field.
+                    let list = dir.join("icd-test.csv");
+                    std::fs::write(&list, "M54.5;Kreuzschmerz\nM54.4;Lumboischialgie\nG47.0;Ein- und Durchschlafstörungen\nR51;Kopfschmerz\n").unwrap();
+                    let d = ui.global::<Dx>();
+                    d.set_import_path(list.to_string_lossy().into_owned().into());
+                    d.invoke_import();
+                    ui.set_page("settings".into());
+                }
+                36 => {
+                    snapshot(&ui, &dir, "19-icd-import");
+                    let p = ui.global::<Patients>();
+                    ui.invoke_show_patients();
+                    p.set_query("müller".into());
+                    p.invoke_search("müller".into());
+                    p.invoke_open(0);
+                    let d = ui.global::<Dx>();
+                    d.set_open(true);
+                    d.set_query("kreuz".into());
+                    d.invoke_search("kreuz".into());
+                }
+                37 => {
+                    let d = ui.global::<Dx>();
+                    d.invoke_add(0);
+                    d.invoke_set_laterality(0, 2);
+                    d.set_free_text("Erschöpfungssyndrom".into());
+                    d.invoke_add_free();
+                    d.invoke_set_certainty(1, 1);
+                    d.set_query("schlaf".into());
+                    d.invoke_search("schlaf".into());
+                }
+                38 => {
+                    snapshot(&ui, &dir, "20-diagnosen");
+                    ui.global::<Dx>().invoke_save();
+                }
+                39 => snapshot(&ui, &dir, "21-karteikarte-diagnosen"),
+                40 => {
+                    // Synthetic attachments: a drawn test image and a minimal PDF.
+                    let png = dir.join("Zungenbefund.png");
+                    let img = image::RgbImage::from_fn(640, 400, |x, y| {
+                        let r = u8::try_from(x * 255 / 640).unwrap_or(0);
+                        let g = u8::try_from(y * 255 / 400).unwrap_or(0);
+                        image::Rgb([r, g, 160])
+                    });
+                    img.save(&png).unwrap();
+                    let pdf = dir.join("Laborbefund.pdf");
+                    std::fs::write(&pdf, b"%PDF-1.4\n% synthetische Testdatei\n").unwrap();
+                    crate::patients_ui::attach_file(&ui, &pdf);
+                    crate::patients_ui::attach_file(&ui, &png);
+                }
+                41 => {
+                    snapshot(&ui, &dir, "22-anhaenge");
+                    ui.global::<Patients>().invoke_open_attachment(0);
+                }
+                42 => {
+                    snapshot(&ui, &dir, "23-bildvorschau");
+                    let p = ui.global::<Patients>();
+                    p.invoke_close_preview();
+                    p.invoke_open_attachment(1);
+                    p.set_export_path(dir.join("export-labor.pdf").to_string_lossy().into_owned().into());
+                    p.invoke_export_attachment(false);
+                }
+                43 => {
+                    snapshot(&ui, &dir, "24-export-bestaetigen");
+                    ui.global::<Patients>().invoke_export_attachment(true);
+                }
+                44 => {
+                    println!("demo: exported={}", dir.join("export-labor.pdf").exists());
+                    ui.global::<Patients>().invoke_close_preview();
+                    let c = ui.global::<Consents>();
+                    c.set_adding(true);
+                    c.set_new_kind(0); // Datenschutzhinweis erhalten
+                    c.set_new_doc(2); // the scanned PDF
+                    c.invoke_add();
+                    c.set_adding(true);
+                    c.set_new_kind(2); // Terminerinnerungen
+                    c.invoke_add();
+                    c.set_adding(true);
+                    c.set_new_kind(1); // Kontakt per E-Mail
+                    c.invoke_add();
+                }
+                45 => {
+                    let c = ui.global::<Consents>();
+                    c.invoke_request_revoke(1);
+                }
+                46 => {
+                    snapshot(&ui, &dir, "25-widerruf-bestaetigen");
+                    ui.global::<Consents>().invoke_confirm_revoke();
+                }
+                47 => snapshot(&ui, &dir, "26-einwilligungen"),
+                48 => {
+                    let scans = dir.join("scans");
+                    std::fs::create_dir_all(&scans).unwrap();
+                    let p = ui.global::<Patients>();
+                    p.set_scan_dir(scans.to_string_lossy().into_owned().into());
+                    p.invoke_save_scan_dir();
+                    std::fs::write(scans.join("Scan_2026-11-05_001.pdf"), b"%PDF-1.4\n% synthetischer Scan\n").unwrap();
+                }
+                // 49..=64: idle while the 3 s poll sees the file twice.
+                65 => snapshot(&ui, &dir, "27-scan-eingang"),
+                66 => ui.global::<Patients>().invoke_assign_scan(0),
+                67 => {
+                    snapshot(&ui, &dir, "28-scan-zugeordnet");
+                    println!("demo: scan original removed={}", !dir.join("scans/Scan_2026-11-05_001.pdf").exists());
+                    ui.set_page("fulltext".into());
+                    let p = ui.global::<Patients>();
+                    p.set_ft_query("schlaf".into());
+                    p.invoke_ft_search("schlaf".into());
+                }
+                // 68: the 300 ms search delay passes.
+                69 => snapshot(&ui, &dir, "29-volltextsuche"),
+                70 => {
+                    let p = ui.global::<Patients>();
+                    let last = i32::try_from(slint::Model::row_count(&p.get_ft_rows())).unwrap_or(1) - 1;
+                    p.invoke_ft_open(last);
+                }
+                71 => snapshot(&ui, &dir, "30-treffer-in-karteikarte"),
+                72 => {
+                    ui.invoke_show_patients();
+                    let c = ui.global::<Commands>();
+                    c.set_query("sicher".into());
+                    c.invoke_search("sicher".into());
+                    c.set_open(true);
+                }
+                73 => {
+                    snapshot(&ui, &dir, "31-befehlspalette-aktionen");
+                    let c = ui.global::<Commands>();
+                    c.set_query("müller".into());
+                    c.invoke_search("müller".into());
+                }
+                74 => {
+                    snapshot(&ui, &dir, "32-befehlspalette-patient");
+                    let c = ui.global::<Commands>();
+                    let last = i32::try_from(slint::Model::row_count(&c.get_rows())).unwrap_or(1) - 1;
+                    c.invoke_run(last);
+                }
+                75 => {
+                    println!("demo: palette opened page={}", ui.get_page());
+                    ui.global::<Commands>().set_help_open(true);
+                }
+                76 => snapshot(&ui, &dir, "33-tastenkuerzel"),
+                77 => {
+                    ui.global::<Commands>().set_help_open(false);
+                    let r = ui.global::<Records>();
+                    r.set_closing(true);
+                }
+                78 => {
+                    snapshot(&ui, &dir, "34-behandlung-abschliessen");
+                    ui.global::<Records>().invoke_close_treatment();
+                }
+                79 => {
+                    snapshot(&ui, &dir, "35-behandlung-abgeschlossen");
+                    // A synthetic record whose retention ran out long ago.
+                    crate::with_app(|app| {
+                        if let crate::Phase::Unlocked(s) = &mut app.phase {
+                            let p = s
+                                .create_patient(&openprax_domain::patient::MasterData::new(
+                                    "Altbestand",
+                                    "Berta",
+                                    jiff::civil::date(1941, 7, 9),
+                                ))
+                                .unwrap();
+                            s.set_treatment_end(p.id, Some(jiff::civil::date(2014, 2, 28)))
+                                .unwrap();
+                        }
+                    });
+                    crate::records_ui::refresh_due(&ui);
+                    ui.set_page("start".into());
+                }
+                80 => {
+                    snapshot(&ui, &dir, "36-erinnerung-aufbewahrung");
+                    ui.global::<Records>().invoke_load_review();
+                }
+                81 => {
+                    snapshot(&ui, &dir, "37-aufbewahrung-pruefen");
+                    ui.global::<Records>().invoke_review_open(0);
+                }
+                82 => {
+                    let r = ui.global::<Records>();
+                    r.set_blocking(true);
+                    r.set_block_reason("Löschwunsch der Patientin".into());
+                }
+                83 => {
+                    snapshot(&ui, &dir, "38-akte-sperren");
+                    ui.global::<Records>().invoke_block();
+                }
+                84 => {
+                    snapshot(&ui, &dir, "39-akte-gesperrt");
+                    ui.global::<Records>().invoke_load_review();
+                    ui.global::<Records>().invoke_blocked_open(0);
+                    ui.global::<Records>().set_open_reason("Prüfung der Löschung".into());
+                }
+                85 => {
+                    snapshot(&ui, &dir, "40-gesperrte-akte-oeffnen");
+                    ui.global::<Records>().invoke_confirm_open();
+                    ui.global::<Records>().set_delete_confirm(true);
+                }
+                86 => {
+                    snapshot(&ui, &dir, "41-loeschen-bestaetigen");
+                    ui.global::<Records>().invoke_delete_record();
+                }
+                87 => {
+                    snapshot(&ui, &dir, "42-loeschprotokoll");
+                    ui.set_page("access-log".into());
+                    ui.global::<AccessLog>().invoke_load();
+                }
+                88 => {
+                    snapshot(&ui, &dir, "43-zugriffsprotokoll");
+                    let c = ui.global::<Commands>();
+                    c.invoke_search("müller".into());
+                    let last = i32::try_from(slint::Model::row_count(&c.get_rows())).unwrap_or(1) - 1;
+                    c.invoke_run(last);
+                    ui.global::<AccessLog>().invoke_show_for_card();
+                }
+                89 => {
+                    snapshot(&ui, &dir, "44-zugriffe-einer-akte");
+                    ui.set_page("card".into());
+                    let r = ui.global::<Records>();
+                    r.invoke_pdf_prepare(false);
+                    r.set_pdf_path(dir.join("karteikarte.pdf").to_string_lossy().into_owned().into());
+                }
+                90 => {
+                    snapshot(&ui, &dir, "45-karteikarte-pdf");
+                    ui.global::<Records>().invoke_pdf_save();
+                }
+                91 => {
+                    snapshot(&ui, &dir, "46-pdf-gespeichert");
+                    println!("demo: pdf={}", dir.join("karteikarte.pdf").exists());
+                    let r = ui.global::<Records>();
+                    r.invoke_pdf_prepare(true);
+                    r.set_pdf_path(dir.join("datenauskunft.zip").to_string_lossy().into_owned().into());
+                }
+                92 => {
+                    snapshot(&ui, &dir, "47-datenauskunft");
+                    ui.global::<Records>().invoke_pdf_save();
+                    println!("demo: zip={}", dir.join("datenauskunft.zip").exists());
+                }
+                93 => {
+                    // Synthetic export of another program: Windows-1252, semicolons.
+                    let csv = b"Name;Vorname;Geb.-Datum;Stra\xdfe;PLZ;Ort;Telefon privat;Kundennr.\r\n\
+                        Schr\xf6der;J\xfcrgen;03.04.1955;Bahnhofstra\xdfe 2;79100;Freiburg;0761 22233;K-17\r\n\
+                        Wei\xdf;Gr\xe9ta;1990-07-21;Am Markt 5;79098;Freiburg;;K-18\r\n\
+                        M\xfcller;Anna Maria;12.03.1980;Lindenstra\xdfe 4;79098;Freiburg;0761 123456;K-19\r\n\
+                        Ohnedatum;Otto;;Weg 1;79098;Freiburg;;K-20\r\n";
+                    std::fs::write(dir.join("patienten.csv"), csv).unwrap();
+                    let im = ui.global::<Import>();
+                    im.invoke_open_page();
+                    im.set_path(dir.join("patienten.csv").to_string_lossy().into_owned().into());
+                    im.invoke_load();
+                }
+                94 => {
+                    snapshot(&ui, &dir, "48-csv-import-pruefen");
+                    ui.global::<Import>().invoke_run();
+                }
+                95 => {
+                    snapshot(&ui, &dir, "49-csv-importiert");
+                    // Keyboard only (P2-25): Tab to the Aufbewahrung entry in
+                    // the sidebar and press Enter.
+                    ui.set_page("start".into());
+                    ui.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
+                }
+                96 => {
+                    let tab = slint::platform::Key::Tab;
+                    for _ in 0..4 {
+                        ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: tab.into() });
+                        ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: tab.into() });
+                    }
+                }
+                97 => {
+                    snapshot(&ui, &dir, "50-tastatur-fokus");
+                    let enter = slint::platform::Key::Return;
+                    ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: enter.into() });
+                    ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: enter.into() });
+                }
+                98 => {
+                    snapshot(&ui, &dir, "51-tastatur-enter");
+                    println!("demo: keyboard page={}", ui.get_page());
+                }
+                99 => {
+                    println!(
+                        "demo: resident {} MB",
+                        crate::resident_mb().map_or("?".to_owned(), |m| m.to_string())
+                    );
+                    println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
+                    let _ = slint::quit_event_loop();
+                }
+                // 24..=29 and beyond: idle ticks, letting the 2 s draft timer fire.
+                _ => {}
+            }
+        },
+    );
+    Some(timer)
+}

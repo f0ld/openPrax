@@ -1,0 +1,565 @@
+//! Hash-chained audit log (spec 6.2, P1-05).
+//!
+//! `hash = SHA-256(prev_hash ‖ seq ‖ at ‖ user_id ‖ table ‖ row_id ‖ op ‖ payload_hash)`
+//! where `seq` is 8 bytes big-endian, each text field is prefixed with its
+//! length as 4 bytes big-endian, and a missing `user_id` is the empty string.
+//! The first event links to 32 zero bytes.
+//!
+//! Every audited table has a canonical snapshot query ([`SNAPSHOTS`]); the
+//! payload hash of an event is the SHA-256 of the row's snapshot after the
+//! change. [`verify`] recomputes these from the live rows, so editing a row or
+//! inserting one behind the application's back is detected, as is any break in
+//! the chain. Someone holding the key can still rewrite everything, which is
+//! why the chain head should also be kept outside the database.
+
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+
+use openprax_domain::UserId;
+use rusqlite::{Connection, OptionalExtension, params};
+use sha2::{Digest, Sha256};
+
+use crate::{StoreError, now};
+
+pub type Hash = [u8; 32];
+
+/// The `prev_hash` of the first event.
+pub const GENESIS: Hash = [0; 32];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Op {
+    Insert,
+    Update,
+    /// Content removed at the end of retention (spec 6.3).
+    Purge,
+    /// An event that does not correspond to a table row (e.g. password change).
+    System,
+}
+
+impl Op {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Op::Insert => "insert",
+            Op::Update => "update",
+            Op::Purge => "purge",
+            Op::System => "system",
+        }
+    }
+
+    fn parse(s: &str) -> Option<Self> {
+        [Op::Insert, Op::Update, Op::Purge, Op::System]
+            .into_iter()
+            .find(|o| o.as_str() == s)
+    }
+}
+
+/// Whether rows of a table may change after insertion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mutability {
+    /// Insert-only: every event's payload must match the row.
+    AppendOnly,
+    /// Updatable: the latest event's payload must match the row.
+    Mutable,
+}
+
+/// Canonical row snapshots: `(table, primary key column, mutability, query)`.
+/// The query takes the row id as `?1` and returns one JSON text value.
+const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
+    (
+        "practice",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, name, owner, address, tax_number, permit_authority, \
+         hex(logo), updated_at) FROM practice WHERE id = ?1",
+    ),
+    (
+        "user",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, login, display_name, role, active, created_at) \
+         FROM user WHERE id = ?1",
+    ),
+    (
+        "access_log",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, user_id, patient_id, action, at) FROM access_log WHERE id = ?1",
+    ),
+    (
+        "retention_rule",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, class, years, start, valid_from, legal_basis, created_at) \
+         FROM retention_rule WHERE id = ?1",
+    ),
+    (
+        "blob",
+        "sha256",
+        Mutability::AppendOnly,
+        "SELECT json_array(sha256, file_name, size, hex(wrapped_key), created_at) \
+         FROM blob WHERE sha256 = ?1",
+    ),
+    // Composite keys "<uuid>:<version>"; UUIDs are 36 characters.
+    (
+        "patient",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, patient_no, created_at) FROM patient WHERE id = ?1",
+    ),
+    (
+        "patient_version",
+        "patient_id || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(patient_id, version, surname, given_names, birth_date, sex, street, \
+         postcode, city, country, phone, email, insurance_kind, insurer, billing_recipient_id, \
+         warnings, notes, valid_from, author_id, reason) FROM patient_version \
+         WHERE patient_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    ),
+    (
+        "treatment_case",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, patient_id, title, opened_at, closed_at) FROM treatment_case WHERE id = ?1",
+    ),
+    (
+        "entry",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, patient_id, case_id, kind, created_at, author_id) FROM entry WHERE id = ?1",
+    ),
+    (
+        "entry_version",
+        "entry_id || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(entry_id, version, body, structured_json, valid_from, author_id, reason, \
+         (SELECT json_group_array(json_array(position, icd_code, icd_version, text, certainty, laterality)) \
+          FROM (SELECT * FROM diagnosis d WHERE d.entry_id = v.entry_id AND d.version = v.version ORDER BY position))) \
+         FROM entry_version v \
+         WHERE entry_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    ),
+    (
+        "attachment",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, patient_id, entry_id, filename, mime, sha256, size, imported_at, author_id) \
+         FROM attachment WHERE id = ?1",
+    ),
+    (
+        "consent",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, patient_id, kind, granted_at, revoked_at, document_id, author_id) \
+         FROM consent WHERE id = ?1",
+    ),
+    (
+        "snippet",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, shortcut, text, owner_id, updated_at) FROM snippet WHERE id = ?1",
+    ),
+    (
+        "deletion_log",
+        "patient_id",
+        Mutability::AppendOnly,
+        "SELECT json_array(patient_id, patient_no, deleted_at, deleted_by, retain_until) \
+         FROM deletion_log WHERE patient_id = ?1",
+    ),
+    (
+        "retention",
+        "patient_id",
+        Mutability::Mutable,
+        "SELECT json_array(patient_id, treatment_end, retain_until, blocked, blocked_reason, deleted_at) \
+         FROM retention WHERE patient_id = ?1",
+    ),
+];
+
+fn snapshot_spec(
+    table: &str,
+) -> Option<&'static (&'static str, &'static str, Mutability, &'static str)> {
+    SNAPSHOTS.iter().find(|(t, ..)| *t == table)
+}
+
+/// The canonical snapshot of a row, or `None` if the row does not exist.
+fn snapshot(conn: &Connection, table: &str, row_id: &str) -> Result<Option<String>, StoreError> {
+    let (_, _, _, query) = snapshot_spec(table)
+        .ok_or_else(|| StoreError::Invalid(format!("Tabelle {table} wird nicht protokolliert")))?;
+    Ok(conn.query_row(query, [row_id], |r| r.get(0)).optional()?)
+}
+
+fn sha256(data: &[u8]) -> Hash {
+    Sha256::digest(data).into()
+}
+
+/// One link of the chain.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditEvent {
+    pub seq: i64,
+    pub at: String,
+    pub user_id: Option<String>,
+    pub table: String,
+    pub row_id: String,
+    pub op: Op,
+    pub payload_hash: Hash,
+    pub prev_hash: Hash,
+    pub hash: Hash,
+}
+
+impl AuditEvent {
+    #[must_use]
+    pub fn compute_hash(&self) -> Hash {
+        fn field(h: &mut Sha256, s: &str) {
+            let len = u32::try_from(s.len()).expect("field shorter than 4 GiB");
+            h.update(len.to_be_bytes());
+            h.update(s.as_bytes());
+        }
+        let mut h = Sha256::new();
+        h.update(self.prev_hash);
+        h.update(self.seq.to_be_bytes());
+        field(&mut h, &self.at);
+        field(&mut h, self.user_id.as_deref().unwrap_or(""));
+        field(&mut h, &self.table);
+        field(&mut h, &self.row_id);
+        field(&mut h, self.op.as_str());
+        h.update(self.payload_hash);
+        h.finalize().into()
+    }
+}
+
+/// The newest event's sequence number and hash.
+pub fn head(conn: &Connection) -> Result<Option<(i64, Hash)>, StoreError> {
+    Ok(conn
+        .query_row(
+            "SELECT seq, hash FROM audit_event ORDER BY seq DESC LIMIT 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?)
+}
+
+fn append_raw(
+    conn: &Connection,
+    user: Option<UserId>,
+    table: &str,
+    row_id: &str,
+    op: Op,
+    payload_hash: Hash,
+) -> Result<AuditEvent, StoreError> {
+    let (seq, prev_hash) = head(conn)?.map_or((1, GENESIS), |(s, h)| (s + 1, h));
+    let mut ev = AuditEvent {
+        seq,
+        at: now(),
+        user_id: user.map(|u| u.to_string()),
+        table: table.to_owned(),
+        row_id: row_id.to_owned(),
+        op,
+        payload_hash,
+        prev_hash,
+        hash: [0; 32],
+    };
+    ev.hash = ev.compute_hash();
+    conn.execute(
+        "INSERT INTO audit_event (seq, at, user_id, tbl, row_id, op, payload_hash, prev_hash, hash) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            ev.seq, ev.at, ev.user_id, ev.table, ev.row_id, ev.op.as_str(),
+            ev.payload_hash, ev.prev_hash, ev.hash
+        ],
+    )?;
+    Ok(ev)
+}
+
+/// Records that a row of an audited table was inserted or updated. Call it in
+/// the same transaction as the write, after the write.
+pub fn record_row(
+    conn: &Connection,
+    user: Option<UserId>,
+    table: &str,
+    row_id: &str,
+    op: Op,
+) -> Result<AuditEvent, StoreError> {
+    debug_assert!(matches!(op, Op::Insert | Op::Update));
+    let snap = snapshot(conn, table, row_id)?
+        .ok_or_else(|| StoreError::Invalid(format!("Zeile {table}/{row_id} fehlt")))?;
+    append_raw(conn, user, table, row_id, op, sha256(snap.as_bytes()))
+}
+
+/// Records that a row was removed (retention purge, deleted snippet). The
+/// payload is the hash of an empty snapshot; [`verify`] then expects the row
+/// to be absent.
+pub fn record_purge(
+    conn: &Connection,
+    user: Option<UserId>,
+    table: &str,
+    row_id: &str,
+) -> Result<AuditEvent, StoreError> {
+    append_raw(conn, user, table, row_id, Op::Purge, sha256(b""))
+}
+
+/// Records an event that is not a row change, e.g. a password change. The
+/// payload is hashed; only the hash is stored.
+pub fn record_system(
+    conn: &Connection,
+    user: Option<UserId>,
+    subject: &str,
+    row_id: &str,
+    payload: &[u8],
+) -> Result<AuditEvent, StoreError> {
+    append_raw(conn, user, subject, row_id, Op::System, sha256(payload))
+}
+
+/// A finding of [`verify`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Problem {
+    SeqGap {
+        expected: i64,
+        found: i64,
+    },
+    BrokenLink {
+        seq: i64,
+    },
+    BadHash {
+        seq: i64,
+    },
+    UnknownOp {
+        seq: i64,
+    },
+    /// The row differs from what the audit log recorded.
+    RowChanged {
+        seq: i64,
+        table: String,
+        row_id: String,
+    },
+    /// The audit log references a row that no longer exists.
+    RowMissing {
+        seq: i64,
+        table: String,
+        row_id: String,
+    },
+    /// A row exists without any audit event.
+    RowNotAudited {
+        table: String,
+        row_id: String,
+    },
+    /// The expected (externally stored) chain head is not part of the chain.
+    HeadNotFound {
+        expected: Hash,
+    },
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Problem::SeqGap { expected, found } => {
+                write!(
+                    f,
+                    "Lücke im Protokoll: erwartet Nr. {expected}, gefunden Nr. {found}"
+                )
+            }
+            Problem::BrokenLink { seq } => write!(f, "Kette unterbrochen bei Nr. {seq}"),
+            Problem::BadHash { seq } => write!(f, "Prüfsumme falsch bei Nr. {seq}"),
+            Problem::UnknownOp { seq } => write!(f, "Unbekannte Operation bei Nr. {seq}"),
+            Problem::RowChanged { seq, table, row_id } => {
+                write!(
+                    f,
+                    "Datensatz {table}/{row_id} wurde außerhalb von openPrax verändert (Nr. {seq})"
+                )
+            }
+            Problem::RowMissing { seq, table, row_id } => {
+                write!(f, "Datensatz {table}/{row_id} fehlt (Nr. {seq})")
+            }
+            Problem::RowNotAudited { table, row_id } => {
+                write!(f, "Datensatz {table}/{row_id} ist nicht im Protokoll")
+            }
+            Problem::HeadNotFound { expected } => {
+                write!(
+                    f,
+                    "Erwarteter Kettenkopf {} ist nicht in der Kette",
+                    hex::encode(expected)
+                )
+            }
+        }
+    }
+}
+
+/// Result of a full chain verification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifyReport {
+    pub events: u64,
+    pub head: Option<Hash>,
+    pub problems: Vec<Problem>,
+}
+
+impl VerifyReport {
+    #[must_use]
+    pub fn is_ok(&self) -> bool {
+        self.problems.is_empty()
+    }
+}
+
+/// Walks the whole chain and checks it against the live rows.
+/// `expected_head` is a chain head recorded earlier outside the database; it
+/// must appear somewhere in the chain.
+pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyReport, StoreError> {
+    let mut problems = Vec::new();
+    let mut expected_seq = 1;
+    let mut running = GENESIS;
+    let mut events = 0u64;
+    let mut seen_expected = expected_head.is_none();
+    // (table, row_id) -> (seq, op, payload_hash) of the latest event
+    let mut latest: HashMap<(String, String), (i64, Op, Hash)> = HashMap::new();
+
+    let mut stmt = conn.prepare(
+        "SELECT seq, at, user_id, tbl, row_id, op, payload_hash, prev_hash, hash \
+         FROM audit_event ORDER BY seq",
+    )?;
+    let mut rows = stmt.query([])?;
+    while let Some(r) = rows.next()? {
+        events += 1;
+        let op_str: String = r.get(5)?;
+        let seq: i64 = r.get(0)?;
+        let Some(op) = Op::parse(&op_str) else {
+            problems.push(Problem::UnknownOp { seq });
+            continue;
+        };
+        let ev = AuditEvent {
+            seq,
+            at: r.get(1)?,
+            user_id: r.get(2)?,
+            table: r.get(3)?,
+            row_id: r.get(4)?,
+            op,
+            payload_hash: r.get(6)?,
+            prev_hash: r.get(7)?,
+            hash: r.get(8)?,
+        };
+        if ev.seq != expected_seq {
+            problems.push(Problem::SeqGap {
+                expected: expected_seq,
+                found: ev.seq,
+            });
+        }
+        if ev.prev_hash != running {
+            problems.push(Problem::BrokenLink { seq: ev.seq });
+        }
+        if ev.compute_hash() != ev.hash {
+            problems.push(Problem::BadHash { seq: ev.seq });
+        }
+        if expected_head == Some(ev.hash) {
+            seen_expected = true;
+        }
+        expected_seq = ev.seq + 1;
+        running = ev.hash;
+
+        if let Some((_, _, mutability, _)) = snapshot_spec(&ev.table) {
+            if *mutability == Mutability::AppendOnly && op == Op::Insert {
+                check_row(
+                    conn,
+                    &ev.table,
+                    &ev.row_id,
+                    ev.seq,
+                    ev.payload_hash,
+                    &mut problems,
+                )?;
+            }
+            latest.insert(
+                (ev.table.clone(), ev.row_id.clone()),
+                (ev.seq, op, ev.payload_hash),
+            );
+        }
+    }
+
+    // A row inserted and later purged is missing on purpose.
+    problems.retain(|p| match p {
+        Problem::RowMissing { table, row_id, .. } => !matches!(
+            latest.get(&(table.clone(), row_id.clone())),
+            Some((_, Op::Purge, _))
+        ),
+        _ => true,
+    });
+
+    for ((table, row_id), (seq, op, payload_hash)) in &latest {
+        let mutability = snapshot_spec(table).map(|s| s.2);
+        match op {
+            Op::Purge => {
+                if snapshot(conn, table, row_id)?.is_some() {
+                    problems.push(Problem::RowChanged {
+                        seq: *seq,
+                        table: table.clone(),
+                        row_id: row_id.clone(),
+                    });
+                }
+            }
+            _ if mutability == Some(Mutability::Mutable) => {
+                check_row(conn, table, row_id, *seq, *payload_hash, &mut problems)?;
+            }
+            _ => {}
+        }
+    }
+
+    check_unaudited_rows(conn, &latest, &mut problems)?;
+
+    if let (Some(expected), false) = (expected_head, seen_expected) {
+        problems.push(Problem::HeadNotFound { expected });
+    }
+    problems.sort_by_key(ToString::to_string);
+    problems.dedup();
+    Ok(VerifyReport {
+        events,
+        head: (events > 0).then_some(running),
+        problems,
+    })
+}
+
+/// Reports rows of audited tables that have no audit event at all, i.e. rows
+/// inserted behind the application's back.
+fn check_unaudited_rows(
+    conn: &Connection,
+    latest: &HashMap<(String, String), (i64, Op, Hash)>,
+    problems: &mut Vec<Problem>,
+) -> Result<(), StoreError> {
+    for (table, pk, ..) in SNAPSHOTS {
+        let audited: HashSet<&str> = latest
+            .keys()
+            .filter(|(t, _)| t == table)
+            .map(|(_, id)| id.as_str())
+            .collect();
+        let mut stmt = conn.prepare(&format!("SELECT CAST({pk} AS TEXT) FROM {table}"))?;
+        for id in stmt.query_map([], |r| r.get::<_, String>(0))? {
+            let id = id?;
+            if !audited.contains(id.as_str()) {
+                problems.push(Problem::RowNotAudited {
+                    table: (*table).to_owned(),
+                    row_id: id,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_row(
+    conn: &Connection,
+    table: &str,
+    row_id: &str,
+    seq: i64,
+    payload_hash: Hash,
+    problems: &mut Vec<Problem>,
+) -> Result<(), StoreError> {
+    match snapshot(conn, table, row_id)? {
+        None => problems.push(Problem::RowMissing {
+            seq,
+            table: table.to_owned(),
+            row_id: row_id.to_owned(),
+        }),
+        Some(s) if sha256(s.as_bytes()) != payload_hash => {
+            problems.push(Problem::RowChanged {
+                seq,
+                table: table.to_owned(),
+                row_id: row_id.to_owned(),
+            });
+        }
+        Some(_) => {}
+    }
+    Ok(())
+}

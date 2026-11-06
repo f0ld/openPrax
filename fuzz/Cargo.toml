@@ -1,0 +1,21 @@
+[package]
+name = "openprax-fuzz"
+description = "cargo-fuzz targets for openPrax importers (spec 9.4). Needs nightly: cargo +nightly fuzz run icd"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+openprax-catalogs = { path = "../crates/openprax-catalogs" }
+
+[[bin]]
+name = "icd"
+path = "fuzz_targets/icd.rs"
+test = false
+doc = false
+bench = false

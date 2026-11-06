@@ -1,0 +1,739 @@
+//! Encrypted backups, verification, rotation and restore (P1-09, P1-10;
+//! spec 9.2).
+//!
+//! A backup target (a local folder, USB drive or network share) holds one
+//! `.opbak` file per backup plus a shared `blobs/` folder. Attachment blobs
+//! are immutable and already sealed, so each backup copies only new ones.
+//!
+//! An `.opbak` file is:
+//!
+//! ```text
+//! "OPRAXBAK" ‖ version (1 byte) ‖ len (u32 BE) ‖ keyslots.json ‖ age payload
+//! ```
+//!
+//! The age payload is a tar archive of `manifest.json` and `praxis.opdb`,
+//! encrypted to the practice's X25519 backup identity. That identity is sealed
+//! under the master key and stored in `keyslots.json`. So a backup can be
+//! restored on a new machine with any user's password or the recovery key,
+//! and with nothing else.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+
+use age::secrecy::ExposeSecret;
+use jiff::Timestamp;
+use jiff::civil::DateTime;
+use jiff::tz::TimeZone;
+use openprax_crypto::{MasterKey, RecoveryKey, open, seal};
+use openprax_domain::UserId;
+use rusqlite::{OpenFlags, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+use crate::attachments::{ContentHash, blob_path, open_blob};
+use crate::audit::{self, Hash};
+use crate::keyslots::KeySlots;
+use crate::store::{backup_conn, integrity_problems, open_keyed};
+use crate::{DataDir, SCHEMA_VERSION, Store, StoreError};
+
+const MAGIC: &[u8; 8] = b"OPRAXBAK";
+const VERSION: u8 = 1;
+const IDENTITY_AAD: &[u8] = b"openprax/backup-identity/v1";
+const EXTENSION: &str = "opbak";
+const MANIFEST: &str = "manifest.json";
+const DATABASE: &str = "praxis.opdb";
+/// Upper bound for the cleartext header (key slots).
+const MAX_HEADER: u32 = 1 << 20;
+
+/// How many backups rotation keeps (spec 9.2).
+pub const KEEP_DAILY: usize = 7;
+pub const KEEP_WEEKLY: usize = 4;
+pub const KEEP_MONTHLY: usize = 12;
+
+fn err(e: impl std::fmt::Display) -> StoreError {
+    StoreError::Backup(e.to_string())
+}
+
+/// Describes what a backup contains. Stored encrypted inside the backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Manifest {
+    pub format: u32,
+    pub created_at: String,
+    pub schema_version: u32,
+    /// Audit chain head at the time of the snapshot (hex).
+    pub chain_head: Option<String>,
+    pub blobs: Vec<ManifestBlob>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManifestBlob {
+    pub sha256: String,
+    pub file_name: String,
+    pub size: u64,
+}
+
+/// How to obtain the master key when reading a backup.
+#[derive(Debug, Clone, Copy)]
+pub enum Unlock<'a> {
+    Password {
+        login: &'a str,
+        password: &'a str,
+    },
+    Recovery(&'a RecoveryKey),
+    /// The key of an already unlocked session (verification, restore test).
+    Key(&'a MasterKey),
+}
+
+impl Unlock<'_> {
+    fn master_key(&self, slots: &KeySlots) -> Result<MasterKey, StoreError> {
+        match self {
+            Unlock::Password { login, password } => Ok(slots.unlock_user(login, password)?.1),
+            Unlock::Recovery(rk) => slots.unlock_recovery(rk),
+            Unlock::Key(k) => Ok((*k).clone()),
+        }
+    }
+}
+
+/// Which blobs to decrypt during verification. All blobs are always checked
+/// for presence.
+#[derive(Debug, Clone, Copy)]
+pub enum BlobCheck<'a> {
+    All,
+    Only(&'a BTreeSet<String>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupReport {
+    pub path: PathBuf,
+    pub chain_head: Option<Hash>,
+    pub blobs_total: usize,
+    pub blobs_copied: usize,
+    /// Findings of the verification after writing. Empty means verified.
+    pub problems: Vec<String>,
+    /// Older backups removed by rotation.
+    pub removed: Vec<PathBuf>,
+}
+
+impl BackupReport {
+    #[must_use]
+    pub fn is_ok(&self) -> bool {
+        self.problems.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifyBackupReport {
+    pub manifest: Manifest,
+    pub problems: Vec<String>,
+}
+
+// --- File naming and rotation ---
+
+fn file_stem(at: Timestamp) -> String {
+    at.to_zoned(TimeZone::UTC)
+        .strftime("openprax-%Y%m%dT%H%M%SZ")
+        .to_string()
+}
+
+/// Parses a backup file name into its creation time and same-second counter
+/// (`openprax-<time>Z` is 1, `openprax-<time>Z-2` is 2, ...).
+fn parse_stem(name: &str) -> Option<(Timestamp, u32)> {
+    let rest = name.strip_prefix("openprax-")?;
+    let dt = DateTime::strptime("%Y%m%dT%H%M%S", rest.get(..15)?).ok()?;
+    let seq = match rest.get(15..)? {
+        "Z" => 1,
+        tail => tail.strip_prefix("Z-")?.parse().ok()?,
+    };
+    Some((dt.to_zoned(TimeZone::UTC).ok()?.timestamp(), seq))
+}
+
+/// Lists the backups in `target`, newest first.
+pub fn list_backups(target: &Path) -> Result<Vec<(Timestamp, PathBuf)>, StoreError> {
+    let mut out: Vec<((Timestamp, u32), PathBuf)> = Vec::new();
+    if !target.exists() {
+        return Ok(Vec::new());
+    }
+    for entry in fs::read_dir(target).map_err(StoreError::io(target))? {
+        let path = entry.map_err(StoreError::io(target))?.path();
+        if path.extension().and_then(|e| e.to_str()) != Some(EXTENSION) {
+            continue;
+        }
+        if let Some(key) = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .and_then(parse_stem)
+        {
+            out.push((key, path));
+        }
+    }
+    // Newest first; the counter orders backups written in the same second.
+    // `select_kept` sorts stably, so this order also decides ties there.
+    out.sort_by_key(|(key, _)| std::cmp::Reverse(*key));
+    Ok(out.into_iter().map(|((ts, _), p)| (ts, p)).collect())
+}
+
+/// Grandfather-father-son selection: the newest backup of each of the last
+/// [`KEEP_DAILY`] days, [`KEEP_WEEKLY`] ISO weeks and [`KEEP_MONTHLY`] months
+/// that have backups. Returns the indices into `stamps` to keep.
+#[must_use]
+pub fn select_kept(stamps: &[Timestamp]) -> BTreeSet<usize> {
+    let mut order: Vec<usize> = (0..stamps.len()).collect();
+    order.sort_by(|&a, &b| stamps[b].cmp(&stamps[a]));
+    let date = |i: usize| stamps[i].to_zoned(TimeZone::UTC).date();
+
+    let mut keep = BTreeSet::new();
+    let mut pick = |key: &dyn Fn(usize) -> (i32, i32, i32), limit: usize| {
+        let mut seen = BTreeSet::new();
+        for &i in &order {
+            if seen.len() == limit {
+                break;
+            }
+            if seen.insert(key(i)) {
+                keep.insert(i);
+            }
+        }
+    };
+    pick(
+        &|i| {
+            let d = date(i);
+            (d.year().into(), d.month().into(), d.day().into())
+        },
+        KEEP_DAILY,
+    );
+    pick(
+        &|i| {
+            let w = date(i).iso_week_date();
+            (w.year().into(), w.week().into(), 0)
+        },
+        KEEP_WEEKLY,
+    );
+    pick(
+        &|i| {
+            let d = date(i);
+            (d.year().into(), d.month().into(), 0)
+        },
+        KEEP_MONTHLY,
+    );
+    keep
+}
+
+/// Deletes backups in `target` that [`select_kept`] does not keep.
+pub fn rotate(target: &Path) -> Result<Vec<PathBuf>, StoreError> {
+    let backups = list_backups(target)?;
+    let stamps: Vec<Timestamp> = backups.iter().map(|(t, _)| *t).collect();
+    let keep = select_kept(&stamps);
+    let mut removed = Vec::new();
+    for (i, (_, path)) in backups.into_iter().enumerate() {
+        if !keep.contains(&i) {
+            fs::remove_file(&path).map_err(StoreError::io(&path))?;
+            removed.push(path);
+        }
+    }
+    Ok(removed)
+}
+
+// --- Reading ---
+
+fn read_header(path: &Path) -> Result<(KeySlots, BufReader<File>), StoreError> {
+    let file = File::open(path).map_err(StoreError::io(path))?;
+    let mut r = BufReader::new(file);
+    let mut magic = [0u8; 9];
+    r.read_exact(&mut magic).map_err(StoreError::io(path))?;
+    if &magic[..8] != MAGIC {
+        return Err(err("keine openPrax-Sicherungsdatei"));
+    }
+    if magic[8] != VERSION {
+        return Err(err(format!("unbekannte Sicherungsversion {}", magic[8])));
+    }
+    let mut len = [0u8; 4];
+    r.read_exact(&mut len).map_err(StoreError::io(path))?;
+    let len = u32::from_be_bytes(len);
+    if len > MAX_HEADER {
+        return Err(err("Kopfdaten zu groß"));
+    }
+    let mut slots = vec![0u8; len as usize];
+    r.read_exact(&mut slots).map_err(StoreError::io(path))?;
+    Ok((KeySlots::from_json(&slots)?, r))
+}
+
+fn unseal_identity(slots: &KeySlots, key: &MasterKey) -> Result<age::x25519::Identity, StoreError> {
+    let sealed = slots
+        .backup_identity
+        .as_ref()
+        .ok_or_else(|| err("kein Sicherungsschlüssel hinterlegt"))?;
+    let plain = open(key.as_bytes(), sealed, IDENTITY_AAD)?;
+    let s = std::str::from_utf8(&plain).map_err(err)?;
+    age::x25519::Identity::from_str(s).map_err(err)
+}
+
+/// Decrypts a backup: extracts the database into `extract_to/praxis.opdb` and
+/// returns the manifest, the master key and the key slots.
+fn open_backup(
+    path: &Path,
+    unlock: Unlock<'_>,
+    extract_to: &Path,
+) -> Result<(Manifest, MasterKey, KeySlots), StoreError> {
+    let (slots, reader) = read_header(path)?;
+    let key = unlock.master_key(&slots)?;
+    let identity = unseal_identity(&slots, &key)?;
+    let decryptor = age::Decryptor::new(reader).map_err(err)?;
+    let plain = decryptor
+        .decrypt(std::iter::once(&identity as &dyn age::Identity))
+        .map_err(err)?;
+    let mut archive = tar::Archive::new(plain);
+    let mut manifest = None;
+    let mut have_db = false;
+    for entry in archive.entries().map_err(err)? {
+        let mut entry = entry.map_err(err)?;
+        let name = entry.path().map_err(err)?.to_string_lossy().into_owned();
+        match name.as_str() {
+            MANIFEST => {
+                let mut s = String::new();
+                entry.read_to_string(&mut s).map_err(err)?;
+                manifest = Some(serde_json::from_str::<Manifest>(&s).map_err(err)?);
+            }
+            DATABASE => {
+                let dest = extract_to.join(DATABASE);
+                let mut out = File::create(&dest).map_err(StoreError::io(&dest))?;
+                io::copy(&mut entry, &mut out).map_err(StoreError::io(&dest))?;
+                out.sync_all().map_err(StoreError::io(&dest))?;
+                have_db = true;
+            }
+            other => return Err(err(format!("unerwarteter Inhalt: {other}"))),
+        }
+    }
+    let manifest = manifest.ok_or_else(|| err("Manifest fehlt"))?;
+    if !have_db {
+        return Err(err("Datenbank fehlt"));
+    }
+    Ok((manifest, key, slots))
+}
+
+/// Reads only the manifest (the first archive entry) of a backup.
+fn read_manifest(path: &Path, key: &MasterKey) -> Result<Manifest, StoreError> {
+    let (slots, reader) = read_header(path)?;
+    let identity = unseal_identity(&slots, key)?;
+    let decryptor = age::Decryptor::new(reader).map_err(err)?;
+    let plain = decryptor
+        .decrypt(std::iter::once(&identity as &dyn age::Identity))
+        .map_err(err)?;
+    let mut archive = tar::Archive::new(plain);
+    let mut entry = archive
+        .entries()
+        .map_err(err)?
+        .next()
+        .ok_or_else(|| err("Manifest fehlt"))?
+        .map_err(err)?;
+    if entry.path().map_err(err)?.to_string_lossy() != MANIFEST {
+        return Err(err("Manifest fehlt"));
+    }
+    let mut s = String::new();
+    entry.read_to_string(&mut s).map_err(err)?;
+    serde_json::from_str(&s).map_err(err)
+}
+
+/// Removes files from the shared `blobs/` folder that no remaining backup
+/// lists, e.g. attachments of records deleted after their retention
+/// (REQ-DS-4). Does nothing if any backup's manifest cannot be read.
+fn prune_blobs(target: &Path, key: &MasterKey) {
+    let Ok(backups) = list_backups(target) else {
+        return;
+    };
+    let mut used = BTreeSet::new();
+    for (_, path) in &backups {
+        match read_manifest(path, key) {
+            Ok(m) => used.extend(m.blobs.into_iter().map(|b| b.file_name)),
+            Err(e) => {
+                tracing::warn!(error = %e, "Sicherung nicht lesbar, Anhänge bleiben");
+                return;
+            }
+        }
+    }
+    let Ok(fanout) = fs::read_dir(target.join("blobs")) else {
+        return;
+    };
+    for dir in fanout.flatten() {
+        let Ok(files) = fs::read_dir(dir.path()) else {
+            continue;
+        };
+        for f in files.flatten() {
+            let name = f.file_name().to_string_lossy().into_owned();
+            if !used.contains(&name) {
+                let _ = fs::remove_file(f.path());
+            }
+        }
+    }
+}
+
+fn blobs_dir(backup: &Path) -> PathBuf {
+    backup.parent().unwrap_or(Path::new(".")).join("blobs")
+}
+
+/// Fully checks a backup: decrypts it, runs the database integrity check and
+/// the audit chain verification, compares the chain head with the manifest
+/// and checks the attachment blobs.
+pub fn verify_backup(
+    path: &Path,
+    unlock: Unlock<'_>,
+    blobs: BlobCheck<'_>,
+) -> Result<VerifyBackupReport, StoreError> {
+    let tmp = tempfile::tempdir().map_err(StoreError::io(std::env::temp_dir()))?;
+    let (manifest, key, _) = open_backup(path, unlock, tmp.path())?;
+    let conn = open_keyed(
+        &tmp.path().join(DATABASE),
+        &key,
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    let mut problems = integrity_problems(&conn);
+    let report = audit::verify(&conn, None)?;
+    problems.extend(report.problems.iter().map(ToString::to_string));
+    if report.head.map(hex::encode) != manifest.chain_head {
+        problems.push("Kettenkopf der Sicherung stimmt nicht mit dem Manifest überein".into());
+    }
+    let dir = blobs_dir(path);
+    for b in &manifest.blobs {
+        let p = blob_path(&dir, &b.file_name);
+        let decrypt = match blobs {
+            BlobCheck::All => true,
+            BlobCheck::Only(set) => set.contains(&b.file_name),
+        };
+        if !p.exists() {
+            problems.push(format!("Anhang {} fehlt in der Sicherung", b.sha256));
+        } else if decrypt {
+            let wrapped: Option<Vec<u8>> = conn
+                .query_row(
+                    "SELECT wrapped_key FROM blob WHERE sha256 = ?1",
+                    [&b.sha256],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let ok = match (wrapped, ContentHash::parse(&b.sha256), fs::read(&p)) {
+                (Some(w), Ok(sha), Ok(sealed)) => open_blob(&key, &w, &sha, &sealed).is_ok(),
+                _ => false,
+            };
+            if !ok {
+                problems.push(format!(
+                    "Anhang {} in der Sicherung ist beschädigt",
+                    b.sha256
+                ));
+            }
+        }
+    }
+    drop(conn);
+    Ok(VerifyBackupReport { manifest, problems })
+}
+
+/// Restores a backup into a new, empty data directory and verifies the result.
+/// Returns the opened store and the verification findings.
+pub fn restore(
+    path: &Path,
+    unlock: Unlock<'_>,
+    target: &DataDir,
+) -> Result<(Store, Vec<String>), StoreError> {
+    if target.exists() || target.keyslots().exists() {
+        return Err(StoreError::AlreadyExists(target.root().to_owned()));
+    }
+    target.create_layout()?;
+    let (manifest, key, slots) = open_backup(path, unlock, target.root())?;
+    slots.save(&target.keyslots())?;
+    let src = blobs_dir(path);
+    let mut problems = Vec::new();
+    for b in &manifest.blobs {
+        let from = blob_path(&src, &b.file_name);
+        let to = blob_path(&target.attachments(), &b.file_name);
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
+        }
+        if let Err(e) = fs::copy(&from, &to) {
+            problems.push(format!("Anhang {}: {e}", b.sha256));
+        }
+    }
+    let store = Store::open(target, &key)?;
+    problems.extend(store.integrity_check()?);
+    let report = store.verify_chain(None)?;
+    problems.extend(report.problems.iter().map(ToString::to_string));
+    if report.head.map(hex::encode) != manifest.chain_head {
+        problems.push("Kettenkopf stimmt nicht mit dem Manifest überein".into());
+    }
+    problems.extend(store.verify_blobs()?);
+    Ok((store, problems))
+}
+
+// --- Writing ---
+
+impl Store {
+    /// The practice's backup identity, created on first use.
+    fn backup_identity(
+        &mut self,
+        actor: Option<UserId>,
+    ) -> Result<age::x25519::Identity, StoreError> {
+        let mut slots = self.key_slots()?;
+        if slots.backup_identity.is_some() {
+            return unseal_identity(&slots, self.master_key());
+        }
+        let identity = age::x25519::Identity::generate();
+        let secret = identity.to_string();
+        slots.backup_identity = Some(seal(
+            self.master_key().as_bytes(),
+            secret.expose_secret().as_bytes(),
+            IDENTITY_AAD,
+        ));
+        self.save_key_slots(&slots)?;
+        self.write(actor, |tx| {
+            audit::record_system(
+                tx,
+                actor,
+                "key_slot",
+                "backup_identity",
+                identity.to_public().to_string().as_bytes(),
+            )?;
+            Ok(())
+        })?;
+        Ok(identity)
+    }
+
+    /// Writes an encrypted backup into `target`, verifies it, and rotates old
+    /// backups (only if verification passed).
+    pub fn backup(
+        &mut self,
+        actor: Option<UserId>,
+        target: &Path,
+    ) -> Result<BackupReport, StoreError> {
+        fs::create_dir_all(target).map_err(StoreError::io(target))?;
+        let identity = self.backup_identity(actor)?;
+        let now = Timestamp::now();
+        let mut path = target.join(format!("{}.{EXTENSION}", file_stem(now)));
+        for n in 2.. {
+            if !path.exists() {
+                break;
+            }
+            path = target.join(format!("{}-{n}.{EXTENSION}", file_stem(now)));
+        }
+
+        let tmp = tempfile::tempdir_in(target).map_err(StoreError::io(target))?;
+        let db = tmp.path().join(DATABASE);
+        backup_conn(self.conn(), self.master_key(), &db)?;
+        let chain_head = self.chain_head()?;
+
+        // Copy new blobs (immutable, already sealed).
+        let blobs = self.blobs()?;
+        let dest_blobs = target.join("blobs");
+        let mut copied = BTreeSet::new();
+        for b in &blobs {
+            let to = blob_path(&dest_blobs, &b.file_name);
+            if to.exists() {
+                continue;
+            }
+            let from = blob_path(&self.data_dir().attachments(), &b.file_name);
+            let data = fs::read(&from).map_err(StoreError::io(&from))?;
+            crate::attachments::write_atomic(&to, &data)?;
+            copied.insert(b.file_name.clone());
+        }
+
+        let manifest = Manifest {
+            format: 1,
+            created_at: now.to_string(),
+            schema_version: SCHEMA_VERSION,
+            chain_head: chain_head.map(hex::encode),
+            blobs: blobs
+                .iter()
+                .map(|b| ManifestBlob {
+                    sha256: b.sha256.as_str().to_owned(),
+                    file_name: b.file_name.clone(),
+                    size: b.size,
+                })
+                .collect(),
+        };
+        let manifest_json = serde_json::to_vec_pretty(&manifest).map_err(err)?;
+        let slots_json = fs::read(self.data_dir().keyslots())
+            .map_err(StoreError::io(self.data_dir().keyslots()))?;
+
+        let part = path.with_extension(format!("{EXTENSION}.part"));
+        write_container(
+            &part,
+            &slots_json,
+            &identity.to_public(),
+            &manifest_json,
+            &db,
+        )?;
+        fs::rename(&part, &path).map_err(StoreError::io(&path))?;
+        drop(tmp);
+
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.write(actor, |tx| {
+            audit::record_system(tx, actor, "backup", &name, &manifest_json)?;
+            Ok(())
+        })?;
+
+        let problems = verify_backup(
+            &path,
+            Unlock::Key(self.master_key()),
+            BlobCheck::Only(&copied),
+        )?
+        .problems;
+        let removed = if problems.is_empty() {
+            let removed = rotate(target)?;
+            prune_blobs(target, self.master_key());
+            removed
+        } else {
+            Vec::new()
+        };
+        tracing::info!(ok = problems.is_empty(), "Sicherung geschrieben");
+        Ok(BackupReport {
+            path,
+            chain_head,
+            blobs_total: blobs.len(),
+            blobs_copied: copied.len(),
+            problems,
+            removed,
+        })
+    }
+
+    /// Restores the newest backup in `target` into a temporary directory and
+    /// verifies it („Wiederherstellung testen“). Records the result.
+    pub fn test_restore(
+        &mut self,
+        actor: Option<UserId>,
+        backup: &Path,
+    ) -> Result<Vec<String>, StoreError> {
+        let tmp = tempfile::tempdir().map_err(StoreError::io(std::env::temp_dir()))?;
+        let dir = DataDir::new(tmp.path().join("restore"));
+        let problems = match restore(backup, Unlock::Key(self.master_key()), &dir) {
+            Ok((store, problems)) => {
+                drop(store);
+                problems
+            }
+            Err(e) => vec![e.to_string()],
+        };
+        let outcome = if problems.is_empty() { "ok" } else { "failed" };
+        self.write(actor, |tx| {
+            audit::record_system(
+                tx,
+                actor,
+                "restore_test",
+                outcome,
+                problems.join("\n").as_bytes(),
+            )?;
+            Ok(())
+        })?;
+        Ok(problems)
+    }
+
+    /// Time of the last successful backup and of the last successful restore test.
+    pub fn backup_status(&self) -> Result<(Option<Timestamp>, Option<Timestamp>), StoreError> {
+        let last = |sql: &str| -> Result<Option<Timestamp>, StoreError> {
+            let at: Option<String> = self.conn().query_row(sql, [], |r| r.get(0))?;
+            Ok(at.and_then(|s| s.parse().ok()))
+        };
+        Ok((
+            last("SELECT max(at) FROM audit_event WHERE tbl = 'backup'")?,
+            last("SELECT max(at) FROM audit_event WHERE tbl = 'restore_test' AND row_id = 'ok'")?,
+        ))
+    }
+}
+
+fn write_container(
+    path: &Path,
+    slots_json: &[u8],
+    recipient: &age::x25519::Recipient,
+    manifest_json: &[u8],
+    db: &Path,
+) -> Result<(), StoreError> {
+    let file = File::create(path).map_err(StoreError::io(path))?;
+    let mut w = BufWriter::new(file);
+    let len = u32::try_from(slots_json.len()).map_err(err)?;
+    w.write_all(MAGIC).map_err(StoreError::io(path))?;
+    w.write_all(&[VERSION]).map_err(StoreError::io(path))?;
+    w.write_all(&len.to_be_bytes())
+        .map_err(StoreError::io(path))?;
+    w.write_all(slots_json).map_err(StoreError::io(path))?;
+
+    let encryptor =
+        age::Encryptor::with_recipients(std::iter::once(recipient as &dyn age::Recipient))
+            .map_err(err)?;
+    let enc = encryptor.wrap_output(w).map_err(StoreError::io(path))?;
+    let mut tar = tar::Builder::new(enc);
+    let mut header = tar::Header::new_gnu();
+    header.set_size(manifest_json.len() as u64);
+    header.set_mode(0o600);
+    header.set_cksum();
+    tar.append_data(&mut header, MANIFEST, manifest_json)
+        .map_err(StoreError::io(path))?;
+    tar.append_path_with_name(db, DATABASE)
+        .map_err(StoreError::io(path))?;
+    let enc = tar.into_inner().map_err(StoreError::io(path))?;
+    let w = enc.finish().map_err(StoreError::io(path))?;
+    let file = w
+        .into_inner()
+        .map_err(|e| StoreError::io(path)(e.into_error()))?;
+    file.sync_all().map_err(StoreError::io(path))
+}
+
+/// Groups backups by day for display, newest first.
+#[must_use]
+pub fn by_day(backups: &[(Timestamp, PathBuf)]) -> BTreeMap<jiff::civil::Date, usize> {
+    let mut m = BTreeMap::new();
+    for (t, _) in backups {
+        *m.entry(t.to_zoned(TimeZone::UTC).date()).or_insert(0) += 1;
+    }
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ts(s: &str) -> Timestamp {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn stem_round_trip() {
+        let t = ts("2026-11-04T15:30:12Z");
+        assert_eq!(file_stem(t), "openprax-20261104T153012Z");
+        assert_eq!(parse_stem("openprax-20261104T153012Z"), Some((t, 1)));
+        assert_eq!(parse_stem("openprax-20261104T153012Z-2"), Some((t, 2)));
+        assert_eq!(parse_stem("openprax-20261104T153012Z-10"), Some((t, 10)));
+        assert_eq!(parse_stem("openprax-20261104T153012Zx"), None);
+        assert_eq!(parse_stem("other-20261104T153012Z"), None);
+    }
+
+    #[test]
+    fn rotation_keeps_7_daily_4_weekly_12_monthly() {
+        // Two backups a day for 400 days.
+        let start = ts("2025-10-01T08:00:00Z");
+        let mut stamps = Vec::new();
+        for day in 0..400i64 {
+            for hour in [0i64, 9] {
+                stamps.push(start + jiff::SignedDuration::from_hours(day * 24 + hour));
+            }
+        }
+        let keep = select_kept(&stamps);
+        let newest = stamps.len() - 1;
+        assert!(keep.contains(&newest));
+        assert!(
+            !keep.contains(&(newest - 1)),
+            "older backup of the same day is dropped"
+        );
+        // 7 daily + 4 weekly + 12 monthly, minus overlaps: at most 23, at least 12.
+        assert!((12..=23).contains(&keep.len()), "{}", keep.len());
+        let kept: Vec<_> = keep.iter().map(|&i| stamps[i]).collect();
+        let oldest = kept.iter().min().unwrap();
+        assert!(*oldest < stamps[newest] - jiff::SignedDuration::from_hours(24 * 300));
+    }
+
+    #[test]
+    fn rotation_keeps_everything_when_few() {
+        let stamps = vec![
+            ts("2026-11-01T10:00:00Z"),
+            ts("2026-11-02T10:00:00Z"),
+            ts("2026-11-03T10:00:00Z"),
+        ];
+        assert_eq!(select_kept(&stamps).len(), 3);
+    }
+}

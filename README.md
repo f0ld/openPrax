@@ -1,1 +1,98 @@
 # openPrax
+
+Freie Praxisverwaltung für Heilpraktiker — lokal, verschlüsselt, quelloffen (GPL-3.0-or-later).
+
+> **Status: frühe Entwicklung (0.0.x).** Noch nicht für echte Patientendaten geeignet.
+> Versionen vor 0.2 sind ausdrücklich nur für synthetische Testdaten gedacht.
+
+## Zweckbestimmung (intended purpose)
+
+openPrax dient ausschließlich der **Verwaltung, Dokumentation und Abrechnung** in
+Heilpraktikerpraxen. Die Software berechnet oder schlägt keine Diagnosen, Dosierungen,
+Wechselwirkungen oder Therapien vor und ist kein Medizinprodukt im Sinne der
+Verordnung (EU) 2017/745 (REQ-MDR-1, REQ-MDR-2).
+
+openPrax is free practice-management software for German Heilpraktiker. It is
+intended for administration, documentation and billing only. It does not compute
+or suggest diagnoses, doses, interactions or therapies and is not a medical device
+under EU MDR 2017/745.
+
+## Principles
+
+1. **Local-first and private by default.** All data stays in one encrypted file on the practice computer. No cloud, no telemetry.
+2. **Compliance built in.** Retention, tamper-evident history and GoBD numbering are enforced by the data layer.
+3. **Fast and keyboard-driven.**
+4. **German first.** UI and documents are German; code and issues are English.
+5. **Your data is yours.** Open formats, full export, documented schema.
+
+The full specification and roadmap is in
+[`openPrax — Technical Specification & Development Roadmap.md`](openPrax%20—%20Technical%20Specification%20&%20Development%20Roadmap.md).
+
+## Download
+
+Unsigned alpha builds for Windows, macOS and Linux are attached to the
+GitHub releases. Start with the German quick-start guide
+[`docs/schnellstart.md`](docs/schnellstart.md) and read the known issues in
+[`docs/bekannte-probleme.md`](docs/bekannte-probleme.md). Test data only.
+
+A release is made by pushing a tag `v<version>`: the `Release` workflow tests
+and builds all three platforms and creates a draft release for review.
+
+## Building
+
+Requires Rust 1.89 or newer and a C compiler. Development builds link the system
+OpenSSL (`libcrypto`) for SQLCipher; on Fedora install `openssl-devel`, on Debian/Ubuntu
+`libssl-dev`. Release builds can compile OpenSSL from source instead:
+`cargo build --release --features openprax-store/vendored-openssl` (needs Perl with
+`FindBin` and `IPC::Cmd`).
+
+```sh
+cargo test --workspace
+cargo run -p openprax-ui            # the desktop app (binary: openprax)
+cargo run -p openprax-cli -- --help
+```
+
+To try the app without touching your real settings, point it at a throwaway
+config: `OPENPRAX_CONFIG=/tmp/op/config.json cargo run -p openprax-ui`. The
+`demo` feature walks through every screen and saves PNG snapshots:
+`OPENPRAX_CONFIG=/tmp/op/config.json OPENPRAX_DEMO_DIR=/tmp/op cargo run -p openprax-ui --features demo`.
+
+### Try the admin CLI
+
+```sh
+export OPENPRAX_DIR=/tmp/praxis-demo
+cargo run -p openprax-cli -- init --praxis "Naturheilpraxis Demo" --inhaber "Erika Mustermann" --login erika
+cargo run -p openprax-cli -- verify --login erika
+cargo run -p openprax-cli -- user-add --login erika --neu tom --name "Tom Beispiel" --rolle Therapeut
+cargo run -p openprax-cli -- backup --login erika --ziel /media/usb/praxis-sicherung
+cargo run -p openprax-cli -- restore-test --login erika
+cargo run -p openprax-cli -- restore /media/usb/praxis-sicherung/openprax-…Z.opbak --nach /tmp/praxis-neu --login erika
+```
+
+## Workspace
+
+| Crate | Responsibility |
+| --- | --- |
+| `openprax-domain` | Entities, value objects, retention and permission rules. No I/O. |
+| `openprax-crypto` | Master key, Argon2id key wrapping, recovery key, blob sealing |
+| `openprax-store` | SQLCipher database, migrations, audit hash chain, key slots |
+| `openprax-docs` | PDF rendering with Typst: Karteikarte, Notfallschlüssel |
+| `openprax-catalogs` | ICD-10-GM import (ClaML, CSV); GebüH in Phase 3 |
+| `openprax-app` | Use cases, session, permissions |
+| `openprax-ui` | Desktop UI (Slint, ADR-001) |
+| `openprax-cli` | Admin CLI: init, verify, backup, migrate |
+| `xtask` | Build and developer tooling |
+
+The patient export (Art. 15/20 DSGVO) is a ZIP with `patient.json`; its
+format is published as JSON Schema in
+[`schema/patient-export-v1.json`](schema/patient-export-v1.json) so other
+software can read it.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
+
+## Licence
+
+GPL-3.0-or-later. See [LICENSE](LICENSE). openPrax comes with no warranty.
+openPrax is independent and not affiliated with any other practice-software vendor.

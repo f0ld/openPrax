@@ -1,0 +1,504 @@
+//! Behandlungsende, Sperrung and deletion on the card; the Aufbewahrung page
+//! with the yearly review, blocked records and the deletion log (P2-18, P2-19).
+
+use openprax_app::{
+    AppError, BlockedItem, DeletionLogEntry, RetentionInfo, ReviewItem, Session, today,
+};
+use openprax_domain::retention::RetentionState;
+use openprax_domain::search::parse_german_date;
+use openprax_domain::{PatientId, Permission};
+use slint::{ComponentHandle, ModelRc, VecModel};
+
+use crate::{AppWindow, Phase, Records, ReviewRow, patients_ui, with_app};
+
+#[derive(Default)]
+pub struct RecordsState {
+    review: Vec<ReviewItem>,
+    blocked: Vec<BlockedItem>,
+    /// Blocked record waiting for the reason to open it.
+    pending_open: Option<PatientId>,
+}
+
+fn with_session<R>(f: impl FnOnce(&mut Session, &mut RecordsState) -> R) -> Option<R> {
+    with_app(|app| match &mut app.phase {
+        Phase::Unlocked(s) => Some(f(s, &mut app.records)),
+        _ => None,
+    })
+}
+
+fn german(d: jiff::civil::Date) -> String {
+    d.strftime("%d.%m.%Y").to_string()
+}
+
+pub fn wire(ui: &AppWindow) {
+    let r = ui.global::<Records>();
+    let w = ui.as_weak();
+    r.on_close_treatment(move || close(&w.unwrap()));
+    let w = ui.as_weak();
+    r.on_reopen(move || set_end(&w.unwrap(), None));
+    let w = ui.as_weak();
+    r.on_load_review(move || load_review(&w.unwrap()));
+    let w = ui.as_weak();
+    r.on_review_open(move |i| review_open(&w.unwrap(), i));
+    let w = ui.as_weak();
+    r.on_blocked_open(move |i| blocked_open(&w.unwrap(), i));
+    let w = ui.as_weak();
+    r.on_confirm_open(move || confirm_open(&w.unwrap()));
+    let w = ui.as_weak();
+    r.on_block(move || block(&w.unwrap(), true));
+    let w = ui.as_weak();
+    r.on_unblock(move || block(&w.unwrap(), false));
+    let w = ui.as_weak();
+    r.on_delete_record(move || delete(&w.unwrap()));
+    let w = ui.as_weak();
+    r.on_pdf_prepare(move |zip| pdf_prepare(&w.unwrap(), zip));
+    let w = ui.as_weak();
+    r.on_pdf_save(move || pdf_save(&w.unwrap()));
+    let w = ui.as_weak();
+    r.on_pdf_show(move || {
+        let ui = w.unwrap();
+        let r = ui.global::<Records>();
+        if let Err(e) = crate::open_with_system(std::path::Path::new(&r.get_pdf_saved())) {
+            r.set_pdf_status(e.into());
+        }
+    });
+}
+
+/// After unlock: permissions and the yearly reminder.
+pub fn on_unlocked(ui: &AppWindow, s: &Session) {
+    let r = ui.global::<Records>();
+    r.set_can_review(s.user().role.allows(Permission::DeleteRecords));
+    r.set_review_due(s.retention_review_due(today()).unwrap_or(false));
+}
+
+/// Re-checks whether the yearly review reminder is shown.
+pub fn refresh_due(ui: &AppWindow) {
+    let due = with_session(|s, _| s.retention_review_due(today()).unwrap_or(false));
+    if let Some(due) = due {
+        ui.global::<Records>().set_review_due(due);
+    }
+}
+
+/// Status line and info for a record's retention state.
+pub fn describe(info: &RetentionInfo, today: jiff::civil::Date) -> (String, String) {
+    let until = info
+        .retain_until
+        .map(|d| format!("Aufzubewahren bis {}.", german(d)))
+        .unwrap_or_default();
+    let end = info.treatment_end.map(german).unwrap_or_default();
+    match info.state(today) {
+        RetentionState::Aktiv => ("In Behandlung".into(), String::new()),
+        RetentionState::Abgeschlossen => (format!("Abgeschlossen am {end}"), until),
+        RetentionState::Gesperrt if info.treatment_end.is_some() => {
+            (format!("Gesperrt · abgeschlossen am {end}"), until)
+        }
+        RetentionState::Gesperrt => ("Gesperrt".into(), String::new()),
+        RetentionState::Loeschbar => (
+            format!(
+                "{}Abgeschlossen am {end} · Frist abgelaufen",
+                if info.blocked { "Gesperrt · " } else { "" }
+            ),
+            format!(
+                "Aufbewahrungsfrist endete am {}. Die Akte steht auf der Prüfliste.",
+                info.retain_until.map(german).unwrap_or_default()
+            ),
+        ),
+        RetentionState::Geloescht => ("Gelöscht".into(), String::new()),
+    }
+}
+
+/// Loads the panel for the open card.
+pub fn refresh(ui: &AppWindow) {
+    let Some(patient) = patients_ui::current_patient() else {
+        return;
+    };
+    let result = with_session(|s, _| {
+        let role = s.user().role;
+        s.retention(patient).map(|i| {
+            (
+                i,
+                role.allows(Permission::WriteClinical),
+                role.allows(Permission::BlockRecords),
+                role.allows(Permission::DeleteRecords),
+                role.allows(Permission::ExportRecords) && role.allows(Permission::ReadClinical),
+            )
+        })
+    });
+    let r = ui.global::<Records>();
+    match result {
+        Some(Ok((info, can_close, can_block, can_delete, can_print))) => {
+            let day = today();
+            let (status, text) = describe(&info, day);
+            r.set_status(status.into());
+            r.set_info(text.into());
+            r.set_closed(info.treatment_end.is_some());
+            r.set_can_close(can_close && (!info.blocked || can_block));
+            r.set_blocked(info.blocked);
+            r.set_can_block(can_block);
+            r.set_deletable(can_delete && info.state(day).may_delete());
+            r.set_can_print(can_print);
+            let p = ui.global::<crate::Patients>();
+            r.set_delete_text(
+                format!(
+                    "{} ({}) wird mit allen Einträgen, Diagnosen, Anhängen und Einwilligungen \
+                     endgültig gelöscht. Übrig bleiben nur Patientennummer, Löschdatum und Ihr \
+                     Name im Löschprotokoll. In vorhandenen Datensicherungen bleibt die Akte \
+                     enthalten, bis diese turnusgemäß ersetzt werden (spätestens nach etwa \
+                     einem Jahr).",
+                    p.get_card_name(),
+                    p.get_card_facts()
+                )
+                .into(),
+            );
+        }
+        Some(Err(e)) => r.set_error(e.to_string().into()),
+        None => {}
+    }
+}
+
+/// Resets the card panel (opening another card, lock).
+pub fn clear(ui: &AppWindow) {
+    let r = ui.global::<Records>();
+    r.set_status("".into());
+    r.set_info("".into());
+    r.set_closed(false);
+    r.set_can_close(false);
+    r.set_closing(false);
+    r.set_end_date(german(today()).into());
+    r.set_error("".into());
+    r.set_blocked(false);
+    r.set_can_block(false);
+    r.set_blocking(false);
+    r.set_block_reason("".into());
+    r.set_deletable(false);
+    r.set_delete_confirm(false);
+    r.set_delete_text("".into());
+    r.set_can_print(false);
+    r.set_pdf_open(false);
+    r.set_pdf_path("".into());
+    r.set_pdf_status("".into());
+    r.set_pdf_saved("".into());
+}
+
+/// Forgets everything (lock).
+pub fn reset(ui: &AppWindow) {
+    clear(ui);
+    with_app(|app| app.records = RecordsState::default());
+    let r = ui.global::<Records>();
+    r.set_can_review(false);
+    r.set_review_due(false);
+    r.set_review_rows(ModelRc::default());
+    r.set_review_status("".into());
+    r.set_blocked_rows(ModelRc::default());
+    r.set_deletion_rows(ModelRc::default());
+    r.set_page_message("".into());
+    r.set_open_for("".into());
+    r.set_open_reason("".into());
+    r.set_open_error("".into());
+}
+
+fn close(ui: &AppWindow) {
+    let r = ui.global::<Records>();
+    match parse_german_date(&r.get_end_date()) {
+        Some(d) => set_end(ui, Some(d)),
+        None => r.set_error("Bitte das Datum als TT.MM.JJJJ eingeben.".into()),
+    }
+}
+
+fn set_end(ui: &AppWindow, end: Option<jiff::civil::Date>) {
+    let Some(patient) = patients_ui::current_patient() else {
+        return;
+    };
+    let result = with_session(|s, _| s.set_treatment_end(patient, end));
+    let r = ui.global::<Records>();
+    match result {
+        Some(Ok(_)) => {
+            clear(ui);
+            refresh(ui);
+            refresh_due(ui);
+        }
+        Some(Err(e)) => r.set_error(e.to_string().into()),
+        None => {}
+    }
+}
+
+/// Suggests `Dokumente/Karteikarte-Nr-<no>-<date>.pdf` (or
+/// `Datenauskunft-…zip`): the patient number, not the name, so the file name
+/// itself reveals nothing.
+fn pdf_prepare(ui: &AppWindow, zip: bool) {
+    let Some(no) = patients_ui::current_patient_no() else {
+        return;
+    };
+    let dir = directories::UserDirs::new()
+        .and_then(|u| u.document_dir().map(std::path::Path::to_path_buf))
+        .unwrap_or_default();
+    let (stem, ext) = if zip {
+        ("Datenauskunft", "zip")
+    } else {
+        ("Karteikarte", "pdf")
+    };
+    let name = format!(
+        "{stem}-Nr-{no}-{}.{ext}",
+        jiff::Zoned::now().strftime("%Y-%m-%d")
+    );
+    let r = ui.global::<Records>();
+    r.set_pdf_path(dir.join(name).to_string_lossy().into_owned().into());
+    r.set_pdf_status("".into());
+    r.set_pdf_saved("".into());
+    r.set_pdf_zip(zip);
+    r.set_pdf_open(true);
+}
+
+fn pdf_save(ui: &AppWindow) {
+    let Some(patient) = patients_ui::current_patient() else {
+        return;
+    };
+    let r = ui.global::<Records>();
+    let dest = r.get_pdf_path().trim().to_owned();
+    if dest.is_empty() {
+        return r.set_pdf_status("Bitte eine Zieldatei angeben.".into());
+    }
+    let zip = r.get_pdf_zip();
+    let result = with_session(|s, _| {
+        let path = std::path::Path::new(&dest);
+        if zip {
+            s.export_patient(patient, path)
+        } else {
+            s.save_card_pdf(patient, path)
+        }
+    });
+    match result {
+        Some(Ok(())) => {
+            r.set_pdf_open(false);
+            r.set_pdf_status(format!("Gespeichert: {dest}").into());
+            r.set_pdf_saved(dest.into());
+        }
+        Some(Err(e)) => r.set_pdf_status(e.to_string().into()),
+        None => {}
+    }
+}
+
+fn block(ui: &AppWindow, blocked: bool) {
+    let Some(patient) = patients_ui::current_patient() else {
+        return;
+    };
+    let r = ui.global::<Records>();
+    let reason = r.get_block_reason().trim().to_owned();
+    let result = with_session(|s, _| s.set_blocked(patient, blocked, &reason));
+    match result {
+        Some(Ok(())) => {
+            clear(ui);
+            refresh(ui);
+            crate::consents_ui::refresh(ui);
+        }
+        Some(Err(e)) => r.set_error(e.to_string().into()),
+        None => {}
+    }
+}
+
+fn delete(ui: &AppWindow) {
+    let Some(patient) = patients_ui::current_patient() else {
+        return;
+    };
+    let result = with_session(|s, _| s.delete_record(patient, today()));
+    let r = ui.global::<Records>();
+    match result {
+        Some(Ok(report)) => {
+            patients_ui::forget_card(ui);
+            clear(ui);
+            crate::consents_ui::clear(ui);
+            load_review(ui);
+            refresh_due(ui);
+            r.set_page_message(
+                format!(
+                    "Akte Nr. {} gelöscht ({} Einträge, {} Anhänge).",
+                    report.patient_no, report.entries, report.attachments
+                )
+                .into(),
+            );
+        }
+        Some(Err(e)) => {
+            r.set_delete_confirm(false);
+            r.set_error(e.to_string().into());
+        }
+        None => {}
+    }
+}
+
+fn load_review(ui: &AppWindow) {
+    let day = today();
+    let result = with_session(|s, state| {
+        state.review = s.retention_review(day)?;
+        state.blocked = s.blocked_records()?;
+        state.pending_open = None;
+        Ok::<_, AppError>((
+            state.review.iter().map(review_row).collect::<Vec<_>>(),
+            state.blocked.iter().map(blocked_row).collect::<Vec<_>>(),
+            s.deletion_log()?
+                .iter()
+                .map(deletion_row)
+                .collect::<Vec<_>>(),
+        ))
+    });
+    let r = ui.global::<Records>();
+    r.set_page_message("".into());
+    r.set_open_for("".into());
+    r.set_open_reason("".into());
+    r.set_open_error("".into());
+    match result {
+        Some(Ok((rows, blocked, deleted))) => {
+            r.set_review_status(
+                match rows.len() {
+                    0 => "Keine Akte mit abgelaufener Frist.".to_owned(),
+                    1 => "1 Akte mit abgelaufener Frist.".to_owned(),
+                    n => format!("{n} Akten mit abgelaufener Frist."),
+                }
+                .into(),
+            );
+            r.set_review_rows(ModelRc::new(VecModel::from(rows)));
+            r.set_blocked_rows(ModelRc::new(VecModel::from(blocked)));
+            r.set_deletion_rows(ModelRc::new(VecModel::from(deleted)));
+            r.set_review_due(false);
+        }
+        Some(Err(e)) => r.set_review_status(e.to_string().into()),
+        None => return,
+    }
+    ui.set_page("retention".into());
+}
+
+fn review_row(i: &ReviewItem) -> ReviewRow {
+    ReviewRow {
+        name: i.display_name.clone().into(),
+        info: format!(
+            "Nr. {} · geb. {} · Behandlungsende {} · Frist bis {}",
+            i.patient_no,
+            german(i.birth_date),
+            german(i.treatment_end),
+            german(i.retain_until)
+        )
+        .into(),
+        blocked: i.blocked,
+    }
+}
+
+fn blocked_row(i: &BlockedItem) -> ReviewRow {
+    ReviewRow {
+        name: i.display_name.clone().into(),
+        info: format!(
+            "Nr. {} · geb. {} · Grund: {}",
+            i.patient_no,
+            german(i.birth_date),
+            i.reason
+        )
+        .into(),
+        blocked: false,
+    }
+}
+
+fn deletion_row(e: &DeletionLogEntry) -> ReviewRow {
+    let at = e.deleted_at.parse::<jiff::Timestamp>().map_or_else(
+        |_| e.deleted_at.clone(),
+        |t| {
+            t.to_zoned(jiff::tz::TimeZone::system())
+                .strftime("%d.%m.%Y, %H:%M Uhr")
+                .to_string()
+        },
+    );
+    ReviewRow {
+        name: format!("Patient Nr. {}", e.patient_no).into(),
+        info: format!(
+            "gelöscht am {at} von {} · Frist lief bis {}",
+            e.deleted_by,
+            german(e.retain_until)
+        )
+        .into(),
+        blocked: false,
+    }
+}
+
+/// Opens a record from the review list; a blocked one asks for a reason.
+fn review_open(ui: &AppWindow, i: i32) {
+    let item = with_app(|app| {
+        usize::try_from(i)
+            .ok()
+            .and_then(|i| app.records.review.get(i))
+            .map(|r| (r.patient_id, r.blocked, r.display_name.clone()))
+    });
+    match item {
+        Some((id, true, name)) => ask_reason(ui, id, &name),
+        Some((id, false, _)) => patients_ui::open_patient(ui, id),
+        None => {}
+    }
+}
+
+fn blocked_open(ui: &AppWindow, i: i32) {
+    let item = with_app(|app| {
+        usize::try_from(i)
+            .ok()
+            .and_then(|i| app.records.blocked.get(i))
+            .map(|r| (r.patient_id, r.display_name.clone()))
+    });
+    if let Some((id, name)) = item {
+        ask_reason(ui, id, &name);
+    }
+}
+
+fn ask_reason(ui: &AppWindow, id: PatientId, name: &str) {
+    with_app(|app| app.records.pending_open = Some(id));
+    let r = ui.global::<Records>();
+    r.set_open_for(name.into());
+    r.set_open_reason("".into());
+    r.set_open_error("".into());
+}
+
+fn confirm_open(ui: &AppWindow) {
+    let r = ui.global::<Records>();
+    let reason = r.get_open_reason().trim().to_owned();
+    if reason.is_empty() {
+        r.set_open_error("Bitte einen Grund angeben.".into());
+        return;
+    }
+    let Some(id) = with_app(|app| app.records.pending_open) else {
+        return;
+    };
+    if let Some(e) = patients_ui::open_blocked(ui, id, &reason) {
+        r.set_open_error(e.into());
+    } else {
+        with_app(|app| app.records.pending_open = None);
+        r.set_open_for("".into());
+        r.set_open_reason("".into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::civil::date;
+
+    use super::*;
+
+    #[test]
+    fn status_texts() {
+        let mut info = RetentionInfo {
+            treatment_end: None,
+            retain_until: None,
+            blocked: false,
+            blocked_reason: String::new(),
+            deleted_at: None,
+        };
+        assert_eq!(describe(&info, date(2026, 1, 1)).0, "In Behandlung");
+        info.treatment_end = Some(date(2020, 5, 31));
+        info.retain_until = Some(date(2030, 5, 31));
+        assert_eq!(
+            describe(&info, date(2026, 1, 1)),
+            (
+                "Abgeschlossen am 31.05.2020".to_owned(),
+                "Aufzubewahren bis 31.05.2030.".to_owned()
+            )
+        );
+        assert!(
+            describe(&info, date(2030, 6, 1))
+                .0
+                .contains("Frist abgelaufen")
+        );
+    }
+}

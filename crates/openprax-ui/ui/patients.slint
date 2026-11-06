@@ -1,0 +1,609 @@
+import { Button, LineEdit, ListView, ComboBox, TextEdit, ScrollView, Palette } from "std-widgets.slint";
+import { Field, Heading, Hint, ErrorText, Pressable } from "widgets.slint";
+import { Dx, DiagnosisPanel } from "diagnosis.slint";
+import { ConsentPanel } from "consents.slint";
+import { TreatmentPanel, PrintPanel, Records } from "records.slint";
+
+export struct PatientRow {
+    id: string,
+    no: string,
+    name: string,
+    birth: string,
+    city: string,
+}
+
+export struct EntryRow {
+    id: string,
+    kind: string,
+    date: string,
+    author: string,
+    body: string,
+    changed: string,
+}
+
+export struct HistoryRow {
+    title: string,
+    body: string,
+    diff: string,
+}
+
+export struct FulltextRow {
+    patient: string,
+    meta: string,
+    snippet: string,
+}
+
+export struct AttachmentRow {
+    id: string,
+    name: string,
+    info: string,
+}
+
+export struct PatientForm {
+    surname: string,
+    given: string,
+    birth: string,
+    sex: int,
+    street: string,
+    postcode: string,
+    city: string,
+    phone: string,
+    email: string,
+    insurance: int,
+    insurer: string,
+    warnings: string,
+    notes: string,
+    reason: string,
+}
+
+/// Shared state of the patient screens; Rust reads and writes it directly.
+export global Patients {
+    // List (P2-05)
+    in-out property <string> query;
+    in-out property <[PatientRow]> rows;
+    in-out property <int> selected;
+    in-out property <string> status;
+    callback search(string);
+    callback open(int);
+
+    // Form (new or edit)
+    in-out property <bool> editing;
+    in-out property <PatientForm> form;
+    in-out property <string> form-error;
+    in-out property <[string]> duplicates;
+    callback save-form(bool);
+    callback cancel-form();
+    callback edit();
+
+    // Card (P2-06..P2-08)
+    in-out property <string> card-name;
+    in-out property <string> card-facts;
+    in-out property <string> card-warnings;
+    in-out property <[string]> card-master;
+    in-out property <[EntryRow]> entries;
+    in-out property <bool> clinical-allowed;
+    in-out property <bool> more-entries;
+    in-out property <string> quick-text;
+    in-out property <string> card-error;
+    in-out property <int> scroll-request;
+    callback save-quick-entry();
+    callback quick-edited(string);
+
+    // Attachments (P2-14)
+    in-out property <[AttachmentRow]> attachments;
+    in-out property <string> attach-path;
+    in-out property <string> attach-status;
+    in-out property <bool> preview-open;
+    in-out property <bool> preview-is-image;
+    in-out property <image> preview-image;
+    in-out property <string> preview-title;
+    in-out property <string> export-path;
+    in-out property <bool> export-confirm;
+    in-out property <string> export-status;
+    callback attach-from-path();
+    // Scan-Eingang
+    in-out property <[string]> scan-files;
+    in-out property <string> scan-dir;
+    in-out property <string> scan-status;
+    callback assign-scan(int);
+    callback save-scan-dir();
+    callback open-attachment(int);
+    callback export-attachment(bool);
+    callback close-preview();
+
+    // Full-text search (P2-16)
+    in-out property <string> ft-query;
+    in-out property <[FulltextRow]> ft-rows;
+    in-out property <string> ft-status;
+    in-out property <int> highlight-entry: -1;
+    in-out property <int> scroll-top-request;
+    callback ft-search(string);
+    callback ft-open(int);
+
+    // Correction (P2-10)
+    in-out property <int> selected-entry: -1;
+    in-out property <string> edit-text;
+    in-out property <string> edit-reason;
+    in-out property <bool> show-history;
+    in-out property <[HistoryRow]> history;
+    callback select-entry(int);
+    callback save-correction();
+    callback cancel-edit();
+    callback open-history();
+    callback load-older();
+    callback back();
+
+    // Pickers
+    out property <[string]> sex-labels: ["–", "weiblich", "männlich", "divers", "ohne Angabe"];
+    out property <[string]> insurance-labels: ["Privat versichert", "Beihilfe", "Gesetzlich + Zusatzversicherung", "Selbstzahler", "Andere"];
+}
+
+export component PatientsPage inherits FocusScope {
+    in property <bool> can-create;
+    callback new-patient();
+
+    init => { search.focus(); }
+    capture-key-pressed(event) => {
+        if (event.text == Key.DownArrow) {
+            Patients.selected = min(Patients.selected + 1, Patients.rows.length - 1);
+            root.keep-visible();
+            return accept;
+        }
+        if (event.text == Key.UpArrow) {
+            Patients.selected = max(Patients.selected - 1, 0);
+            root.keep-visible();
+            return accept;
+        }
+        if (event.text == Key.Return && Patients.rows.length > 0) {
+            Patients.open(Patients.selected);
+            return accept;
+        }
+        return reject;
+    }
+
+    /// Scrolls the list so the selected row is visible.
+    function keep-visible() {
+        if (Patients.selected * 44px < -list.content-y) {
+            list.content-y = -(Patients.selected * 44px);
+        }
+        if (Patients.selected * 44px + 44px > -list.content-y + list.visible-height) {
+            list.content-y = -(Patients.selected * 44px + 44px - list.visible-height);
+        }
+    }
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 10px;
+            search := LineEdit {
+                text <=> Patients.query;
+                placeholder-text: "Name, Geburtsdatum (12.03.1980 / 1980), #Nummer oder Telefon";
+                accessible-label: "Patientensuche";
+                edited(text) => { Patients.search(text); }
+            }
+            if root.can-create: Button {
+                text: "Neuer Patient (Strg+N)";
+                clicked => { root.new-patient(); }
+            }
+        }
+        Hint { text: Patients.status; }
+        list := ListView {
+            for row[i] in Patients.rows: Rectangle {
+                height: 44px;
+                background: i == Patients.selected ? Palette.accent-background.with-alpha(0.18) : area.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
+                border-radius: 4px;
+                accessible-role: list-item;
+                accessible-label: row.name + ", geboren " + row.birth;
+                accessible-action-default => { Patients.open(i); }
+                // keyboard: arrow keys select, Enter opens.
+                area := TouchArea {
+                    clicked => { Patients.selected = i; Patients.open(i); }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 12px;
+                    Text { text: row.no; width: 4rem; color: Palette.foreground.with-alpha(0.6); vertical-alignment: center; }
+                    Text { text: row.name; font-weight: 600; vertical-alignment: center; }
+                    Text { text: row.birth; vertical-alignment: center; color: Palette.foreground.with-alpha(0.75); }
+                    Text { text: row.city; vertical-alignment: center; color: Palette.foreground.with-alpha(0.75); horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
+}
+
+component FormRow inherits HorizontalLayout {
+    spacing: 12px;
+}
+
+export component PatientFormPage inherits ScrollView {
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        alignment: start;
+        Heading { text: Patients.editing ? "Stammdaten bearbeiten" : "Neuer Patient"; }
+        Hint { text: "Pflichtfelder: Nachname, Vorname, Geburtsdatum. Alle Änderungen werden mit Datum gespeichert; frühere Stände bleiben erhalten."; }
+        FormRow {
+            Field { label: "Nachname *"; text <=> Patients.form.surname; }
+            Field { label: "Vorname(n) *"; text <=> Patients.form.given; }
+            Field { label: "Geburtsdatum * (TT.MM.JJJJ)"; text <=> Patients.form.birth; }
+        }
+        FormRow {
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Geschlecht"; }
+                ComboBox {
+                    model: Patients.sex-labels;
+                    current-index <=> Patients.form.sex;
+                    accessible-label: "Geschlecht";
+                }
+            }
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Versicherung"; }
+                ComboBox {
+                    model: Patients.insurance-labels;
+                    current-index <=> Patients.form.insurance;
+                    accessible-label: "Versicherung";
+                }
+            }
+            Field { label: "Versicherer"; text <=> Patients.form.insurer; }
+        }
+        FormRow {
+            Field { label: "Straße und Hausnummer"; text <=> Patients.form.street; }
+            Field { label: "PLZ"; text <=> Patients.form.postcode; }
+            Field { label: "Ort"; text <=> Patients.form.city; }
+        }
+        FormRow {
+            Field { label: "Telefon"; text <=> Patients.form.phone; }
+            Field { label: "E-Mail"; text <=> Patients.form.email; }
+        }
+        Field { label: "Warnhinweise (Allergien, Unverträglichkeiten)"; text <=> Patients.form.warnings; }
+        Field { label: "Notizen"; text <=> Patients.form.notes; }
+        if Patients.editing: Field { label: "Grund der Änderung (optional)"; text <=> Patients.form.reason; }
+
+        if Patients.form-error != "": ErrorText { text: Patients.form-error; }
+        if Patients.duplicates.length > 0: VerticalLayout {
+            spacing: 4px;
+            ErrorText { text: "Mögliche Doppelanlage – diese Patienten haben denselben Namen und dasselbe Geburtsdatum:"; }
+            for d in Patients.duplicates: Text { text: "• " + d; }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: "Abbrechen"; clicked => { Patients.cancel-form(); } }
+            if Patients.duplicates.length > 0: Button {
+                text: "Trotzdem anlegen";
+                clicked => { Patients.save-form(true); }
+            }
+            Button {
+                text: Patients.editing ? "Speichern" : "Anlegen";
+                primary: true;
+                clicked => { Patients.save-form(false); }
+            }
+        }
+    }
+}
+
+export component CardPage inherits FocusScope {
+    in property <bool> can-edit;
+    in property <bool> can-correct;
+    capture-key-pressed(event) => {
+        if (event.text == Key.Escape) {
+            if (Patients.preview-open) {
+                Patients.close-preview();
+            } else if (Dx.open) {
+                Dx.cancel();
+            } else if (Patients.show-history) {
+                Patients.show-history = false;
+            } else if (Patients.selected-entry >= 0) {
+                Patients.cancel-edit();
+            } else {
+                Patients.back();
+            }
+            return accept;
+        }
+        if (event.modifiers.control && (event.text == "d" || event.text == "D") && root.can-correct && Patients.clinical-allowed) {
+            Dx.open = true;
+            return accept;
+        }
+        if (event.modifiers.control && event.text == Key.Return) {
+            if (Dx.open) {
+                Dx.save();
+            } else if (Patients.selected-entry >= 0) {
+                Patients.save-correction();
+            } else {
+                Patients.save-quick-entry();
+            }
+            return accept;
+        }
+        return reject;
+    }
+    function scroll-to-end() {
+        timeline.content-y = min(0px, timeline.visible-height - timeline.content-height);
+    }
+    changed scroll-request => { root.scroll-to-end(); }
+    property <int> scroll-top-request: Patients.scroll-top-request;
+    changed scroll-top-request => { timeline.content-y = 0px; }
+    property <int> scroll-request: Patients.scroll-request;
+
+    VerticalLayout {
+        // Header (spec 7.1 screen 5)
+        Rectangle {
+            background: Palette.alternate-background;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 12px;
+                Button { text: "← Liste (Esc)"; horizontal-stretch: 0; clicked => { Patients.back(); } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text { text: Patients.card-name; font-size: 1.3rem; font-weight: 700; }
+                    Hint { text: Patients.card-facts; }
+                }
+            }
+        }
+        if Patients.card-warnings != "": Rectangle {
+            background: Palette.color-scheme == ColorScheme.dark ? #5c1a1a : #fde2e1;
+            accessible-role: text;
+            accessible-label: "Warnhinweis: " + Patients.card-warnings;
+            HorizontalLayout {
+                padding: 8px;
+                Text {
+                    text: "⚠ " + Patients.card-warnings;
+                    font-weight: 700;
+                    color: Palette.color-scheme == ColorScheme.dark ? #ffb4ab : #8c1d18;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        HorizontalLayout {
+            // Left column: master data
+            ScrollView {
+                width: 19rem;
+                VerticalLayout {
+                    padding: 12px;
+                    padding-right: 18px; // room for the scrollbar
+                    spacing: 6px;
+                    alignment: start;
+                    // Waiting scans first, so they are noticed (P2-14 scan inbox).
+                    if root.can-correct && Patients.clinical-allowed && Patients.scan-files.length > 0: Rectangle {
+                        background: Palette.accent-background.with-alpha(0.12);
+                        border-radius: 6px;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 4px;
+                            Text { text: "Scan-Eingang (" + Patients.scan-files.length + ")"; font-weight: 700; }
+                            for f[i] in Patients.scan-files: VerticalLayout {
+                                spacing: 2px;
+                                Text { text: f; wrap: word-wrap; }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Button { text: "Diesem Patienten zuordnen"; clicked => { Patients.assign-scan(i); } }
+                                }
+                            }
+                        }
+                    }
+                    Text { text: "Stammdaten"; font-weight: 700; }
+                    for line in Patients.card-master: Text { text: line; wrap: word-wrap; }
+                    if root.can-edit: Button { text: "Bearbeiten"; clicked => { Patients.edit(); } }
+                    TreatmentPanel { }
+                    if Records.can-print && Patients.clinical-allowed: PrintPanel { }
+                    ConsentPanel { }
+                    if Patients.clinical-allowed: VerticalLayout {
+                        spacing: 4px;
+                        padding-top: 12px;
+                        Text { text: "Anhänge (" + Patients.attachments.length + ")"; font-weight: 700; }
+                        for a[i] in Patients.attachments: att := Pressable {
+                            height: att-text.preferred-height + 8px;
+                            accessible-role: list-item;
+                            accessible-label: "Anhang " + a.name + ", " + a.info;
+                            activated => { Patients.open-attachment(i); }
+                            Rectangle {
+                                border-radius: 4px;
+                                background: att.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+                            }
+                            att-text := VerticalLayout {
+                                padding: 4px;
+                                Text { text: a.name; color: Palette.accent-background; overflow: elide; }
+                                Hint { text: a.info; font-size: 0.85rem; }
+                            }
+                        }
+                        if root.can-correct: VerticalLayout {
+                            spacing: 4px;
+                            Hint { text: "Datei auf das Fenster ziehen oder Pfad angeben:"; font-size: 0.85rem; }
+                            LineEdit {
+                                text <=> Patients.attach-path;
+                                placeholder-text: "/pfad/zur/datei.pdf";
+                                accessible-label: "Pfad der Datei";
+                                accepted => { Patients.attach-from-path(); }
+                            }
+                            Button { text: "Anhängen"; clicked => { Patients.attach-from-path(); } }
+                        }
+                        if Patients.attach-status != "": Hint { text: Patients.attach-status; font-size: 0.85rem; }
+                    }
+                }
+            }
+            Rectangle { width: 1px; background: Palette.border; }
+            // Centre: timeline + quick entry
+            VerticalLayout {
+                padding: 8px;
+                spacing: 8px;
+                if !Patients.clinical-allowed: Hint {
+                    text: "Medizinische Einträge sind für Ihre Rolle nicht sichtbar.";
+                }
+                if Patients.more-entries: Button { text: "Ältere Einträge laden"; clicked => { Patients.load-older(); } }
+                timeline := ListView {
+                    vertical-stretch: 1;
+                    for e[i] in Patients.entries: entry := Pressable {
+                        // Selecting an entry opens it for correction.
+                        enabled: Patients.clinical-allowed && root.can-correct;
+                        accessible-role: list-item;
+                        accessible-label: e.date + ", " + e.kind + ": " + e.body;
+                        activated => { Patients.select-entry(i); }
+                        Rectangle {
+                            border-radius: 4px;
+                            background: i == Patients.selected-entry ? Palette.accent-background.with-alpha(0.15)
+                                : i == Patients.highlight-entry ? (Palette.color-scheme == ColorScheme.dark ? #5a4a10 : #fff3c4)
+                                : entry.hovered ? Palette.foreground.with-alpha(0.04) : transparent;
+                        }
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 2px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: e.date; color: Palette.foreground.with-alpha(0.7); }
+                                Text { text: e.kind; font-weight: 700; color: Palette.color-scheme == ColorScheme.dark ? #8ecae6 : #1d4e6e; }
+                                Text { text: e.author; color: Palette.foreground.with-alpha(0.7); horizontal-stretch: 1; }
+                            }
+                            Text { text: e.body; wrap: word-wrap; }
+                            if e.changed != "": Hint { text: e.changed; font-size: 0.85rem; }
+                        }
+                    }
+                }
+                if Patients.card-error != "": ErrorText { text: Patients.card-error; }
+                if Patients.preview-open: VerticalLayout {
+                    spacing: 6px;
+                    vertical-stretch: 0;
+                    height: 24rem;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: Patients.preview-title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                        Button { text: "Schließen (Esc)"; clicked => { Patients.close-preview(); } }
+                    }
+                    if Patients.preview-is-image: Image {
+                        source: Patients.preview-image;
+                        image-fit: contain;
+                        vertical-stretch: 1;
+                        accessible-role: image;
+                        accessible-label: Patients.preview-title;
+                    }
+                    if !Patients.preview-is-image: Hint {
+                        vertical-stretch: 1;
+                        text: "Für diesen Dateityp gibt es in dieser Version noch keine Vorschau. Sie können eine entschlüsselte Kopie exportieren.";
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit {
+                            text <=> Patients.export-path;
+                            placeholder-text: "Zieldatei für den Export";
+                            accessible-label: "Zieldatei für den Export";
+                        }
+                        Button { text: "Exportieren …"; horizontal-stretch: 0; clicked => { Patients.export-attachment(false); } }
+                    }
+                    if Patients.export-confirm: HorizontalLayout {
+                        spacing: 8px;
+                        ErrorText {
+                            horizontal-stretch: 1;
+                            text: "Die exportierte Kopie ist NICHT verschlüsselt und unterliegt nicht mehr dem Schutz von openPrax. Der Export wird protokolliert.";
+                        }
+                        Button { text: "Abbrechen"; clicked => { Patients.export-confirm = false; } }
+                        Button { text: "Ja, exportieren"; primary: true; clicked => { Patients.export-attachment(true); } }
+                    }
+                    if Patients.export-status != "": Hint { text: Patients.export-status; }
+                }
+                if Dx.open && !Patients.preview-open: DiagnosisPanel { vertical-stretch: 0; }
+                if Patients.selected-entry >= 0 && !Patients.show-history && !Dx.open: VerticalLayout {
+                    spacing: 6px;
+                    vertical-stretch: 0;
+                    Text { text: "Eintrag korrigieren – das Original bleibt erhalten und ist im Verlauf sichtbar."; font-weight: 700; }
+                    TextEdit {
+                        height: 6rem;
+                        text <=> Patients.edit-text;
+                        accessible-label: "Korrigierter Text";
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        vertical-stretch: 0;
+                        LineEdit {
+                            text <=> Patients.edit-reason;
+                            placeholder-text: "Grund der Korrektur (optional)";
+                            accessible-label: "Grund der Korrektur";
+                        }
+                        Button { text: "Verlauf"; horizontal-stretch: 0; clicked => { Patients.open-history(); } }
+                        Button { text: "Abbrechen (Esc)"; horizontal-stretch: 0; clicked => { Patients.cancel-edit(); } }
+                        Button { text: "Korrektur speichern"; primary: true; horizontal-stretch: 0; clicked => { Patients.save-correction(); } }
+                    }
+                }
+                if Patients.show-history: VerticalLayout {
+                    spacing: 6px;
+                    vertical-stretch: 0;
+                    height: 18rem;
+                    HorizontalLayout {
+                        Text { text: "Verlauf des Eintrags"; font-weight: 700; horizontal-stretch: 1; }
+                        Button { text: "Schließen (Esc)"; clicked => { Patients.show-history = false; } }
+                    }
+                    ScrollView {
+                        VerticalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            for h in Patients.history: VerticalLayout {
+                                spacing: 2px;
+                                Text { text: h.title; font-weight: 600; }
+                                Text { text: h.body; wrap: word-wrap; }
+                                if h.diff != "": Hint { text: "Änderung: " + h.diff; }
+                            }
+                        }
+                    }
+                }
+                if Patients.clinical-allowed && root.can-correct && Patients.selected-entry < 0 && !Dx.open: HorizontalLayout {
+                    spacing: 8px;
+                    vertical-stretch: 0;
+                    TextEdit {
+                        height: 5.5rem;
+                        text <=> Patients.quick-text;
+                        placeholder-text: "Neuer Eintrag – A: Anamnese, B: Befund, D: Diagnose, T: Therapie; ohne Präfix: Verlauf. #kürzel für Textbausteine. Strg+Enter speichert.";
+                        edited(text) => { Patients.quick-edited(text); }
+                        accessible-label: "Neuer Eintrag";
+                        wrap: word-wrap;
+                    }
+                    VerticalLayout {
+                        alignment: end;
+                        spacing: 6px;
+                        Button { text: "Diagnose\n(Strg+D)"; clicked => { Dx.open = true; } }
+                        Button { text: "Speichern\n(Strg+Enter)"; primary: true; clicked => { Patients.save-quick-entry(); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Full-text search over all entries (P2-16, Ctrl+Shift+F).
+export component FulltextPage inherits FocusScope {
+    init => { query.focus(); }
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        query := LineEdit {
+            text <=> Patients.ft-query;
+            placeholder-text: "In allen Einträgen suchen (mind. 3 Zeichen; auch Wortteile: „schmerz“ findet „Kopfschmerzen“)";
+            accessible-label: "Volltextsuche";
+            edited(text) => { Patients.ft-search(text); }
+        }
+        Hint { text: Patients.ft-status; }
+        ListView {
+            for r[i] in Patients.ft-rows: hit := Pressable {
+                accessible-role: list-item;
+                accessible-label: r.patient + ", " + r.meta + ": " + r.snippet;
+                activated => { Patients.ft-open(i); }
+                Rectangle {
+                    border-radius: 4px;
+                    background: hit.hovered ? Palette.foreground.with-alpha(0.05) : transparent;
+                }
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: r.patient; font-weight: 700; }
+                        Hint { text: r.meta; horizontal-stretch: 1; }
+                    }
+                    Text { text: r.snippet; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+}

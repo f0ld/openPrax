@@ -1,0 +1,277 @@
+import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palette } from "std-widgets.slint";
+import { Heading, Hint, ErrorText, Pressable } from "widgets.slint";
+import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.slint";
+import { SnippetSettings } from "snippets.slint";
+import { Patients } from "patients.slint";
+import { Dx, IcdImportSettings } from "diagnosis.slint";
+import { Records, RetentionPage, ReviewReminder } from "records.slint";
+import { AccessLog, AccessLogPage } from "accesslog.slint";
+import { Import, ImportPage, ImportSettings } from "import.slint";
+
+export struct BackupInfo {
+    last-backup: string,
+    last-test: string,
+    test-due: bool,
+    message: string,
+    message-is-error: bool,
+}
+
+component NavButton inherits Pressable {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    height: label.preferred-height + 16px;
+    accessible-label: root.text;
+    activated => { root.clicked(); }
+    Rectangle {
+        border-radius: 6px;
+        background: root.active ? Palette.accent-background.with-alpha(0.18) : root.hovered && root.enabled ? Palette.foreground.with-alpha(0.06) : transparent;
+    }
+    label := Text {
+        x: 12px;
+        text: root.text;
+        color: root.enabled ? Palette.foreground : Palette.foreground.with-alpha(0.4);
+        font-weight: root.active ? 700 : 400;
+    }
+}
+
+component StartPage inherits ScrollView {
+    in property <string> user-name;
+    in property <BackupInfo> backup;
+    in property <bool> busy;
+    callback backup-now();
+    callback test-restore();
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        alignment: start;
+        Heading { text: "Guten Tag, " + root.user-name; }
+        Hint { text: "Vorabversion: Patientensuche und Karteikarte mit Schnelleintrag sind verfügbar. Bitte nur mit Testdaten arbeiten."; }
+        if Records.review-due: GroupBox {
+            title: "Aufbewahrungsfristen";
+            ReviewReminder { }
+        }
+        GroupBox {
+            title: "Datensicherung";
+            VerticalLayout {
+                spacing: 8px;
+                Text { text: "Letzte Sicherung: " + root.backup.last-backup; }
+                Text { text: "Letzter erfolgreicher Wiederherstellungstest: " + root.backup.last-test; }
+                if root.backup.test-due: ErrorText {
+                    text: "Bitte testen Sie die Wiederherstellung – nur eine getestete Sicherung ist eine Sicherung.";
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button { text: "Jetzt sichern"; primary: true; enabled: !root.busy; clicked => { root.backup-now(); } }
+                    Button { text: "Wiederherstellung testen"; enabled: !root.busy; clicked => { root.test-restore(); } }
+                }
+                if root.backup.message != "" && root.backup.message-is-error: ErrorText { text: root.backup.message; }
+                if root.backup.message != "" && !root.backup.message-is-error: Text { text: root.backup.message; wrap: word-wrap; }
+            }
+        }
+    }
+}
+
+component SettingsPage inherits ScrollView {
+    in-out property <bool> dark;
+    in-out property <float> font-scale;
+    in-out property <int> idle-minutes;
+    in property <string> data-dir;
+    in property <string> version;
+    in property <bool> show-snippets;
+    callback changed();
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        alignment: start;
+        Heading { text: "Einstellungen"; }
+        GroupBox {
+            title: "Darstellung";
+            VerticalLayout {
+                spacing: 10px;
+                Switch {
+                    text: "Dunkles Design";
+                    checked <=> root.dark;
+                    toggled => { root.changed(); }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Schriftgröße"; vertical-alignment: center; }
+                    Slider {
+                        minimum: 1.0;
+                        maximum: 2.0;
+                        step: 0.1;
+                        value <=> root.font-scale;
+                        accessible-label: "Schriftgröße";
+                        released => { root.changed(); }
+                    }
+                    Text { text: round(root.font-scale * 100) + " %"; vertical-alignment: center; min-width: 4rem; }
+                }
+            }
+        }
+        GroupBox {
+            title: "Sicherheit";
+            HorizontalLayout {
+                spacing: 12px;
+                Text { text: "Automatisch sperren nach (Minuten)"; vertical-alignment: center; }
+                SpinBox {
+                    minimum: 1;
+                    maximum: 60;
+                    value <=> root.idle-minutes;
+                    accessible-label: "Automatisch sperren nach Minuten";
+                    edited => { root.changed(); }
+                }
+            }
+        }
+        if root.show-snippets: SnippetSettings { }
+        if Dx.can-import: IcdImportSettings { }
+        if Import.can-import: ImportSettings { }
+        if root.show-snippets: GroupBox {
+            title: "Scan-Eingang";
+            VerticalLayout {
+                spacing: 8px;
+                Hint { text: "Ordner, in den Ihr Scanner speichert. Neue Dateien erscheinen auf der geöffneten Karteikarte und werden beim Zuordnen verschlüsselt übernommen; das Original wird aus dem Ordner gelöscht. Leer lassen, um die Funktion abzuschalten."; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LineEdit {
+                        text <=> Patients.scan-dir;
+                        placeholder-text: "/pfad/zum/scan-ordner";
+                        accessible-label: "Scan-Ordner";
+                        accepted => { Patients.save-scan-dir(); }
+                    }
+                    Button { text: "Speichern"; clicked => { Patients.save-scan-dir(); } }
+                }
+                if Patients.scan-status != "": Text { text: Patients.scan-status; wrap: word-wrap; }
+            }
+        }
+        GroupBox {
+            title: "Über openPrax";
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: "openPrax " + root.version + " · GPL-3.0-or-later"; }
+                Hint { text: "Datenverzeichnis: " + root.data-dir; }
+                Hint {
+                    text: "Zweckbestimmung: openPrax dient ausschließlich der Verwaltung, Dokumentation und Abrechnung in Heilpraktikerpraxen. Es berechnet oder schlägt keine Diagnosen, Dosierungen, Wechselwirkungen oder Therapien vor und ist kein Medizinprodukt im Sinne der Verordnung (EU) 2017/745.";
+                }
+            }
+        }
+    }
+}
+
+/// Main window frame (P1-12): header, navigation, content, status bar.
+export component Shell inherits Rectangle {
+    in property <string> practice-name;
+    in property <string> user-name;
+    in property <string> user-role;
+    in-out property <string> page: "start";
+    in property <BackupInfo> backup;
+    in property <bool> busy;
+    in-out property <bool> dark;
+    in-out property <float> font-scale;
+    in-out property <int> idle-minutes;
+    in property <string> data-dir;
+    in property <string> version;
+    in property <bool> can-create;
+    in property <bool> can-edit;
+    in property <bool> can-write-clinical;
+    callback show-patients();
+    callback new-patient();
+    callback lock();
+    callback backup-now();
+    callback test-restore();
+    callback settings-changed();
+
+    VerticalLayout {
+        Rectangle {
+            background: Palette.alternate-background;
+            HorizontalLayout {
+                padding: 10px;
+                spacing: 12px;
+                Text { text: root.practice-name; font-weight: 700; font-size: 1.1rem; vertical-alignment: center; }
+                Rectangle { }
+                Text { text: root.user-name + " · " + root.user-role; vertical-alignment: center; }
+                Button { text: "Sperren (Strg+L)"; clicked => { root.lock(); } }
+            }
+        }
+        HorizontalLayout {
+            VerticalLayout {
+                width: 13rem;
+                padding: 8px;
+                spacing: 4px;
+                alignment: start;
+                NavButton { text: "Start"; active: root.page == "start"; clicked => { root.page = "start"; } }
+                NavButton {
+                    text: "Patienten";
+                    active: root.page == "patients" || root.page == "card" || root.page == "patient-form";
+                    clicked => { root.show-patients(); }
+                }
+                if Patients.clinical-allowed: NavButton {
+                    text: "Volltextsuche";
+                    active: root.page == "fulltext";
+                    clicked => { root.page = "fulltext"; }
+                }
+                if Records.can-review: NavButton {
+                    text: "Aufbewahrung";
+                    active: root.page == "retention";
+                    clicked => { Records.load-review(); }
+                }
+                if AccessLog.can-view: NavButton {
+                    text: "Zugriffsprotokoll";
+                    active: root.page == "access-log";
+                    clicked => { root.page = "access-log"; AccessLog.load(); }
+                }
+                NavButton { text: "Einstellungen"; active: root.page == "settings"; clicked => { root.page = "settings"; } }
+            }
+            Rectangle {
+                width: 1px;
+                background: Palette.border;
+            }
+            if root.page == "start": StartPage {
+                user-name: root.user-name;
+                backup: root.backup;
+                busy: root.busy;
+                backup-now => { root.backup-now(); }
+                test-restore => { root.test-restore(); }
+            }
+            if root.page == "patients": PatientsPage {
+                can-create: root.can-create;
+                new-patient => { root.new-patient(); }
+            }
+            if root.page == "patient-form": PatientFormPage { }
+            if root.page == "fulltext": FulltextPage { }
+            // A blocked record is read-only (restricted processing, Art. 18 DSGVO).
+            if root.page == "card": CardPage {
+                can-edit: root.can-edit && !Records.blocked;
+                can-correct: root.can-write-clinical && !Records.blocked;
+            }
+            if root.page == "retention": RetentionPage { }
+            if root.page == "access-log": AccessLogPage { }
+            if root.page == "import": ImportPage { }
+            if root.page == "settings": SettingsPage {
+                dark <=> root.dark;
+                font-scale <=> root.font-scale;
+                idle-minutes <=> root.idle-minutes;
+                data-dir: root.data-dir;
+                version: root.version;
+                show-snippets: root.can-write-clinical;
+                changed => { root.settings-changed(); }
+            }
+        }
+        Rectangle {
+            background: Palette.alternate-background;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                Hint {
+                    text: root.busy ? "Bitte warten …" : "Letzte Sicherung: " + root.backup.last-backup;
+                    font-size: 0.9rem;
+                }
+            }
+        }
+    }
+}

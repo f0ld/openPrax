@@ -1,0 +1,53 @@
+# Bekannte Einschränkungen – openPrax 0.1 (Alpha)
+
+## Allgemein
+
+- **Nur Testdaten.** Die Vorabversion ist nicht für echte Patientendaten
+  freigegeben. Datenformat und Funktionen können sich bis 1.0 ändern;
+  vorhandene Daten werden beim Aktualisieren automatisch übernommen (vorher
+  wird gesichert), eine Garantie dafür gibt es vor 1.0 nicht.
+- **Unsignierte Programme.** Windows und macOS warnen beim ersten Start
+  (siehe Schnellstart).
+- **Kein Abrechnungs- und Terminmodul.** Rechnungen (GebüH), Termine,
+  E-Mail und Mahnwesen folgen in späteren Phasen.
+- **Ein Arbeitsplatz.** Die Daten können nicht von mehreren Rechnern
+  gleichzeitig benutzt werden.
+- **Keine automatischen Updates.** Neue Versionen manuell herunterladen.
+
+## Bedienung
+
+- **Kein Dateiauswahl-Dialog.** Pfade für Anhänge, Exporte und Importe
+  werden eingetippt (Anhänge können auch auf das Fenster gezogen werden).
+- **PDF-Anhänge** werden nicht im Programm angezeigt, nur Bilder. PDFs über
+  „Exportieren“ öffnen.
+- **Benutzerverwaltung** gibt es noch nicht in der Oberfläche, nur über
+  `openprax-cli`.
+- **Schriftgröße über 150 %**: einzelne Bereiche können abgeschnitten sein.
+- **Screenreader** sind angebunden, aber noch nicht mit Betroffenen getestet.
+
+## Sicherheit
+
+- **Ruhezustand:** openPrax sperrt nicht *vor* dem Ruhezustand, sondern beim
+  Aufwachen, wenn die Sperrzeit überschritten ist.
+- **Notfallschlüssel-PDF unter Windows:** Hält das PDF-Programm die Datei
+  noch geöffnet, kann openPrax sie nach der Bestätigung nicht sofort
+  löschen. Die Datei liegt im temporären Ordner des Benutzers.
+- **Exporte** (PDF, Datenauskunft, Anhänge) sind bewusst unverschlüsselt;
+  openPrax fragt vorher nach und protokolliert sie.
+- **Löschen nach Fristablauf:** In vorhandenen Datensicherungen bleibt eine
+  gelöschte Akte enthalten, bis diese turnusgemäß ersetzt werden (etwa ein
+  Jahr).
+
+## Kataloge
+
+- **ICD-10-GM** muss aus dem eigenen BfArM-Download importiert werden
+  (ClaML-XML oder CSV); das TXT-Format des BfArM wird noch nicht gelesen.
+
+## Plattformen
+
+- **Linux:** nur als Archiv (kein AppImage/Flatpak, kein Startmenü-Eintrag);
+  benötigt glibc 2.35 oder neuer.
+- **macOS:** noch ohne eigenes Programmsymbol.
+- **Leistung** ist auf dem Entwicklungsrechner gemessen (alle Zielwerte
+  deutlich unterschritten, siehe `docs/performance.md`), auf dem
+  Referenz-Laptop noch nicht.

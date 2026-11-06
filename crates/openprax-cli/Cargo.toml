@@ -1,0 +1,26 @@
+[package]
+name = "openprax-cli"
+description = "openPrax admin CLI: init, verify, backup, migrate."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "openprax-cli"
+path = "src/main.rs"
+
+[dependencies]
+openprax-app.workspace = true
+openprax-crypto.workspace = true
+openprax-domain.workspace = true
+openprax-store.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+hex.workspace = true
+rpassword.workspace = true
+
+[lints]
+workspace = true
