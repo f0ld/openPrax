@@ -387,8 +387,36 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     snapshot(&ui, &dir, "36-erinnerung-aufbewahrung");
                     ui.global::<Records>().invoke_load_review();
                 }
-                81 => snapshot(&ui, &dir, "37-aufbewahrung-pruefen"),
+                81 => {
+                    snapshot(&ui, &dir, "37-aufbewahrung-pruefen");
+                    ui.global::<Records>().invoke_review_open(0);
+                }
                 82 => {
+                    let r = ui.global::<Records>();
+                    r.set_blocking(true);
+                    r.set_block_reason("Löschwunsch der Patientin".into());
+                }
+                83 => {
+                    snapshot(&ui, &dir, "38-akte-sperren");
+                    ui.global::<Records>().invoke_block();
+                }
+                84 => {
+                    snapshot(&ui, &dir, "39-akte-gesperrt");
+                    ui.global::<Records>().invoke_load_review();
+                    ui.global::<Records>().invoke_blocked_open(0);
+                    ui.global::<Records>().set_open_reason("Prüfung der Löschung".into());
+                }
+                85 => {
+                    snapshot(&ui, &dir, "40-gesperrte-akte-oeffnen");
+                    ui.global::<Records>().invoke_confirm_open();
+                    ui.global::<Records>().set_delete_confirm(true);
+                }
+                86 => {
+                    snapshot(&ui, &dir, "41-loeschen-bestaetigen");
+                    ui.global::<Records>().invoke_delete_record();
+                }
+                87 => snapshot(&ui, &dir, "42-loeschprotokoll"),
+                88 => {
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }

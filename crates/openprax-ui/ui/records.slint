@@ -7,7 +7,8 @@ export struct ReviewRow {
     blocked: bool,
 }
 
-/// Treatment end and retention (P2-18, spec 6.3); Rust reads and writes this.
+/// Treatment end, retention, Sperrung and deletion (P2-18, P2-19, spec 6.3).
+/// Rust reads and writes this.
 export global Records {
     // Card panel
     in-out property <string> status;
@@ -20,13 +21,36 @@ export global Records {
     callback close-treatment();
     callback reopen();
 
-    // Yearly review list (Inhaber)
+    // Sperrung (Inhaber)
+    in-out property <bool> blocked;
+    in-out property <bool> can-block;
+    in-out property <bool> blocking;
+    in-out property <string> block-reason;
+    callback block();
+    callback unblock();
+
+    // Deletion after retention (Inhaber)
+    in-out property <bool> deletable;
+    in-out property <bool> delete-confirm;
+    in-out property <string> delete-text;
+    callback delete-record();
+
+    // Aufbewahrung page (Inhaber)
     in-out property <bool> can-review;
     in-out property <bool> review-due;
     in-out property <[ReviewRow]> review-rows;
     in-out property <string> review-status;
+    in-out property <[ReviewRow]> blocked-rows;
+    in-out property <[ReviewRow]> deletion-rows;
+    in-out property <string> page-message;
     callback load-review();
     callback review-open(int);
+    callback blocked-open(int);
+    // Opening a blocked record asks for a reason, which is logged.
+    in-out property <string> open-for;
+    in-out property <string> open-reason;
+    in-out property <string> open-error;
+    callback confirm-open();
 }
 
 export component TreatmentPanel inherits VerticalLayout {
@@ -53,38 +77,127 @@ export component TreatmentPanel inherits VerticalLayout {
             Button { text: "Abschließen"; primary: true; clicked => { Records.close-treatment(); } }
         }
     }
-    if Records.can-close && Records.closed: HorizontalLayout {
+    if Records.can-close && Records.closed && !Records.delete-confirm: HorizontalLayout {
         alignment: start;
         Button { text: "Behandlung wieder aufnehmen"; clicked => { Records.reopen(); } }
+    }
+
+    // Sperrung
+    if Records.can-block && !Records.blocked && !Records.blocking && !Records.delete-confirm: HorizontalLayout {
+        alignment: start;
+        Button { text: "Akte sperren …"; clicked => { Records.blocking = true; } }
+    }
+    if Records.can-block && Records.blocking: Hint {
+        text: "Gesperrte Akten erscheinen nicht mehr in Listen und Suchen und können nur von der Praxisleitung mit Angabe eines Grundes geöffnet werden. Änderungen sind nicht mehr möglich.";
+        font-size: 0.85rem;
+    }
+    if Records.can-block && Records.blocking: VerticalLayout {
+        spacing: 4px;
+        LineEdit {
+            text <=> Records.block-reason;
+            placeholder-text: "Grund, z. B. Löschwunsch, Frist läuft";
+            accessible-label: "Grund der Sperrung";
+            accepted => { Records.block(); }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Button { text: "Abbrechen"; clicked => { Records.blocking = false; Records.error = ""; } }
+            Button { text: "Sperren"; primary: true; clicked => { Records.block(); } }
+        }
+    }
+    if Records.can-block && Records.blocked && !Records.delete-confirm: HorizontalLayout {
+        alignment: start;
+        Button { text: "Sperrung aufheben"; clicked => { Records.unblock(); } }
+    }
+
+    // Deletion
+    if Records.deletable && !Records.delete-confirm && !Records.blocking: HorizontalLayout {
+        alignment: start;
+        Button { text: "Akte endgültig löschen …"; clicked => { Records.delete-confirm = true; } }
+    }
+    // Direct children, not nested: wrapped text in a nested block gets its
+    // height wrong in Slint layouts and overlaps what follows.
+    if Records.delete-confirm: ErrorText { text: Records.delete-text; font-size: 0.9rem; }
+    if Records.delete-confirm: HorizontalLayout {
+        spacing: 6px;
+        Button { text: "Abbrechen"; clicked => { Records.delete-confirm = false; } }
+        Button { text: "Endgültig löschen"; primary: true; clicked => { Records.delete-record(); } }
     }
     if Records.error != "": ErrorText { text: Records.error; font-size: 0.9rem; }
 }
 
-/// Records past their retention deadline (spec 6.3 *Löschbar*).
+component RecordList inherits VerticalLayout {
+    in property <[ReviewRow]> rows;
+    in property <bool> clickable: true;
+    callback open(int);
+    spacing: 2px;
+    for r[i] in root.rows: Rectangle {
+        height: row-text.preferred-height + 8px;
+        border-radius: 4px;
+        background: root.clickable && row-area.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
+        accessible-role: list-item;
+        accessible-label: r.name + ", " + r.info;
+        accessible-action-default => { if root.clickable { root.open(i); } }
+        row-area := TouchArea { enabled: root.clickable; clicked => { root.open(i); } }
+        row-text := VerticalLayout {
+            padding: 4px;
+            Text {
+                text: r.name + (r.blocked ? " · gesperrt" : "");
+                color: root.clickable ? Palette.accent-background : Palette.foreground;
+            }
+            Hint { text: r.info; font-size: 0.85rem; }
+        }
+    }
+}
+
+/// Retention review, blocked records and deletion log (spec 6.3).
 export component RetentionPage inherits ScrollView {
     VerticalLayout {
         padding: 24px;
         spacing: 12px;
         alignment: start;
-        Heading { text: "Aufbewahrung prüfen"; }
-        Hint {
-            text: "Akten, deren Aufbewahrungsfrist abgelaufen ist (10 Jahre nach Behandlungsende bzw. letzter Dokumentation, § 630f Abs. 3 BGB). Prüfen Sie einmal im Jahr, ob eine Akte gelöscht werden kann oder aus anderen Gründen länger aufbewahrt werden muss.";
-        }
-        Hint { text: Records.review-status; }
-        for r[i] in Records.review-rows: Rectangle {
-            height: row-text.preferred-height + 8px;
-            border-radius: 4px;
-            background: row-area.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
-            accessible-role: list-item;
-            accessible-label: r.name + ", " + r.info;
-            accessible-action-default => { Records.review-open(i); }
-            row-area := TouchArea { clicked => { Records.review-open(i); } }
-            row-text := VerticalLayout {
-                padding: 4px;
-                Text { text: r.name + (r.blocked ? " · gesperrt" : ""); color: Palette.accent-background; }
-                Hint { text: r.info; font-size: 0.85rem; }
+        Heading { text: "Aufbewahrung"; }
+        if Records.page-message != "": Text { text: Records.page-message; wrap: word-wrap; font-weight: 700; }
+
+        // Reason prompt for a blocked record
+        if Records.open-for != "": Rectangle {
+            background: Palette.accent-background.with-alpha(0.12);
+            border-radius: 6px;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 6px;
+                Text { text: "Gesperrte Akte öffnen: " + Records.open-for; font-weight: 700; wrap: word-wrap; }
+                Hint { text: "Der Grund wird im Zugriffsprotokoll festgehalten."; font-size: 0.85rem; }
+                LineEdit {
+                    text <=> Records.open-reason;
+                    placeholder-text: "Grund, z. B. Auskunftsersuchen";
+                    accessible-label: "Grund für das Öffnen";
+                    accepted => { Records.confirm-open(); }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Button { text: "Abbrechen"; clicked => { Records.open-for = ""; Records.open-error = ""; } }
+                    Button { text: "Öffnen"; primary: true; clicked => { Records.confirm-open(); } }
+                }
+                if Records.open-error != "": ErrorText { text: Records.open-error; font-size: 0.9rem; }
             }
         }
+
+        Text { text: "Frist abgelaufen"; font-weight: 700; font-size: 1.1rem; }
+        Hint {
+            text: "Akten, deren Aufbewahrungsfrist abgelaufen ist (10 Jahre nach Behandlungsende bzw. letzter Dokumentation, § 630f Abs. 3 BGB). Prüfen Sie einmal im Jahr, ob eine Akte gelöscht werden kann oder aus anderen Gründen länger aufbewahrt werden muss. Gelöscht wird auf der Karteikarte.";
+        }
+        Hint { text: Records.review-status; }
+        RecordList { rows: Records.review-rows; open(i) => { Records.review-open(i); } }
+
+        Text { text: "Gesperrte Akten"; font-weight: 700; font-size: 1.1rem; }
+        if Records.blocked-rows.length == 0: Hint { text: "Keine."; }
+        RecordList { rows: Records.blocked-rows; open(i) => { Records.blocked-open(i); } }
+
+        Text { text: "Löschprotokoll"; font-weight: 700; font-size: 1.1rem; }
+        if Records.deletion-rows.length == 0: Hint { text: "Noch keine Akte gelöscht."; }
+        RecordList { rows: Records.deletion-rows; clickable: false; }
     }
 }
 

@@ -18,6 +18,7 @@ pub mod keyslots;
 mod migrate;
 pub mod patient_files;
 pub mod patients;
+pub mod purge;
 pub mod retention;
 pub mod snippets;
 mod store;

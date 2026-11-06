@@ -311,6 +311,62 @@ fn open_backup(
     Ok((manifest, key, slots))
 }
 
+/// Reads only the manifest (the first archive entry) of a backup.
+fn read_manifest(path: &Path, key: &MasterKey) -> Result<Manifest, StoreError> {
+    let (slots, reader) = read_header(path)?;
+    let identity = unseal_identity(&slots, key)?;
+    let decryptor = age::Decryptor::new(reader).map_err(err)?;
+    let plain = decryptor
+        .decrypt(std::iter::once(&identity as &dyn age::Identity))
+        .map_err(err)?;
+    let mut archive = tar::Archive::new(plain);
+    let mut entry = archive
+        .entries()
+        .map_err(err)?
+        .next()
+        .ok_or_else(|| err("Manifest fehlt"))?
+        .map_err(err)?;
+    if entry.path().map_err(err)?.to_string_lossy() != MANIFEST {
+        return Err(err("Manifest fehlt"));
+    }
+    let mut s = String::new();
+    entry.read_to_string(&mut s).map_err(err)?;
+    serde_json::from_str(&s).map_err(err)
+}
+
+/// Removes files from the shared `blobs/` folder that no remaining backup
+/// lists, e.g. attachments of records deleted after their retention
+/// (REQ-DS-4). Does nothing if any backup's manifest cannot be read.
+fn prune_blobs(target: &Path, key: &MasterKey) {
+    let Ok(backups) = list_backups(target) else {
+        return;
+    };
+    let mut used = BTreeSet::new();
+    for (_, path) in &backups {
+        match read_manifest(path, key) {
+            Ok(m) => used.extend(m.blobs.into_iter().map(|b| b.file_name)),
+            Err(e) => {
+                tracing::warn!(error = %e, "Sicherung nicht lesbar, Anhänge bleiben");
+                return;
+            }
+        }
+    }
+    let Ok(fanout) = fs::read_dir(target.join("blobs")) else {
+        return;
+    };
+    for dir in fanout.flatten() {
+        let Ok(files) = fs::read_dir(dir.path()) else {
+            continue;
+        };
+        for f in files.flatten() {
+            let name = f.file_name().to_string_lossy().into_owned();
+            if !used.contains(&name) {
+                let _ = fs::remove_file(f.path());
+            }
+        }
+    }
+}
+
 fn blobs_dir(backup: &Path) -> PathBuf {
     backup.parent().unwrap_or(Path::new(".")).join("blobs")
 }
@@ -521,7 +577,9 @@ impl Store {
         )?
         .problems;
         let removed = if problems.is_empty() {
-            rotate(target)?
+            let removed = rotate(target)?;
+            prune_blobs(target, self.master_key());
+            removed
         } else {
             Vec::new()
         };

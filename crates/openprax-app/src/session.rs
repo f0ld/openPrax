@@ -21,7 +21,8 @@ use openprax_store::fulltext::FulltextHit;
 use openprax_store::icd::IcdHit;
 use openprax_store::patient_files::Attachment;
 use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
-use openprax_store::retention::{RetentionInfo, ReviewItem};
+use openprax_store::purge::{DeletionLogEntry, PurgeReport};
+use openprax_store::retention::{BlockedItem, RetentionInfo, ReviewItem};
 use openprax_store::snippets::Snippet;
 use openprax_store::users::{User, unlock};
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
@@ -85,6 +86,9 @@ pub struct Session {
     user: User,
     last_activity: Instant,
     idle_timeout: Duration,
+    /// The blocked record the Inhaber opened with a logged reason; it stays
+    /// readable (not writable) until another record is opened.
+    blocked_open: Option<PatientId>,
 }
 
 impl Session {
@@ -94,6 +98,7 @@ impl Session {
             user,
             last_activity: Instant::now(),
             idle_timeout: DEFAULT_IDLE_TIMEOUT,
+            blocked_open: None,
         }
     }
 
@@ -272,6 +277,8 @@ impl Session {
         blocked_reason: Option<&str>,
     ) -> Result<PatientRecord, AppError> {
         self.require(Permission::ReadMasterData)?;
+        // A deleted record has no master data left: not found, not blocked.
+        let record = self.store.patient(id)?.ok_or(AppError::NotFound)?;
         let blocked = self.store.is_blocked(id)?;
         let action = match (blocked, blocked_reason.map(str::trim)) {
             (false, _) => "open".to_owned(),
@@ -282,16 +289,16 @@ impl Session {
             }
             (true, _) => return Err(AppError::RecordBlocked),
         };
-        let record = self.store.patient(id)?.ok_or(AppError::NotFound)?;
         let me = self.me();
         self.store.log_access(me, Some(&id.to_string()), &action)?;
+        self.blocked_open = blocked.then_some(id);
         Ok(record)
     }
 
     /// Every version of the master data (spec 7.1 screen 7). Logged like an open.
     pub fn patient_history(&mut self, id: PatientId) -> Result<Vec<PatientRecord>, AppError> {
         self.require(Permission::ReadMasterData)?;
-        self.check_not_blocked(id)?;
+        self.check_readable(id)?;
         let me = self.me();
         self.store
             .log_access(me, Some(&id.to_string()), "history")?;
@@ -307,14 +314,27 @@ impl Session {
     ) -> Result<(), AppError> {
         self.require(Permission::BlockRecords)?;
         let me = self.me();
-        Ok(self.store.set_blocked(me, id, blocked, reason)?)
+        self.store.set_blocked(me, id, blocked, reason)?;
+        // The Inhaber who blocks a record may keep reading it.
+        self.blocked_open = blocked.then_some(id);
+        Ok(())
     }
 
+    /// For changes: a blocked record is restricted (Art. 18 DSGVO).
     fn check_not_blocked(&self, id: PatientId) -> Result<(), AppError> {
         if self.store.is_blocked(id)? {
             Err(AppError::RecordBlocked)
         } else {
             Ok(())
+        }
+    }
+
+    /// For reading: a blocked record only after it was opened with a reason.
+    fn check_readable(&self, id: PatientId) -> Result<(), AppError> {
+        if self.blocked_open == Some(id) {
+            Ok(())
+        } else {
+            self.check_not_blocked(id)
         }
     }
 
@@ -365,7 +385,7 @@ impl Session {
         before: Option<&TimelineEntry>,
     ) -> Result<Vec<TimelineEntry>, AppError> {
         self.require(Permission::ReadClinical)?;
-        self.check_not_blocked(patient)?;
+        self.check_readable(patient)?;
         Ok(self.store.timeline(patient, limit, before)?)
     }
 
@@ -378,7 +398,7 @@ impl Session {
     pub fn entry_history(&mut self, id: EntryId) -> Result<Vec<EntryVersion>, AppError> {
         self.require(Permission::ReadClinical)?;
         let patient = self.store.entry_patient(id)?.ok_or(AppError::NotFound)?;
-        self.check_not_blocked(patient)?;
+        self.check_readable(patient)?;
         let me = self.me();
         self.store
             .log_access(me, Some(&patient.to_string()), "entry_history")?;
@@ -388,6 +408,7 @@ impl Session {
     /// Autosaves the unsaved entry text for a patient (P2-09). Empty text removes it.
     pub fn save_draft(&mut self, patient: PatientId, text: &str) -> Result<(), AppError> {
         self.require(Permission::WriteClinical)?;
+        self.check_not_blocked(patient)?;
         let me = self.me();
         Ok(self.store.save_draft(me, patient, text)?)
     }
@@ -491,7 +512,7 @@ impl Session {
 
     pub fn attachments(&self, patient: PatientId) -> Result<Vec<Attachment>, AppError> {
         self.require(Permission::ReadClinical)?;
-        self.check_not_blocked(patient)?;
+        self.check_readable(patient)?;
         Ok(self.store.attachments(patient)?)
     }
 
@@ -499,7 +520,7 @@ impl Session {
     pub fn open_attachment(&mut self, id: &str) -> Result<(Attachment, Vec<u8>), AppError> {
         self.require(Permission::ReadClinical)?;
         let (a, data) = self.store.attachment_data(id)?;
-        self.check_not_blocked(a.patient_id)?;
+        self.check_readable(a.patient_id)?;
         let me = self.me();
         self.store.log_access(
             me,
@@ -514,7 +535,7 @@ impl Session {
     pub fn export_attachment(&mut self, id: &str, dest: &Path) -> Result<(), AppError> {
         self.require(Permission::ExportRecords)?;
         let (a, data) = self.store.attachment_data(id)?;
-        self.check_not_blocked(a.patient_id)?;
+        self.check_readable(a.patient_id)?;
         if dest.exists() {
             return Err(AppError::Store(StoreError::Invalid(format!(
                 "{} existiert bereits",
@@ -536,7 +557,7 @@ impl Session {
 
     pub fn consents(&self, patient: PatientId) -> Result<Vec<Consent>, AppError> {
         self.require(Permission::ReadMasterData)?;
-        self.check_not_blocked(patient)?;
+        self.check_readable(patient)?;
         Ok(self.store.consents(patient)?)
     }
 
@@ -600,7 +621,7 @@ impl Session {
         from: EntryId,
     ) -> Result<Vec<TimelineEntry>, AppError> {
         self.require(Permission::ReadClinical)?;
-        self.check_not_blocked(patient)?;
+        self.check_readable(patient)?;
         Ok(self.store.timeline_since(patient, from)?)
     }
 
@@ -651,6 +672,34 @@ impl Session {
             .and_then(|t| t.parse::<Timestamp>().ok())
             .is_some_and(|t| t.to_zoned(jiff::tz::TimeZone::system()).date() > year_ago);
         Ok(!recent && !self.store.retention_review(today)?.is_empty())
+    }
+
+    /// Blocked records (Gesperrt), for the Inhaber's list.
+    pub fn blocked_records(&self) -> Result<Vec<BlockedItem>, AppError> {
+        self.require(Permission::ReadBlocked)?;
+        Ok(self.store.blocked_records()?)
+    }
+
+    /// Deletes a record whose retention ended (spec 6.3 *Löschbar*,
+    /// REQ-DS-4). Inhaber only; the UI asks for explicit confirmation first.
+    pub fn delete_record(
+        &mut self,
+        patient: PatientId,
+        today: Date,
+    ) -> Result<PurgeReport, AppError> {
+        self.require(Permission::DeleteRecords)?;
+        let me = self.me();
+        let report = self.store.purge_patient(me, patient, today)?;
+        if self.blocked_open == Some(patient) {
+            self.blocked_open = None;
+        }
+        Ok(report)
+    }
+
+    /// Every deleted record: number, time, user. No personal data.
+    pub fn deletion_log(&self) -> Result<Vec<DeletionLogEntry>, AppError> {
+        self.require(Permission::DeleteRecords)?;
+        Ok(self.store.deletion_log()?)
     }
 
     // --- Integrity and backup ---
@@ -1143,5 +1192,105 @@ mod tests {
             tom.set_treatment_end(p.id, None).unwrap().treatment_end,
             None
         );
+    }
+
+    #[test]
+    fn req_ds_4_blocked_records_are_readable_only_by_the_inhaber_with_reason() {
+        let (_t, dir, mut s) = setup();
+        let p = s
+            .create_patient(&MasterData::new(
+                "Gesperrt",
+                "Gina",
+                jiff::civil::date(1960, 1, 1),
+            ))
+            .unwrap();
+        s.add_quick_entry(p.id, "A: Rückenschmerzen").unwrap();
+        s.set_blocked(p.id, true, "Widerspruch der Patientin")
+            .unwrap();
+        // The Inhaber who blocked it keeps reading, but cannot write.
+        assert_eq!(s.timeline(p.id, 10, None).unwrap().len(), 1);
+        assert!(matches!(
+            s.add_quick_entry(p.id, "N: weiter"),
+            Err(AppError::RecordBlocked)
+        ));
+        assert_eq!(s.blocked_records().unwrap().len(), 1);
+        assert!(s.search_patients("gesperrt", 10).unwrap().hits.is_empty());
+
+        // After opening another record, reading needs a reason again.
+        let q = s
+            .create_patient(&MasterData::new(
+                "Offen",
+                "Otto",
+                jiff::civil::date(1961, 1, 1),
+            ))
+            .unwrap();
+        s.open_patient(q.id, None).unwrap();
+        assert!(matches!(
+            s.timeline(p.id, 10, None),
+            Err(AppError::RecordBlocked)
+        ));
+        assert!(matches!(
+            s.open_patient(p.id, None),
+            Err(AppError::RecordBlocked)
+        ));
+        s.open_patient(p.id, Some("Auskunftsersuchen")).unwrap();
+        assert_eq!(s.timeline(p.id, 10, None).unwrap().len(), 1);
+
+        s.create_user("tom", "Tom", Role::Therapeut, "tom-passwort-1")
+            .unwrap();
+        let _ = s.lock();
+        let mut tom = Session::unlock_with_kdf(&dir, "tom", "tom-passwort-1", KDF).unwrap();
+        assert!(matches!(
+            tom.open_patient(p.id, Some("neugierig")),
+            Err(AppError::RecordBlocked)
+        ));
+        assert!(matches!(
+            tom.timeline(p.id, 10, None),
+            Err(AppError::RecordBlocked)
+        ));
+        assert!(matches!(tom.blocked_records(), Err(AppError::Forbidden)));
+        assert!(matches!(
+            tom.set_blocked(p.id, false, ""),
+            Err(AppError::Forbidden)
+        ));
+    }
+
+    #[test]
+    fn req_ds_4_only_the_inhaber_deletes_and_only_after_retention() {
+        let (_t, dir, mut s) = setup();
+        let today = openprax_store::retention::today();
+        let later = today.checked_add(jiff::Span::new().years(11)).unwrap();
+        let p = s
+            .create_patient(&MasterData::new(
+                "Alt",
+                "Anna",
+                jiff::civil::date(1940, 1, 1),
+            ))
+            .unwrap();
+        s.add_quick_entry(p.id, "A: Erstgespräch").unwrap();
+        s.set_treatment_end(p.id, Some(today)).unwrap();
+        assert!(s.delete_record(p.id, today).is_err(), "retention running");
+
+        s.create_user("tom", "Tom", Role::Therapeut, "tom-passwort-1")
+            .unwrap();
+        let _ = s.lock();
+        let mut tom = Session::unlock_with_kdf(&dir, "tom", "tom-passwort-1", KDF).unwrap();
+        assert!(matches!(
+            tom.delete_record(p.id, later),
+            Err(AppError::Forbidden)
+        ));
+        assert!(matches!(tom.deletion_log(), Err(AppError::Forbidden)));
+        let _ = tom.lock();
+
+        let mut s = Session::unlock_with_kdf(&dir, "erika", "ein-langes-passwort", KDF).unwrap();
+        let report = s.delete_record(p.id, later).unwrap();
+        assert_eq!(report.entries, 1);
+        assert!(matches!(
+            s.open_patient(p.id, None),
+            Err(AppError::NotFound)
+        ));
+        let log = s.deletion_log().unwrap();
+        assert_eq!((log.len(), log[0].patient_no), (1, 1));
+        assert!(s.verify(None).unwrap().0.is_ok());
     }
 }

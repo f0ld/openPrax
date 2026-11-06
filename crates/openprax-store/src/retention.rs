@@ -52,6 +52,16 @@ pub struct ReviewItem {
     pub blocked: bool,
 }
 
+/// A blocked record, for the Inhaber's list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockedItem {
+    pub patient_id: PatientId,
+    pub patient_no: u32,
+    pub display_name: String,
+    pub birth_date: Date,
+    pub reason: String,
+}
+
 /// Today's date in the practice's time zone.
 #[must_use]
 pub fn today() -> Date {
@@ -259,6 +269,36 @@ impl Store {
                 treatment_end: end.parse().map_err(|e| bad(&e))?,
                 retain_until: until.parse().map_err(|e| bad(&e))?,
                 blocked,
+            })
+        })
+        .collect()
+    }
+
+    /// Blocked records that are not deleted, by patient number.
+    pub fn blocked_records(&self) -> Result<Vec<BlockedItem>, StoreError> {
+        let mut stmt = self.conn().prepare_cached(
+            "SELECT r.patient_id, c.patient_no, c.display_name, c.birth_date, r.blocked_reason \
+             FROM retention r JOIN patient_current c ON c.patient_id = r.patient_id \
+             WHERE r.blocked = 1 AND r.deleted_at IS NULL ORDER BY c.patient_no",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, u32>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        })?;
+        let bad = |e: &dyn std::fmt::Display| StoreError::Invalid(format!("Sperrung: {e}"));
+        rows.map(|row| {
+            let (id, patient_no, display_name, birth, reason) = row?;
+            Ok(BlockedItem {
+                patient_id: id.parse().map_err(|e| bad(&e))?,
+                patient_no,
+                display_name,
+                birth_date: birth.parse().map_err(|e| bad(&e))?,
+                reason,
             })
         })
         .collect()

@@ -1,0 +1,287 @@
+//! Deleting a record after its retention ended (P2-19, spec 6.3, REQ-DS-4).
+//!
+//! The purge removes every row with personal or clinical content and the
+//! attachment files only this patient used. What remains is a tombstone: the
+//! `patient` row (ID, patient number, creation time), the `retention` row with
+//! the deletion time and a `deletion_log` row naming the user. Every removed
+//! audited row gets a purge event, so the audit chain stays verifiable.
+//!
+//! Copies in existing backups stay until those are rotated out.
+
+use std::fs;
+
+use jiff::civil::Date;
+use openprax_domain::retention::RetentionState;
+use openprax_domain::{PatientId, UserId};
+use rusqlite::{Transaction, params};
+
+use crate::attachments::blob_path;
+use crate::audit::{self, Op};
+use crate::{Store, StoreError, now};
+
+/// What a purge removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PurgeReport {
+    pub patient_no: u32,
+    pub entries: usize,
+    pub attachments: usize,
+}
+
+/// One row of the deletion log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeletionLogEntry {
+    pub patient_no: u32,
+    pub deleted_at: String,
+    pub deleted_by: String,
+    pub retain_until: Date,
+}
+
+fn ids(tx: &Transaction<'_>, sql: &str, id: PatientId) -> Result<Vec<String>, StoreError> {
+    let mut stmt = tx.prepare(sql)?;
+    let rows = stmt.query_map([id.to_string()], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Deletes the rows `sql` selects (one text key each) from `table`, with a
+/// purge event per row.
+fn purge_rows(
+    tx: &Transaction<'_>,
+    actor: UserId,
+    table: &str,
+    keys: &[String],
+    delete: &str,
+) -> Result<(), StoreError> {
+    let mut stmt = tx.prepare(delete)?;
+    for key in keys {
+        stmt.execute([key])?;
+        audit::record_purge(tx, Some(actor), table, key)?;
+    }
+    Ok(())
+}
+
+/// Removes the attachments and the blobs no other attachment uses; returns
+/// the number of attachments and the blob files to delete after commit.
+fn remove_attachments(
+    tx: &Transaction<'_>,
+    actor: UserId,
+    id: PatientId,
+) -> Result<(usize, Vec<String>), StoreError> {
+    let shas = ids(
+        tx,
+        "SELECT DISTINCT sha256 FROM attachment WHERE patient_id = ?1",
+        id,
+    )?;
+    let attachments = ids(tx, "SELECT id FROM attachment WHERE patient_id = ?1", id)?;
+    purge_rows(
+        tx,
+        actor,
+        "attachment",
+        &attachments,
+        "DELETE FROM attachment WHERE id = ?1",
+    )?;
+    let mut files = Vec::new();
+    for sha in &shas {
+        let still_used: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM attachment WHERE sha256 = ?1)",
+            [sha],
+            |r| r.get(0),
+        )?;
+        if !still_used {
+            let name: String =
+                tx.query_row("SELECT file_name FROM blob WHERE sha256 = ?1", [sha], |r| {
+                    r.get(0)
+                })?;
+            tx.execute("DELETE FROM blob WHERE sha256 = ?1", [sha])?;
+            audit::record_purge(tx, Some(actor), "blob", sha)?;
+            files.push(name);
+        }
+    }
+    Ok((attachments.len(), files))
+}
+
+/// Removes every row with content about the patient, in foreign-key order.
+/// Returns the number of entries and attachments and the blob files that no
+/// other attachment uses.
+fn remove_content(
+    tx: &Transaction<'_>,
+    actor: UserId,
+    id: PatientId,
+) -> Result<(usize, usize, Vec<String>), StoreError> {
+    tx.execute("DELETE FROM draft WHERE patient_id = ?1", [id.to_string()])?;
+    let consents = ids(tx, "SELECT id FROM consent WHERE patient_id = ?1", id)?;
+    purge_rows(
+        tx,
+        actor,
+        "consent",
+        &consents,
+        "DELETE FROM consent WHERE id = ?1",
+    )?;
+
+    tx.execute(
+        "DELETE FROM entry_fts WHERE rowid IN (SELECT rowid FROM entry WHERE patient_id = ?1)",
+        [id.to_string()],
+    )?;
+    tx.execute(
+        "DELETE FROM diagnosis WHERE entry_id IN (SELECT id FROM entry WHERE patient_id = ?1)",
+        [id.to_string()],
+    )?;
+    let versions = ids(
+        tx,
+        "SELECT v.entry_id || ':' || v.version FROM entry_version v \
+             JOIN entry e ON e.id = v.entry_id WHERE e.patient_id = ?1",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "entry_version",
+        &versions,
+        "DELETE FROM entry_version \
+             WHERE entry_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    )?;
+
+    let (attachments, files) = remove_attachments(tx, actor, id)?;
+
+    let entries = ids(tx, "SELECT id FROM entry WHERE patient_id = ?1", id)?;
+    purge_rows(
+        tx,
+        actor,
+        "entry",
+        &entries,
+        "DELETE FROM entry WHERE id = ?1",
+    )?;
+    let cases = ids(
+        tx,
+        "SELECT id FROM treatment_case WHERE patient_id = ?1",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "treatment_case",
+        &cases,
+        "DELETE FROM treatment_case WHERE id = ?1",
+    )?;
+    let pversions = ids(
+        tx,
+        "SELECT patient_id || ':' || version FROM patient_version WHERE patient_id = ?1",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "patient_version",
+        &pversions,
+        "DELETE FROM patient_version \
+             WHERE patient_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    )?;
+    tx.execute(
+        "DELETE FROM patient_name_token WHERE patient_id = ?1",
+        [id.to_string()],
+    )?;
+    tx.execute(
+        "DELETE FROM patient_current WHERE patient_id = ?1",
+        [id.to_string()],
+    )?;
+
+    Ok((entries.len(), attachments, files))
+}
+
+impl Store {
+    /// Deletes a record whose retention ended before `today` (state
+    /// *Löschbar*). Refuses every other record (REQ-DOC-3).
+    pub fn purge_patient(
+        &mut self,
+        actor: UserId,
+        id: PatientId,
+        today: Date,
+    ) -> Result<PurgeReport, StoreError> {
+        let info = self
+            .retention(id)?
+            .ok_or_else(|| StoreError::Invalid("Patient nicht gefunden".into()))?;
+        if info.state(today) != RetentionState::Loeschbar {
+            return Err(StoreError::Invalid(
+                "Die Akte kann erst nach Ablauf der Aufbewahrungsfrist gelöscht werden.".into(),
+            ));
+        }
+        let retain_until = info.retain_until.expect("Löschbar has a deadline");
+        let attachments_dir = self.data_dir().attachments();
+        let (report, files) = self.write(Some(actor), |tx| {
+            let patient_no: u32 = tx.query_row(
+                "SELECT patient_no FROM patient WHERE id = ?1",
+                [id.to_string()],
+                |r| r.get(0),
+            )?;
+            tx.execute("INSERT INTO purge_guard (patient_id) VALUES (?1)", [id.to_string()])?;
+
+            let (entries, attachments, files) = remove_content(tx, actor, id)?;
+
+            let at = now();
+            tx.execute(
+                "UPDATE retention SET blocked_reason = '', deleted_at = ?1 WHERE patient_id = ?2",
+                params![at, id.to_string()],
+            )?;
+            audit::record_row(tx, Some(actor), "retention", &id.to_string(), Op::Update)?;
+            tx.execute(
+                "INSERT INTO deletion_log (patient_id, patient_no, deleted_at, deleted_by, retain_until) \
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![id.to_string(), patient_no, at, actor.to_string(), retain_until.to_string()],
+            )?;
+            audit::record_row(tx, Some(actor), "deletion_log", &id.to_string(), Op::Insert)?;
+
+            tx.execute("DELETE FROM purge_guard WHERE patient_id = ?1", [id.to_string()])?;
+            Ok((
+                PurgeReport {
+                    patient_no,
+                    entries,
+                    attachments,
+                },
+                files,
+            ))
+        })?;
+        // The rows (and the blob keys) are gone; now the encrypted files.
+        for name in files {
+            let path = blob_path(&attachments_dir, &name);
+            if let Err(e) = fs::remove_file(&path) {
+                tracing::warn!(error = %e, "Anhangsdatei nach Löschung nicht entfernt");
+            }
+        }
+        // Move the freed (zeroed) pages out of the WAL into the database.
+        self.conn()
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        tracing::info!(
+            patient_no = report.patient_no,
+            "Akte nach Fristablauf gelöscht"
+        );
+        Ok(report)
+    }
+
+    /// Every deleted record, newest first.
+    pub fn deletion_log(&self) -> Result<Vec<DeletionLogEntry>, StoreError> {
+        let mut stmt = self.conn().prepare(
+            "SELECT d.patient_no, d.deleted_at, coalesce(u.display_name, d.deleted_by), d.retain_until \
+             FROM deletion_log d LEFT JOIN user u ON u.id = d.deleted_by \
+             ORDER BY d.deleted_at DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, u32>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        })?;
+        rows.map(|row| {
+            let (patient_no, deleted_at, deleted_by, until) = row?;
+            Ok(DeletionLogEntry {
+                patient_no,
+                deleted_at,
+                deleted_by,
+                retain_until: until
+                    .parse()
+                    .map_err(|e| StoreError::Invalid(format!("Löschprotokoll: {e}")))?,
+            })
+        })
+        .collect()
+    }
+}

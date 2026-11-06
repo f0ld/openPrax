@@ -239,7 +239,11 @@ export component Shell inherits Rectangle {
             }
             if root.page == "patient-form": PatientFormPage { }
             if root.page == "fulltext": FulltextPage { }
-            if root.page == "card": CardPage { can-edit: root.can-edit; can-correct: root.can-write-clinical; }
+            // A blocked record is read-only (restricted processing, Art. 18 DSGVO).
+            if root.page == "card": CardPage {
+                can-edit: root.can-edit && !Records.blocked;
+                can-correct: root.can-write-clinical && !Records.blocked;
+            }
             if root.page == "retention": RetentionPage { }
             if root.page == "settings": SettingsPage {
                 dark <=> root.dark;

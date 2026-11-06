@@ -46,10 +46,14 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T14 | T | Malicious dependency | `cargo-deny`, `cargo-audit`, pinned toolchain, SBOM | CI configured |
 | T16 | T | Swapped or altered attachment files | SHA-256 bound as AEAD associated data; hash checked on read | Done |
 | T17 | I | Attachment file names reveal content | Names are keyed hashes (ADR-004) | Done |
+| T18 | I | Blocked record read by staff (Art. 18 DSGVO) | Hidden from lists and searches; readable only by the Inhaber after giving a reason, which goes to the access log; no changes while blocked | Done |
+| T19 | I | Deleted record survives somewhere (REQ-DS-4) | Purge removes every content row, its full-text index rows (FTS5 secure-delete) and unshared attachment files; `secure_delete` zeroes freed pages; WAL is checkpointed; backup `blobs/` is pruned once no backup lists a file. Residue: existing backups until rotated out (≤ about 12 months); free-text reasons in the access log | Done; residue documented |
 | T15 | S | Forged update | Updates opt-in and minisign-verified | Phase 3 |
 
 ## Open points
 
 - mlock / disabling core dumps for key pages (T13).
 - Lock on OS sleep needs per-platform hooks (T3).
+- Reasons for opening a blocked record stay in the access log after deletion;
+  the UI asks for a reason, not for personal data, but cannot enforce it (T19).
 - Decide whether `keyslots.json` should get an HMAC under MK to detect slot swapping.

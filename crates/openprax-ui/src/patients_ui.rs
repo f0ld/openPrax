@@ -287,16 +287,49 @@ fn open_index(ui: &AppWindow, i: i32) {
 }
 
 fn open(ui: &AppWindow, id: openprax_domain::PatientId) {
-    open_at(ui, id, None);
+    let _ = open_at(ui, id, None, None);
+}
+
+/// Opens a blocked card (Inhaber), logging `reason`. Returns the error text.
+pub fn open_blocked(
+    ui: &AppWindow,
+    id: openprax_domain::PatientId,
+    reason: &str,
+) -> Option<String> {
+    open_at(ui, id, None, Some(reason))
+}
+
+/// Forgets the open card without saving its draft (record deleted).
+pub fn forget_card(ui: &AppWindow) {
+    with_app(|app| {
+        app.patients.card = None;
+        app.patients.entries.clear();
+        app.patients.entries_model.set_vec(Vec::new());
+        app.patients.attachments.clear();
+        app.patients.last_draft.clear();
+        app.patients.preview_id = None;
+    });
+    let p = ui.global::<Patients>();
+    p.set_quick_text("".into());
+    p.set_card_name("".into());
+    p.set_card_facts("".into());
+    p.set_card_warnings("".into());
+    p.set_card_master(ModelRc::default());
+    p.set_attachments(ModelRc::default());
 }
 
 /// Opens a card; with `from`, the timeline starts at that entry (search hit)
 /// and it is highlighted.
-fn open_at(ui: &AppWindow, id: openprax_domain::PatientId, from: Option<openprax_domain::EntryId>) {
+fn open_at(
+    ui: &AppWindow,
+    id: openprax_domain::PatientId,
+    from: Option<openprax_domain::EntryId>,
+    blocked_reason: Option<&str>,
+) -> Option<String> {
     flush_draft(ui);
     crate::dx_ui::close(ui);
     let result = with_session(|s, screens| {
-        let record = s.open_patient(id, None)?;
+        let record = s.open_patient(id, blocked_reason)?;
         let clinical = s.user().role.allows(Permission::ReadClinical);
         let (entries, total) = if clinical {
             let entries = match from {
@@ -351,9 +384,13 @@ fn open_at(ui: &AppWindow, id: openprax_domain::PatientId, from: Option<openprax
                 p.set_highlight_entry(-1);
                 p.set_scroll_request(p.get_scroll_request() + 1);
             }
+            None
         }
-        Some(Err(e)) => p.set_status(e.to_string().into()),
-        None => {}
+        Some(Err(e)) => {
+            p.set_status(e.to_string().into());
+            Some(e.to_string())
+        }
+        None => None,
     }
 }
 
@@ -969,7 +1006,7 @@ fn ft_open(ui: &AppWindow, i: i32) {
             .cloned()
     });
     if let Some(hit) = hit {
-        open_at(ui, hit.patient_id, Some(hit.entry_id));
+        let _ = open_at(ui, hit.patient_id, Some(hit.entry_id), None);
     }
 }
 

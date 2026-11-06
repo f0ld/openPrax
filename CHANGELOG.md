@@ -12,6 +12,16 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   automatisch. „Wieder aufnehmen“ hebt das Behandlungsende auf.
 - Aufbewahrung prüfen (nur Praxisinhaber): Liste der Akten mit abgelaufener
   Frist. Einmal im Jahr erinnert die Startseite an die Prüfung.
+- Akte sperren (Art. 18 DSGVO, z. B. bei einem Löschwunsch während der
+  Aufbewahrungsfrist): gesperrte Akten verschwinden aus Listen und Suchen,
+  lassen sich nicht mehr ändern und nur von der Praxisleitung mit Angabe eines
+  Grundes öffnen (protokolliert).
+- Akte endgültig löschen, frühestens nach Ablauf der Aufbewahrungsfrist und nur
+  nach ausdrücklicher Bestätigung durch die Praxisleitung: alle Einträge,
+  Diagnosen, Anhänge und Einwilligungen werden entfernt. Das Löschprotokoll
+  zeigt nur Patientennummer, Datum und wer gelöscht hat. Nicht mehr benötigte
+  Anhänge verschwinden auch aus dem Sicherungsordner, sobald keine Sicherung
+  sie mehr enthält.
 - Befehlspalette (Strg+K): Aktionen und Patienten in einem Suchfeld finden und
   mit Enter ausführen bzw. öffnen. F1 zeigt alle Tastenkürzel.
 - Volltextsuche über alle Einträge (Strg+Umschalt+F): findet auch Wortteile

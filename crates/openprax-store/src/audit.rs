@@ -159,6 +159,13 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "SELECT json_array(id, shortcut, text, owner_id, updated_at) FROM snippet WHERE id = ?1",
     ),
     (
+        "deletion_log",
+        "patient_id",
+        Mutability::AppendOnly,
+        "SELECT json_array(patient_id, patient_no, deleted_at, deleted_by, retain_until) \
+         FROM deletion_log WHERE patient_id = ?1",
+    ),
+    (
         "retention",
         "patient_id",
         Mutability::Mutable,
@@ -461,6 +468,15 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
             );
         }
     }
+
+    // A row inserted and later purged is missing on purpose.
+    problems.retain(|p| match p {
+        Problem::RowMissing { table, row_id, .. } => !matches!(
+            latest.get(&(table.clone(), row_id.clone())),
+            Some((_, Op::Purge, _))
+        ),
+        _ => true,
+    });
 
     for ((table, row_id), (seq, op, payload_hash)) in &latest {
         let mutability = snapshot_spec(table).map(|s| s.2);

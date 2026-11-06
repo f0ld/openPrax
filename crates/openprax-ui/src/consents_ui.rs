@@ -69,7 +69,8 @@ pub fn refresh(ui: &AppWindow) {
     };
     let docs = patients_ui::attachment_choices();
     let result = with_session(|s, state| {
-        let can_edit = s.user().role.allows(Permission::WriteMasterData);
+        let blocked = s.retention(patient).is_ok_and(|r| r.blocked);
+        let can_edit = s.user().role.allows(Permission::WriteMasterData) && !blocked;
         let can_link = can_edit && s.user().role.allows(Permission::ReadClinical);
         state.consents = s.consents(patient)?;
         state.doc_ids = std::iter::once(None)
