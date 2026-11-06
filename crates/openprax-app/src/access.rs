@@ -22,6 +22,7 @@ pub fn action_label(action: &str) -> String {
         "attachment_open" => "Anhang geöffnet",
         "attachment_export" => "Anhang exportiert",
         "export_pdf" => "Karteikarte als PDF exportiert",
+        "export_art15" => "Datenauskunft exportiert (Art. 15 DSGVO)",
         "fulltext_search" => "Volltextsuche",
         "retention_review" => "Aufbewahrungsfristen geprüft",
         VIEW_ACTION => "Zugriffsprotokoll angesehen",

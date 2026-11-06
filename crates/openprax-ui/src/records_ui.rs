@@ -51,7 +51,7 @@ pub fn wire(ui: &AppWindow) {
     let w = ui.as_weak();
     r.on_delete_record(move || delete(&w.unwrap()));
     let w = ui.as_weak();
-    r.on_pdf_prepare(move || pdf_prepare(&w.unwrap()));
+    r.on_pdf_prepare(move |zip| pdf_prepare(&w.unwrap(), zip));
     let w = ui.as_weak();
     r.on_pdf_save(move || pdf_save(&w.unwrap()));
     let w = ui.as_weak();
@@ -222,23 +222,30 @@ fn set_end(ui: &AppWindow, end: Option<jiff::civil::Date>) {
     }
 }
 
-/// Suggests `Dokumente/Karteikarte-Nr-<no>-<date>.pdf`; the patient number,
-/// not the name, so the file name itself reveals nothing.
-fn pdf_prepare(ui: &AppWindow) {
+/// Suggests `Dokumente/Karteikarte-Nr-<no>-<date>.pdf` (or
+/// `Datenauskunft-…zip`): the patient number, not the name, so the file name
+/// itself reveals nothing.
+fn pdf_prepare(ui: &AppWindow, zip: bool) {
     let Some(no) = patients_ui::current_patient_no() else {
         return;
     };
     let dir = directories::UserDirs::new()
         .and_then(|u| u.document_dir().map(std::path::Path::to_path_buf))
         .unwrap_or_default();
+    let (stem, ext) = if zip {
+        ("Datenauskunft", "zip")
+    } else {
+        ("Karteikarte", "pdf")
+    };
     let name = format!(
-        "Karteikarte-Nr-{no}-{}.pdf",
+        "{stem}-Nr-{no}-{}.{ext}",
         jiff::Zoned::now().strftime("%Y-%m-%d")
     );
     let r = ui.global::<Records>();
     r.set_pdf_path(dir.join(name).to_string_lossy().into_owned().into());
     r.set_pdf_status("".into());
     r.set_pdf_saved("".into());
+    r.set_pdf_zip(zip);
     r.set_pdf_open(true);
 }
 
@@ -251,7 +258,15 @@ fn pdf_save(ui: &AppWindow) {
     if dest.is_empty() {
         return r.set_pdf_status("Bitte eine Zieldatei angeben.".into());
     }
-    let result = with_session(|s, _| s.save_card_pdf(patient, std::path::Path::new(&dest)));
+    let zip = r.get_pdf_zip();
+    let result = with_session(|s, _| {
+        let path = std::path::Path::new(&dest);
+        if zip {
+            s.export_patient(patient, path)
+        } else {
+            s.save_card_pdf(patient, path)
+        }
+    });
     match result {
         Some(Ok(())) => {
             r.set_pdf_open(false);

@@ -1,4 +1,5 @@
-//! Karteikarte as PDF (P2-21). Formats the record for `openprax-docs`.
+//! Karteikarte as PDF (P2-21) and the complete patient export as ZIP
+//! (P2-22, Art. 15/20 DSGVO).
 
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -176,4 +177,86 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
             p.printed_by
         ),
     }
+}
+
+/// The published schema of `patient.json`, also put into every export.
+pub const EXPORT_SCHEMA: &str = include_str!("../../../schema/patient-export-v1.json");
+
+const README: &str = "Datenauskunft aus openPrax (Art. 15 DSGVO)
+
+Diese Datei enthält alle Daten, die in der Praxis zu dieser Person
+gespeichert sind:
+
+- karteikarte.pdf: die Karteikarte zum Lesen und Ausdrucken, jeweils in der
+  aktuellen Fassung der Einträge.
+- patient.json: alle gespeicherten Daten maschinenlesbar, einschließlich
+  aller früheren Fassungen von Stammdaten und Einträgen (Änderungen werden in
+  openPrax nie überschrieben, sondern als neue Fassung gespeichert). Der
+  Aufbau ist in schema/patient-export-v1.json beschrieben (JSON Schema).
+- anhaenge/: alle Dateien (Befunde, Scans, Dokumente) im Original.
+
+Diese Datei ist NICHT verschlüsselt. Bitte nur auf sicherem Weg weitergeben.
+";
+
+/// A file name safe inside a ZIP on every system.
+fn zip_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_start_matches('.');
+    if trimmed.is_empty() {
+        "datei".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// Writes the export archive. `attachments` are the decrypted files in the
+/// order of `export.attachments`; their paths are filled in here.
+pub(crate) fn write_zip(
+    out: impl std::io::Write + std::io::Seek,
+    export: &mut openprax_store::export::PatientExport,
+    pdf: &[u8],
+    attachments: &[Vec<u8>],
+) -> zip::result::ZipResult<()> {
+    use std::io::Write as _;
+    let now = jiff::Zoned::now();
+    let stamp = zip::DateTime::from_date_and_time(
+        u16::try_from(now.year()).unwrap_or(1980),
+        u8::try_from(now.month()).unwrap_or(1),
+        u8::try_from(now.day()).unwrap_or(1),
+        u8::try_from(now.hour()).unwrap_or(0),
+        u8::try_from(now.minute()).unwrap_or(0),
+        u8::try_from(now.second()).unwrap_or(0),
+    )
+    .unwrap_or_default();
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .last_modified_time(stamp);
+    let width = attachments.len().to_string().len().max(2);
+    for (i, a) in export.attachments.iter_mut().enumerate() {
+        a.file = format!("anhaenge/{:0width$}-{}", i + 1, zip_name(&a.filename));
+    }
+    let mut z = zip::ZipWriter::new(out);
+    z.start_file("LIESMICH.txt", opts)?;
+    z.write_all(README.as_bytes())?;
+    z.start_file("karteikarte.pdf", opts)?;
+    z.write_all(pdf)?;
+    z.start_file("patient.json", opts)?;
+    z.write_all(&serde_json::to_vec_pretty(&*export).map_err(std::io::Error::other)?)?;
+    z.start_file("schema/patient-export-v1.json", opts)?;
+    z.write_all(EXPORT_SCHEMA.as_bytes())?;
+    for (meta, data) in export.attachments.iter().zip(attachments) {
+        z.start_file(meta.file.as_str(), opts)?;
+        z.write_all(data)?;
+    }
+    z.finish()?;
+    Ok(())
 }

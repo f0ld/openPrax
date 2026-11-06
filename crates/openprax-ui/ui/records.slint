@@ -37,7 +37,9 @@ export global Records {
     in-out property <bool> pdf-confirm;
     in-out property <string> pdf-status;
     in-out property <string> pdf-saved;
-    callback pdf-prepare();
+    // false: Karteikarte PDF; true: Datenauskunft ZIP (Art. 15, P2-22)
+    in-out property <bool> pdf-zip;
+    callback pdf-prepare(bool);
     callback pdf-save();
     callback pdf-show();
 
@@ -146,19 +148,27 @@ export component TreatmentPanel inherits VerticalLayout {
 export component PrintPanel inherits VerticalLayout {
     spacing: 4px;
     padding-top: 12px;
-    Text { text: "Drucken"; font-weight: 700; }
+    Text { text: "Drucken und Auskunft"; font-weight: 700; }
     if !Records.pdf-open: HorizontalLayout {
         alignment: start;
-        Button { text: "Karteikarte als PDF …"; clicked => { Records.pdf-prepare(); } }
+        Button { text: "Karteikarte als PDF …"; clicked => { Records.pdf-prepare(false); } }
+    }
+    if !Records.pdf-open: HorizontalLayout {
+        alignment: start;
+        Button { text: "Datenauskunft (Art. 15) …"; clicked => { Records.pdf-prepare(true); } }
+    }
+    if Records.pdf-open && Records.pdf-zip: Hint {
+        text: "Eine ZIP-Datei mit Karteikarte (PDF), allen gespeicherten Daten einschließlich früherer Fassungen (JSON) und allen Anhängen.";
+        font-size: 0.85rem;
     }
     if Records.pdf-open: LineEdit {
         text <=> Records.pdf-path;
-        placeholder-text: "Zieldatei, z. B. …/Karteikarte.pdf";
+        placeholder-text: "Zieldatei";
         accessible-label: "Zieldatei für das PDF";
     }
     // Direct children: wrapped text in nested blocks overlaps (Slint).
     if Records.pdf-open: ErrorText {
-        text: "Das PDF ist NICHT verschlüsselt und unterliegt nicht mehr dem Schutz von openPrax. Der Export wird protokolliert.";
+        text: "Die Datei ist NICHT verschlüsselt und unterliegt nicht mehr dem Schutz von openPrax. Der Export wird protokolliert.";
         font-size: 0.85rem;
     }
     if Records.pdf-open: HorizontalLayout {
@@ -168,7 +178,7 @@ export component PrintPanel inherits VerticalLayout {
     }
     if Records.pdf-saved != "": HorizontalLayout {
         alignment: start;
-        Button { text: "Zum Drucken öffnen"; clicked => { Records.pdf-show(); } }
+        Button { text: Records.pdf-zip ? "Öffnen" : "Zum Drucken öffnen"; clicked => { Records.pdf-show(); } }
     }
     if Records.pdf-status != "": Hint { text: Records.pdf-status; font-size: 0.85rem; }
 }

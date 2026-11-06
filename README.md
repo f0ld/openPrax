@@ -65,12 +65,17 @@ cargo run -p openprax-cli -- restore /media/usb/praxis-sicherung/openprax-…Z.o
 | `openprax-domain` | Entities, value objects, retention and permission rules. No I/O. |
 | `openprax-crypto` | Master key, Argon2id key wrapping, recovery key, blob sealing |
 | `openprax-store` | SQLCipher database, migrations, audit hash chain, key slots |
-| `openprax-docs` | PDF rendering (Typst) — Phase 2 |
-| `openprax-catalogs` | ICD-10-GM, GebüH, Textbausteine — Phase 2 |
+| `openprax-docs` | PDF rendering with Typst: Karteikarte, Notfallschlüssel |
+| `openprax-catalogs` | ICD-10-GM import (ClaML, CSV); GebüH in Phase 3 |
 | `openprax-app` | Use cases, session, permissions |
 | `openprax-ui` | Desktop UI (Slint, ADR-001) |
 | `openprax-cli` | Admin CLI: init, verify, backup, migrate |
 | `xtask` | Build and developer tooling |
+
+The patient export (Art. 15/20 DSGVO) is a ZIP with `patient.json`; its
+format is published as JSON Schema in
+[`schema/patient-export-v1.json`](schema/patient-export-v1.json) so other
+software can read it.
 
 ## Contributing
 

@@ -13,6 +13,7 @@ pub mod consents;
 mod datadir;
 pub mod entries;
 mod error;
+pub mod export;
 pub mod fulltext;
 pub mod icd;
 pub mod keyslots;

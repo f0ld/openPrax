@@ -748,6 +748,47 @@ impl Session {
         Ok(pdf)
     }
 
+    /// Datenauskunft (Art. 15 DSGVO, P2-22): one ZIP with the Karteikarte
+    /// PDF, `patient.json` with every stored version (schema v1), the schema
+    /// itself and all attachments decrypted. Never overwrites; logged.
+    pub fn export_patient(&mut self, patient: PatientId, dest: &Path) -> Result<(), AppError> {
+        self.require(Permission::ExportRecords)?;
+        self.require(Permission::ReadClinical)?;
+        self.check_readable(patient)?;
+        let io = |e: std::io::Error| AppError::Store(StoreError::Invalid(e.to_string()));
+        if dest.exists() {
+            return Err(AppError::Store(StoreError::Invalid(format!(
+                "{} existiert bereits",
+                dest.display()
+            ))));
+        }
+        let mut export = self
+            .store
+            .patient_export(patient, &self.user.display_name)?
+            .ok_or(AppError::NotFound)?;
+        let files = export
+            .attachments
+            .iter()
+            .map(|a| Ok(self.store.attachment_data(&a.id)?.1))
+            .collect::<Result<Vec<_>, StoreError>>()?;
+        let pdf = self.card_pdf(patient)?;
+        // Write next to the target, then rename: no half-written exports.
+        let part = dest.with_extension("zip.part");
+        let file = std::fs::File::create(&part).map_err(io)?;
+        let written =
+            crate::export::write_zip(std::io::BufWriter::new(file), &mut export, &pdf, &files)
+                .map_err(|e| io(std::io::Error::other(e)))
+                .and_then(|()| std::fs::rename(&part, dest).map_err(io));
+        if written.is_err() {
+            let _ = std::fs::remove_file(&part);
+        }
+        written?;
+        let me = self.me();
+        self.store
+            .log_access(me, Some(&patient.to_string()), "export_art15")?;
+        Ok(())
+    }
+
     // --- Access log (P2-20, REQ-DS-2) ---
 
     /// Who opened or exported which record, newest first; optionally only
@@ -1450,5 +1491,101 @@ mod tests {
         let _ = s.lock();
         let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
         assert!(matches!(eva.card_pdf(p.id), Err(AppError::Forbidden)));
+    }
+
+    #[test]
+    fn art15_export_is_complete_and_matches_the_published_schema() {
+        let (tmp, _dir, mut s) = setup();
+        let mut data = MasterData::new("Müller", "Anna", jiff::civil::date(1980, 3, 12));
+        let p = s.create_patient(&data).unwrap();
+        data.city = "Freiburg".into();
+        s.update_patient(p.id, &data, "Umzug").unwrap();
+        let e = s.add_quick_entry(p.id, "A: Kopfschmerz").unwrap();
+        s.correct_entry(e.id, "Kopfschmerzen seit Montag", "präzisiert")
+            .unwrap();
+        s.add_diagnoses(
+            p.id,
+            &[Diagnosis {
+                icd_code: Some("R51".into()),
+                icd_version: Some("2026".into()),
+                text: "Kopfschmerz".into(),
+                certainty: openprax_domain::diagnosis::Certainty::Gesichert,
+                laterality: openprax_domain::diagnosis::Laterality::Keine,
+            }],
+        )
+        .unwrap();
+        let a = s
+            .add_attachment(p.id, "Labor/befund?.txt", b"Leukozyten normal")
+            .unwrap();
+        s.add_consent(
+            p.id,
+            ConsentKind::ALL[0],
+            jiff::Zoned::now().date(),
+            Some(&a.id),
+        )
+        .unwrap();
+        s.set_treatment_end(p.id, Some(jiff::Zoned::now().date()))
+            .unwrap();
+
+        let dest = tmp.path().join("auskunft.zip");
+        s.export_patient(p.id, &dest).unwrap();
+        assert!(s.export_patient(p.id, &dest).is_err(), "never overwrites");
+
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(&dest).unwrap()).unwrap();
+        let mut names: Vec<String> = archive
+            .file_names()
+            .map(|n| n.unwrap().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "LIESMICH.txt",
+                "anhaenge/01-befund_.txt",
+                "karteikarte.pdf",
+                "patient.json",
+                "schema/patient-export-v1.json"
+            ]
+        );
+        let mut read = |n: &str| {
+            let mut buf = Vec::new();
+            std::io::Read::read_to_end(&mut archive.by_name(n).unwrap(), &mut buf).unwrap();
+            buf
+        };
+        assert_eq!(read("anhaenge/01-befund_.txt"), b"Leukozyten normal");
+        assert!(read("karteikarte.pdf").starts_with(b"%PDF-"));
+        let json: serde_json::Value = serde_json::from_slice(&read("patient.json")).unwrap();
+
+        let schema: serde_json::Value = serde_json::from_str(crate::export::EXPORT_SCHEMA).unwrap();
+        let validator = jsonschema::validator_for(&schema).unwrap();
+        let errors: Vec<String> = validator
+            .iter_errors(&json)
+            .map(|e| e.to_string())
+            .collect();
+        assert!(errors.is_empty(), "{errors:#?}");
+
+        // Every version is there, not only the current one.
+        assert_eq!(json["master_data"].as_array().unwrap().len(), 2);
+        assert_eq!(json["master_data"][0]["city"], "");
+        assert_eq!(json["master_data"][1]["reason"], "Umzug");
+        let entries = json["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0]["versions"][0]["body"], "Kopfschmerz");
+        assert_eq!(
+            entries[0]["versions"][1]["body"],
+            "Kopfschmerzen seit Montag"
+        );
+        assert_eq!(entries[1]["versions"][0]["diagnoses"][0]["icd_code"], "R51");
+        assert_eq!(json["consents"][0]["document_attachment_id"], a.id.as_str());
+        assert_eq!(json["attachments"][0]["file"], "anhaenge/01-befund_.txt");
+
+        let log = s
+            .store
+            .access_log(openprax_store::access::AccessQuery {
+                limit: 1,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(log[0].action, "export_art15");
     }
 }

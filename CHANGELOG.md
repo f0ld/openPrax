@@ -6,6 +6,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- Datenauskunft nach Art. 15 DSGVO (Karteikarte → „Datenauskunft“): eine
+  ZIP-Datei mit Karteikarte als PDF, allen gespeicherten Daten
+  einschließlich aller früheren Fassungen als JSON (Aufbau veröffentlicht in
+  `schema/patient-export-v1.json`) und allen Anhängen im Original. Dient auch
+  zur Datenübertragung (Art. 20). Protokolliert, überschreibt nie.
 - Karteikarte als PDF (Karteikarte → „Drucken“): Stammdaten, Status,
   Einwilligungen und alle Einträge mit Autor, Zeit und Änderungsvermerk;
   Seitenzahlen und Vertraulichkeitshinweis. Der Dateiname enthält nur die
