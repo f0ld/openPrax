@@ -42,9 +42,10 @@ jobs:
           libfontconfig1-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev
 
       # OpenSSL is compiled in (vendored) everywhere: no dependency on the
-      # system's libssl version.
+      # system's libssl version. Windows steps run in PowerShell, not Git
+      # Bash: Git's Perl lacks modules OpenSSL's Configure needs, the
+      # runner's Strawberry Perl has them.
       - name: Test
-        shell: bash
         run: cargo test --workspace --release --features openprax-store/vendored-openssl
 
       - name: Package (Linux)
@@ -61,15 +62,16 @@ jobs:
 
       - name: Package (Windows)
         if: matrix.name == 'windows-x86_64'
-        shell: bash
+        shell: pwsh
         run: |
           cargo build --release -p openprax-ui -p openprax-cli --features openprax-store/vendored-openssl
-          dir="openprax-${GITHUB_REF_NAME}-windows-x86_64"
-          mkdir "$dir"
-          cp target/release/openprax.exe target/release/openprax-cli.exe "$dir/"
-          cp LICENSE README.md CHANGELOG.md docs/schnellstart.md docs/bekannte-probleme.md "$dir/"
-          7z a "$dir.zip" "$dir" > /dev/null
-          echo "ASSET=$dir.zip" >> "$GITHUB_ENV"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dir = "openprax-$env:GITHUB_REF_NAME-windows-x86_64"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item target/release/openprax.exe, target/release/openprax-cli.exe $dir
+          Copy-Item LICENSE, README.md, CHANGELOG.md, docs/schnellstart.md, docs/bekannte-probleme.md $dir
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+          "ASSET=$dir.zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Package (macOS, universal app)
         if: matrix.name == 'macos-universal'
