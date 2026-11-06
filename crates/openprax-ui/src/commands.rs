@@ -146,6 +146,14 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Strg+Umschalt+F", "Volltextsuche in allen Einträgen"),
     ("Strg+L", "Sperren"),
     (
+        "Tab / Umschalt+Tab",
+        "Zum nächsten bzw. vorigen Bedienelement (auch Listeneinträge)",
+    ),
+    (
+        "Enter oder Leertaste",
+        "Ausgewähltes Element öffnen oder auslösen",
+    ),
+    (
         "↑ / ↓ und Enter",
         "Patientenliste und Befehlspalette: auswählen und öffnen",
     ),

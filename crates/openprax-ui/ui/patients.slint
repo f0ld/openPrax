@@ -1,5 +1,5 @@
 import { Button, LineEdit, ListView, ComboBox, TextEdit, ScrollView, Palette } from "std-widgets.slint";
-import { Field, Heading, Hint, ErrorText } from "widgets.slint";
+import { Field, Heading, Hint, ErrorText, Pressable } from "widgets.slint";
 import { Dx, DiagnosisPanel } from "diagnosis.slint";
 import { ConsentPanel } from "consents.slint";
 import { TreatmentPanel, PrintPanel, Records } from "records.slint";
@@ -196,6 +196,7 @@ export component PatientsPage inherits FocusScope {
                 accessible-role: list-item;
                 accessible-label: row.name + ", geboren " + row.birth;
                 accessible-action-default => { Patients.open(i); }
+                // keyboard: arrow keys select, Enter opens.
                 area := TouchArea {
                     clicked => { Patients.selected = i; Patients.open(i); }
                 }
@@ -394,14 +395,15 @@ export component CardPage inherits FocusScope {
                         spacing: 4px;
                         padding-top: 12px;
                         Text { text: "Anhänge (" + Patients.attachments.length + ")"; font-weight: 700; }
-                        for a[i] in Patients.attachments: Rectangle {
+                        for a[i] in Patients.attachments: att := Pressable {
                             height: att-text.preferred-height + 8px;
-                            border-radius: 4px;
-                            background: att-area.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
                             accessible-role: list-item;
                             accessible-label: "Anhang " + a.name + ", " + a.info;
-                            accessible-action-default => { Patients.open-attachment(i); }
-                            att-area := TouchArea { clicked => { Patients.open-attachment(i); } }
+                            activated => { Patients.open-attachment(i); }
+                            Rectangle {
+                                border-radius: 4px;
+                                background: att.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+                            }
                             att-text := VerticalLayout {
                                 padding: 4px;
                                 Text { text: a.name; color: Palette.accent-background; overflow: elide; }
@@ -434,17 +436,17 @@ export component CardPage inherits FocusScope {
                 if Patients.more-entries: Button { text: "Ältere Einträge laden"; clicked => { Patients.load-older(); } }
                 timeline := ListView {
                     vertical-stretch: 1;
-                    for e[i] in Patients.entries: Rectangle {
+                    for e[i] in Patients.entries: entry := Pressable {
+                        // Selecting an entry opens it for correction.
+                        enabled: Patients.clinical-allowed && root.can-correct;
                         accessible-role: list-item;
                         accessible-label: e.date + ", " + e.kind + ": " + e.body;
-                        accessible-action-default => { Patients.select-entry(i); }
-                        background: i == Patients.selected-entry ? Palette.accent-background.with-alpha(0.15)
-                            : i == Patients.highlight-entry ? (Palette.color-scheme == ColorScheme.dark ? #5a4a10 : #fff3c4)
-                            : entry-area.has-hover ? Palette.foreground.with-alpha(0.04) : transparent;
-                        border-radius: 4px;
-                        entry-area := TouchArea {
-                            enabled: Patients.clinical-allowed && root.can-correct;
-                            clicked => { Patients.select-entry(i); }
+                        activated => { Patients.select-entry(i); }
+                        Rectangle {
+                            border-radius: 4px;
+                            background: i == Patients.selected-entry ? Palette.accent-background.with-alpha(0.15)
+                                : i == Patients.highlight-entry ? (Palette.color-scheme == ColorScheme.dark ? #5a4a10 : #fff3c4)
+                                : entry.hovered ? Palette.foreground.with-alpha(0.04) : transparent;
                         }
                         VerticalLayout {
                             padding: 8px;
@@ -583,13 +585,14 @@ export component FulltextPage inherits FocusScope {
         }
         Hint { text: Patients.ft-status; }
         ListView {
-            for r[i] in Patients.ft-rows: Rectangle {
-                background: area.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
-                border-radius: 4px;
+            for r[i] in Patients.ft-rows: hit := Pressable {
                 accessible-role: list-item;
                 accessible-label: r.patient + ", " + r.meta + ": " + r.snippet;
-                accessible-action-default => { Patients.ft-open(i); }
-                area := TouchArea { clicked => { Patients.ft-open(i); } }
+                activated => { Patients.ft-open(i); }
+                Rectangle {
+                    border-radius: 4px;
+                    background: hit.hovered ? Palette.foreground.with-alpha(0.05) : transparent;
+                }
                 VerticalLayout {
                     padding: 8px;
                     spacing: 2px;

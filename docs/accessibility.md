@@ -1,0 +1,51 @@
+# Accessibility (P2-25)
+
+Target: WCAG 2.2 AA where it applies to a desktop application (EN 301 549),
+full use without a mouse (spec 4, UX principle "keyboard-driven").
+
+## Keyboard
+
+- Every control is reachable with Tab / Shift+Tab, including the sidebar,
+  list entries (attachments, Karteikarte entries, search hits, review and
+  blocked lists, ICD hits) and is activated with Enter or Space. A 2 px
+  focus ring in the accent colour shows where the focus is.
+- Lists with many rows also work with arrow keys and Enter (patient list,
+  command palette).
+- Shortcuts: Ctrl+K (command palette: every page and action), F1 (overview),
+  Ctrl+N, Ctrl+Shift+F, Ctrl+D, Ctrl+Enter, Ctrl+L, Esc.
+- The demo (`--features demo`) navigates by Tab and Enter and takes a
+  snapshot of the focus ring (`50-tastatur-fokus.png`).
+
+## Screen readers
+
+Slint exposes the UI through AccessKit (Windows UI Automation, macOS
+NSAccessibility, Linux AT-SPI). Every input has an `accessible-label`;
+custom list entries have a role, a label that includes their content, and a
+default action. Warnings (allergy banner, errors) are text, not colour only.
+
+## Contrast
+
+Fluent style colours (Slint 1.18) plus our own. All text reaches at least
+4.5:1 on its background in light and dark mode; the lowest is faded
+foreground at 55 % opacity (4.6:1). Only disabled controls (40 %) are
+below, which WCAG exempts. Focus ring: 6.0:1 (light), 9.5:1 (dark).
+
+## Automated checks
+
+`crates/openprax-ui/src/a11y_check.rs` runs with the unit tests and reads
+the `.slint` sources:
+
+- every LineEdit, TextEdit, ComboBox, SpinBox and Slider has an
+  `accessible-label`;
+- every mouse click target is a `Pressable` or names its keyboard path in a
+  `// keyboard:` comment;
+- every colour literal is in a reviewed list, and every reviewed text colour
+  reaches 4.5:1 on its background;
+- faded foreground text stays at or above 4.5:1 on both themes.
+
+## Not yet done
+
+- A run with real screen readers (NVDA, VoiceOver, Orca) by a user who
+  relies on one. Planned before 1.0.
+- Font size: the setting scales the UI from 100 % to 200 %; layouts are
+  checked at 100 % and 150 % only.

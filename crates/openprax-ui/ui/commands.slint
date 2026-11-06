@@ -27,6 +27,7 @@ export global Commands {
 component Overlay inherits Rectangle {
     callback close();
     background: #00000066;
+    // keyboard: Esc closes too.
     TouchArea { clicked => { root.close(); } }
 }
 
@@ -80,6 +81,7 @@ export component CommandPalette inherits FocusScope {
                 accessible-role: list-item;
                 accessible-label: r.title + " " + r.hint;
                 accessible-action-default => { Commands.run(i); }
+                // keyboard: arrow keys select, Enter runs.
                 area := TouchArea { clicked => { Commands.run(i); } }
                 HorizontalLayout {
                     padding-left: 8px;

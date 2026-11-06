@@ -468,8 +468,31 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     snapshot(&ui, &dir, "48-csv-import-pruefen");
                     ui.global::<Import>().invoke_run();
                 }
-                95 => snapshot(&ui, &dir, "49-csv-importiert"),
+                95 => {
+                    snapshot(&ui, &dir, "49-csv-importiert");
+                    // Keyboard only (P2-25): Tab to the Aufbewahrung entry in
+                    // the sidebar and press Enter.
+                    ui.set_page("start".into());
+                    ui.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
+                }
                 96 => {
+                    let tab = slint::platform::Key::Tab;
+                    for _ in 0..4 {
+                        ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: tab.into() });
+                        ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: tab.into() });
+                    }
+                }
+                97 => {
+                    snapshot(&ui, &dir, "50-tastatur-fokus");
+                    let enter = slint::platform::Key::Return;
+                    ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: enter.into() });
+                    ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: enter.into() });
+                }
+                98 => {
+                    snapshot(&ui, &dir, "51-tastatur-enter");
+                    println!("demo: keyboard page={}", ui.get_page());
+                }
+                99 => {
                     println!(
                         "demo: resident {} MB",
                         crate::resident_mb().map_or("?".to_owned(), |m| m.to_string())

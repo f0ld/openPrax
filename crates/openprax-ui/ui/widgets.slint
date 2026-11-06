@@ -37,3 +37,36 @@ export component Field inherits VerticalLayout {
         accepted => { root.accepted(); }
     }
 }
+
+/// Something clickable that also works without a mouse (P2-25): reachable
+/// with Tab, activated with Enter or Space, with a visible focus ring, and
+/// exposing the default action to screen readers. Children are drawn inside;
+/// `hovered` lets them highlight on mouse-over.
+export component Pressable inherits FocusScope {
+    out property <bool> hovered: touch.has-hover;
+    callback activated();
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.activated(); } }
+    key-pressed(event) => {
+        if (root.enabled && (event.text == Key.Return || event.text == Key.Space)) {
+            root.activated();
+            return accept;
+        }
+        return reject;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.focus();
+            root.activated();
+        }
+    }
+    @children
+    // Focus ring on top of the content, only when focused by keyboard or click.
+    Rectangle {
+        border-radius: 4px;
+        border-width: root.has-focus ? 2px : 0px;
+        border-color: Palette.accent-background;
+    }
+}

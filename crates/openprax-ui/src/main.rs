@@ -7,6 +7,8 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[cfg(test)]
+mod a11y_check;
 mod accesslog_ui;
 mod commands;
 mod commands_ui;

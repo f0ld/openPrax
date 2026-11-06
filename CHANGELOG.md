@@ -6,6 +6,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Verbessert
+- Bedienung ganz ohne Maus: alle Elemente einschließlich Seitenleiste und
+  Listeneinträgen (Anhänge, Einträge, Suchtreffer, Prüflisten) sind mit Tab
+  erreichbar und mit Enter oder Leertaste auszulösen; ein Fokusrahmen zeigt,
+  wo man ist. Alle Eingabefelder sind für Screenreader beschriftet, alle Texte
+  erfüllen den Kontrast nach WCAG 2.2 AA (geprüft bei jedem Build).
 - Leistung geprüft am Referenzdatenbestand (20.000 Patienten, 400.000
   Einträge): alle Zielwerte deutlich unterschritten (Ergebnisse in
   `docs/performance.md`); CI bricht ab, wenn ein Zielwert überschritten wird.

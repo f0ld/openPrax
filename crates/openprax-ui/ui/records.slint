@@ -1,5 +1,5 @@
 import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
-import { Heading, Hint, ErrorText } from "widgets.slint";
+import { Heading, Hint, ErrorText, Pressable } from "widgets.slint";
 import { AccessLog } from "accesslog.slint";
 
 export struct ReviewRow {
@@ -188,14 +188,16 @@ component RecordList inherits VerticalLayout {
     in property <bool> clickable: true;
     callback open(int);
     spacing: 2px;
-    for r[i] in root.rows: Rectangle {
+    for r[i] in root.rows: row := Pressable {
         height: row-text.preferred-height + 8px;
-        border-radius: 4px;
-        background: root.clickable && row-area.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
+        enabled: root.clickable;
         accessible-role: list-item;
         accessible-label: r.name + ", " + r.info;
-        accessible-action-default => { if root.clickable { root.open(i); } }
-        row-area := TouchArea { enabled: root.clickable; clicked => { root.open(i); } }
+        activated => { root.open(i); }
+        Rectangle {
+            border-radius: 4px;
+            background: root.clickable && row.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+        }
         row-text := VerticalLayout {
             padding: 4px;
             Text {

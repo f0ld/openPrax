@@ -1,5 +1,5 @@
 import { Button, LineEdit, ListView, ComboBox, GroupBox, Palette } from "std-widgets.slint";
-import { Hint, ErrorText } from "widgets.slint";
+import { Hint, ErrorText, Pressable } from "widgets.slint";
 
 export struct IcdRow {
     code: string,
@@ -59,13 +59,12 @@ export component DiagnosisPanel inherits VerticalLayout {
     }
     if Dx.hits.length > 0: ListView {
         height: 9rem;
-        for h[i] in Dx.hits: Rectangle {
+        for h[i] in Dx.hits: hit := Pressable {
             height: 30px;
-            background: area.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
             accessible-role: list-item;
             accessible-label: h.code + " " + h.title;
-            accessible-action-default => { Dx.add(i); }
-            area := TouchArea { clicked => { Dx.add(i); } }
+            activated => { Dx.add(i); }
+            Rectangle { background: hit.hovered ? Palette.foreground.with-alpha(0.06) : transparent; }
             HorizontalLayout {
                 padding-left: 6px;
                 spacing: 10px;
