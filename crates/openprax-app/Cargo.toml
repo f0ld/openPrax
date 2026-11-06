@@ -31,5 +31,9 @@ tracing.workspace = true
 openprax-crypto.workspace = true
 openprax-domain.workspace = true
 
+[[bench]]
+name = "budgets"
+harness = false
+
 [lints]
 workspace = true

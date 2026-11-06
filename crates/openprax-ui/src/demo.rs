@@ -470,6 +470,10 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 95 => snapshot(&ui, &dir, "49-csv-importiert"),
                 96 => {
+                    println!(
+                        "demo: resident {} MB",
+                        crate::resident_mb().map_or("?".to_owned(), |m| m.to_string())
+                    );
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();
                 }

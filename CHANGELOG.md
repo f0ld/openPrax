@@ -5,6 +5,12 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+### Verbessert
+- Leistung geprüft am Referenzdatenbestand (20.000 Patienten, 400.000
+  Einträge): alle Zielwerte deutlich unterschritten (Ergebnisse in
+  `docs/performance.md`); CI bricht ab, wenn ein Zielwert überschritten wird.
+  Programmdatei 8 MB kleiner, weniger Speicherbedarf nach dem PDF-Druck.
+
 ### Neu
 - Patienten aus CSV importieren (Einstellungen oder Strg+K, nur
   Praxisinhaber): Trennzeichen und Zeichensatz (auch Excel unter Windows)

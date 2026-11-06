@@ -23,8 +23,19 @@ struct Fonts {
     fonts: Vec<Font>,
 }
 
+/// The fonts the templates use (see `fonts/README.md`).
+const FONT_FILES: [&[u8]; 6] = [
+    include_bytes!("../fonts/LibertinusSerif-Regular.otf"),
+    include_bytes!("../fonts/LibertinusSerif-Bold.otf"),
+    include_bytes!("../fonts/LibertinusSerif-Italic.otf"),
+    include_bytes!("../fonts/LibertinusSerif-BoldItalic.otf"),
+    include_bytes!("../fonts/DejaVuSansMono.ttf"),
+    include_bytes!("../fonts/DejaVuSansMono-Bold.ttf"),
+];
+
 static FONTS: LazyLock<Fonts> = LazyLock::new(|| {
-    let fonts: Vec<Font> = typst_assets::fonts()
+    let fonts: Vec<Font> = FONT_FILES
+        .into_iter()
         .flat_map(|data| Font::iter(Bytes::new(data)))
         .collect();
     Fonts {
@@ -105,8 +116,12 @@ pub(crate) fn render(template: &str, data: &[u8]) -> Result<Vec<u8>, DocError> {
     let doc: PagedDocument = typst::compile(&world)
         .output
         .map_err(|errors| DocError::Template(messages(&errors)))?;
-    typst_pdf::pdf(&doc, &typst_pdf::PdfOptions::default())
-        .map_err(|errors| DocError::Template(messages(&errors)))
+    let pdf = typst_pdf::pdf(&doc, &typst_pdf::PdfOptions::default())
+        .map_err(|errors| DocError::Template(messages(&errors)));
+    // Typst memoizes layout results; documents are rare here, so keeping
+    // them would only hold memory (idle-memory budget, spec 4).
+    comemo::evict(0);
+    pdf
 }
 
 fn messages(errors: &[typst::diag::SourceDiagnostic]) -> String {

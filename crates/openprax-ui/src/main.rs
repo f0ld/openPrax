@@ -74,6 +74,87 @@ pub(crate) fn open_with_system(path: &std::path::Path) -> Result<(), String> {
         .map_err(|e| format!("Konnte die Datei nicht öffnen: {e}"))
 }
 
+/// Resident memory in MB (Linux only; for the performance probes).
+pub(crate) fn resident_mb() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let kb: u64 = status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmRSS:"))?
+        .trim()
+        .trim_end_matches("kB")
+        .trim()
+        .parse()
+        .ok()?;
+    Some(kb / 1024)
+}
+
+/// `OPENPRAX_STARTUP_PROBE=1`: prints the time to the first rendered frame
+/// and the memory in use, then quits (spec 4 cold-start budget, P2-24).
+/// With `OPENPRAX_PROBE_LOGIN` and `OPENPRAX_PROBE_PASSWORD` (synthetic
+/// reference data only) it then unlocks, searches, opens the first card and
+/// prints the memory again (idle-memory budget).
+fn startup_probe(ui: &AppWindow, started: Instant) {
+    let done = std::cell::Cell::new(false);
+    let weak = ui.as_weak();
+    let result = ui.window().set_rendering_notifier(move |state, _| {
+        if !matches!(state, slint::RenderingState::AfterRendering) || done.replace(true) {
+            return;
+        }
+        println!(
+            "startup: first frame after {} ms, resident {} MB",
+            started.elapsed().as_millis(),
+            resident_mb().map_or("?".to_owned(), |m| m.to_string())
+        );
+        let login = std::env::var("OPENPRAX_PROBE_LOGIN").ok();
+        let password = std::env::var("OPENPRAX_PROBE_PASSWORD").ok();
+        let weak = weak.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            let (Some(login), Some(password), Some(ui)) = (login, password, weak.upgrade()) else {
+                let _ = slint::quit_event_loop();
+                return;
+            };
+            ui.set_login(login.into());
+            ui.set_password(password.into());
+            ui.invoke_unlock();
+            probe_after_unlock(&ui);
+        });
+    });
+    if result.is_err() {
+        eprintln!("startup probe: renderer does not report frames");
+    }
+}
+
+fn probe_after_unlock(ui: &AppWindow) {
+    let timer = slint::Timer::default();
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0);
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(250),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if ui.get_screen() != "main" {
+                return;
+            }
+            let p = ui.global::<Patients>();
+            match step.replace(step.get() + 1) {
+                0 => ui.invoke_show_patients(),
+                1 => p.invoke_search("m".into()),
+                2 => p.invoke_open(0),
+                3..=7 => {} // let it settle
+                _ => {
+                    println!(
+                        "probe: unlocked, list and card shown, resident {} MB",
+                        resident_mb().map_or("?".to_owned(), |m| m.to_string())
+                    );
+                    let _ = slint::quit_event_loop();
+                }
+            }
+        },
+    );
+    std::mem::forget(timer); // runs until the probe quits
+}
+
 /// How often the idle check runs.
 const IDLE_CHECK: Duration = Duration::from_secs(2);
 
@@ -145,6 +226,7 @@ fn role_label(role: Role) -> &'static str {
 }
 
 fn main() -> Result<()> {
+    let started = Instant::now();
     let config_path = Config::path();
     let config = Config::load(&config_path)?;
     let ui = AppWindow::new()?;
@@ -233,6 +315,9 @@ fn main() -> Result<()> {
 
     #[cfg(feature = "demo")]
     let _demo = demo::start(&ui);
+    if std::env::var_os("OPENPRAX_STARTUP_PROBE").is_some() {
+        startup_probe(&ui, started);
+    }
 
     ui.run()?;
     // Closing the window locks: the session (and its key) is dropped here.

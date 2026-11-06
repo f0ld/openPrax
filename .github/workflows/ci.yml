@@ -45,6 +45,18 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --features openprax-ui/demo ${{ matrix.features }}
 
+  # Spec 4: the build fails when a performance budget is exceeded on the
+  # reference dataset (20,000 patients, 400,000 entries).
+  budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - name: Install system libraries (OpenSSL)
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
+      - run: cargo bench -p openprax-app --bench budgets
+
   fmt:
     runs-on: ubuntu-latest
     steps:

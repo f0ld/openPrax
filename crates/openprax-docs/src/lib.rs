@@ -3,9 +3,9 @@
 //!
 //! Templates are compiled in-process with Typst. The data goes in as a JSON
 //! file the template reads with `json(...)`, never as Typst source, so text
-//! typed by users cannot change the template. Fonts are the ones bundled with
-//! Typst (Libertinus, New Computer Modern, `DejaVu Sans Mono`); nothing is read
-//! from the system, so a PDF looks the same on every machine.
+//! typed by users cannot change the template. The fonts (Libertinus Serif,
+//! `DejaVu Sans Mono`) are compiled in; nothing is read from the system, so a
+//! PDF looks the same on every machine.
 
 mod world;
 

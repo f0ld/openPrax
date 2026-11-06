@@ -15,9 +15,9 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 typst.workspace = true
+comemo.workspace = true
 typst-pdf.workspace = true
 typst-layout.workspace = true
-typst-assets.workspace = true
 
 [lints]
 workspace = true
