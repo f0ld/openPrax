@@ -1,0 +1,153 @@
+import { Button, LineEdit, ComboBox, ScrollView, GroupBox, Palette } from "std-widgets.slint";
+import { Heading, Hint, ErrorText, Field } from "widgets.slint";
+
+export struct UserRow {
+    name: string,
+    login: string,
+    role-index: int,
+    active: bool,
+    is-me: bool,
+}
+
+/// User management for the Inhaber (P3-07, REQ-DS-2).
+export global Users {
+    in-out property <bool> can-manage;
+    in-out property <[UserRow]> rows;
+    in-out property <[string]> role-labels;
+    in-out property <string> status;
+    in-out property <bool> status-is-error;
+
+    // New user
+    in-out property <string> new-login;
+    in-out property <string> new-name;
+    in-out property <int> new-role: 1;
+    in-out property <string> new-password;
+    in-out property <string> new-password2;
+
+    // New password for row `pw-user` (reset, or reactivation of a deactivated user); -1 = closed.
+    in-out property <int> pw-user: -1;
+    in-out property <string> pw1;
+    in-out property <string> pw2;
+    // Row whose deactivation awaits confirmation; -1 = none.
+    in-out property <int> confirm-deactivate: -1;
+
+    callback load();
+    callback create();
+    callback set-role(/* row */ int, /* role index */ int);
+    callback set-password();
+    callback deactivate(/* row */ int);
+}
+
+export component UsersPage inherits ScrollView {
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        alignment: start;
+        Heading { text: "Benutzer"; }
+        Hint {
+            text: "Jede Person meldet sich mit eigenem Namen und Passwort an; das Zugriffsprotokoll zeigt, wer was geöffnet hat. Inhaber: alles, auch Benutzer und Löschungen. Therapeut: Karteikarten lesen und schreiben. Empfang: nur Stammdaten. Abrechnung: Stammdaten und Rechnungen.";
+        }
+        if Users.status != "" && Users.status-is-error: ErrorText { text: Users.status; }
+        if Users.status != "" && !Users.status-is-error: Text { text: Users.status; wrap: word-wrap; font-weight: 700; }
+
+        for u[i] in Users.rows: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 12px;
+                accessible-role: list-item;
+                accessible-label: u.name + ", " + u.login + (u.active ? "" : ", deaktiviert");
+                VerticalLayout {
+                    width: 14rem;
+                    alignment: center;
+                    Text { text: u.name + (u.is-me ? " (Sie)" : ""); font-weight: 700; overflow: elide; }
+                    Hint { text: u.login + (u.active ? "" : " · deaktiviert"); overflow: elide; }
+                }
+                ComboBox {
+                    width: 10rem;
+                    model: Users.role-labels;
+                    current-index: u.role-index;
+                    enabled: u.active;
+                    accessible-label: "Rolle von " + u.name;
+                    selected => { Users.set-role(i, self.current-index); }
+                }
+                Button {
+                    text: u.active ? "Passwort zurücksetzen …" : "Reaktivieren …";
+                    clicked => {
+                        Users.pw-user = i;
+                        Users.pw1 = "";
+                        Users.pw2 = "";
+                        Users.confirm-deactivate = -1;
+                    }
+                }
+                if u.active && !u.is-me: Button {
+                    text: "Deaktivieren …";
+                    clicked => { Users.confirm-deactivate = i; Users.pw-user = -1; }
+                }
+                Rectangle { }
+            }
+            if Users.confirm-deactivate == i: HorizontalLayout {
+                spacing: 8px;
+                ErrorText {
+                    horizontal-stretch: 1;
+                    text: u.name + " kann sich danach nicht mehr anmelden. Einträge und Protokoll bleiben erhalten. Zum Reaktivieren ist ein neues Passwort nötig.";
+                }
+                Button { text: "Abbrechen"; clicked => { Users.confirm-deactivate = -1; } }
+                Button { text: "Ja, deaktivieren"; primary: true; clicked => { Users.deactivate(i); } }
+            }
+            if Users.pw-user == i: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                LineEdit {
+                    width: 14rem;
+                    text <=> Users.pw1;
+                    input-type: password;
+                    placeholder-text: "Neues Passwort";
+                    accessible-label: "Neues Passwort für " + u.name;
+                }
+                LineEdit {
+                    width: 14rem;
+                    text <=> Users.pw2;
+                    input-type: password;
+                    placeholder-text: "Wiederholen";
+                    accessible-label: "Neues Passwort wiederholen";
+                    accepted => { Users.set-password(); }
+                }
+                Button { text: "Abbrechen"; clicked => { Users.pw-user = -1; } }
+                Button { text: "Speichern"; primary: true; clicked => { Users.set-password(); } }
+            }
+            Rectangle { height: 1px; background: Palette.border; }
+        }
+
+        GroupBox {
+            title: "Neuer Benutzer";
+            VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Field { label: "Name *"; text <=> Users.new-name; placeholder: "z. B. Tom Beispiel"; }
+                    Field { label: "Anmeldename *"; text <=> Users.new-login; placeholder: "z. B. tom"; }
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Rolle"; }
+                        ComboBox {
+                            width: 10rem;
+                            model: Users.role-labels;
+                            current-index <=> Users.new-role;
+                            accessible-label: "Rolle";
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Field { label: "Passwort * (mindestens 10 Zeichen)"; text <=> Users.new-password; password: true; }
+                    Field { label: "Passwort wiederholen *"; text <=> Users.new-password2; password: true; accepted => { Users.create(); } }
+                }
+                Hint { text: "Teilen Sie das Passwort persönlich mit, nicht per E-Mail."; }
+                HorizontalLayout {
+                    alignment: start;
+                    Button { text: "Benutzer anlegen"; primary: true; clicked => { Users.create(); } }
+                }
+            }
+        }
+    }
+}

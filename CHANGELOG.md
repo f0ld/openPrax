@@ -12,6 +12,9 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   sich weiterhin eintippen.
 - PDF-Anhänge werden in der Karteikarte angezeigt, Seite für Seite. Die
   Vorschau ist größer und lässt die Einträge darüber sichtbar.
+- Benutzerverwaltung (nur Praxisinhaber, Seitenleiste „Benutzer“): Benutzer
+  anlegen, Rolle ändern, Passwort zurücksetzen, deaktivieren und
+  reaktivieren. Der letzte Inhaber bleibt immer Inhaber.
 
 ## [0.1.0-alpha.1] – 2026-11-06
 

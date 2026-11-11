@@ -9,9 +9,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
-use crate::{AccessLog, AppWindow, Commands, Consents, Dx, Import, Patients, Records, Snippets};
+use crate::{
+    AccessLog, AppWindow, Commands, Consents, Dx, Import, Patients, Records, Snippets, Users,
+};
 
 fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
@@ -496,6 +498,31 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     println!("demo: keyboard page={}", ui.get_page());
                 }
                 99 => {
+                    // User management (P3-07): create a Therapeut.
+                    ui.set_page("users".into());
+                    let u = ui.global::<Users>();
+                    u.invoke_load();
+                    u.set_new_name("Tom Beispiel".into());
+                    u.set_new_login("tom".into());
+                    u.set_new_role(1);
+                    u.set_new_password("tom-sein-passwort".into());
+                    u.set_new_password2("tom-sein-passwort".into());
+                    u.invoke_create();
+                }
+                // 100..=105: Argon2id runs on the worker thread.
+                106 => {
+                    snapshot(&ui, &dir, "52-benutzer");
+                    let u = ui.global::<Users>();
+                    let tom = (0..u.get_rows().row_count())
+                        .find(|&i| u.get_rows().row_data(i).is_some_and(|r| r.login == "tom"));
+                    println!("demo: user created={}", tom.is_some());
+                    if let Some(i) = tom.and_then(|i| i32::try_from(i).ok()) {
+                        u.invoke_set_role(i, 2); // Empfang
+                        u.set_confirm_deactivate(i);
+                    }
+                }
+                107 => snapshot(&ui, &dir, "53-benutzer-rolle-deaktivieren"),
+                108 => {
                     println!(
                         "demo: resident {} MB",
                         crate::resident_mb().map_or("?".to_owned(), |m| m.to_string())

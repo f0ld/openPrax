@@ -219,6 +219,11 @@ impl Session {
         Ok(self.store.change_password(self.me(), user, new_password)?)
     }
 
+    pub fn set_role(&mut self, user: UserId, role: Role) -> Result<(), AppError> {
+        self.require(Permission::ManageUsers)?;
+        Ok(self.store.set_role(self.me(), user, role)?)
+    }
+
     pub fn deactivate_user(&mut self, user: UserId) -> Result<(), AppError> {
         self.require(Permission::ManageUsers)?;
         Ok(self.store.set_active(self.me(), user, false, None)?)

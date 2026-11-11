@@ -1,5 +1,6 @@
 import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palette } from "std-widgets.slint";
 import { PathInput, PathKind } from "files.slint";
+import { Users, UsersPage } from "users.slint";
 import { Heading, Hint, ErrorText, Pressable } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.slint";
 import { SnippetSettings } from "snippets.slint";
@@ -226,6 +227,11 @@ export component Shell inherits Rectangle {
                     active: root.page == "access-log";
                     clicked => { root.page = "access-log"; AccessLog.load(); }
                 }
+                if Users.can-manage: NavButton {
+                    text: "Benutzer";
+                    active: root.page == "users";
+                    clicked => { root.page = "users"; Users.status = ""; Users.load(); }
+                }
                 NavButton { text: "Einstellungen"; active: root.page == "settings"; clicked => { root.page = "settings"; } }
             }
             Rectangle {
@@ -253,6 +259,7 @@ export component Shell inherits Rectangle {
             if root.page == "retention": RetentionPage { }
             if root.page == "access-log": AccessLogPage { }
             if root.page == "import": ImportPage { }
+            if root.page == "users": UsersPage { }
             if root.page == "settings": SettingsPage {
                 dark <=> root.dark;
                 font-scale <=> root.font-scale;

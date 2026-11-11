@@ -1,0 +1,272 @@
+//! User management for the Inhaber (P3-07).
+//!
+//! Creating a user and setting a password wrap the master key with Argon2id,
+//! which takes about a second, so both run with the session on a worker thread.
+
+use openprax_app::{Session, User};
+use openprax_domain::{Permission, Role};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+use crate::{AppWindow, Phase, UserRow, Users, with_app};
+
+#[derive(Default)]
+pub struct UsersState {
+    users: Vec<User>,
+}
+
+pub fn wire(ui: &AppWindow) {
+    let u = ui.global::<Users>();
+    u.set_role_labels(ModelRc::new(VecModel::from(
+        Role::ALL
+            .iter()
+            .map(|r| SharedString::from(r.as_str()))
+            .collect::<Vec<_>>(),
+    )));
+    let w = ui.as_weak();
+    u.on_load(move || load(&w.unwrap()));
+    let w = ui.as_weak();
+    u.on_create(move || create(&w.unwrap()));
+    let w = ui.as_weak();
+    u.on_set_role(move |row, role| set_role(&w.unwrap(), row, role));
+    let w = ui.as_weak();
+    u.on_set_password(move || set_password(&w.unwrap()));
+    let w = ui.as_weak();
+    u.on_deactivate(move |row| deactivate(&w.unwrap(), row));
+}
+
+pub fn on_unlocked(ui: &AppWindow, s: &Session) {
+    ui.global::<Users>()
+        .set_can_manage(s.user().role.allows(Permission::ManageUsers));
+}
+
+pub fn clear(ui: &AppWindow) {
+    with_app(|app| app.users = UsersState::default());
+    let u = ui.global::<Users>();
+    u.set_can_manage(false);
+    u.set_rows(ModelRc::default());
+    clear_forms(&u);
+    u.set_status("".into());
+}
+
+fn clear_forms(u: &Users<'_>) {
+    u.set_new_login("".into());
+    u.set_new_name("".into());
+    u.set_new_role(1);
+    u.set_new_password("".into());
+    u.set_new_password2("".into());
+    u.set_pw_user(-1);
+    u.set_pw1("".into());
+    u.set_pw2("".into());
+    u.set_confirm_deactivate(-1);
+}
+
+fn status(ui: &AppWindow, text: impl Into<SharedString>, error: bool) {
+    let u = ui.global::<Users>();
+    u.set_status(text.into());
+    u.set_status_is_error(error);
+}
+
+/// Reloads the list. Keeps the status line.
+fn load(ui: &AppWindow) {
+    let result = with_app(|app| match &app.phase {
+        Phase::Unlocked(s) => {
+            let me = s.user().id;
+            Some(s.users().map(|users| {
+                app.users.users.clone_from(&users);
+                (users, me)
+            }))
+        }
+        _ => None,
+    });
+    match result {
+        Some(Ok((users, me))) => {
+            let rows: Vec<UserRow> = users
+                .iter()
+                .map(|u| UserRow {
+                    name: u.display_name.as_str().into(),
+                    login: u.login.as_str().into(),
+                    role_index: role_index(u.role),
+                    active: u.active,
+                    is_me: u.id == me,
+                })
+                .collect();
+            ui.global::<Users>()
+                .set_rows(ModelRc::new(VecModel::from(rows)));
+        }
+        Some(Err(e)) => status(ui, e.to_string(), true),
+        None => {}
+    }
+}
+
+fn role_index(role: Role) -> i32 {
+    Role::ALL
+        .iter()
+        .position(|r| *r == role)
+        .and_then(|i| i32::try_from(i).ok())
+        .unwrap_or(0)
+}
+
+fn role_at(index: i32) -> Option<Role> {
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| Role::ALL.get(i).copied())
+}
+
+fn user_at(row: i32) -> Option<User> {
+    with_app(|app| {
+        usize::try_from(row)
+            .ok()
+            .and_then(|i| app.users.users.get(i).cloned())
+    })
+}
+
+/// The two password fields must match; length is checked by the store.
+fn matching(a: &str, b: &str) -> Result<String, &'static str> {
+    if a.is_empty() {
+        Err("Bitte ein Passwort eingeben.")
+    } else if a == b {
+        Ok(a.to_owned())
+    } else {
+        Err("Die Passwörter stimmen nicht überein.")
+    }
+}
+
+fn create(ui: &AppWindow) {
+    let u = ui.global::<Users>();
+    let password = match matching(&u.get_new_password(), &u.get_new_password2()) {
+        Ok(p) => p,
+        Err(e) => return status(ui, e, true),
+    };
+    let login = u.get_new_login().trim().to_owned();
+    let name = u.get_new_name().trim().to_owned();
+    let Some(role) = role_at(u.get_new_role()) else {
+        return;
+    };
+    crate::with_session_in_background(
+        ui,
+        move |s| {
+            s.create_user(&login, &name, role, &password)
+                .map(|u| u.display_name)
+                .map_err(|e| e.to_string())
+        },
+        |ui, r| {
+            match r {
+                Ok(name) => {
+                    clear_forms(&ui.global::<Users>());
+                    status(ui, format!("„{name}“ wurde angelegt."), false);
+                }
+                Err(e) => status(ui, e, true),
+            }
+            load(ui);
+        },
+    );
+}
+
+fn set_role(ui: &AppWindow, row: i32, role: i32) {
+    let (Some(user), Some(role)) = (user_at(row), role_at(role)) else {
+        return;
+    };
+    if user.role == role {
+        return;
+    }
+    let result = with_app(|app| match &mut app.phase {
+        Phase::Unlocked(s) => Some(s.set_role(user.id, role)),
+        _ => None,
+    });
+    match result {
+        Some(Ok(())) => status(
+            ui,
+            format!(
+                "{} hat jetzt die Rolle {}. Die Änderung gilt ab der nächsten Anmeldung.",
+                user.display_name,
+                role.as_str()
+            ),
+            false,
+        ),
+        Some(Err(e)) => status(ui, e.to_string(), true),
+        None => {}
+    }
+    // Also resets the combo box when the change was refused.
+    load(ui);
+}
+
+fn set_password(ui: &AppWindow) {
+    let u = ui.global::<Users>();
+    let Some(user) = user_at(u.get_pw_user()) else {
+        return;
+    };
+    let password = match matching(&u.get_pw1(), &u.get_pw2()) {
+        Ok(p) => p,
+        Err(e) => return status(ui, e, true),
+    };
+    let reactivate = !user.active;
+    let name = user.display_name.clone();
+    crate::with_session_in_background(
+        ui,
+        move |s| {
+            if reactivate {
+                s.reactivate_user(user.id, &password)
+            } else {
+                s.change_password(user.id, &password)
+            }
+            .map_err(|e| e.to_string())
+        },
+        move |ui, r| {
+            match r {
+                Ok(()) => {
+                    let u = ui.global::<Users>();
+                    u.set_pw_user(-1);
+                    u.set_pw1("".into());
+                    u.set_pw2("".into());
+                    let what = if reactivate {
+                        "ist wieder aktiv"
+                    } else {
+                        "hat ein neues Passwort"
+                    };
+                    status(ui, format!("{name} {what}."), false);
+                }
+                Err(e) => status(ui, e, true),
+            }
+            load(ui);
+        },
+    );
+}
+
+fn deactivate(ui: &AppWindow, row: i32) {
+    let Some(user) = user_at(row) else { return };
+    ui.global::<Users>().set_confirm_deactivate(-1);
+    let result = with_app(|app| match &mut app.phase {
+        Phase::Unlocked(s) => Some(s.deactivate_user(user.id)),
+        _ => None,
+    });
+    match result {
+        Some(Ok(())) => status(ui, format!("{} ist deaktiviert.", user.display_name), false),
+        Some(Err(e)) => status(ui, e.to_string(), true),
+        None => {}
+    }
+    load(ui);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roles_round_trip_through_combo_index() {
+        for role in Role::ALL {
+            assert_eq!(role_at(role_index(role)), Some(role));
+        }
+        assert_eq!(role_at(-1), None);
+        assert_eq!(role_at(9), None);
+    }
+
+    #[test]
+    fn passwords_must_match() {
+        assert_eq!(
+            matching("geheim-123", "geheim-123"),
+            Ok("geheim-123".into())
+        );
+        assert!(matching("geheim-123", "geheim-124").is_err());
+        assert!(matching("", "").is_err());
+    }
+}

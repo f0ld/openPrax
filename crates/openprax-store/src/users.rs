@@ -152,6 +152,40 @@ impl Store {
         })
     }
 
+    /// Changes a user's role (P3-07). The last active Inhaber keeps the role,
+    /// so the practice can always be administered.
+    pub fn set_role(&mut self, actor: UserId, user: UserId, role: Role) -> Result<(), StoreError> {
+        let u = self
+            .user(user)?
+            .ok_or_else(|| StoreError::UnknownUser(user.to_string()))?;
+        if u.role == role {
+            return Ok(());
+        }
+        if u.role == Role::Inhaber && u.active && self.is_last_owner(user)? {
+            return Err(StoreError::Invalid(
+                "Der letzte aktive Inhaber muss Inhaber bleiben".into(),
+            ));
+        }
+        self.write(Some(actor), |tx| {
+            tx.execute(
+                "UPDATE user SET role = ?1 WHERE id = ?2",
+                params![role.as_str(), user.to_string()],
+            )?;
+            audit::record_row(tx, Some(actor), "user", &user.to_string(), Op::Update)?;
+            Ok(())
+        })
+    }
+
+    /// Whether `user` is the only active Inhaber.
+    fn is_last_owner(&self, user: UserId) -> Result<bool, StoreError> {
+        let others: i64 = self.conn().query_row(
+            "SELECT count(*) FROM user WHERE role = 'Inhaber' AND active = 1 AND id != ?1",
+            [user.to_string()],
+            |r| r.get(0),
+        )?;
+        Ok(others == 0)
+    }
+
     /// Deactivates or reactivates a user. Deactivation removes the key slot,
     /// so reactivating requires a new password.
     pub fn set_active(
@@ -164,17 +198,10 @@ impl Store {
         let u = self
             .user(user)?
             .ok_or_else(|| StoreError::UnknownUser(user.to_string()))?;
-        if !active && u.role == Role::Inhaber {
-            let others: i64 = self.conn().query_row(
-                "SELECT count(*) FROM user WHERE role = 'Inhaber' AND active = 1 AND id != ?1",
-                [user.to_string()],
-                |r| r.get(0),
-            )?;
-            if others == 0 {
-                return Err(StoreError::Invalid(
-                    "Der letzte aktive Inhaber kann nicht deaktiviert werden".into(),
-                ));
-            }
+        if !active && u.role == Role::Inhaber && self.is_last_owner(user)? {
+            return Err(StoreError::Invalid(
+                "Der letzte aktive Inhaber kann nicht deaktiviert werden".into(),
+            ));
         }
         let wrapped = match (active, new_password) {
             (true, Some(pw)) => {

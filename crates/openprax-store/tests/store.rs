@@ -187,6 +187,21 @@ fn last_inhaber_cannot_be_deactivated() {
 }
 
 #[test]
+fn role_change_keeps_one_inhaber() {
+    let (_f, mut store, owner) = setup();
+    assert!(store.set_role(owner.id, owner.id, Role::Therapeut).is_err());
+    let t = store
+        .create_user(Some(owner.id), "tom", "Tom Therapeut", Role::Therapeut, PW)
+        .unwrap();
+    store.set_role(owner.id, t.id, Role::Inhaber).unwrap();
+    // With a second Inhaber the first may step down.
+    store.set_role(owner.id, owner.id, Role::Therapeut).unwrap();
+    assert_eq!(store.user(owner.id).unwrap().unwrap().role, Role::Therapeut);
+    assert!(store.set_role(t.id, t.id, Role::Empfang).is_err());
+    assert!(store.verify_chain(None).unwrap().is_ok());
+}
+
+#[test]
 fn duplicate_login_and_short_password_rejected() {
     let (_f, mut store, owner) = setup();
     assert!(

@@ -23,6 +23,7 @@ mod patients_ui;
 mod records_ui;
 mod scan_inbox;
 mod snippets_ui;
+mod users_ui;
 mod wizard;
 
 /// Code generated from `ui/*.slint`. The only place `unsafe` is allowed.
@@ -56,7 +57,7 @@ pub use crate::ui::{
     AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, CommandRow, Commands, ConsentRow,
     Consents, Dx, DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn,
     ImportPreviewRow, PatientForm, PatientRow, Patients, Records, ReviewRow, ShortcutRow,
-    SnippetRow, Snippets,
+    SnippetRow, Snippets, UserRow, Users,
 };
 
 /// Opens a file with the system's default program (PDF viewer for printing).
@@ -180,6 +181,7 @@ pub(crate) struct App {
     pub(crate) records: records_ui::RecordsState,
     pub(crate) access_log: accesslog_ui::AccessLogState,
     pub(crate) import: import_ui::ImportState,
+    pub(crate) users: users_ui::UsersState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
     /// The printable recovery sheet: a private temp file, deleted on drop
@@ -267,6 +269,7 @@ fn main() -> Result<()> {
             records: records_ui::RecordsState::default(),
             access_log: accesslog_ui::AccessLogState::default(),
             import: import_ui::ImportState::default(),
+            users: users_ui::UsersState::default(),
             pending_recovery: None,
             recovery_pdf: None,
             lock_requested: false,
@@ -286,6 +289,7 @@ fn main() -> Result<()> {
     accesslog_ui::wire(&ui);
     import_ui::wire(&ui);
     files_ui::wire(&ui);
+    users_ui::wire(&ui);
     let _idle_timer = start_idle_timer(&ui);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     let drop_target = ui.as_weak();
@@ -601,6 +605,7 @@ fn enter_main(ui: &AppWindow) {
             records_ui::on_unlocked(ui, s);
             accesslog_ui::on_unlocked(ui, s, &mut app.access_log);
             import_ui::on_unlocked(ui, s);
+            users_ui::on_unlocked(ui, s);
         }
     });
     snippets_ui::refresh(ui);
@@ -652,6 +657,7 @@ fn lock(ui: &AppWindow) {
         records_ui::reset(ui);
         accesslog_ui::clear(ui);
         import_ui::clear(ui);
+        users_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());
@@ -685,7 +691,7 @@ fn refresh_backup_info(ui: &AppWindow, message: Option<(String, bool)>) {
 }
 
 /// Moves the session to a worker thread for `work`, then back.
-fn with_session_in_background<R: Send + 'static>(
+pub(crate) fn with_session_in_background<R: Send + 'static>(
     ui: &AppWindow,
     work: impl FnOnce(&mut Session) -> R + Send + 'static,
     done: impl FnOnce(&AppWindow, R) + Send + 'static,

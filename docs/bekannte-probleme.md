@@ -22,8 +22,8 @@
 - **PDF-Vorschau** zeigt Seiten als Bild in Fenstergröße, ohne Zoom und ohne
   Textauswahl. Passwortgeschützte PDFs werden nicht angezeigt; sie lassen
   sich über „Exportieren“ öffnen.
-- **Benutzerverwaltung** gibt es noch nicht in der Oberfläche, nur über
-  `openprax-cli`.
+- **Eigenes Passwort ändern** geht noch nicht selbst; der Praxisinhaber setzt
+  es unter „Benutzer“ zurück.
 - **Schriftgröße über 150 %**: einzelne Bereiche können abgeschnitten sein.
 - **Screenreader** sind angebunden, aber noch nicht mit Betroffenen getestet.
 
