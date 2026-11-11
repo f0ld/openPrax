@@ -3,3 +3,6 @@
 *.opdb-wal
 *.opdb-shm
 /dev-data/
+
+# Legal-review reasoning for the lawyer, kept out of the repository
+/docs/legal-review-reasoning.md

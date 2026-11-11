@@ -70,7 +70,9 @@ Treatment data is special-category health data under Art. 9 DSGVO; the legal bas
 - **REQ-DS-4** Right to erasure (Art. 17) is implemented as *Sperrung* (restricted processing) while retention runs, then deletion with a deletion log entry.
 - **REQ-DS-5** Ship templates for the practice's records of processing (Art. 30), TOMs and data-protection impact assessment (Art. 35), and the patient information notice (Art. 13).
 
-### 3.3 Professional secrecy — § 203 StGB
+### 3.3 Professional confidentiality
+
+Heilpraktiker are probably not covered by § 203 StGB, because the profession needs no state-regulated training; their duty of confidentiality follows from the treatment contract and data-protection law, and they have no right to refuse testimony (§ 53 StPO). See L-04 in `docs/legal-review.md`. The requirements below apply either way.
 
 - **REQ-SEC-1** No patient data ever leaves the practice through openPrax without an explicit user action.
 - **REQ-SEC-2** Emailed documents are sent only as encrypted PDFs (AES-256, password sent on a second channel), and only after a confirmation dialog.
@@ -442,7 +444,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 **Start early (external lead time)**
 
-- [ ] **P3-01** Legal-review list (carries over P0-09): `docs/legal-review.md` with every *Legal review* item of section 3 and 12.1 and the questions for lawyer, tax advisor and data-protection officer. Send it out; the documentation-module items (3.1–3.3, REQ-CAT-1) must be answered before v0.2.
+- [x] **P3-01** Legal-review list (carries over P0-09): `docs/legal-review.md` with every *Legal review* item of section 3 and 12.1 and the questions for lawyer, tax advisor and data-protection officer. Send it out; the documentation-module items (3.1–3.3, REQ-CAT-1) must be answered before v0.2.
 - [ ] **P3-02** Practitioner contacts (carries over P0-10): interview 3 Heilpraktiker, find one to use v0.1 with synthetic patients for a week (v0.1 gate), and line up 3–5 for the P3-27 usability test.
 - [ ] **P3-03** Signing accounts: apply to SignPath Foundation (Windows) and the Apple Developer Program; generate the minisign key pair and store all secrets as GitHub Actions secrets.
 - [ ] **P3-04** SoliPrax data spike: get a trial installation and a user's permission for a sample, document the export and file formats in `docs/import/soliprax.md`, and answer the open question in 12.1.
@@ -478,6 +480,11 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 - [ ] **P3-22** Typst templates prefilled with practice data: records of processing (Art. 30), TOMs and DSFA (Art. 35).
 - [ ] **P3-23** Patient information notice (Art. 13) as a printable template; record on the card that it was handed out.
 - [ ] **P3-24** Verfahrensdokumentation template for the documentation module, extended in Phase 4 for billing.
+
+**From the legal review** (`docs/legal-review.md`)
+
+- [ ] **P3-29** Chain-head anchoring (L-01): write the audit chain head hash into every backup manifest and every PDF export; `verify` reports when an older anchor no longer matches the chain.
+- [ ] **P3-30** Retention extension (L-03): extend a patient's retention deadline case by case with a mandatory reason, logged in the audit chain and shown on the card.
 
 **Gate**
 
