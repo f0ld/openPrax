@@ -223,7 +223,7 @@ fn decode_text(bytes: &[u8]) -> String {
     }
 }
 
-/// "icd10gm2026syst_kodes" → "ICD-10-GM 2026".
+/// `icd10gm2026syst_kodes` → `ICD-10-GM 2026`.
 fn version_from_name(name: &str) -> Option<String> {
     let lower = name.to_ascii_lowercase();
     let i = lower.find("icd10gm")? + "icd10gm".len();
