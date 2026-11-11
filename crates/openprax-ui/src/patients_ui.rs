@@ -8,7 +8,7 @@ use std::rc::Rc;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use openprax_app::{
-    AppError, Attachment, FulltextHit, PatientHit, PatientRecord, Session, TimelineEntry,
+    AppError, Attachment, FulltextHit, PatientHit, PatientRecord, Session, TimelineEntry, preview,
 };
 use openprax_domain::Permission;
 use openprax_domain::patient::{InsuranceKind, MasterData, Sex};
@@ -45,6 +45,10 @@ pub struct PatientScreens {
     entries_model: Rc<VecModel<EntryRow>>,
     attachments: Vec<Attachment>,
     preview_id: Option<String>,
+    /// The open PDF attachment (decrypted, in memory only) and a counter
+    /// that discards page renders finished after the user moved on.
+    preview_pdf: Option<std::sync::Arc<Vec<u8>>>,
+    preview_gen: u64,
     scan_snapshot: crate::scan_inbox::Snapshot,
     scan_ready: Vec<std::path::PathBuf>,
     scan_timer: slint::Timer,
@@ -163,6 +167,12 @@ pub fn wire(ui: &AppWindow) {
     let w = ui.as_weak();
     p.on_close_preview(move || close_preview(&w.unwrap()));
     let w = ui.as_weak();
+    p.on_preview_goto(move |page| {
+        if let Ok(page) = usize::try_from(page - 1) {
+            render_pdf_page(&w.unwrap(), page);
+        }
+    });
+    let w = ui.as_weak();
     p.on_assign_scan(move |i| assign_scan(&w.unwrap(), i));
     let w = ui.as_weak();
     p.on_save_scan_dir(move || save_scan_dir(&w.unwrap()));
@@ -200,6 +210,8 @@ pub fn clear(ui: &AppWindow) {
         app.patients.last_draft.clear();
         app.patients.attachments.clear();
         app.patients.preview_id = None;
+        app.patients.preview_pdf = None;
+        app.patients.preview_gen += 1;
         app.patients.scan_ready.clear();
         app.patients.scan_snapshot.clear();
         app.patients.ft_hits.clear();
@@ -308,6 +320,8 @@ pub fn forget_card(ui: &AppWindow) {
         app.patients.attachments.clear();
         app.patients.last_draft.clear();
         app.patients.preview_id = None;
+        app.patients.preview_pdf = None;
+        app.patients.preview_gen += 1;
     });
     let p = ui.global::<Patients>();
     p.set_quick_text("".into());
@@ -346,6 +360,8 @@ fn open_at(
             Vec::new()
         };
         screens.preview_id = None;
+        screens.preview_pdf = None;
+        screens.preview_gen += 1;
         screens
             .entries_model
             .set_vec(entries.iter().map(entry_row).collect::<Vec<_>>());
@@ -867,6 +883,7 @@ fn open_attachment(ui: &AppWindow, i: i32) {
     });
     match result {
         Some(Ok((a, data))) => {
+            let is_pdf = a.mime == "application/pdf";
             let image = a
                 .mime
                 .starts_with("image/")
@@ -874,6 +891,13 @@ fn open_attachment(ui: &AppWindow, i: i32) {
                 .flatten();
             p.set_preview_is_image(image.is_some());
             p.set_preview_image(image.unwrap_or_default());
+            p.set_preview_page(0);
+            p.set_preview_pages(0);
+            p.set_preview_note("".into());
+            with_app(|app| app.patients.preview_pdf = is_pdf.then(|| std::sync::Arc::new(data)));
+            if is_pdf {
+                render_pdf_page(ui, 0);
+            }
             p.set_preview_title(
                 format!(
                     "{} ({}, {})",
@@ -915,8 +939,65 @@ fn export_attachment(ui: &AppWindow, confirmed: bool) {
     }
 }
 
+/// Renders page `index` (0-based) of the open PDF on a worker thread.
+fn render_pdf_page(ui: &AppWindow, index: usize) {
+    let Some((data, generation)) = with_app(|app| {
+        let screens = &mut app.patients;
+        screens.preview_gen += 1;
+        screens
+            .preview_pdf
+            .clone()
+            .map(|d| (d, screens.preview_gen))
+    }) else {
+        return;
+    };
+    let p = ui.global::<Patients>();
+    if !p.get_preview_is_image() {
+        p.set_preview_note("Vorschau wird erstellt …".into());
+    }
+    let weak = ui.as_weak();
+    crate::background(
+        move || {
+            preview::render_pdf_page(&data, index, PREVIEW_MAX).map(|page| {
+                let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                    &page.rgba,
+                    page.width,
+                    page.height,
+                );
+                (buf, page.page_count)
+            })
+        },
+        move |result| {
+            let Some(ui) = weak.upgrade() else { return };
+            if with_app(|app| app.patients.preview_gen) != generation {
+                return; // closed or another page requested meanwhile
+            }
+            let p = ui.global::<Patients>();
+            match result {
+                Ok((buf, pages)) => {
+                    p.set_preview_image(slint::Image::from_rgba8(buf));
+                    p.set_preview_is_image(true);
+                    p.set_preview_note("".into());
+                    p.set_preview_page(i32::try_from(index + 1).unwrap_or(i32::MAX));
+                    p.set_preview_pages(i32::try_from(pages).unwrap_or(i32::MAX));
+                }
+                Err(e) => {
+                    p.set_preview_is_image(false);
+                    p.set_preview_note(
+                        format!("{e} Sie können eine entschlüsselte Kopie exportieren.").into(),
+                    );
+                }
+            }
+        },
+    );
+}
+
 fn close_preview(ui: &AppWindow) {
-    with_app(|app| app.patients.preview_id = None);
+    with_app(|app| {
+        app.patients.preview_id = None;
+        app.patients.preview_pdf = None;
+        app.patients.preview_gen += 1;
+    });
     let p = ui.global::<Patients>();
     p.set_preview_open(false);
     p.set_preview_image(slint::Image::default());

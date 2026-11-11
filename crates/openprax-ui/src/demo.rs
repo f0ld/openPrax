@@ -260,7 +260,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     });
                     img.save(&png).unwrap();
                     let pdf = dir.join("Laborbefund.pdf");
-                    std::fs::write(&pdf, b"%PDF-1.4\n% synthetische Testdatei\n").unwrap();
+                    std::fs::write(&pdf, lab_report_pdf()).unwrap();
                     crate::patients_ui::attach_file(&ui, &pdf);
                     crate::patients_ui::attach_file(&ui, &png);
                 }
@@ -278,9 +278,12 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 43 => {
                     snapshot(&ui, &dir, "24-export-bestaetigen");
-                    ui.global::<Patients>().invoke_export_attachment(true);
+                    let p = ui.global::<Patients>();
+                    p.invoke_export_attachment(true);
+                    p.invoke_preview_goto(2);
                 }
                 44 => {
+                    snapshot(&ui, &dir, "24b-pdf-seite-2");
                     println!("demo: exported={}", dir.join("export-labor.pdf").exists());
                     ui.global::<Patients>().invoke_close_preview();
                     let c = ui.global::<Consents>();
@@ -506,4 +509,52 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
         },
     );
     Some(timer)
+}
+
+/// A synthetic two-page lab report in the PDF standard font Helvetica.
+fn lab_report_pdf() -> Vec<u8> {
+    let pages = [
+        "BT /F1 22 Tf 60 760 Td (Laborbefund - synthetische Testdaten) Tj ET \
+         BT /F1 12 Tf 60 720 Td (Ferritin 18 ng/ml  Vitamin D 21 ng/ml  TSH 2,1 mU/l) Tj ET \
+         0.85 0.9 1 rg 60 600 475 80 re f",
+        "BT /F1 22 Tf 60 760 Td (Seite 2: Beurteilung) Tj ET \
+         BT /F1 12 Tf 60 720 Td (Werte im Referenzbereich bis auf Vitamin D.) Tj ET",
+    ];
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>".to_owned(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+    ];
+    for (i, content) in pages.iter().enumerate() {
+        let contents = 5 + 2 * i;
+        objects.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] \
+             /Resources << /Font << /F1 3 0 R >> >> /Contents {contents} 0 R >>"
+        ));
+        objects.push(format!(
+            "<< /Length {} >>\nstream\n{content}\nendstream",
+            content.len()
+        ));
+    }
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, o) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+    }
+    let xref = out.len();
+    out.extend_from_slice(
+        format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+    );
+    for off in offsets {
+        out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    out
 }

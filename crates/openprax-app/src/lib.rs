@@ -9,6 +9,7 @@ pub mod logging;
 mod session;
 
 pub use access::action_label;
+pub use openprax_docs::preview;
 pub use openprax_store::access::AccessRecord;
 
 pub use openprax_store::backup::BackupReport;

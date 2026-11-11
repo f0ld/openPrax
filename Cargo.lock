@@ -5149,12 +5149,14 @@ name = "openprax-docs"
 version = "0.1.0-alpha.1"
 dependencies = [
  "comemo",
+ "hayro",
  "jiff",
  "openprax-domain",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "typst",
+ "typst-assets",
  "typst-layout",
  "typst-pdf",
 ]

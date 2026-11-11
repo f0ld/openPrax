@@ -19,8 +19,9 @@
 - **Dateiauswahl unter Linux** braucht den Desktop-Dienst
   `xdg-desktop-portal` (bei GNOME und KDE vorhanden). Fehlt er, öffnet
   „Durchsuchen …“ nichts; der Pfad kann dann eingetippt werden.
-- **PDF-Anhänge** werden nicht im Programm angezeigt, nur Bilder. PDFs über
-  „Exportieren“ öffnen.
+- **PDF-Vorschau** zeigt Seiten als Bild in Fenstergröße, ohne Zoom und ohne
+  Textauswahl. Passwortgeschützte PDFs werden nicht angezeigt; sie lassen
+  sich über „Exportieren“ öffnen.
 - **Benutzerverwaltung** gibt es noch nicht in der Oberfläche, nur über
   `openprax-cli`.
 - **Schriftgröße über 150 %**: einzelne Bereiche können abgeschnitten sein.

@@ -18,6 +18,8 @@ typst.workspace = true
 comemo.workspace = true
 typst-pdf.workspace = true
 typst-layout.workspace = true
+typst-assets.workspace = true
+hayro.workspace = true
 
 [lints]
 workspace = true

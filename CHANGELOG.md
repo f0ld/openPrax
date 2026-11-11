@@ -10,6 +10,8 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   Anhänge, Exporte, PDF und Datenauskunft, CSV- und ICD-Import, Scan-Ordner
   sowie Daten- und Sicherungsverzeichnis bei der Einrichtung. Pfade lassen
   sich weiterhin eintippen.
+- PDF-Anhänge werden in der Karteikarte angezeigt, Seite für Seite. Die
+  Vorschau ist größer und lässt die Einträge darüber sichtbar.
 
 ## [0.1.0-alpha.1] – 2026-11-06
 

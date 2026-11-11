@@ -203,7 +203,7 @@ pub(crate) fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> R {
 }
 
 /// Runs `work` on a worker thread and `done` on the UI thread afterwards.
-fn background<R: Send + 'static>(
+pub(crate) fn background<R: Send + 'static>(
     work: impl FnOnce() -> R + Send + 'static,
     done: impl FnOnce(R) + Send + 'static,
 ) {

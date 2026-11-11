@@ -98,6 +98,12 @@ export global Patients {
     in-out property <bool> preview-is-image;
     in-out property <image> preview-image;
     in-out property <string> preview-title;
+    // PDF preview (P3-06): 1-based page shown and page count, 0 when not a PDF.
+    in-out property <int> preview-page;
+    in-out property <int> preview-pages;
+    // Shown instead of a picture: "rendering …" or why there is none.
+    in-out property <string> preview-note;
+    callback preview-goto(int);
     in-out property <string> export-path;
     in-out property <bool> export-confirm;
     in-out property <string> export-status;
@@ -465,10 +471,11 @@ export component CardPage inherits FocusScope {
                     }
                 }
                 if Patients.card-error != "": ErrorText { text: Patients.card-error; }
+                // The open preview takes most of the column; the timeline stays visible above.
                 if Patients.preview-open: VerticalLayout {
                     spacing: 6px;
-                    vertical-stretch: 0;
-                    height: 24rem;
+                    vertical-stretch: 4;
+                    min-height: 24rem;
                     HorizontalLayout {
                         spacing: 8px;
                         Text { text: Patients.preview-title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
@@ -483,7 +490,26 @@ export component CardPage inherits FocusScope {
                     }
                     if !Patients.preview-is-image: Hint {
                         vertical-stretch: 1;
-                        text: "Für diesen Dateityp gibt es in dieser Version noch keine Vorschau. Sie können eine entschlüsselte Kopie exportieren.";
+                        text: Patients.preview-note != "" ? Patients.preview-note
+                            : "Für diesen Dateityp gibt es keine Vorschau. Sie können eine entschlüsselte Kopie exportieren.";
+                    }
+                    if Patients.preview-pages > 1: HorizontalLayout {
+                        spacing: 8px;
+                        alignment: center;
+                        Button {
+                            text: "‹ Vorherige Seite";
+                            enabled: Patients.preview-page > 1;
+                            clicked => { Patients.preview-goto(Patients.preview-page - 1); }
+                        }
+                        Text {
+                            text: "Seite " + Patients.preview-page + " von " + Patients.preview-pages;
+                            vertical-alignment: center;
+                        }
+                        Button {
+                            text: "Nächste Seite ›";
+                            enabled: Patients.preview-page < Patients.preview-pages;
+                            clicked => { Patients.preview-goto(Patients.preview-page + 1); }
+                        }
                     }
                     HorizontalLayout {
                         spacing: 8px;

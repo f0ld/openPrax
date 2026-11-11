@@ -7,6 +7,7 @@
 //! `DejaVu Sans Mono`) are compiled in; nothing is read from the system, so a
 //! PDF looks the same on every machine.
 
+pub mod preview;
 mod world;
 
 use serde::Serialize;
@@ -132,6 +133,33 @@ mod tests {
             std::fs::write(std::path::Path::new(&dir).join("karteikarte.pdf"), &pdf).unwrap();
         }
         assert!(pdf.len() > 1000);
+    }
+
+    #[test]
+    fn own_card_pdf_previews() {
+        let pdf = card_pdf(&sample()).unwrap();
+        let page = preview::render_pdf_page(&pdf, 0, 1000).unwrap();
+        assert_eq!(page.page_count, 1);
+        assert_eq!(page.height, 1000);
+        // Text was drawn: not every pixel is white.
+        assert!(page.rgba.chunks(4).any(|p| p[0] < 128));
+        if let Some(dir) = std::env::var_os("OPENPRAX_DOCS_OUT") {
+            let img = image_dump(&page);
+            std::fs::write(
+                std::path::Path::new(&dir).join("karteikarte-preview.ppm"),
+                img,
+            )
+            .unwrap();
+        }
+    }
+
+    /// A PPM image of a preview, for looking at it during development.
+    fn image_dump(page: &preview::PageImage) -> Vec<u8> {
+        let mut out = format!("P6 {} {} 255\n", page.width, page.height).into_bytes();
+        for p in page.rgba.chunks(4) {
+            out.extend_from_slice(&p[..3]);
+        }
+        out
     }
 
     #[test]
