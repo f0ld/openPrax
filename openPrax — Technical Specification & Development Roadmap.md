@@ -374,7 +374,7 @@ P2 is highlighted because it is the first release practitioners can use; everyth
 
 **Effort estimate.** About 85 weeks × 12 h ≈ 1,000 hours to v1.0, roughly 40% of it on P0–P3. Additional contributors shorten P4–P8 most, because those modules are independent of each other once the core is stable.
 
-## 11. Work-through backlog (Phases 0–2)
+## 11. Work-through backlog (Phases 0–3)
 
 Work through these tickets in order; each is sized at 2–8 hours and ends with a merged pull request with tests. A ticket is done when its tests pass on all 3 OSes, the relevant REQ tests are green, and user-visible changes are in the changelog.
 
@@ -388,8 +388,8 @@ Work through these tickets in order; each is sized at 2–8 hours and ends with 
 - [x] **P0-06** Same spike in Tauri 2 + Svelte; write ADR-001 with measurements and decide.
 - [x] **P0-07** Domain glossary (German term → English code name), e.g. Karteikarte = `PatientRecord`, Eintrag = `Entry`, Behandlungsende = `treatment_end`.
 - [x] **P0-08** Threat model v1 (STRIDE) and data-flow diagram in `docs/security/`.
-- [ ] **P0-09** Legal-review list: every *Legal review* item of section 3, with the questions to ask a lawyer, tax advisor and data-protection officer. Send it out.
-- [ ] **P0-10** Interview 3 Heilpraktiker about their daily documentation; record pain points with SoliPrax or paper.
+- [ ] **P0-09** Legal-review list: every *Legal review* item of section 3, with the questions to ask a lawyer, tax advisor and data-protection officer. Send it out. Moved to P3-01.
+- [ ] **P0-10** Interview 3 Heilpraktiker about their daily documentation; record pain points with SoliPrax or paper. Moved to P3-02.
 
 ### Phase 1 — Secure core (8 weeks)
 
@@ -435,6 +435,56 @@ Work through these tickets in order; each is sized at 2–8 hours and ends with 
 - [x] **P2-24** Performance pass against all section 4 budgets on the reference dataset.
 - [x] **P2-25** Accessibility pass: keyboard-only run-through, screen-reader labels, contrast check.
 - [x] **P2-26** Release v0.1 alpha: unsigned builds, German quick-start guide, known-issues list.
+
+### Phase 3 — Beta: installers, import, compliance templates (12 weeks)
+
+Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend on people outside the project and have long lead times, so start them in the first week and work on the rest while waiting.
+
+**Start early (external lead time)**
+
+- [ ] **P3-01** Legal-review list (carries over P0-09): `docs/legal-review.md` with every *Legal review* item of section 3 and 12.1 and the questions for lawyer, tax advisor and data-protection officer. Send it out; the documentation-module items (3.1–3.3, REQ-CAT-1) must be answered before v0.2.
+- [ ] **P3-02** Practitioner contacts (carries over P0-10): interview 3 Heilpraktiker, find one to use v0.1 with synthetic patients for a week (v0.1 gate), and line up 3–5 for the P3-27 usability test.
+- [ ] **P3-03** Signing accounts: apply to SignPath Foundation (Windows) and the Apple Developer Program; generate the minisign key pair and store all secrets as GitHub Actions secrets.
+- [ ] **P3-04** SoliPrax data spike: get a trial installation and a user's permission for a sample, document the export and file formats in `docs/import/soliprax.md`, and answer the open question in 12.1.
+
+**Close alpha gaps** (`docs/bekannte-probleme.md`)
+
+- [ ] **P3-05** Native file dialogs (open, save, choose folder) for attachments, exports, imports and backup targets; typed paths stay as a fallback.
+- [ ] **P3-06** In-app PDF preview for attachments (first pages rendered to images); an ADR if the renderer adds a native dependency.
+- [ ] **P3-07** User management screen for the Inhaber: create, assign role, reset password, deactivate; same permission checks as `openprax-cli`.
+- [ ] **P3-08** ICD-10-GM importer for the BfArM TXT format; extend the `icd` fuzz target.
+- [ ] **P3-09** Layout at 150–200% font size: fix clipped areas on all screens; screenshot tests at 100/150/200%.
+- [ ] **P3-10** Lock before OS sleep where the OS reports it (Windows power broadcast, macOS sleep notification, logind inhibitor on Linux).
+- [ ] **P3-11** UI end-to-end tests with the Slint testing backend for the workflows of 7.2 (spec 9.4).
+- [ ] **P3-12** `cargo-fuzz` target for the CSV importer (spec 9.4).
+
+**Installers and release pipeline**
+
+- [ ] **P3-13** Linux packages: AppImage and .deb with desktop entry and icon; Flatpak manifest.
+- [ ] **P3-14** Windows MSI via `cargo-wix` with Start-menu entry and icon.
+- [ ] **P3-15** macOS .dmg with app bundle icon.
+- [ ] **P3-16** Signing in the release workflow: SignPath for Windows, codesign + notarization for macOS, minisign signatures for all artifacts; publish the public key in `SECURITY.md`.
+- [ ] **P3-17** Supply chain: CycloneDX SBOM per release, Renovate weekly updates, reproducible-build check in CI (spec 9.3).
+- [ ] **P3-18** ARM64 builds for Linux and Windows (section 4).
+- [ ] **P3-19** Opt-in update check with signature verification (REQ-DS-3); ADR choosing Velopack or a minisign-verified download.
+
+**SoliPrax import** (needs P3-04)
+
+- [ ] **P3-20** SoliPrax patient master data importer: parser for the formats found in P3-04, reusing the P2-23 column-mapping dialog; dry-run report; fuzz target.
+- [ ] **P3-21** SoliPrax record import: entries and diagnoses keep their original dates, are marked „importiert“ and are authored by the importing user (REQ-DOC-1/2 tests); attachments where the format allows.
+
+**Compliance templates** (REQ-DS-5, REQ-GOBD-5)
+
+- [ ] **P3-22** Typst templates prefilled with practice data: records of processing (Art. 30), TOMs and DSFA (Art. 35).
+- [ ] **P3-23** Patient information notice (Art. 13) as a printable template; record on the card that it was handed out.
+- [ ] **P3-24** Verfahrensdokumentation template for the documentation module, extended in Phase 4 for billing.
+
+**Gate**
+
+- [ ] **P3-25** Threat model review for Phase 3 changes (installers, signing, update check, importers).
+- [ ] **P3-26** Measure all section 4 budgets on the reference laptop; update `docs/performance.md`.
+- [ ] **P3-27** Moderated usability test with ≥ 3 Heilpraktiker (task success ≥ 90%, SUS ≥ 75); fix the findings.
+- [ ] **P3-28** Release v0.2 beta: signed installers on all 3 OSes, migration test from 0.1 data, German changelog, updated quick-start guide and known-issues list.
 
 ## 12. Open questions, risks and sources
 
