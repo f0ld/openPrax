@@ -1,4 +1,5 @@
 import { Button, LineEdit, ComboBox, CheckBox, GroupBox, ScrollView, Palette } from "std-widgets.slint";
+import { PathInput, PathKind } from "files.slint";
 import { Heading, Hint, ErrorText } from "widgets.slint";
 
 export struct ImportColumn {
@@ -56,10 +57,13 @@ export component ImportPage inherits ScrollView {
         Hint { text: "Erste Zeile: Spaltennamen. Trennzeichen (; , Tab) und Zeichensatz (UTF-8 oder Windows) werden erkannt. Übernommen werden nur Stammdaten; jede Zeile wird geprüft, bevor etwas gespeichert wird."; }
         HorizontalLayout {
             spacing: 8px;
-            LineEdit {
+            PathInput {
                 text <=> Import.path;
-                placeholder-text: "/pfad/zur/patienten.csv";
-                accessible-label: "CSV-Datei";
+                dialog-title: "CSV-Datei wählen";
+                filter-name: "CSV-Dateien";
+                extensions: "csv,txt";
+                placeholder: "/pfad/zur/patienten.csv";
+                label: "CSV-Datei";
                 accepted => { Import.load(); }
             }
             Button { text: "Datei lesen"; horizontal-stretch: 0; clicked => { Import.load(); } }

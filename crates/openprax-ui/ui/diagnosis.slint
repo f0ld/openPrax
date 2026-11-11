@@ -1,4 +1,5 @@
 import { Button, LineEdit, ListView, ComboBox, GroupBox, Palette } from "std-widgets.slint";
+import { PathInput, PathKind } from "files.slint";
 import { Hint, ErrorText, Pressable } from "widgets.slint";
 
 export struct IcdRow {
@@ -116,16 +117,19 @@ export component IcdImportSettings inherits GroupBox {
     title: "ICD-10-GM-Katalog";
     VerticalLayout {
         spacing: 8px;
-        Hint { text: "Laden Sie die ICD-10-GM (ClaML-XML) bei BfArM herunter und geben Sie hier den Dateipfad an. Aktuell: " + Dx.catalog; }
+        Hint { text: "Laden Sie die ICD-10-GM bei BfArM herunter und wählen Sie die Datei aus (ClaML-XML, CSV oder TXT). Aktuell: " + Dx.catalog; }
         HorizontalLayout {
             spacing: 8px;
-            LineEdit {
+            PathInput {
                 text <=> Dx.import-path;
-                placeholder-text: "/pfad/zu/icd10gm2026syst_claml.xml";
-                accessible-label: "Pfad der ICD-Datei";
+                dialog-title: "ICD-10-GM-Datei wählen";
+                filter-name: "ICD-10-GM (XML, CSV, TXT)";
+                extensions: "xml,csv,txt";
+                placeholder: "/pfad/zu/icd10gm2026syst_claml.xml";
+                label: "ICD-Datei";
                 accepted => { Dx.import(); }
             }
-            Button { text: "Importieren"; clicked => { Dx.import(); } }
+            Button { text: "Importieren"; horizontal-stretch: 0; clicked => { Dx.import(); } }
         }
         if Dx.import-status != "": Text { text: Dx.import-status; wrap: word-wrap; }
     }

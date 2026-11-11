@@ -1,0 +1,53 @@
+import { LineEdit, Button } from "std-widgets.slint";
+
+/// The operating system's file dialogs (P3-05). Each callback returns the
+/// chosen path, or "" when the dialog was cancelled or is unavailable (then
+/// the path can still be typed). `start` is the current field value and
+/// decides where the dialog opens; `extensions` is a comma-separated list
+/// without dots, "" for any file.
+export global Files {
+    callback open-file(/* title */ string, /* start */ string, /* filter name */ string, /* extensions */ string) -> string;
+    callback save-file(/* title */ string, /* start */ string, /* filter name */ string, /* extensions */ string) -> string;
+    callback pick-folder(/* title */ string, /* start */ string) -> string;
+}
+
+/// What a `PathInput` asks the dialog for.
+export enum PathKind { open-file, save-file, folder }
+
+/// A path text field with a „Durchsuchen …“ button that opens the system
+/// dialog. Typing a path keeps working.
+export component PathInput inherits HorizontalLayout {
+    in property <PathKind> kind: PathKind.open-file;
+    in property <string> dialog-title;
+    in property <string> filter-name;
+    in property <string> extensions;
+    in property <string> placeholder;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in-out property <string> text;
+    /// Enter in the field, or a path chosen in the dialog.
+    callback accepted();
+    spacing: 8px;
+    LineEdit {
+        text <=> root.text;
+        enabled: root.enabled;
+        placeholder-text: root.placeholder;
+        accessible-label: root.label;
+        accepted => { root.accepted(); }
+    }
+    Button {
+        text: "Durchsuchen …";
+        enabled: root.enabled;
+        horizontal-stretch: 0;
+        accessible-label: root.label + " auswählen";
+        clicked => {
+            let chosen = root.kind == PathKind.folder ? Files.pick-folder(root.dialog-title, root.text)
+                : root.kind == PathKind.save-file ? Files.save-file(root.dialog-title, root.text, root.filter-name, root.extensions)
+                : Files.open-file(root.dialog-title, root.text, root.filter-name, root.extensions);
+            if (chosen != "") {
+                root.text = chosen;
+                root.accepted();
+            }
+        }
+    }
+}

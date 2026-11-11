@@ -1,4 +1,5 @@
 import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palette } from "std-widgets.slint";
+import { PathInput, PathKind } from "files.slint";
 import { Heading, Hint, ErrorText, Pressable } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.slint";
 import { SnippetSettings } from "snippets.slint";
@@ -136,13 +137,15 @@ component SettingsPage inherits ScrollView {
                 Hint { text: "Ordner, in den Ihr Scanner speichert. Neue Dateien erscheinen auf der geöffneten Karteikarte und werden beim Zuordnen verschlüsselt übernommen; das Original wird aus dem Ordner gelöscht. Leer lassen, um die Funktion abzuschalten."; }
                 HorizontalLayout {
                     spacing: 8px;
-                    LineEdit {
+                    PathInput {
+                        kind: PathKind.folder;
                         text <=> Patients.scan-dir;
-                        placeholder-text: "/pfad/zum/scan-ordner";
-                        accessible-label: "Scan-Ordner";
+                        dialog-title: "Scan-Ordner wählen";
+                        placeholder: "/pfad/zum/scan-ordner";
+                        label: "Scan-Ordner";
                         accepted => { Patients.save-scan-dir(); }
                     }
-                    Button { text: "Speichern"; clicked => { Patients.save-scan-dir(); } }
+                    Button { text: "Speichern"; horizontal-stretch: 0; clicked => { Patients.save-scan-dir(); } }
                 }
                 if Patients.scan-status != "": Text { text: Patients.scan-status; wrap: word-wrap; }
             }

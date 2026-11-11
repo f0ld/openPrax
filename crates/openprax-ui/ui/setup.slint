@@ -1,4 +1,5 @@
 import { Button, ScrollView } from "std-widgets.slint";
+import { PathInput, PathKind } from "files.slint";
 import { Field, Heading, Hint, ErrorText } from "widgets.slint";
 
 /// First-run wizard (spec 7.1, screen 1). Step 4 is also shown after an unlock
@@ -71,8 +72,10 @@ export component SetupWizard inherits Rectangle {
                 if root.step == 3: VerticalLayout {
                     spacing: 12px;
                     Heading { text: "Speicherorte"; }
-                    Field { label: "Datenverzeichnis"; text <=> root.data-dir; }
-                    Field { label: "Sicherungsziel (z. B. USB-Stick oder Netzlaufwerk)"; text <=> root.backup-dir; }
+                    Text { text: "Datenverzeichnis"; }
+                    PathInput { kind: PathKind.folder; text <=> root.data-dir; dialog-title: "Datenverzeichnis wählen"; label: "Datenverzeichnis"; }
+                    Text { text: "Sicherungsziel (z. B. USB-Stick oder Netzlaufwerk)"; }
+                    PathInput { kind: PathKind.folder; text <=> root.backup-dir; dialog-title: "Sicherungsziel wählen"; label: "Sicherungsziel"; }
                     Hint { text: "Sicherungen sind verschlüsselt. Bewahren Sie sie getrennt vom Praxisrechner auf."; }
                 }
 

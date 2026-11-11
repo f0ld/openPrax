@@ -25,6 +25,7 @@ serde.workspace = true
 serde_json.workspace = true
 slint.workspace = true
 image.workspace = true
+rfd.workspace = true
 png = { version = "0.18", optional = true }
 
 [features]

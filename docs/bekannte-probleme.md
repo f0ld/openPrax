@@ -16,8 +16,9 @@
 
 ## Bedienung
 
-- **Kein Dateiauswahl-Dialog.** Pfade für Anhänge, Exporte und Importe
-  werden eingetippt (Anhänge können auch auf das Fenster gezogen werden).
+- **Dateiauswahl unter Linux** braucht den Desktop-Dienst
+  `xdg-desktop-portal` (bei GNOME und KDE vorhanden). Fehlt er, öffnet
+  „Durchsuchen …“ nichts; der Pfad kann dann eingetippt werden.
 - **PDF-Anhänge** werden nicht im Programm angezeigt, nur Bilder. PDFs über
   „Exportieren“ öffnen.
 - **Benutzerverwaltung** gibt es noch nicht in der Oberfläche, nur über

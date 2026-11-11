@@ -1,4 +1,5 @@
 import { Button, LineEdit, ListView, ComboBox, TextEdit, ScrollView, Palette } from "std-widgets.slint";
+import { PathInput, PathKind } from "files.slint";
 import { Field, Heading, Hint, ErrorText, Pressable } from "widgets.slint";
 import { Dx, DiagnosisPanel } from "diagnosis.slint";
 import { ConsentPanel } from "consents.slint";
@@ -412,11 +413,12 @@ export component CardPage inherits FocusScope {
                         }
                         if root.can-correct: VerticalLayout {
                             spacing: 4px;
-                            Hint { text: "Datei auf das Fenster ziehen oder Pfad angeben:"; font-size: 0.85rem; }
-                            LineEdit {
+                            Hint { text: "Datei auf das Fenster ziehen oder auswählen:"; font-size: 0.85rem; }
+                            PathInput {
                                 text <=> Patients.attach-path;
-                                placeholder-text: "/pfad/zur/datei.pdf";
-                                accessible-label: "Pfad der Datei";
+                                dialog-title: "Datei anhängen";
+                                placeholder: "/pfad/zur/datei.pdf";
+                                label: "Datei";
                                 accepted => { Patients.attach-from-path(); }
                             }
                             Button { text: "Anhängen"; clicked => { Patients.attach-from-path(); } }
@@ -485,10 +487,12 @@ export component CardPage inherits FocusScope {
                     }
                     HorizontalLayout {
                         spacing: 8px;
-                        LineEdit {
+                        PathInput {
+                            kind: PathKind.save-file;
                             text <=> Patients.export-path;
-                            placeholder-text: "Zieldatei für den Export";
-                            accessible-label: "Zieldatei für den Export";
+                            dialog-title: "Anhang exportieren";
+                            placeholder: "Zieldatei für den Export";
+                            label: "Zieldatei für den Export";
                         }
                         Button { text: "Exportieren …"; horizontal-stretch: 0; clicked => { Patients.export-attachment(false); } }
                     }

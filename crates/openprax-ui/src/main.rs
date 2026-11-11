@@ -17,6 +17,7 @@ mod consents_ui;
 #[cfg(feature = "demo")]
 mod demo;
 mod dx_ui;
+mod files_ui;
 mod import_ui;
 mod patients_ui;
 mod records_ui;
@@ -53,7 +54,7 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, CommandRow, Commands, ConsentRow,
-    Consents, Dx, DxItem, EntryRow, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn,
+    Consents, Dx, DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn,
     ImportPreviewRow, PatientForm, PatientRow, Patients, Records, ReviewRow, ShortcutRow,
     SnippetRow, Snippets,
 };
@@ -284,6 +285,7 @@ fn main() -> Result<()> {
     records_ui::wire(&ui);
     accesslog_ui::wire(&ui);
     import_ui::wire(&ui);
+    files_ui::wire(&ui);
     let _idle_timer = start_idle_timer(&ui);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     let drop_target = ui.as_weak();

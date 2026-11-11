@@ -5,6 +5,12 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+### Neu
+- Dateiauswahl über den Dialog des Betriebssystems („Durchsuchen …“) für
+  Anhänge, Exporte, PDF und Datenauskunft, CSV- und ICD-Import, Scan-Ordner
+  sowie Daten- und Sicherungsverzeichnis bei der Einrichtung. Pfade lassen
+  sich weiterhin eintippen.
+
 ## [0.1.0-alpha.1] – 2026-11-06
 
 Erste Vorabversion (nur Testdaten). Schnellstart: `docs/schnellstart.md`,

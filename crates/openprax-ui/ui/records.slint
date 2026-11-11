@@ -1,4 +1,5 @@
 import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { PathInput, PathKind } from "files.slint";
 import { Heading, Hint, ErrorText, Pressable } from "widgets.slint";
 import { AccessLog } from "accesslog.slint";
 
@@ -161,10 +162,14 @@ export component PrintPanel inherits VerticalLayout {
         text: "Eine ZIP-Datei mit Karteikarte (PDF), allen gespeicherten Daten einschließlich früherer Fassungen (JSON) und allen Anhängen.";
         font-size: 0.85rem;
     }
-    if Records.pdf-open: LineEdit {
+    if Records.pdf-open: PathInput {
+        kind: PathKind.save-file;
         text <=> Records.pdf-path;
-        placeholder-text: "Zieldatei";
-        accessible-label: "Zieldatei für das PDF";
+        dialog-title: Records.pdf-zip ? "Datenauskunft speichern" : "Karteikarte speichern";
+        filter-name: Records.pdf-zip ? "ZIP-Archiv" : "PDF-Dokument";
+        extensions: Records.pdf-zip ? "zip" : "pdf";
+        placeholder: "Zieldatei";
+        label: "Zieldatei";
     }
     // Direct children: wrapped text in nested blocks overlaps (Slint).
     if Records.pdf-open: ErrorText {
