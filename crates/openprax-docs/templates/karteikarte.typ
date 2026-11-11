@@ -22,7 +22,7 @@
     #line(length: 100%, stroke: 0.4pt)
     #grid(
       columns: (1fr, auto),
-      [Vertraulich – Patientendaten (§ 203 StGB). #d.printed],
+      [Vertraulich – Patientendaten. #d.printed],
       align(right)[Seite #counter(page).display() von #counter(page).final().first()],
     )
   ],

@@ -4,7 +4,7 @@ STRIDE analysis of the single-workstation setup (Phases 1–3). Review each phas
 
 ## Assets
 
-1. Patient health data (Art. 9 DSGVO, § 203 StGB): master data, entries, attachments.
+1. Patient health data (Art. 9 DSGVO; professional confidentiality, see L-04 in `docs/legal-review.md`): master data, entries, attachments.
 2. Financial records (GoBD): invoices, payments (Phase 4+).
 3. Integrity of the treatment history (§ 630f BGB).
 4. The master key, user passwords, the recovery key.
