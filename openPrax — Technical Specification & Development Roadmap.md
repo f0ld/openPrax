@@ -380,61 +380,61 @@ Work through these tickets in order; each is sized at 2–8 hours and ends with 
 
 ### Phase 0 — Foundations (4 weeks)
 
-- [ ] **P0-01** Create GitHub org/repo `openprax`, GPL-3.0-or-later `LICENSE`, `README` with intended purpose (REQ-MDR-1), `CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY.md`.
-- [ ] **P0-02** Cargo workspace with the 9 crates of 5.1 as empty skeletons; `rust-toolchain.toml`; `#![forbid(unsafe_code)]`; clippy pedantic config.
-- [ ] **P0-03** CI: build, test, clippy, rustfmt, cargo-deny, cargo-audit on Linux, Windows, macOS.
-- [ ] **P0-04** `xtask fake-data`: seeded generator for 20,000 synthetic patients and 400,000 entries (German names, addresses, plausible texts).
-- [ ] **P0-05** GUI spike in Slint: patient search list + scrolling 2,000-entry timeline; measure input latency and memory.
-- [ ] **P0-06** Same spike in Tauri 2 + Svelte; write ADR-001 with measurements and decide.
-- [ ] **P0-07** Domain glossary (German term → English code name), e.g. Karteikarte = `PatientRecord`, Eintrag = `Entry`, Behandlungsende = `treatment_end`.
-- [ ] **P0-08** Threat model v1 (STRIDE) and data-flow diagram in `docs/security/`.
+- [x] **P0-01** Create GitHub org/repo `openprax`, GPL-3.0-or-later `LICENSE`, `README` with intended purpose (REQ-MDR-1), `CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY.md`.
+- [x] **P0-02** Cargo workspace with the 9 crates of 5.1 as empty skeletons; `rust-toolchain.toml`; `#![forbid(unsafe_code)]`; clippy pedantic config.
+- [x] **P0-03** CI: build, test, clippy, rustfmt, cargo-deny, cargo-audit on Linux, Windows, macOS.
+- [x] **P0-04** `xtask fake-data`: seeded generator for 20,000 synthetic patients and 400,000 entries (German names, addresses, plausible texts).
+- [x] **P0-05** GUI spike in Slint: patient search list + scrolling 2,000-entry timeline; measure input latency and memory.
+- [x] **P0-06** Same spike in Tauri 2 + Svelte; write ADR-001 with measurements and decide.
+- [x] **P0-07** Domain glossary (German term → English code name), e.g. Karteikarte = `PatientRecord`, Eintrag = `Entry`, Behandlungsende = `treatment_end`.
+- [x] **P0-08** Threat model v1 (STRIDE) and data-flow diagram in `docs/security/`.
 - [ ] **P0-09** Legal-review list: every *Legal review* item of section 3, with the questions to ask a lawyer, tax advisor and data-protection officer. Send it out.
 - [ ] **P0-10** Interview 3 Heilpraktiker about their daily documentation; record pain points with SoliPrax or paper.
 
 ### Phase 1 — Secure core (8 weeks)
 
-- [ ] **P1-01** `openprax-crypto`: master key generation, Argon2id KEK, key wrap/unwrap, recovery key encoding; property tests.
-- [ ] **P1-02** `openprax-store`: open/create SQLCipher DB, pragma setup (WAL, `synchronous=FULL`, `foreign_keys`), lock file against second writer.
-- [ ] **P1-03** Migration framework with forward-only migrations and a pre-migration backup hook.
-- [ ] **P1-04** Schema v1: `practice`, `user`, `audit_event`, `access_log`, `retention_rule`.
-- [ ] **P1-05** Audit hash chain: append API, triggers blocking UPDATE/DELETE, `verify` routine; tamper tests that flip one byte and expect detection.
-- [ ] **P1-06** Users and roles: create, password change (rewrap), deactivate; permission checks in `openprax-app`.
-- [ ] **P1-07** Session: unlock, auto-lock on idle, lock on OS sleep.
-- [ ] **P1-08** Encrypted attachment store: put/get by SHA-256, per-file keys, dedup.
-- [ ] **P1-09** Backup: online backup + `age` encryption, rotation (7/4/12), verification after write.
-- [ ] **P1-10** Restore and „Wiederherstellung testen“ into a temp directory.
-- [ ] **P1-11** `openprax-cli`: `init`, `backup`, `restore`, `verify`, `migrate --dry-run`.
-- [ ] **P1-12** UI shell: unlock screen, setup wizard with recovery-key printout, main window frame, theme, font scaling.
-- [ ] **P1-13** Logging with `tracing` to local files; a test that asserts no patient fields appear in logs.
+- [x] **P1-01** `openprax-crypto`: master key generation, Argon2id KEK, key wrap/unwrap, recovery key encoding; property tests.
+- [x] **P1-02** `openprax-store`: open/create SQLCipher DB, pragma setup (WAL, `synchronous=FULL`, `foreign_keys`), lock file against second writer.
+- [x] **P1-03** Migration framework with forward-only migrations and a pre-migration backup hook.
+- [x] **P1-04** Schema v1: `practice`, `user`, `audit_event`, `access_log`, `retention_rule`.
+- [x] **P1-05** Audit hash chain: append API, triggers blocking UPDATE/DELETE, `verify` routine; tamper tests that flip one byte and expect detection.
+- [x] **P1-06** Users and roles: create, password change (rewrap), deactivate; permission checks in `openprax-app`.
+- [x] **P1-07** Session: unlock, auto-lock on idle, lock on OS sleep.
+- [x] **P1-08** Encrypted attachment store: put/get by SHA-256, per-file keys, dedup.
+- [x] **P1-09** Backup: online backup + `age` encryption, rotation (7/4/12), verification after write.
+- [x] **P1-10** Restore and „Wiederherstellung testen“ into a temp directory.
+- [x] **P1-11** `openprax-cli`: `init`, `backup`, `restore`, `verify`, `migrate --dry-run`.
+- [x] **P1-12** UI shell: unlock screen, setup wizard with recovery-key printout, main window frame, theme, font scaling.
+- [x] **P1-13** Logging with `tracing` to local files; a test that asserts no patient fields appear in logs.
 
 ### Phase 2 — Karteikarte MVP (12 weeks)
 
-- [ ] **P2-01** Schema v2: `patient`, `patient_version`, `treatment_case`, `entry`, `entry_version`, `diagnosis`, `attachment`, `consent`, `snippet`, `retention`.
-- [ ] **P2-02** Domain: patient master data validation (names, birth date, German postcode, phone, email).
-- [ ] **P2-03** Patient create/edit with version history and duplicate warning.
-- [ ] **P2-04** Patient search: prefix index on names, birth-date parsing, patient number; benchmark < 50 ms.
-- [ ] **P2-05** Patient list screen with filters and keyboard navigation.
-- [ ] **P2-06** Patient card layout: header with warnings, left column, timeline.
-- [ ] **P2-07** Timeline virtualization for long records; benchmark open < 100 ms.
-- [ ] **P2-08** Quick entry with kind prefixes and Ctrl+Enter.
-- [ ] **P2-09** Entry editor with Markdown-lite rendering and autosaved drafts.
-- [ ] **P2-10** Entry correction flow: new version, reason, „geändert am“ marker, history view with diff.
-- [ ] **P2-11** Snippets (Textbausteine): management screen and `#shortcut` expansion.
-- [ ] **P2-12** ICD-10-GM importer for the BfArM ClaML/CSV download; fuzz target.
-- [ ] **P2-13** Diagnosis picker with umlaut-tolerant search; free-text diagnoses; certainty flags.
-- [ ] **P2-14** Attachments: drag and drop, preview for PDF and images, watched scan folder.
-- [ ] **P2-15** Consents: record, revoke, show on card.
-- [ ] **P2-16** Full-text search with FTS5 over entries; jump to hit.
-- [ ] **P2-17** Command palette (Ctrl+K) and shortcut map; shortcut help overlay.
-- [ ] **P2-18** Treatment end, retention states and yearly review list (6.3).
-- [ ] **P2-19** Sperrung and deletion flow with tombstones; REQ-DS-4 tests.
-- [ ] **P2-20** Access log on open and export; viewer for the Inhaber role.
-- [ ] **P2-21** `openprax-docs`: Typst template for the Karteikarte PDF.
-- [ ] **P2-22** Art. 15 export (PDF + JSON + attachments ZIP); publish `schema/patient-export-v1.json`.
-- [ ] **P2-23** CSV import of patient master data with a column-mapping dialog.
-- [ ] **P2-24** Performance pass against all section 4 budgets on the reference dataset.
-- [ ] **P2-25** Accessibility pass: keyboard-only run-through, screen-reader labels, contrast check.
-- [ ] **P2-26** Release v0.1 alpha: unsigned builds, German quick-start guide, known-issues list.
+- [x] **P2-01** Schema v2: `patient`, `patient_version`, `treatment_case`, `entry`, `entry_version`, `diagnosis`, `attachment`, `consent`, `snippet`, `retention`.
+- [x] **P2-02** Domain: patient master data validation (names, birth date, German postcode, phone, email).
+- [x] **P2-03** Patient create/edit with version history and duplicate warning.
+- [x] **P2-04** Patient search: prefix index on names, birth-date parsing, patient number; benchmark < 50 ms.
+- [x] **P2-05** Patient list screen with filters and keyboard navigation.
+- [x] **P2-06** Patient card layout: header with warnings, left column, timeline.
+- [x] **P2-07** Timeline virtualization for long records; benchmark open < 100 ms.
+- [x] **P2-08** Quick entry with kind prefixes and Ctrl+Enter.
+- [x] **P2-09** Entry editor with Markdown-lite rendering and autosaved drafts.
+- [x] **P2-10** Entry correction flow: new version, reason, „geändert am“ marker, history view with diff.
+- [x] **P2-11** Snippets (Textbausteine): management screen and `#shortcut` expansion.
+- [x] **P2-12** ICD-10-GM importer for the BfArM ClaML/CSV download; fuzz target.
+- [x] **P2-13** Diagnosis picker with umlaut-tolerant search; free-text diagnoses; certainty flags.
+- [x] **P2-14** Attachments: drag and drop, preview for PDF and images, watched scan folder.
+- [x] **P2-15** Consents: record, revoke, show on card.
+- [x] **P2-16** Full-text search with FTS5 over entries; jump to hit.
+- [x] **P2-17** Command palette (Ctrl+K) and shortcut map; shortcut help overlay.
+- [x] **P2-18** Treatment end, retention states and yearly review list (6.3).
+- [x] **P2-19** Sperrung and deletion flow with tombstones; REQ-DS-4 tests.
+- [x] **P2-20** Access log on open and export; viewer for the Inhaber role.
+- [x] **P2-21** `openprax-docs`: Typst template for the Karteikarte PDF.
+- [x] **P2-22** Art. 15 export (PDF + JSON + attachments ZIP); publish `schema/patient-export-v1.json`.
+- [x] **P2-23** CSV import of patient master data with a column-mapping dialog.
+- [x] **P2-24** Performance pass against all section 4 budgets on the reference dataset.
+- [x] **P2-25** Accessibility pass: keyboard-only run-through, screen-reader labels, contrast check.
+- [x] **P2-26** Release v0.1 alpha: unsigned builds, German quick-start guide, known-issues list.
 
 ## 12. Open questions, risks and sources
 
