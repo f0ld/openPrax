@@ -43,7 +43,8 @@
 ## Kataloge
 
 - **ICD-10-GM** muss aus dem eigenen BfArM-Download importiert werden
-  (ClaML-XML oder CSV); das TXT-Format des BfArM wird noch nicht gelesen.
+  (ClaML-XML, TXT-Datei `…syst_kodes.txt` oder CSV); openPrax darf den
+  Katalog nicht mitliefern.
 
 ## Plattformen
 

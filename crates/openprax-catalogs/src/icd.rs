@@ -6,6 +6,11 @@
 //! - **ClaML** (`icd10gm20xxsyst_claml_*.xml`), the official XML format
 //!   (ISO 13120): every `<Class kind="category">` with its preferred German
 //!   label becomes one code.
+//! - **BfArM TXT** (`icd10gm20xxsyst_kodes.txt` from the „Systematik“
+//!   download, P3-08): semicolon-separated, one code per line; field 1 is
+//!   the level (3–5), field 2 `T`/`N` (terminal), field 6 the code and
+//!   fields 9–11 the titles of the three-, four- and five-character code.
+//!   UTF-8 or ISO 8859-1.
 //! - **Simple CSV**: one `code;title` per line (`#` comments allowed), for
 //!   tests and hand-made lists.
 
@@ -202,15 +207,83 @@ pub fn parse_csv(input: impl BufRead, version: &str) -> Result<IcdCatalog, IcdEr
     finish(version.to_owned(), codes)
 }
 
+/// Whether a line looks like a record of the BfArM `kodes.txt` file.
+fn is_bfarm_line(line: &str) -> bool {
+    let mut f = line.split(';');
+    matches!(f.next(), Some("3" | "4" | "5"))
+        && matches!(f.next(), Some("T" | "N"))
+        && line.split(';').count() >= 11
+}
+
+/// UTF-8 if valid, otherwise ISO 8859-1 (older BfArM files).
+fn decode_text(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(s) => s.trim_start_matches('\u{feff}').to_owned(),
+        Err(_) => bytes.iter().map(|&b| char::from(b)).collect(),
+    }
+}
+
+/// "icd10gm2026syst_kodes" → "ICD-10-GM 2026".
+fn version_from_name(name: &str) -> Option<String> {
+    let lower = name.to_ascii_lowercase();
+    let i = lower.find("icd10gm")? + "icd10gm".len();
+    let year = lower.get(i..i + 4)?;
+    year.bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| format!("ICD-10-GM {year}"))
+}
+
+/// Parses the BfArM `kodes.txt` file (P3-08).
+pub fn parse_bfarm_txt(text: &str, fallback_version: &str) -> Result<IcdCatalog, IcdError> {
+    let mut codes = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let line = line.trim_end_matches('\r');
+        if line.trim().is_empty() {
+            continue;
+        }
+        if !is_bfarm_line(line) {
+            return Err(IcdError::Csv {
+                line: i + 1,
+                message: "Kein Datensatz der BfArM-Datei „kodes.txt“".into(),
+            });
+        }
+        let f: Vec<&str> = line.split(';').collect();
+        let code = f[5].trim().trim_end_matches(".-");
+        if !is_valid_code(code) {
+            return Err(IcdError::Csv {
+                line: i + 1,
+                message: format!("Ungültiger Kode „{code}“"),
+            });
+        }
+        // The most specific title: five-, then four-, then three-character.
+        let title = f[8..11]
+            .iter()
+            .rev()
+            .map(|t| t.trim())
+            .find(|t| !t.is_empty())
+            .unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        codes.push(IcdCode {
+            code: code.to_owned(),
+            title: title.to_owned(),
+            terminal: f[1] == "T",
+        });
+    }
+    let version =
+        version_from_name(fallback_version).unwrap_or_else(|| fallback_version.to_owned());
+    finish(version, codes)
+}
+
 /// Detects the format from the first bytes and parses.
 pub fn parse_any(bytes: &[u8], fallback_version: &str) -> Result<IcdCatalog, IcdError> {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]);
-    if head
-        .trim_start_matches('\u{feff}')
-        .trim_start()
-        .starts_with('<')
-    {
+    let head = head.trim_start_matches('\u{feff}').trim_start();
+    if head.starts_with('<') {
         parse_claml(bytes)
+    } else if head.lines().next().is_some_and(is_bfarm_line) {
+        parse_bfarm_txt(&decode_text(bytes), fallback_version)
     } else {
         parse_csv(bytes, fallback_version)
     }
@@ -312,6 +385,72 @@ mod tests {
         assert!(parse_any(SAMPLE.as_bytes(), "v").is_ok());
     }
 
+    /// Lines in the layout of `icd10gm2026syst_kodes.txt` (synthetic titles
+    /// where the real ones are not needed; trailing fields shortened).
+    const KODES_TXT: &str = "3;N;X;01;A00;A00.-;A00;A00;Cholera;;;V;V;1-002;1-001;3-003;4-002;;;9;9;9999;9999;9;J;J;J;J\r
+4;T;X;01;A00;A00.0;A00.0;A000;Cholera;Cholera durch Vibrio cholerae O:1, Biovar cholerae;;P;P;1-002;1-001\r
+3;N;X;13;M50;M54.-;M54;M54;Rückenschmerzen;;;V;V\r
+4;T;X;13;M50;M54.5;M54.5;M545;Rückenschmerzen;Kreuzschmerz;;P;P\r
+4;N;X;05;F40;F43.2;F43.2;F432;Reaktionen auf schwere Belastungen;Anpassungsstörungen;;P;P\r
+5;T;X;05;F40;F43.21;F43.21;F4321;Reaktionen auf schwere Belastungen;Anpassungsstörungen;Längere depressive Reaktion;P;P\r
+";
+
+    #[test]
+    fn parses_bfarm_txt() {
+        let c = parse_any(KODES_TXT.as_bytes(), "icd10gm2026syst_kodes").unwrap();
+        assert_eq!(c.version, "ICD-10-GM 2026");
+        let codes: Vec<(&str, &str, bool)> = c
+            .codes
+            .iter()
+            .map(|c| (c.code.as_str(), c.title.as_str(), c.terminal))
+            .collect();
+        assert_eq!(
+            codes,
+            vec![
+                ("A00", "Cholera", false),
+                (
+                    "A00.0",
+                    "Cholera durch Vibrio cholerae O:1, Biovar cholerae",
+                    true
+                ),
+                ("F43.2", "Anpassungsstörungen", false),
+                ("F43.21", "Längere depressive Reaktion", true),
+                ("M54", "Rückenschmerzen", false),
+                ("M54.5", "Kreuzschmerz", true),
+            ]
+        );
+    }
+
+    #[test]
+    fn bfarm_txt_in_latin1_and_bad_lines() {
+        let latin1: Vec<u8> = KODES_TXT
+            .chars()
+            .map(|c| u8::try_from(u32::from(c)).unwrap())
+            .collect();
+        let c = parse_any(&latin1, "x").unwrap();
+        assert!(c.codes.iter().any(|c| c.title == "Rückenschmerzen"));
+        assert_eq!(c.version, "x");
+        let broken = format!("{KODES_TXT}Kapitel;Titel\n");
+        assert!(matches!(
+            parse_any(broken.as_bytes(), "x"),
+            Err(IcdError::Csv { line: 7, .. })
+        ));
+    }
+
+    #[test]
+    fn version_from_file_name() {
+        assert_eq!(
+            version_from_name("icd10gm2026syst_kodes").as_deref(),
+            Some("ICD-10-GM 2026")
+        );
+        assert_eq!(
+            version_from_name("Icd10Gm2025Syst"),
+            Some("ICD-10-GM 2025".into())
+        );
+        assert_eq!(version_from_name("icd10gm"), None);
+        assert_eq!(version_from_name("liste"), None);
+    }
+
     #[test]
     fn code_syntax() {
         for ok in [
@@ -330,6 +469,13 @@ mod tests {
         fn parsers_never_panic(bytes in proptest::collection::vec(any::<u8>(), 0..2048)) {
             let _ = parse_any(&bytes, "v");
             let _ = parse_claml(bytes.as_slice());
+            let _ = parse_bfarm_txt(&decode_text(&bytes), "v");
+        }
+
+        #[test]
+        fn bfarm_lines_with_random_fields_never_panic(fields in proptest::collection::vec("[^;\\n]{0,12}", 0..14)) {
+            let line = format!("4;T;{}", fields.join(";"));
+            let _ = parse_any(line.as_bytes(), "icd10gm");
         }
 
         #[test]

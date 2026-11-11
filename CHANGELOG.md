@@ -15,6 +15,9 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - Benutzerverwaltung (nur Praxisinhaber, Seitenleiste „Benutzer“): Benutzer
   anlegen, Rolle ändern, Passwort zurücksetzen, deaktivieren und
   reaktivieren. Der letzte Inhaber bleibt immer Inhaber.
+- ICD-10-GM-Import liest auch die TXT-Datei des BfArM
+  (`icd10gm20xxsyst_kodes.txt`, UTF-8 oder ISO 8859-1); die Version wird aus
+  dem Dateinamen erkannt.
 
 ## [0.1.0-alpha.1] – 2026-11-06
 
