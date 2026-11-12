@@ -43,9 +43,19 @@ the `.slint` sources:
   reaches 4.5:1 on its background;
 - faded foreground text stays at or above 4.5:1 on both themes.
 
+## Font size
+
+The setting scales the UI from 100 % to 200 % (P3-09). Layouts avoid fixed
+widths that add up beyond the window: columns in lists take a share of the
+visible width up to their old size, side columns have a minimum and a
+maximum, rows that do not fit move their buttons onto a line of their own.
+`cargo xtask screenshots` walks through every screen at 100, 150 and 200 %
+(1280 × 800 by default, `--size` to change) and saves the snapshots to
+`target/screenshots/<percent>/` for review.
+
 ## Not yet done
 
 - A run with real screen readers (NVDA, VoiceOver, Orca) by a user who
   relies on one. Planned before 1.0.
-- Font size: the setting scales the UI from 100 % to 200 %; layouts are
-  checked at 100 % and 150 % only.
+- At 200 % on a 1280 × 800 window two small cuts remain (see
+  `docs/bekannte-probleme.md`).

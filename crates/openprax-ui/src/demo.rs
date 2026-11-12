@@ -31,10 +31,30 @@ fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     println!("demo: {}", path.display());
 }
 
+/// Font scale for the rest of the walk-through: `OPENPRAX_DEMO_FONT_SCALE`
+/// (1.0–2.0) checks every screen at large text sizes (P3-09).
+fn font_scale() -> f32 {
+    std::env::var("OPENPRAX_DEMO_FONT_SCALE")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .map_or(1.0, |f| f.clamp(1.0, 2.0))
+}
+
 #[allow(clippy::too_many_lines)] // a linear script of UI steps
 pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
     let dir = PathBuf::from(std::env::var_os("OPENPRAX_DEMO_DIR")?);
     std::fs::create_dir_all(&dir).ok()?;
+    // `OPENPRAX_DEMO_SIZE=1920x1050`: window size for the walk-through (P3-09).
+    if let Some((w, h)) = std::env::var("OPENPRAX_DEMO_SIZE")
+        .ok()
+        .and_then(|v| {
+            v.split_once('x')
+                .map(|(w, h)| (w.parse::<f32>(), h.parse::<f32>()))
+        })
+        .and_then(|(w, h)| Some((w.ok()?, h.ok()?)))
+    {
+        ui.window().set_size(slint::LogicalSize::new(w, h));
+    }
     let step = Rc::new(Cell::new(0u32));
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
@@ -113,7 +133,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 15 => {
                     snapshot(&ui, &dir, "11-wieder-entsperrt");
                     ui.set_dark(false);
-                    ui.set_font_scale(1.0);
+                    ui.set_font_scale(font_scale());
                     ui.invoke_settings_changed();
                     ui.invoke_new_patient();
                 }

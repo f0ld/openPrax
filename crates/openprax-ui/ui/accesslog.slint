@@ -48,7 +48,7 @@ export component AccessLogPage inherits VerticalLayout {
         Button { text: "Anzeigen"; clicked => { AccessLog.load(); } }
     }
     Hint { text: AccessLog.status; }
-    ScrollView {
+    list := ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
@@ -59,8 +59,9 @@ export component AccessLogPage inherits VerticalLayout {
                 accessible-role: list-item;
                 accessible-label: r.when + ", " + r.who + ", " + r.patient + ", " + r.what;
                 Text { text: r.when; width: 9.5rem; }
-                Text { text: r.who; width: 10rem; overflow: elide; }
-                Text { text: r.patient; width: 14rem; overflow: elide; }
+                // Columns shrink with the list at large font sizes (P3-09).
+                Text { text: r.who; width: min(10rem, list.visible-width * 0.22); overflow: elide; }
+                Text { text: r.patient; width: min(14rem, list.visible-width * 0.3); overflow: elide; }
                 Text { text: r.what; horizontal-stretch: 1; overflow: elide; }
             }
         }

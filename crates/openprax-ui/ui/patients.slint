@@ -366,9 +366,11 @@ export component CardPage inherits FocusScope {
             }
         }
         HorizontalLayout {
-            // Left column: master data
+            // Left column: master data; a third of the card, at most 19rem (P3-09).
             ScrollView {
-                width: 19rem;
+                horizontal-stretch: 1;
+                max-width: 19rem;
+                min-width: 12rem;
                 VerticalLayout {
                     padding: 12px;
                     padding-right: 18px; // room for the scrollbar
@@ -436,6 +438,7 @@ export component CardPage inherits FocusScope {
             Rectangle { width: 1px; background: Palette.border; }
             // Centre: timeline + quick entry
             VerticalLayout {
+                horizontal-stretch: 2;
                 padding: 8px;
                 spacing: 8px;
                 if !Patients.clinical-allowed: Hint {
@@ -463,7 +466,7 @@ export component CardPage inherits FocusScope {
                                 spacing: 8px;
                                 Text { text: e.date; color: Palette.foreground.with-alpha(0.7); }
                                 Text { text: e.kind; font-weight: 700; color: Palette.color-scheme == ColorScheme.dark ? #8ecae6 : #1d4e6e; }
-                                Text { text: e.author; color: Palette.foreground.with-alpha(0.7); horizontal-stretch: 1; }
+                                Text { text: e.author; color: Palette.foreground.with-alpha(0.7); horizontal-stretch: 1; overflow: elide; }
                             }
                             Text { text: e.body; wrap: word-wrap; }
                             if e.changed != "": Hint { text: e.changed; font-size: 0.85rem; }
@@ -475,7 +478,8 @@ export component CardPage inherits FocusScope {
                 if Patients.preview-open: VerticalLayout {
                     spacing: 6px;
                     vertical-stretch: 4;
-                    min-height: 24rem;
+                    // 24rem pushed the export confirmation out of the window at 200 % (P3-09).
+                    min-height: 12rem;
                     HorizontalLayout {
                         spacing: 8px;
                         Text { text: Patients.preview-title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
@@ -484,6 +488,10 @@ export component CardPage inherits FocusScope {
                     if Patients.preview-is-image: Image {
                         source: Patients.preview-image;
                         image-fit: contain;
+                        // Fit the space; the picture's own size must not widen the layout.
+                        preferred-width: 0px;
+                        preferred-height: 0px;
+                        horizontal-stretch: 1;
                         vertical-stretch: 1;
                         accessible-role: image;
                         accessible-label: Patients.preview-title;
@@ -522,14 +530,17 @@ export component CardPage inherits FocusScope {
                         }
                         Button { text: "Exportieren …"; horizontal-stretch: 0; clicked => { Patients.export-attachment(false); } }
                     }
-                    if Patients.export-confirm: HorizontalLayout {
-                        spacing: 8px;
+                    if Patients.export-confirm: VerticalLayout {
+                        spacing: 6px;
                         ErrorText {
-                            horizontal-stretch: 1;
                             text: "Die exportierte Kopie ist NICHT verschlüsselt und unterliegt nicht mehr dem Schutz von openPrax. Der Export wird protokolliert.";
                         }
-                        Button { text: "Abbrechen"; clicked => { Patients.export-confirm = false; } }
-                        Button { text: "Ja, exportieren"; primary: true; clicked => { Patients.export-attachment(true); } }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            Button { text: "Abbrechen"; clicked => { Patients.export-confirm = false; } }
+                            Button { text: "Ja, exportieren"; primary: true; clicked => { Patients.export-attachment(true); } }
+                        }
                     }
                     if Patients.export-status != "": Hint { text: Patients.export-status; }
                 }
@@ -537,7 +548,7 @@ export component CardPage inherits FocusScope {
                 if Patients.selected-entry >= 0 && !Patients.show-history && !Dx.open: VerticalLayout {
                     spacing: 6px;
                     vertical-stretch: 0;
-                    Text { text: "Eintrag korrigieren – das Original bleibt erhalten und ist im Verlauf sichtbar."; font-weight: 700; }
+                    Text { text: "Eintrag korrigieren – das Original bleibt erhalten und ist im Verlauf sichtbar."; font-weight: 700; wrap: word-wrap; }
                     TextEdit {
                         height: 6rem;
                         text <=> Patients.edit-text;
@@ -553,8 +564,14 @@ export component CardPage inherits FocusScope {
                             accessible-label: "Grund der Korrektur";
                         }
                         Button { text: "Verlauf"; horizontal-stretch: 0; clicked => { Patients.open-history(); } }
-                        Button { text: "Abbrechen (Esc)"; horizontal-stretch: 0; clicked => { Patients.cancel-edit(); } }
-                        Button { text: "Korrektur speichern"; primary: true; horizontal-stretch: 0; clicked => { Patients.save-correction(); } }
+                    }
+                    // A row of its own: beside the reason the buttons overflow at large font sizes (P3-09).
+                    HorizontalLayout {
+                        spacing: 8px;
+                        vertical-stretch: 0;
+                        alignment: end;
+                        Button { text: "Abbrechen (Esc)"; clicked => { Patients.cancel-edit(); } }
+                        Button { text: "Korrektur speichern"; primary: true; clicked => { Patients.save-correction(); } }
                     }
                 }
                 if Patients.show-history: VerticalLayout {
@@ -571,7 +588,7 @@ export component CardPage inherits FocusScope {
                             alignment: start;
                             for h in Patients.history: VerticalLayout {
                                 spacing: 2px;
-                                Text { text: h.title; font-weight: 600; }
+                                Text { text: h.title; font-weight: 600; wrap: word-wrap; }
                                 Text { text: h.body; wrap: word-wrap; }
                                 if h.diff != "": Hint { text: "Änderung: " + h.diff; }
                             }

@@ -19,6 +19,13 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   (`icd10gm20xxsyst_kodes.txt`, UTF-8 oder ISO 8859-1); die Version wird aus
   dem Dateinamen erkannt.
 
+### Verbessert
+- Große Schrift (150–200 %): Seitenleiste, Karteikarte, Diagnosen,
+  Benutzer, CSV-Import, Zugriffsprotokoll, Befehlspalette und
+  Tastenkürzel-Übersicht passen sich an, statt Text abzuschneiden. Diagnosen
+  stehen dafür auf zwei Zeilen; bei sehr großer Schrift rücken die
+  Benutzer-Aktionen unter den Namen.
+
 ## [0.1.0-alpha.1] – 2026-11-06
 
 Erste Vorabversion (nur Testdaten). Schnellstart: `docs/schnellstart.md`,

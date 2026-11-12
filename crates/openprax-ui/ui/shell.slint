@@ -31,6 +31,8 @@ component NavButton inherits Pressable {
     }
     label := Text {
         x: 12px;
+        width: root.width - 16px;
+        overflow: elide;
         text: root.text;
         color: root.enabled ? Palette.foreground : Palette.foreground.with-alpha(0.4);
         font-weight: root.active ? 700 : 400;
@@ -201,8 +203,12 @@ export component Shell inherits Rectangle {
             }
         }
         HorizontalLayout {
+            // At large font sizes the navigation must not eat the content (P3-09):
+            // it takes a fifth of the width, at most 13rem.
             VerticalLayout {
-                width: 13rem;
+                horizontal-stretch: 0.25;
+                max-width: 13rem;
+                min-width: 9rem;
                 padding: 8px;
                 spacing: 4px;
                 alignment: start;

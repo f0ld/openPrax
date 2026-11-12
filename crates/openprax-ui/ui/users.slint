@@ -39,6 +39,8 @@ export global Users {
 }
 
 export component UsersPage inherits ScrollView {
+    // At large font sizes the actions go below the name instead of beside it (P3-09).
+    property <bool> narrow: root.visible-width < 48rem;
     VerticalLayout {
         padding: 24px;
         spacing: 12px;
@@ -52,11 +54,15 @@ export component UsersPage inherits ScrollView {
 
         for u[i] in Users.rows: VerticalLayout {
             spacing: 6px;
+            if root.narrow: VerticalLayout {
+                Text { text: u.name + (u.is-me ? " (Sie)" : ""); font-weight: 700; wrap: word-wrap; }
+                Hint { text: u.login + (u.active ? "" : " · deaktiviert"); }
+            }
             HorizontalLayout {
                 spacing: 12px;
                 accessible-role: list-item;
                 accessible-label: u.name + ", " + u.login + (u.active ? "" : ", deaktiviert");
-                VerticalLayout {
+                if !root.narrow: VerticalLayout {
                     width: 14rem;
                     alignment: center;
                     Text { text: u.name + (u.is-me ? " (Sie)" : ""); font-weight: 700; overflow: elide; }
@@ -98,14 +104,18 @@ export component UsersPage inherits ScrollView {
                 spacing: 8px;
                 alignment: start;
                 LineEdit {
-                    width: 14rem;
+                    horizontal-stretch: 1;
+                    max-width: 14rem;
+                    min-width: 6rem;
                     text <=> Users.pw1;
                     input-type: password;
                     placeholder-text: "Neues Passwort";
                     accessible-label: "Neues Passwort für " + u.name;
                 }
                 LineEdit {
-                    width: 14rem;
+                    horizontal-stretch: 1;
+                    max-width: 14rem;
+                    min-width: 6rem;
                     text <=> Users.pw2;
                     input-type: password;
                     placeholder-text: "Wiederholen";

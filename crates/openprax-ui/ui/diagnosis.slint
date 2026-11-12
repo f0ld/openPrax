@@ -61,7 +61,7 @@ export component DiagnosisPanel inherits VerticalLayout {
     if Dx.hits.length > 0: ListView {
         height: 9rem;
         for h[i] in Dx.hits: hit := Pressable {
-            height: 30px;
+            height: 2.15rem;
             accessible-role: list-item;
             accessible-label: h.code + " " + h.title;
             activated => { Dx.add(i); }
@@ -70,7 +70,7 @@ export component DiagnosisPanel inherits VerticalLayout {
                 padding-left: 6px;
                 spacing: 10px;
                 Text { text: h.code; width: 5rem; font-weight: h.terminal ? 700 : 400; vertical-alignment: center; }
-                Text { text: h.title; vertical-alignment: center; color: h.terminal ? Palette.foreground : Palette.foreground.with-alpha(0.6); }
+                Text { text: h.title; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; color: h.terminal ? Palette.foreground : Palette.foreground.with-alpha(0.6); }
             }
         }
     }
@@ -84,25 +84,34 @@ export component DiagnosisPanel inherits VerticalLayout {
         }
         Button { text: "Hinzufügen"; horizontal-stretch: 0; clicked => { Dx.add-free(); } }
     }
-    for d[i] in Dx.items: HorizontalLayout {
-        spacing: 8px;
-        Text { text: d.code == "" ? "Freitext" : d.code; width: 5rem; font-weight: 700; vertical-alignment: center; }
-        Text { text: d.text; horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
-        ComboBox {
-            width: 11rem;
-            model: Dx.certainty-labels;
-            current-index: d.certainty;
-            accessible-label: "Diagnosesicherheit";
-            selected => { Dx.set-certainty(i, self.current-index); }
+    // Two lines per diagnosis: one line needs about 38rem, more than the
+    // card's centre column has at large font sizes (P3-09).
+    for d[i] in Dx.items: VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: d.code == "" ? "Freitext" : d.code; width: 5rem; font-weight: 700; }
+            Text { text: d.text; horizontal-stretch: 1; wrap: word-wrap; }
         }
-        ComboBox {
-            width: 7rem;
-            model: Dx.laterality-labels;
-            current-index: d.laterality;
-            accessible-label: "Seite";
-            selected => { Dx.set-laterality(i, self.current-index); }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            ComboBox {
+                width: 11rem;
+                model: Dx.certainty-labels;
+                current-index: d.certainty;
+                accessible-label: "Diagnosesicherheit";
+                selected => { Dx.set-certainty(i, self.current-index); }
+            }
+            ComboBox {
+                width: 7rem;
+                model: Dx.laterality-labels;
+                current-index: d.laterality;
+                accessible-label: "Seite";
+                selected => { Dx.set-laterality(i, self.current-index); }
+            }
+            Button { text: "Entfernen"; clicked => { Dx.remove(i); } }
         }
-        Button { text: "Entfernen"; clicked => { Dx.remove(i); } }
     }
     if Dx.error != "": ErrorText { text: Dx.error; }
     HorizontalLayout {

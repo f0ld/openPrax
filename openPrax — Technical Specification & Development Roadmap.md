@@ -455,7 +455,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 - [ ] **P3-06** In-app PDF preview for attachments (first pages rendered to images); an ADR if the renderer adds a native dependency.
 - [ ] **P3-07** User management screen for the Inhaber: create, assign role, reset password, deactivate; same permission checks as `openprax-cli`.
 - [ ] **P3-08** ICD-10-GM importer for the BfArM TXT format; extend the `icd` fuzz target.
-- [ ] **P3-09** Layout at 150–200% font size: fix clipped areas on all screens; screenshot tests at 100/150/200%.
+- [x] **P3-09** Layout at 150–200% font size: fix clipped areas on all screens; screenshot tests at 100/150/200%.
 - [ ] **P3-10** Lock before OS sleep where the OS reports it (Windows power broadcast, macOS sleep notification, logind inhibitor on Linux).
 - [ ] **P3-11** UI end-to-end tests with the Slint testing backend for the workflows of 7.2 (spec 9.4).
 - [ ] **P3-12** `cargo-fuzz` target for the CSV importer (spec 9.4).

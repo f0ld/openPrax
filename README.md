@@ -56,6 +56,7 @@ To try the app without touching your real settings, point it at a throwaway
 config: `OPENPRAX_CONFIG=/tmp/op/config.json cargo run -p openprax-ui`. The
 `demo` feature walks through every screen and saves PNG snapshots:
 `OPENPRAX_CONFIG=/tmp/op/config.json OPENPRAX_DEMO_DIR=/tmp/op cargo run -p openprax-ui --features demo`.
+`cargo xtask screenshots` runs it at 100, 150 and 200 % font size.
 
 ### Try the admin CLI
 

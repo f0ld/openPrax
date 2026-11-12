@@ -5,6 +5,7 @@ mod fake;
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
+use std::process::Command;
 use std::time::Instant;
 
 use anyhow::{Context, Result};
@@ -29,6 +30,16 @@ enum Cmd {
         entries: u32,
         #[arg(long, default_value = "dev-data")]
         out: PathBuf,
+    },
+    /// Walk through every screen at 100, 150 and 200 % font size and save
+    /// PNG snapshots to `<out>/100`, `<out>/150`, `<out>/200` (P3-09).
+    /// Synthetic data in a throwaway configuration; needs a display.
+    Screenshots {
+        #[arg(long, default_value = "target/screenshots")]
+        out: PathBuf,
+        /// Window size, e.g. 1280x800.
+        #[arg(long, default_value = "1280x800")]
+        size: String,
     },
 }
 
@@ -56,7 +67,43 @@ fn main() -> Result<()> {
             );
             Ok(())
         }
+        Cmd::Screenshots { out, size } => screenshots(&out, &size),
     }
+}
+
+fn screenshots(out: &std::path::Path, size: &str) -> Result<()> {
+    let status = Command::new(env!("CARGO"))
+        .args(["build", "-p", "openprax-ui", "--features", "demo"])
+        .status()?;
+    anyhow::ensure!(status.success(), "build failed");
+    let target =
+        std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| PathBuf::from("target"), PathBuf::from);
+    let exe = target
+        .join("debug")
+        .join(format!("openprax{}", std::env::consts::EXE_SUFFIX));
+    for percent in [100, 150, 200] {
+        let dir = out.join(percent.to_string());
+        // Fresh practice each run: the walk-through starts with the setup wizard.
+        if dir.exists() {
+            fs::remove_dir_all(&dir).with_context(|| format!("remove {}", dir.display()))?;
+        }
+        fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
+        let dir = fs::canonicalize(&dir)?;
+        let status = Command::new(&exe)
+            .env("OPENPRAX_CONFIG", dir.join("config.json"))
+            .env("OPENPRAX_DEMO_DIR", &dir)
+            .env(
+                "OPENPRAX_DEMO_FONT_SCALE",
+                format!("{}", f64::from(percent) / 100.0),
+            )
+            .env("OPENPRAX_DEMO_SIZE", size)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .with_context(|| format!("start {}", exe.display()))?;
+        anyhow::ensure!(status.success(), "walk-through at {percent} % failed");
+        println!("{percent} %: {}", dir.display());
+    }
+    Ok(())
 }
 
 fn write_jsonl<T: serde::Serialize>(path: &std::path::Path, items: &[T]) -> Result<()> {

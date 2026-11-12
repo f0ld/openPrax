@@ -73,12 +73,13 @@ export component ImportPage inherits ScrollView {
         if Import.file-info != "": Hint { text: Import.file-info; }
 
         if Import.columns.length > 0: Text { text: "Spalten zuordnen"; font-weight: 700; font-size: 1.1rem; }
+        // Columns shrink with the page at large font sizes (P3-09).
         for c[i] in Import.columns: HorizontalLayout {
             spacing: 12px;
-            Text { text: c.header; width: 12rem; vertical-alignment: center; overflow: elide; font-weight: 700; }
-            Text { text: c.sample; width: 14rem; vertical-alignment: center; overflow: elide; color: Palette.foreground.with-alpha(0.7); }
+            Text { text: c.header; width: min(12rem, root.visible-width * 0.25); vertical-alignment: center; overflow: elide; font-weight: 700; }
+            Text { text: c.sample; width: min(14rem, root.visible-width * 0.3); vertical-alignment: center; overflow: elide; color: Palette.foreground.with-alpha(0.7); }
             ComboBox {
-                width: 16rem;
+                width: min(16rem, root.visible-width * 0.35);
                 model: Import.target-labels;
                 current-index: c.target;
                 accessible-label: "Spalte " + c.header + " übernehmen als";
@@ -93,7 +94,7 @@ export component ImportPage inherits ScrollView {
             accessible-role: list-item;
             accessible-label: "Zeile " + r.line + ": " + r.text + " " + r.problem;
             Text { text: r.line; width: 3rem; horizontal-alignment: right; color: Palette.foreground.with-alpha(0.6); }
-            Text { text: r.text; width: 22rem; overflow: elide; }
+            Text { text: r.text; width: min(22rem, root.visible-width * 0.45); overflow: elide; }
             Text {
                 text: r.problem;
                 horizontal-stretch: 1;

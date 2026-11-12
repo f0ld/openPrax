@@ -56,7 +56,7 @@ export component CommandPalette inherits FocusScope {
     Rectangle {
         x: (parent.width - self.width) / 2;
         y: 60px;
-        width: min(640px, parent.width - 40px);
+        width: min(46rem, parent.width - 40px);
         height: panel.preferred-height;
         background: Palette.background;
         border-radius: 8px;
@@ -75,7 +75,7 @@ export component CommandPalette inherits FocusScope {
                 edited(text) => { Commands.search(text); }
             }
             for r[i] in Commands.rows: Rectangle {
-                height: 36px;
+                height: 2.6rem;
                 border-radius: 4px;
                 background: i == Commands.selected ? Palette.accent-background.with-alpha(0.18) : area.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
                 accessible-role: list-item;
@@ -87,8 +87,9 @@ export component CommandPalette inherits FocusScope {
                     padding-left: 8px;
                     padding-right: 8px;
                     spacing: 10px;
-                    Text { text: r.title; font-weight: 600; vertical-alignment: center; }
-                    Hint { text: r.hint; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    Text { text: r.title; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                    // One line: a wrapped hint would spill out of the fixed row height.
+                    Hint { text: r.hint; vertical-alignment: center; horizontal-stretch: 1; wrap: no-wrap; overflow: elide; }
                     Hint { text: r.shortcut; vertical-alignment: center; }
                 }
             }
@@ -110,7 +111,7 @@ export component ShortcutHelp inherits FocusScope {
     Rectangle {
         x: (parent.width - self.width) / 2;
         y: 40px;
-        width: min(640px, parent.width - 40px);
+        width: min(46rem, parent.width - 40px);
         // Fixed height with scrolling: wrapped rows make preferred heights unreliable.
         height: min(36rem, parent.height - 80px);
         background: Palette.background;

@@ -24,7 +24,11 @@
   sich über „Exportieren“ öffnen.
 - **Eigenes Passwort ändern** geht noch nicht selbst; der Praxisinhaber setzt
   es unter „Benutzer“ zurück.
-- **Schriftgröße über 150 %**: einzelne Bereiche können abgeschnitten sein.
+- **Schriftgröße 200 % auf kleinen Bildschirmen** (etwa 1280 × 800): Ist in
+  der Karteikarte die Anhangvorschau mit Export-Bestätigung offen, ist der
+  untere Rand von „Speichern“ knapp abgeschnitten; in der schmalen linken
+  Spalte werden lange Knopfbeschriftungen gekürzt. Ein größeres Fenster
+  behebt beides.
 - **Screenreader** sind angebunden, aber noch nicht mit Betroffenen getestet.
 
 ## Sicherheit
