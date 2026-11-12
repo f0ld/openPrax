@@ -28,6 +28,18 @@ image.workspace = true
 rfd.workspace = true
 png = { version = "0.18", optional = true }
 
+# Lock before sleep (P3-10, ADR-005).
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation.workspace = true
+objc2-app-kit.workspace = true
+block2.workspace = true
+
 [features]
 # Scripted walk through all screens with PNG snapshots (development only):
 # OPENPRAX_CONFIG=/tmp/x/config.json OPENPRAX_DEMO_DIR=/tmp/x cargo run -p openprax-ui --features demo

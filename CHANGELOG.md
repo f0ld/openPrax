@@ -19,6 +19,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   (`icd10gm20xxsyst_kodes.txt`, UTF-8 oder ISO 8859-1); die Version wird aus
   dem Dateinamen erkannt.
 
+### Sicherheit
+- openPrax sperrt sich, bevor der Rechner in den Ruhezustand geht (Linux,
+  Windows, macOS), nicht erst nach dem Aufwachen.
+
 ### Verbessert
 - Große Schrift (150–200 %): Seitenleiste, Karteikarte, Diagnosen,
   Benutzer, CSV-Import, Zugriffsprotokoll, Befehlspalette und

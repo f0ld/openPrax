@@ -5198,9 +5198,12 @@ name = "openprax-ui"
 version = "0.1.0-alpha.1"
 dependencies = [
  "anyhow",
+ "block2 0.6.2",
  "directories",
  "image",
  "jiff",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "openprax-app",
  "openprax-crypto",
  "openprax-domain",
@@ -5212,6 +5215,8 @@ dependencies = [
  "slint",
  "slint-build",
  "tempfile",
+ "windows-sys 0.61.2",
+ "zbus",
 ]
 
 [[package]]

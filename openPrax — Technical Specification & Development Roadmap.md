@@ -329,7 +329,7 @@ Each later module gets its own detailed spec section, like section 7, written at
 ### 9.3 Secure development
 
 - `cargo-deny` (licences, advisories, banned crates) and `cargo-audit` in CI; dependency updates via Renovate weekly.
-- No `unsafe` outside vetted dependencies (`#![forbid(unsafe_code)]` in own crates).
+- No `unsafe` outside vetted dependencies (`#![forbid(unsafe_code)]` in own crates). Sole exception: the Windows and macOS sleep notifications in `openprax-ui` (ADR-005).
 - CycloneDX SBOM attached to every release; reproducible builds checked in CI.
 - Releases signed with minisign; Windows binaries signed (SignPath Foundation offers free signing for OSS); macOS signed and notarized (Apple Developer Program, about €99/year).
 - Threat model (STRIDE) in `docs/security/threat-model.md`, reviewed each phase. Vulnerability reporting via `SECURITY.md`.
@@ -451,12 +451,12 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 **Close alpha gaps** (`docs/bekannte-probleme.md`)
 
-- [ ] **P3-05** Native file dialogs (open, save, choose folder) for attachments, exports, imports and backup targets; typed paths stay as a fallback.
-- [ ] **P3-06** In-app PDF preview for attachments (first pages rendered to images); an ADR if the renderer adds a native dependency.
-- [ ] **P3-07** User management screen for the Inhaber: create, assign role, reset password, deactivate; same permission checks as `openprax-cli`.
-- [ ] **P3-08** ICD-10-GM importer for the BfArM TXT format; extend the `icd` fuzz target.
+- [x] **P3-05** Native file dialogs (open, save, choose folder) for attachments, exports, imports and backup targets; typed paths stay as a fallback.
+- [x] **P3-06** In-app PDF preview for attachments (first pages rendered to images); an ADR if the renderer adds a native dependency.
+- [x] **P3-07** User management screen for the Inhaber: create, assign role, reset password, deactivate; same permission checks as `openprax-cli`.
+- [x] **P3-08** ICD-10-GM importer for the BfArM TXT format; extend the `icd` fuzz target.
 - [x] **P3-09** Layout at 150–200% font size: fix clipped areas on all screens; screenshot tests at 100/150/200%.
-- [ ] **P3-10** Lock before OS sleep where the OS reports it (Windows power broadcast, macOS sleep notification, logind inhibitor on Linux).
+- [x] **P3-10** Lock before OS sleep where the OS reports it (Windows power broadcast, macOS sleep notification, logind inhibitor on Linux).
 - [ ] **P3-11** UI end-to-end tests with the Slint testing backend for the workflows of 7.2 (spec 9.4).
 - [ ] **P3-12** `cargo-fuzz` target for the CSV importer (spec 9.4).
 

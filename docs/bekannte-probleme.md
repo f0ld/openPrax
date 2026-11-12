@@ -33,8 +33,10 @@
 
 ## Sicherheit
 
-- **Ruhezustand:** openPrax sperrt nicht *vor* dem Ruhezustand, sondern beim
-  Aufwachen, wenn die Sperrzeit überschritten ist.
+- **Ruhezustand:** openPrax sperrt sich, bevor der Rechner einschläft. Ist
+  gerade ein Dateiauswahl-Dialog offen oder läuft eine Sicherung, wird erst
+  nach dem Aufwachen gesperrt. Unter Linux braucht das systemd-logind (bei
+  allen gängigen Distributionen vorhanden).
 - **Notfallschlüssel-PDF unter Windows:** Hält das PDF-Programm die Datei
   noch geöffnet, kann openPrax sie nach der Bestätigung nicht sofort
   löschen. Die Datei liegt im temporären Ordner des Benutzers.

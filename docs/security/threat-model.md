@@ -32,7 +32,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 | --- | --- | --- | --- | --- |
 | T1 | I | Stolen laptop or disk | SQLCipher AES-256, sealed attachments, encrypted backups (REQ-DS-1) | Done |
 | T2 | I | Password guessing on a stolen copy | Argon2id 64 MiB × 3 per guess; minimum length 10 | Done |
-| T3 | S | Colleague uses an unlocked screen | Auto-lock after idle (default 5 min, any keyboard/pointer input counts); wall-clock check locks right after waking from sleep; Ctrl+L; closing the window drops the key | Done; true lock *before* sleep needs per-OS hooks (open) |
+| T3 | S | Colleague uses an unlocked screen | Auto-lock after idle (default 5 min, any keyboard/pointer input counts); locks before the OS sleeps (logind delay inhibitor, Windows suspend callback, macOS sleep notification, ADR-005) and, as a fallback, right after waking (wall-clock check); Ctrl+L; closing the window drops the key | Done; Windows/macOS hooks still need a manual test on real machines |
 | T4 | E | Reception reads clinical entries | Role checks in `openprax-app`, not in UI | Done |
 | T5 | T | Editing history behind the app's back (with the key) | Append-only triggers, hash chain, row snapshots, verify at start; external chain head | Done for P1 tables |
 | T6 | T | Rewriting the whole chain with the key | Out of scope for the chain alone; external copy of the chain head on backup reports | Partly; head printing done |
@@ -56,7 +56,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 ## Open points
 
 - mlock / disabling core dumps for key pages (T13).
-- Lock on OS sleep needs per-platform hooks (T3).
+- Lock before sleep: manual sleep test on Windows and macOS (T3, ADR-005).
 - Reasons for opening a blocked record stay in the access log after deletion;
   the UI asks for a reason, not for personal data, but cannot enforce it (T19).
 - Decide whether `keyslots.json` should get an HMAC under MK to detect slot swapping.

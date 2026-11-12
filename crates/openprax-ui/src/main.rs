@@ -20,13 +20,15 @@ mod dx_ui;
 mod files_ui;
 mod import_ui;
 mod patients_ui;
+mod power;
 mod records_ui;
 mod scan_inbox;
 mod snippets_ui;
 mod users_ui;
 mod wizard;
 
-/// Code generated from `ui/*.slint`. The only place `unsafe` is allowed.
+/// Code generated from `ui/*.slint`. Besides the OS sleep hooks in `power`
+/// (ADR-005), the only place `unsafe` is allowed.
 #[allow(
     unsafe_code,
     clippy::all,
@@ -291,6 +293,7 @@ fn main() -> Result<()> {
     files_ui::wire(&ui);
     users_ui::wire(&ui);
     let _idle_timer = start_idle_timer(&ui);
+    power::watch(&ui, lock);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     let drop_target = ui.as_weak();
     ui.window().on_winit_window_event(move |_, event| {

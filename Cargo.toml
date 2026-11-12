@@ -59,6 +59,12 @@ slint = { version = "1.18", features = ["unstable-winit-030"] }
 slint-build = "1.18"
 rpassword = "7"
 rfd = "0.18"
+# Lock before sleep (P3-10, ADR-005); all already in the tree via slint/winit/rfd.
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSNotification", "NSOperation", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace"] }
+block2 = "0.6"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

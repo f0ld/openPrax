@@ -11,7 +11,8 @@ Thank you for helping. Code, issues and docs are in English; UI text is German.
   (20,000 patients, 400,000 entries, seed 42) to `dev-data/`.
 - **No decision support.** Features that compute or suggest diagnoses, doses,
   interactions or therapies are out of scope (REQ-MDR-2). Propose an ADR first.
-- **No `unsafe`** in openPrax crates (`unsafe_code = "forbid"`).
+- **No `unsafe`** in openPrax crates (`unsafe_code = "forbid"`). The only
+  exception is the OS sleep hook in `openprax-ui/src/power.rs` (ADR-005).
 
 ## Workflow
 
