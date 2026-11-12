@@ -119,8 +119,11 @@ mod platform {
 
     use crate::AppWindow;
 
-    /// The window to lock; the callback has no other way to reach it.
-    static TARGET: OnceLock<(slint::Weak<AppWindow>, fn(&AppWindow))> = OnceLock::new();
+    /// The window and the function that locks it.
+    type Target = (slint::Weak<AppWindow>, fn(&AppWindow));
+
+    /// The callback has no other way to reach the window.
+    static TARGET: OnceLock<Target> = OnceLock::new();
 
     pub fn watch(ui: &AppWindow, lock: fn(&AppWindow)) {
         if TARGET.set((ui.as_weak(), lock)).is_err() {
