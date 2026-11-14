@@ -75,7 +75,16 @@ export component AppWindow inherits Window {
     callback test-restore();
     callback settings-changed();
 
-    FocusScope {
+    // Global shortcuts only reach `keys` while focus is inside it: give it
+    // the focus at start and whenever the main screen appears (P3-11).
+    forward-focus: keys;
+    changed screen => {
+        if (root.screen == "main") {
+            keys.focus();
+        }
+    }
+
+    keys := FocusScope {
         width: 100%;
         height: 100%;
         capture-key-pressed(event) => {

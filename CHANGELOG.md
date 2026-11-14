@@ -29,6 +29,12 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   Tastenkürzel-Übersicht passen sich an, statt Text abzuschneiden. Diagnosen
   stehen dafür auf zwei Zeilen; bei sehr großer Schrift rücken die
   Benutzer-Aktionen unter den Namen.
+- Tastenkürzel (Strg+N, Strg+K, Strg+L, Strg+Umschalt+F) wirken sofort nach
+  dem Entsperren, ohne vorher in das Fenster klicken zu müssen.
+- Der Cursor steht dort, wo man als Nächstes schreibt: im Passwortfeld beim
+  Entsperren (auch direkt nach der Einrichtung), im Feld „Nachname“ bei
+  Strg+N, im Schnelleintrag beim Öffnen der Karteikarte, im Korrekturtext und
+  in der ICD-Suche.
 
 ## [0.1.0-alpha.1] – 2026-11-06
 

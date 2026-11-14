@@ -226,6 +226,7 @@ component FormRow inherits HorizontalLayout {
 }
 
 export component PatientFormPage inherits ScrollView {
+    init => { surname.focus(); }
     VerticalLayout {
         padding: 24px;
         spacing: 12px;
@@ -233,7 +234,7 @@ export component PatientFormPage inherits ScrollView {
         Heading { text: Patients.editing ? "Stammdaten bearbeiten" : "Neuer Patient"; }
         Hint { text: "Pflichtfelder: Nachname, Vorname, Geburtsdatum. Alle Änderungen werden mit Datum gespeichert; frühere Stände bleiben erhalten."; }
         FormRow {
-            Field { label: "Nachname *"; text <=> Patients.form.surname; }
+            surname := Field { label: "Nachname *"; text <=> Patients.form.surname; }
             Field { label: "Vorname(n) *"; text <=> Patients.form.given; }
             Field { label: "Geburtsdatum * (TT.MM.JJJJ)"; text <=> Patients.form.birth; }
         }
@@ -553,6 +554,7 @@ export component CardPage inherits FocusScope {
                         height: 6rem;
                         text <=> Patients.edit-text;
                         accessible-label: "Korrigierter Text";
+                        init => { self.focus(); }
                         wrap: word-wrap;
                     }
                     HorizontalLayout {
@@ -575,6 +577,8 @@ export component CardPage inherits FocusScope {
                     }
                 }
                 if Patients.show-history: VerticalLayout {
+                    // The correction box with the focus is gone: keep Esc working.
+                    init => { root.focus(); }
                     spacing: 6px;
                     vertical-stretch: 0;
                     height: 18rem;
@@ -604,6 +608,8 @@ export component CardPage inherits FocusScope {
                         placeholder-text: "Neuer Eintrag – A: Anamnese, B: Befund, D: Diagnose, T: Therapie; ohne Präfix: Verlauf. #kürzel für Textbausteine. Strg+Enter speichert.";
                         edited(text) => { Patients.quick-edited(text); }
                         accessible-label: "Neuer Eintrag";
+                        // Open card: type right away, Ctrl+Enter saves (spec 7.2).
+                        init => { self.focus(); }
                         wrap: word-wrap;
                     }
                     VerticalLayout {

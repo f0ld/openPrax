@@ -1,0 +1,617 @@
+//! End-to-end tests of the workflows of spec 7.2 (P3-11, spec 9.4). The real
+//! window runs on Slint's testing backend and is driven like a keyboard and
+//! screen-reader user would: fields and buttons are found by their accessible
+//! label, text is typed key by key, shortcuts are real key events. Results
+//! are checked on screen and, where the spec demands it, in the stored data.
+//!
+//! The testing backend can be set up once per process, so everything runs in
+//! one `#[test]`, one workflow after the other on the same synthetic practice.
+
+use std::cell::{Cell, RefCell};
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
+use std::time::{Duration, Instant};
+
+use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
+use openprax_app::DataDir;
+use openprax_crypto::KdfParams;
+use sha2::{Digest, Sha256};
+use slint::platform::{Key, WindowEvent};
+use slint::{ComponentHandle, Model, SharedString};
+
+use crate::config::Config;
+use crate::{AppWindow, Dx, Patients, Phase, Records, Session, with_app};
+
+const PASSWORD: &str = "ein-langes-passwort";
+/// Longest wait for a background task or a timer.
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+// --- Driving the window ---
+
+/// The first element labelled `label` that is not plain text: a caption
+/// next to a field carries the same label as the field.
+fn find(ui: &AppWindow, label: &str) -> Option<ElementHandle> {
+    ElementHandle::find_by_accessible_label(ui, label)
+        .find(|e| e.accessible_role() != Some(AccessibleRole::Text))
+}
+
+fn el(ui: &AppWindow, label: &str) -> ElementHandle {
+    find(ui, label).unwrap_or_else(|| {
+        panic!(
+            "nothing labelled „{label}“ ({}/{}, error „{}“)",
+            ui.get_screen(),
+            ui.get_page(),
+            ui.get_error()
+        )
+    })
+}
+
+/// The first element whose label contains `part` (list rows).
+fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
+    let p = part.to_owned();
+    ElementQuery::from_root(ui)
+        .match_descendants()
+        .match_predicate(move |e| e.accessible_label().is_some_and(|l| l.contains(&p)))
+        .find_first()
+        .unwrap_or_else(|| panic!("no label contains „{part}“ on page {}", ui.get_page()))
+}
+
+/// Sets a text field's content the way a screen reader does.
+fn fill(ui: &AppWindow, label: &str, text: &str) {
+    // „Volltextsuche“ is also the name of a navigation button.
+    let field = ElementHandle::find_by_accessible_label(ui, label)
+        .find(|e| e.accessible_role() == Some(AccessibleRole::TextInput))
+        .unwrap_or_else(|| panic!("no text field labelled „{label}“ on page {}", ui.get_page()));
+    field.set_accessible_value(text);
+    assert_eq!(
+        field.accessible_value().as_deref(),
+        Some(text),
+        "„{label}“ took the text"
+    );
+}
+
+/// Activates a button or list row (Enter, Space or the screen reader).
+fn press(ui: &AppWindow, label: &str) {
+    let e = el(ui, label);
+    assert_ne!(e.accessible_enabled(), Some(false), "„{label}“ is disabled");
+    e.invoke_accessible_default_action();
+}
+
+fn key_event(ui: &AppWindow, text: SharedString, pressed: bool) {
+    let event = if pressed {
+        WindowEvent::KeyPressed { text }
+    } else {
+        WindowEvent::KeyReleased { text }
+    };
+    ui.window().dispatch_event(event);
+}
+
+/// A key with modifiers held, e.g. `shortcut(ui, &[Key::Control], "n")`.
+fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
+    let key = key.into();
+    for m in modifiers {
+        key_event(ui, (*m).into(), true);
+    }
+    key_event(ui, key.clone(), true);
+    key_event(ui, key, false);
+    for m in modifiers.iter().rev() {
+        key_event(ui, (*m).into(), false);
+    }
+}
+
+/// Types into the focused field, one key at a time; `\n` is Enter.
+fn type_text(ui: &AppWindow, text: &str) {
+    for c in text.chars() {
+        let key: SharedString = if c == '\n' {
+            Key::Return.into()
+        } else {
+            c.to_string().into()
+        };
+        shortcut(ui, &[], key);
+    }
+}
+
+/// Resolves after `d`, letting the event loop run meanwhile.
+struct Sleep {
+    done: Rc<Cell<bool>>,
+    waker: Rc<RefCell<Option<Waker>>>,
+    _timer: slint::Timer,
+}
+
+impl Future for Sleep {
+    type Output = ();
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if self.done.get() {
+            Poll::Ready(())
+        } else {
+            *self.waker.borrow_mut() = Some(cx.waker().clone());
+            Poll::Pending
+        }
+    }
+}
+
+fn sleep(d: Duration) -> Sleep {
+    let done = Rc::new(Cell::new(false));
+    let waker: Rc<RefCell<Option<Waker>>> = Rc::default();
+    let timer = slint::Timer::default();
+    let (flag, wake) = (done.clone(), waker.clone());
+    timer.start(slint::TimerMode::SingleShot, d, move || {
+        flag.set(true);
+        if let Some(w) = wake.borrow_mut().take() {
+            w.wake();
+        }
+    });
+    Sleep {
+        done,
+        waker,
+        _timer: timer,
+    }
+}
+
+/// Waits until `cond` holds (background work, timers).
+async fn until(what: &str, cond: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !cond() {
+        assert!(start.elapsed() < TIMEOUT, "timed out waiting for {what}");
+        sleep(Duration::from_millis(10)).await;
+    }
+}
+
+fn session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
+    with_app(|app| match &mut app.phase {
+        Phase::Unlocked(s) => f(s),
+        _ => panic!("not unlocked"),
+    })
+}
+
+fn entries(ui: &AppWindow) -> Vec<crate::EntryRow> {
+    ui.global::<Patients>().get_entries().iter().collect()
+}
+
+fn sha256(data: &[u8]) -> Vec<u8> {
+    Sha256::digest(data).to_vec()
+}
+
+// --- The workflows ---
+
+#[test]
+fn workflows_of_spec_7_2() {
+    i_slint_backend_testing::init_integration_test_with_system_time();
+    let tmp = tempfile::tempdir().unwrap();
+    let config = Config {
+        data_dir: tmp.path().join("praxis"),
+        backup_dir: tmp.path().join("sicherungen"),
+        ..Config::default()
+    };
+    let (ui, _idle) = crate::start(
+        config,
+        tmp.path().join("config.json"),
+        KdfParams::insecure_for_tests(),
+    )
+    .unwrap();
+    ui.window().set_size(slint::LogicalSize::new(1280.0, 900.0));
+
+    let done = Rc::new(Cell::new(false));
+    let finished = done.clone();
+    let weak = ui.as_weak();
+    let dir = tmp.path().to_owned();
+    slint::spawn_local(async move {
+        let ui = weak.unwrap();
+        setup_wizard(&ui, &dir).await;
+        lock_and_unlock(&ui).await;
+        prepare(&ui, &dir);
+        new_patient(&ui);
+        quick_entry(&ui);
+        correcting_an_entry(&ui);
+        diagnosis_with_icd(&ui);
+        let attachment = attachments(&ui, &dir);
+        closing_treatment(&ui);
+        patient_access_request(&ui, &dir, &attachment);
+        search_everything(&ui).await;
+        finished.set(true);
+        let _ = slint::quit_event_loop();
+    })
+    .unwrap();
+    ui.run().unwrap();
+    assert!(done.get(), "the script did not finish");
+}
+
+/// First run: practice, account, storage locations, recovery key.
+async fn setup_wizard(ui: &AppWindow, dir: &Path) {
+    assert_eq!(ui.get_screen(), "setup");
+    press(ui, "Weiter");
+    fill(ui, "Name der Praxis *", "Naturheilpraxis Sonnenblume");
+    fill(ui, "Inhaber/in *", "Erika Musterfrau");
+    press(ui, "Weiter");
+    fill(ui, "Anmeldename *", "erika");
+    fill(ui, "Passwort * (mindestens 10 Zeichen)", PASSWORD);
+    fill(ui, "Passwort wiederholen *", PASSWORD);
+    press(ui, "Weiter");
+    fill(
+        ui,
+        "Datenverzeichnis",
+        &dir.join("praxis").to_string_lossy(),
+    );
+    fill(
+        ui,
+        "Sicherungsziel",
+        &dir.join("sicherungen").to_string_lossy(),
+    );
+    press(ui, "Praxis einrichten");
+    until("the practice to be set up", || ui.get_setup_step() == 4).await;
+    assert_eq!(ui.get_error(), "");
+    let key = ui.get_recovery_key();
+    fill(
+        ui,
+        "Zur Bestätigung den Schlüssel hier erneut eingeben",
+        &key,
+    );
+    press(ui, "Bestätigen");
+    assert_eq!(ui.get_screen(), "main", "{}", ui.get_error());
+    assert_eq!(ui.get_user_name(), "Erika Musterfrau");
+}
+
+/// Ctrl+L locks; the login is remembered, so the password field has the
+/// cursor and Enter unlocks.
+async fn lock_and_unlock(ui: &AppWindow) {
+    shortcut(ui, &[Key::Control], "l");
+    assert_eq!(ui.get_screen(), "unlock");
+    type_text(ui, PASSWORD);
+    shortcut(ui, &[], Key::Return);
+    until("unlocking", || ui.get_screen() == "main").await;
+}
+
+/// Settings the workflows rely on: a snippet and a small ICD code list.
+fn prepare(ui: &AppWindow, dir: &Path) {
+    press(ui, "Einstellungen");
+    fill(ui, "Kürzel", "aku");
+    fill(
+        ui,
+        "Text des Bausteins",
+        "Akupunktur, 8 Nadeln, 20 Minuten Liegezeit.",
+    );
+    // The snippet's „Speichern“ comes first on the page.
+    press(ui, "Speichern");
+    assert_eq!(
+        ui.global::<crate::Snippets>().get_rows().row_count(),
+        1,
+        "snippet saved"
+    );
+
+    let list = dir.join("icd10gm2026.csv");
+    std::fs::write(
+        &list,
+        "M54.5;Kreuzschmerz\nM54.4;Lumboischialgie\nG47.0;Ein- und Durchschlafstörungen\nR51;Kopfschmerz\n",
+    )
+    .unwrap();
+    fill(ui, "ICD-Datei", &list.to_string_lossy());
+    press(ui, "Importieren");
+    let status = ui.global::<Dx>().get_import_status();
+    assert!(status.starts_with("4 Kodes"), "{status}");
+}
+
+/// Ctrl+N, three required fields, duplicate warning, found right away.
+fn new_patient(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    shortcut(ui, &[Key::Control], "n");
+    assert_eq!(ui.get_page(), "patient-form", "Ctrl+N opens the form");
+
+    press(ui, "Anlegen");
+    assert_ne!(
+        p.get_form_error(),
+        "",
+        "surname, given name and birth date are required"
+    );
+
+    // The cursor is in the first field.
+    type_text(ui, "Müller");
+    assert_eq!(p.get_form().surname, "Müller");
+    fill(ui, "Vorname(n) *", "Anna");
+    fill(ui, "Geburtsdatum * (TT.MM.JJJJ)", "12.03.1980");
+    fill(
+        ui,
+        "Warnhinweise (Allergien, Unverträglichkeiten)",
+        "Allergie: Nickel",
+    );
+    press(ui, "Anlegen");
+    assert_eq!(ui.get_page(), "card", "{}", p.get_form_error());
+    assert!(
+        p.get_card_name().contains("Müller"),
+        "{}",
+        p.get_card_name()
+    );
+    el_containing(ui, "Warnhinweis: Allergie: Nickel");
+
+    // Same name and birth date: a warning, nothing saved.
+    shortcut(ui, &[Key::Control], "n");
+    fill(ui, "Nachname *", "müller");
+    fill(ui, "Vorname(n) *", "Anna");
+    fill(ui, "Geburtsdatum * (TT.MM.JJJJ)", "12.03.1980");
+    press(ui, "Anlegen");
+    assert_eq!(ui.get_page(), "patient-form");
+    assert_eq!(p.get_duplicates().row_count(), 1, "duplicate warning");
+    press(ui, "Abbrechen");
+
+    press(ui, "Patienten");
+    fill(ui, "Patientensuche", "1980");
+    assert_eq!(p.get_rows().row_count(), 1, "{}", p.get_status());
+    fill(ui, "Patientensuche", "mül");
+    assert_eq!(p.get_rows().row_count(), 1, "{}", p.get_status());
+    el_containing(ui, "geboren 12.03.1980").invoke_accessible_default_action();
+    assert_eq!(ui.get_page(), "card");
+}
+
+/// Typing in the quick-entry box, prefixes, snippets, Ctrl+Enter. The open
+/// card has the cursor in the box.
+fn quick_entry(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let save = |text: &str| {
+        type_text(ui, text);
+        shortcut(ui, &[Key::Control], Key::Return);
+        assert_eq!(p.get_card_error(), "");
+        assert_eq!(p.get_quick_text(), "", "the box is empty after saving");
+    };
+    save("A: Seit drei Wochen Kopfschmerzen, morgens stärker.");
+    save("B: RR 125/80 mmHg\nPuls 72/min\nZunge belegt");
+    // `#aku` expands while typing, before the entry is saved.
+    type_text(ui, "T: #aku ");
+    assert!(
+        p.get_quick_text().contains("Akupunktur, 8 Nadeln"),
+        "{}",
+        p.get_quick_text()
+    );
+    shortcut(ui, &[Key::Control], Key::Return);
+    save("Verträgt die Behandlung gut.");
+
+    let rows = entries(ui);
+    let kinds: Vec<&str> = rows.iter().map(|e| e.kind.as_str()).collect();
+    assert_eq!(kinds, ["Anamnese", "Befund", "Therapie", "Verlauf"]);
+    assert_eq!(rows[1].body, "RR 125/80 mmHg\nPuls 72/min\nZunge belegt");
+    assert!(
+        rows[2].body.starts_with("Akupunktur, 8 Nadeln"),
+        "{}",
+        rows[2].body
+    );
+    for e in &rows {
+        assert_eq!(e.author, "Erika Musterfrau");
+        assert_ne!(e.date, "");
+    }
+}
+
+/// Edit → new version with reason; the original stays readable.
+fn correcting_an_entry(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    el_containing(ui, "Befund: RR 125/80").invoke_accessible_default_action();
+    assert_eq!(p.get_selected_entry(), 1);
+    assert_eq!(
+        p.get_edit_text(),
+        "RR 125/80 mmHg\nPuls 72/min\nZunge belegt"
+    );
+    fill(
+        ui,
+        "Korrigierter Text",
+        "RR 130/80 mmHg\nPuls 72/min\nZunge belegt",
+    );
+    fill(ui, "Grund der Korrektur", "Messwert korrigiert");
+    press(ui, "Korrektur speichern");
+    assert_eq!(p.get_selected_entry(), -1);
+    let row = &entries(ui)[1];
+    assert!(row.body.starts_with("RR 130/80"), "{}", row.body);
+    assert!(row.changed.starts_with("geändert am"), "{}", row.changed);
+    assert!(row.changed.contains("Version 2"), "{}", row.changed);
+
+    // The history shows the original next to the correction.
+    el_containing(ui, "Befund: RR 130/80").invoke_accessible_default_action();
+    press(ui, "Verlauf");
+    assert!(p.get_show_history());
+    let history: Vec<_> = p.get_history().iter().collect();
+    assert_eq!(history.len(), 2);
+    assert!(history.iter().any(|h| h.body.starts_with("RR 125/80")));
+    assert!(history.iter().any(|h| h.diff.contains("130")));
+    shortcut(ui, &[], Key::Escape);
+    shortcut(ui, &[], Key::Escape);
+    assert!(!p.get_show_history());
+    assert_eq!(p.get_selected_entry(), -1);
+
+    let (report, problems) = session(|s| s.verify(None)).unwrap();
+    assert!(report.is_ok(), "audit chain: {:?}", report.problems);
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// Ctrl+D, umlaut-tolerant ICD search, free text without a code.
+fn diagnosis_with_icd(ui: &AppWindow) {
+    let d = ui.global::<Dx>();
+    shortcut(ui, &[Key::Control], "d");
+    assert!(d.get_open(), "Ctrl+D opens the diagnosis panel");
+    fill(ui, "ICD-Suche", "durchschlafstorung");
+    el(ui, "G47.0 Ein- und Durchschlafstörungen").invoke_accessible_default_action();
+    fill(ui, "ICD-Suche", "KREUZ");
+    el(ui, "M54.5 Kreuzschmerz");
+    fill(ui, "Freitext-Diagnose", "Erschöpfungssyndrom");
+    press(ui, "Hinzufügen");
+    assert_eq!(d.get_items().row_count(), 2);
+    shortcut(ui, &[Key::Control], Key::Return);
+    assert!(!d.get_open(), "{}", d.get_error());
+    let last = entries(ui).pop().unwrap();
+    assert_eq!(last.kind, "Diagnose");
+    assert!(last.body.contains("G47.0"), "{}", last.body);
+    assert!(last.body.contains("Erschöpfungssyndrom"), "{}", last.body);
+}
+
+/// A file attached through the path field is encrypted on disk, previewed,
+/// and exported with the same SHA-256. Returns the original.
+fn attachments(ui: &AppWindow, dir: &Path) -> PathBuf {
+    let p = ui.global::<Patients>();
+    let original = dir.join("Zungenbefund.png");
+    image::RgbImage::from_fn(64, 40, |x, y| {
+        image::Rgb([
+            u8::try_from(x * 4).unwrap(),
+            u8::try_from(y * 6).unwrap(),
+            160,
+        ])
+    })
+    .save(&original)
+    .unwrap();
+    let bytes = std::fs::read(&original).unwrap();
+
+    fill(ui, "Datei", &original.to_string_lossy());
+    press(ui, "Anhängen");
+    assert!(
+        p.get_attach_status().contains("verschlüsselt"),
+        "{}",
+        p.get_attach_status()
+    );
+    assert_eq!(p.get_attachments().row_count(), 1);
+
+    // Nothing under the data directory holds the file in the clear.
+    let stored = DataDir::new(dir.join("praxis")).attachments();
+    let mut files = 0;
+    for f in walk(&stored) {
+        files += 1;
+        let data = std::fs::read(&f).unwrap();
+        assert!(
+            !data.windows(32).any(|w| w == &bytes[..32]),
+            "{} holds the plain file",
+            f.display()
+        );
+    }
+    assert!(files > 0, "no attachment stored under {}", stored.display());
+
+    el_containing(ui, "Anhang Zungenbefund.png").invoke_accessible_default_action();
+    assert!(p.get_preview_open());
+    assert!(p.get_preview_is_image(), "images get an inline preview");
+    let export = dir.join("export.png");
+    fill(ui, "Zieldatei für den Export", &export.to_string_lossy());
+    press(ui, "Exportieren …");
+    assert!(p.get_export_confirm(), "the export asks first");
+    press(ui, "Ja, exportieren");
+    assert_eq!(sha256(&std::fs::read(&export).unwrap()), sha256(&bytes));
+    shortcut(ui, &[], Key::Escape);
+    assert!(!p.get_preview_open());
+    original
+}
+
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = e.path();
+        if path.is_dir() {
+            out.extend(walk(&path));
+        } else {
+            out.push(path);
+        }
+    }
+    out
+}
+
+/// „Behandlung abschließen“ sets the end and shows the retention date;
+/// reopening works and is logged.
+fn closing_treatment(ui: &AppWindow) {
+    let r = ui.global::<Records>();
+    let events = || session(|s| s.verify(None)).unwrap().0.events;
+    let before = events();
+    press(ui, "Behandlung abschließen");
+    let today = jiff::Zoned::now().date();
+    fill(
+        ui,
+        "Behandlungsende",
+        &today.strftime("%d.%m.%Y").to_string(),
+    );
+    press(ui, "Abschließen");
+    assert!(r.get_closed(), "{}", r.get_error());
+    assert!(
+        r.get_status().starts_with("Abgeschlossen am"),
+        "{}",
+        r.get_status()
+    );
+    let year = (today.year() + 10).to_string();
+    assert!(
+        r.get_info().starts_with("Aufzubewahren bis") && r.get_info().contains(&year),
+        "{}",
+        r.get_info()
+    );
+
+    let closed = events();
+    assert!(closed > before, "closing is in the audit chain");
+
+    press(ui, "Behandlung wieder aufnehmen");
+    assert!(!r.get_closed());
+    assert_eq!(r.get_status(), "In Behandlung");
+    assert!(events() > closed, "reopening is in the audit chain");
+}
+
+/// Export → Art. 15: a ZIP with PDF, schema-valid JSON and the attachment.
+fn patient_access_request(ui: &AppWindow, dir: &Path, attachment: &Path) {
+    let r = ui.global::<Records>();
+    press(ui, "Datenauskunft (Art. 15) …");
+    let dest = dir.join("auskunft.zip");
+    fill(ui, "Zieldatei", &dest.to_string_lossy());
+    press(ui, "Speichern");
+    assert_eq!(
+        r.get_pdf_saved(),
+        dest.to_string_lossy().as_ref(),
+        "{}",
+        r.get_pdf_status()
+    );
+
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&dest).unwrap()).unwrap();
+    let mut read = |name: &str| {
+        let mut buf = Vec::new();
+        std::io::Read::read_to_end(&mut zip.by_name(name).unwrap(), &mut buf).unwrap();
+        buf
+    };
+    assert!(read("karteikarte.pdf").starts_with(b"%PDF-"));
+    assert_eq!(
+        sha256(&read("anhaenge/01-Zungenbefund.png")),
+        sha256(&std::fs::read(attachment).unwrap())
+    );
+    let json: serde_json::Value = serde_json::from_slice(&read("patient.json")).unwrap();
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../../../schema/patient-export-v1.json")).unwrap();
+    let errors: Vec<String> = jsonschema::validator_for(&schema)
+        .unwrap()
+        .iter_errors(&json)
+        .map(|e| e.to_string())
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+
+    // Diagnosis with ICD: code, catalogue version and text are stored together.
+    let dx = json["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|e| {
+            e["versions"][0]["diagnoses"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(dx.len(), 2, "{dx:#?}");
+    assert_eq!(dx[0]["icd_code"], "G47.0");
+    assert_eq!(dx[0]["text"], "Ein- und Durchschlafstörungen");
+    assert_ne!(dx[0]["icd_version"].as_str().unwrap_or(""), "");
+    assert_eq!(dx[1]["icd_code"], "", "free text has no code");
+    assert_eq!(dx[1]["text"], "Erschöpfungssyndrom");
+
+    let no = crate::patients_ui::current_patient_no();
+    let log = session(|s| s.access_log(None, no, 100)).unwrap();
+    assert!(log.iter().any(|a| a.action == "export_art15"), "{log:#?}");
+}
+
+/// Ctrl+Shift+F, a word part finds the entry, the hit opens the card there.
+async fn search_everything(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    shortcut(ui, &[Key::Control, Key::Shift], "F");
+    assert_eq!(ui.get_page(), "fulltext");
+    fill(ui, "Volltextsuche", "kopfschmerz");
+    until("full-text hits", || p.get_ft_rows().row_count() > 0).await;
+    assert_eq!(p.get_ft_rows().row_count(), 1, "{}", p.get_ft_status());
+    el_containing(ui, "Seit drei Wochen").invoke_accessible_default_action();
+    assert_eq!(ui.get_page(), "card");
+    let hit = usize::try_from(p.get_highlight_entry()).expect("an entry is highlighted");
+    assert!(entries(ui)[hit].body.contains("Kopfschmerzen"));
+}

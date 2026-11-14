@@ -57,6 +57,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 directories = "6"
 slint = { version = "1.18", features = ["unstable-winit-030"] }
 slint-build = "1.18"
+# UI end-to-end tests (P3-11); same version as slint.
+i-slint-backend-testing = "1.18"
 rpassword = "7"
 rfd = "0.18"
 # Lock before sleep (P3-10, ADR-005); all already in the tree via slint/winit/rfd.

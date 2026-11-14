@@ -495,7 +495,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 95 => {
                     snapshot(&ui, &dir, "49-csv-importiert");
-                    // Keyboard only (P2-25): Tab to the Aufbewahrung entry in
+                    // Keyboard only (P2-25): Tab to the Patienten entry in
                     // the sidebar and press Enter.
                     ui.set_page("start".into());
                     ui.window().dispatch_event(slint::platform::WindowEvent::PointerExited);

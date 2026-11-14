@@ -17,6 +17,8 @@ mod consents_ui;
 #[cfg(feature = "demo")]
 mod demo;
 mod dx_ui;
+#[cfg(test)]
+mod e2e;
 mod files_ui;
 mod import_ui;
 mod patients_ui;
@@ -175,6 +177,8 @@ pub(crate) enum Phase {
 pub(crate) struct App {
     pub(crate) config: Config,
     pub(crate) config_path: PathBuf,
+    /// Argon2id parameters for a new practice (setup wizard).
+    kdf: KdfParams,
     pub(crate) phase: Phase,
     pub(crate) patients: patients_ui::PatientScreens,
     pub(crate) dx: dx_ui::DxState,
@@ -232,10 +236,14 @@ fn role_label(role: Role) -> &'static str {
     role.as_str()
 }
 
-fn main() -> Result<()> {
-    let started = Instant::now();
-    let config_path = Config::path();
-    let config = Config::load(&config_path)?;
+/// Creates the window and the app state and wires every screen. `kdf` is
+/// used for the new practice in the setup wizard; the end-to-end tests pass
+/// cheap parameters.
+fn start(
+    config: Config,
+    config_path: PathBuf,
+    kdf: KdfParams,
+) -> Result<(AppWindow, slint::Timer)> {
     let ui = AppWindow::new()?;
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_dark(config.dark);
@@ -263,6 +271,7 @@ fn main() -> Result<()> {
         *a.borrow_mut() = Some(App {
             config,
             config_path,
+            kdf,
             phase,
             patients: patients_ui::PatientScreens::default(),
             dx: dx_ui::DxState::default(),
@@ -292,7 +301,15 @@ fn main() -> Result<()> {
     import_ui::wire(&ui);
     files_ui::wire(&ui);
     users_ui::wire(&ui);
-    let _idle_timer = start_idle_timer(&ui);
+    let idle_timer = start_idle_timer(&ui);
+    Ok((ui, idle_timer))
+}
+
+fn main() -> Result<()> {
+    let started = Instant::now();
+    let config_path = Config::path();
+    let config = Config::load(&config_path)?;
+    let (ui, _idle_timer) = start(config, config_path, KdfParams::default())?;
     power::watch(&ui, lock);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     let drop_target = ui.as_weak();
@@ -437,14 +454,17 @@ fn start_setup(ui: &AppWindow) {
     ui.set_busy(true);
     with_app(|app| app.phase = Phase::Busy);
     let dir = DataDir::new(&data_dir);
+    let kdf = with_app(|app| app.kdf);
     let weak = ui.as_weak();
     background(
-        move || setup_practice(&dir, &req, KdfParams::default()).map_err(|e| e.to_string()),
+        move || setup_practice(&dir, &req, kdf).map_err(|e| e.to_string()),
         move |result| {
             let ui = weak.unwrap();
             ui.set_busy(false);
             match result {
                 Ok((session, recovery)) => {
+                    // The unlock screen then only asks for the password.
+                    ui.set_login(ui.get_setup_login().trim().into());
                     ui.set_setup_password("".into());
                     ui.set_setup_password2("".into());
                     ui.set_recovery_key(recovery.display_grouped().into());

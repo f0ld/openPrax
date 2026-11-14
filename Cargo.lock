@@ -5200,8 +5200,10 @@ dependencies = [
  "anyhow",
  "block2 0.6.2",
  "directories",
+ "i-slint-backend-testing",
  "image",
  "jiff",
+ "jsonschema",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "openprax-app",
@@ -5212,11 +5214,13 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "slint",
  "slint-build",
  "tempfile",
  "windows-sys 0.61.2",
  "zbus",
+ "zip",
 ]
 
 [[package]]

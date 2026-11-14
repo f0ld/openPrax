@@ -54,6 +54,7 @@ export component DiagnosisPanel inherits VerticalLayout {
             text <=> Dx.query;
             placeholder-text: "ICD-Kode oder Begriff suchen, z. B. M54 oder kreuz";
             accessible-label: "ICD-Suche";
+            init => { self.focus(); }
             edited(text) => { Dx.search(text); }
             accepted => { if (Dx.hits.length > 0) { Dx.add(0); } }
         }

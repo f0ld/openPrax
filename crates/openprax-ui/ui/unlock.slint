@@ -10,6 +10,15 @@ export component UnlockScreen inherits Rectangle {
     in property <bool> busy;
     callback unlock();
 
+    // Ready to type: the password if the login is known from the last session.
+    init => {
+        if (root.login == "") {
+            login-field.focus();
+        } else {
+            password-field.focus();
+        }
+    }
+
     HorizontalLayout {
         alignment: center;
         VerticalLayout {
@@ -19,7 +28,7 @@ export component UnlockScreen inherits Rectangle {
             Heading { text: "openPrax"; horizontal-alignment: center; }
             Hint { text: root.practice-name; horizontal-alignment: center; }
             login-field := Field { label: "Anmeldename"; text <=> root.login; enabled: !root.busy; }
-            Field {
+            password-field := Field {
                 label: "Passwort";
                 text <=> root.password;
                 password: true;

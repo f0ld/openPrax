@@ -13,6 +13,10 @@ full use without a mouse (spec 4, UX principle "keyboard-driven").
   command palette).
 - Shortcuts: Ctrl+K (command palette: every page and action), F1 (overview),
   Ctrl+N, Ctrl+Shift+F, Ctrl+D, Ctrl+Enter, Ctrl+L, Esc.
+- The focus starts where the user types next: the shortcut scope of the
+  window on entering the main screen (so shortcuts work without a click),
+  the password on the unlock screen, „Nachname“ in the new-patient form, the
+  quick-entry box on an open card, the correction text and the ICD search.
 - The demo (`--features demo`) navigates by Tab and Enter and takes a
   snapshot of the focus ring (`50-tastatur-fokus.png`).
 
@@ -42,6 +46,12 @@ the `.slint` sources:
 - every colour literal is in a reviewed list, and every reviewed text colour
   reaches 4.5:1 on its background;
 - faded foreground text stays at or above 4.5:1 on both themes.
+
+`crates/openprax-ui/src/e2e.rs` (P3-11) drives the real window on Slint's
+testing backend through the workflows of spec 7.2 the way a screen reader
+does: inputs and buttons are found by their accessible label, text is
+typed key by key, and shortcuts are real key events. A missing label or a
+lost keyboard focus fails the test.
 
 ## Font size
 

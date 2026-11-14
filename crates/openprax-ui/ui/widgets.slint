@@ -27,8 +27,9 @@ export component Field inherits VerticalLayout {
     in-out property <string> text;
     callback accepted();
     spacing: 4px;
+    forward-focus: edit;
     Text { text: root.label; }
-    LineEdit {
+    edit := LineEdit {
         text <=> root.text;
         enabled: root.enabled;
         placeholder-text: root.placeholder;
