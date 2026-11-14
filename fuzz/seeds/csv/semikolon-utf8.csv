@@ -1,0 +1,3 @@
+Nachname;Vorname;Geburtsdatum;Geschlecht;Straße;PLZ;Ort;Telefon;E-Mail;Versicherungsart;Allergien
+Müller;Erika;12.03.1980;w;Hauptstr. 1;10115;Berlin;030 123;e@example.org;privat;Penicillin
+Schmidt;Hans;1975-01-02;m;;;;;;GKV;

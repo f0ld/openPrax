@@ -458,7 +458,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 - [x] **P3-09** Layout at 150–200% font size: fix clipped areas on all screens; screenshot tests at 100/150/200%.
 - [x] **P3-10** Lock before OS sleep where the OS reports it (Windows power broadcast, macOS sleep notification, logind inhibitor on Linux).
 - [x] **P3-11** UI end-to-end tests with the Slint testing backend for the workflows of 7.2 (spec 9.4).
-- [ ] **P3-12** `cargo-fuzz` target for the CSV importer (spec 9.4).
+- [x] **P3-12** `cargo-fuzz` target for the CSV importer (spec 9.4).
 
 **Installers and release pipeline**
 

@@ -22,6 +22,11 @@ Thank you for helping. Code, issues and docs are in English; UI text is German.
 4. Before pushing: `cargo fmt --all`, `cargo clippy --workspace --all-targets`, `cargo test --workspace`.
 5. Add user-visible changes to `CHANGELOG.md` (German, written for practitioners).
 
+Importers have `cargo-fuzz` targets in `fuzz/` (`csv`, `icd`). Run one with
+`cd fuzz && cargo +nightly fuzz run csv corpus/csv seeds/csv`. The Fuzz
+workflow runs each for 1 h weekly and for 5 minutes on pull requests that
+touch an importer; a new importer gets a target and a line in its matrix.
+
 ## Architecture
 
 The UI depends on `openprax-app`, which depends on domain and storage; the domain

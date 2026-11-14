@@ -1,6 +1,6 @@
 [package]
 name = "openprax-fuzz"
-description = "cargo-fuzz targets for openPrax importers (spec 9.4). Needs nightly: cargo +nightly fuzz run icd"
+description = "cargo-fuzz targets for openPrax importers (spec 9.4). Needs nightly: cargo +nightly fuzz run icd|csv"
 version = "0.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
@@ -10,12 +10,21 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
+jiff = "0.2"
 libfuzzer-sys = "0.4"
+openprax-app = { path = "../crates/openprax-app" }
 openprax-catalogs = { path = "../crates/openprax-catalogs" }
 
 [[bin]]
 name = "icd"
 path = "fuzz_targets/icd.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "csv"
+path = "fuzz_targets/csv.rs"
 test = false
 doc = false
 bench = false
