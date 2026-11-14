@@ -1,6 +1,6 @@
 [package]
 name = "openprax-ui"
-description = "openPrax desktop application (Slint, ADR-001)."
+description = "openPrax desktop application: practice management for Heilpraktiker (Slint, ADR-001)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -44,6 +44,34 @@ block2.workspace = true
 # Scripted walk through all screens with PNG snapshots (development only):
 # OPENPRAX_CONFIG=/tmp/x/config.json OPENPRAX_DEMO_DIR=/tmp/x cargo run -p openprax-ui --features demo
 demo = ["dep:png"]
+
+# Debian package (P3-13): cargo build --release -p openprax-ui -p openprax-cli
+# && cargo deb -p openprax-ui --no-build. Winit loads the X11/Wayland, EGL and
+# xkbcommon libraries at run time, so `$auto` does not see them.
+[package.metadata.deb]
+name = "openprax"
+maintainer = "openPrax contributors <https://github.com/f0ld/openPrax/issues>"
+copyright = "openPrax contributors"
+license-file = ["../../LICENSE", "0"]
+section = "misc"
+priority = "optional"
+extended-description = """\
+Praxisverwaltung für Heilpraktiker: Patienten, Karteikarte, Diagnosen mit \
+ICD-10-GM und Anhänge in einer verschlüsselten Datei auf dem Praxisrechner. \
+Nur für Verwaltung, Dokumentation und Abrechnung; kein Medizinprodukt."""
+depends = "$auto, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libwayland-client0, libwayland-egl1, libegl1"
+recommends = "libgl1"
+assets = [
+    ["target/release/openprax", "usr/bin/", "755"],
+    ["target/release/openprax-cli", "usr/bin/", "755"],
+    ["../../packaging/linux/org.openprax.openPrax.desktop", "usr/share/applications/", "644"],
+    ["../../packaging/linux/org.openprax.openPrax.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["../../packaging/icons/openprax.svg", "usr/share/icons/hicolor/scalable/apps/org.openprax.openPrax.svg", "644"],
+    ["../../packaging/icons/openprax-256.png", "usr/share/icons/hicolor/256x256/apps/org.openprax.openPrax.png", "644"],
+    ["../../README.md", "usr/share/doc/openprax/", "644"],
+    ["../../CHANGELOG.md", "usr/share/doc/openprax/", "644"],
+    ["../../docs/schnellstart.md", "usr/share/doc/openprax/", "644"],
+]
 
 [build-dependencies]
 slint-build.workspace = true

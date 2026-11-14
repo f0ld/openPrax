@@ -3,10 +3,12 @@ name: Release
 # Pushing a tag like v0.1.0-alpha.1 builds unsigned binaries for Linux,
 # Windows and macOS and attaches them to a DRAFT GitHub release. Nothing is
 # published until a maintainer reviews the draft and clicks "Publish".
+# Started by hand on a branch, it builds the packages without a release.
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -48,17 +50,30 @@ jobs:
       - name: Test
         run: cargo test --workspace --release --features openprax-store/vendored-openssl
 
+      - name: Install packaging tools (Linux)
+        if: matrix.name == 'linux-x86_64'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb
       - name: Package (Linux)
         if: matrix.name == 'linux-x86_64'
         shell: bash
         run: |
           cargo build --release -p openprax-ui -p openprax-cli --features openprax-store/vendored-openssl
+          mkdir dist
           dir="openprax-${GITHUB_REF_NAME}-linux-x86_64"
           mkdir "$dir"
           cp target/release/openprax target/release/openprax-cli "$dir/"
           cp LICENSE README.md CHANGELOG.md docs/schnellstart.md docs/bekannte-probleme.md "$dir/"
-          tar czf "$dir.tar.gz" "$dir"
-          echo "ASSET=$dir.tar.gz" >> "$GITHUB_ENV"
+          tar czf "dist/$dir.tar.gz" "$dir"
+          # .deb and AppImage with desktop entry and icon (P3-13).
+          cargo deb -p openprax-ui --no-build -o dist/
+          curl -sSfL -o appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool" | sha256sum -c
+          chmod +x appimagetool
+          APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$PWD/appimagetool" \
+            packaging/linux/appimage.sh "${GITHUB_REF_NAME}" dist
 
       - name: Package (Windows)
         if: matrix.name == 'windows-x86_64'
@@ -70,8 +85,8 @@ jobs:
           New-Item -ItemType Directory $dir | Out-Null
           Copy-Item target/release/openprax.exe, target/release/openprax-cli.exe $dir
           Copy-Item LICENSE, README.md, CHANGELOG.md, docs/schnellstart.md, docs/bekannte-probleme.md $dir
-          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
-          "ASSET=$dir.zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory dist | Out-Null
+          Compress-Archive -Path $dir -DestinationPath "dist/$dir.zip"
 
       - name: Package (macOS, universal app)
         if: matrix.name == 'macos-universal'
@@ -106,18 +121,47 @@ jobs:
           mkdir "$dir"
           mv "$app" openprax-cli "$dir/"
           cp LICENSE README.md CHANGELOG.md docs/schnellstart.md docs/bekannte-probleme.md "$dir/"
-          ditto -c -k --keepParent "$dir" "$dir.zip"
-          echo "ASSET=$dir.zip" >> "$GITHUB_ENV"
+          mkdir dist
+          ditto -c -k --keepParent "$dir" "dist/$dir.zip"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: ${{ env.ASSET }}
+          path: dist/*
+          if-no-files-found: error
+
+  # Flatpak bundle from packaging/linux/org.openprax.openPrax.yml (P3-13).
+  flatpak:
+    name: Build (flatpak-x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vendor crates for the offline build
+        run: |
+          python3 -m venv /tmp/gen && /tmp/gen/bin/pip install --quiet aiohttp tomlkit
+          curl -sSfL -o /tmp/flatpak-cargo-generator.py \
+            https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/41c20aa10819cdb2a4f3ca171758a96d1955c018/cargo/flatpak-cargo-generator.py
+          /tmp/gen/bin/python /tmp/flatpak-cargo-generator.py Cargo.lock -o packaging/linux/cargo-sources.json
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          manifest-path: packaging/linux/org.openprax.openPrax.yml
+          bundle: openprax-${{ github.ref_name }}-linux-x86_64.flatpak
+          upload-artifact: false
+          cache: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-x86_64
+          path: openprax-${{ github.ref_name }}-linux-x86_64.flatpak
           if-no-files-found: error
 
   draft:
     name: Draft release
-    needs: build
+    needs: [build, flatpak]
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
       contents: write

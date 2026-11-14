@@ -18,6 +18,9 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - ICD-10-GM-Import liest auch die TXT-Datei des BfArM
   (`icd10gm20xxsyst_kodes.txt`, UTF-8 oder ISO 8859-1); die Version wird aus
   dem Dateinamen erkannt.
+- Linux-Pakete: `.deb` für Debian und Ubuntu, AppImage und Flatpak, mit
+  Eintrag im Anwendungsmenü. openPrax hat ein eigenes Programmsymbol, auch
+  in der Taskleiste.
 
 ### Sicherheit
 - openPrax sperrt sich, bevor der Rechner in den Ruhezustand geht (Linux,

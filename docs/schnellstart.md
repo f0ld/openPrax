@@ -24,11 +24,21 @@ beim ersten Start; so geht es trotzdem:
    Sicherheit → unten „Dennoch öffnen“.
 
 **Linux (x86_64, glibc ab 2.35, z. B. Ubuntu 22.04, Fedora 36)**
-```sh
-tar xzf openprax-*-linux-x86_64.tar.gz
-cd openprax-*-linux-x86_64
-./openprax
-```
+
+Drei Wege, alle mit Eintrag im Anwendungsmenü:
+
+- **Debian, Ubuntu, Linux Mint:** die `.deb`-Datei doppelklicken oder
+  `sudo apt install ./openprax_*_amd64.deb`.
+- **Jede Distribution, ohne Installation:** die `.AppImage`-Datei
+  ausführbar machen und starten
+  (`chmod +x openprax-*.AppImage && ./openprax-*.AppImage`). Sie liegt
+  nicht im Anwendungsmenü, außer man richtet das selbst ein.
+- **Flatpak (z. B. Fedora Silverblue):**
+  `flatpak install --user openprax-*.flatpak`. Das Programm darf nur auf den
+  persönlichen Ordner und auf USB-Laufwerke zugreifen, nicht ins Netz.
+
+Das Archiv `…-linux-x86_64.tar.gz` gibt es weiterhin: entpacken und
+`./openprax` starten.
 
 ## 2. Einrichtung (einmalig)
 

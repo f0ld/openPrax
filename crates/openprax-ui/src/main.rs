@@ -310,6 +310,8 @@ fn main() -> Result<()> {
     let config_path = Config::path();
     let config = Config::load(&config_path)?;
     let (ui, _idle_timer) = start(config, config_path, KdfParams::default())?;
+    // Matches the window to the desktop entry and its icon (P3-13).
+    slint::set_xdg_app_id("org.openprax.openPrax")?;
     power::watch(&ui, lock);
     // Every keyboard or pointer event counts as activity (auto-lock, P1-07).
     let drop_target = ui.as_weak();

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.openprax.openPrax</id>
+  <name>openPrax</name>
+  <summary>Free practice management for Heilpraktiker</summary>
+  <summary xml:lang="de">Freie Praxisverwaltung für Heilpraktiker</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="org.openprax">
+    <name>openPrax contributors</name>
+  </developer>
+  <description>
+    <p>
+      openPrax is practice-management software for German Heilpraktiker:
+      patients, record cards, diagnoses with ICD-10-GM, attachments and the
+      retention and audit rules of German law. All data stays in one encrypted
+      file on the practice computer. No cloud, no telemetry.
+    </p>
+    <p xml:lang="de">
+      openPrax verwaltet Patienten, Karteikarte, Diagnosen mit ICD-10-GM und
+      Anhänge und hält Aufbewahrungsfristen und Protokollpflichten ein. Alle
+      Daten bleiben in einer verschlüsselten Datei auf dem Praxisrechner. Keine
+      Cloud, keine Telemetrie.
+    </p>
+    <p>
+      openPrax is intended for administration, documentation and billing only.
+      It does not compute or suggest diagnoses, doses, interactions or
+      therapies and is not a medical device under EU MDR 2017/745. Versions
+      before 0.2 are for synthetic test data only.
+    </p>
+  </description>
+  <launchable type="desktop-id">org.openprax.openPrax.desktop</launchable>
+  <url type="homepage">https://github.com/f0ld/openPrax</url>
+  <url type="bugtracker">https://github.com/f0ld/openPrax/issues</url>
+  <url type="vcs-browser">https://github.com/f0ld/openPrax</url>
+  <provides>
+    <binary>openprax</binary>
+    <binary>openprax-cli</binary>
+  </provides>
+  <categories>
+    <category>Office</category>
+    <category>MedicalSoftware</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+</component>

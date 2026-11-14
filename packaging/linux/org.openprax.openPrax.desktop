@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=openPrax
+GenericName=Praxisverwaltung
+Comment=Praxisverwaltung für Heilpraktiker – lokal und verschlüsselt
+Exec=openprax
+Icon=org.openprax.openPrax
+Terminal=false
+Categories=Office;MedicalSoftware;
+Keywords=Heilpraktiker;Praxis;Patienten;Karteikarte;Dokumentation;
+StartupWMClass=org.openprax.openPrax

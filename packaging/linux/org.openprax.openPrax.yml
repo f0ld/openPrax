@@ -1,0 +1,49 @@
+# Flatpak manifest (P3-13). Crates are vendored for the offline build:
+#   python3 flatpak-cargo-generator.py Cargo.lock -o packaging/linux/cargo-sources.json
+#   flatpak-builder --user --install build packaging/linux/org.openprax.openPrax.yml
+# (flatpak-cargo-generator.py is in github.com/flatpak/flatpak-builder-tools.)
+id: org.openprax.openPrax
+runtime: org.freedesktop.Platform
+runtime-version: "25.08"
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: openprax
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Practice and backup folders are chosen by the user, often on a USB drive;
+  # they must stay readable across restarts, which portal paths are not.
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/run/media
+  - --filesystem=/mnt
+  # Lock before sleep (P3-10, ADR-005).
+  - --system-talk-name=org.freedesktop.login1
+  # No --share=network: openPrax never goes online.
+modules:
+  - name: openprax
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/openprax/cargo
+        CARGO_NET_OFFLINE: "true"
+    build-commands:
+      - cargo --offline build --release -p openprax-ui -p openprax-cli
+      - install -Dm755 target/release/openprax target/release/openprax-cli -t ${FLATPAK_DEST}/bin
+      - install -Dm644 packaging/linux/${FLATPAK_ID}.desktop -t ${FLATPAK_DEST}/share/applications
+      - install -Dm644 packaging/linux/${FLATPAK_ID}.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
+      - install -Dm644 packaging/icons/openprax.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
+      - install -Dm644 packaging/icons/openprax-256.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/${FLATPAK_ID}.png
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - fuzz
+          - spikes
+          - dev-data
+      - cargo-sources.json
