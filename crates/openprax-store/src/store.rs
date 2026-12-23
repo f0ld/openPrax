@@ -1,5 +1,6 @@
 use std::fs::{self, File, TryLockError};
 use std::path::Path;
+use std::sync::Once;
 
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey, WrappedKey};
 use openprax_domain::UserId;
@@ -49,6 +50,16 @@ fn acquire_lock(dir: &DataDir) -> Result<File, StoreError> {
 
 /// Opens a SQLCipher connection and applies the key. Fails with
 /// [`StoreError::BadKey`] if the key does not decrypt the file.
+/// Lets one thread initialise SQLite and SQLCipher before any other gets a
+/// connection. `libsqlite3-sys` builds SQLCipher without
+/// `SQLITE_EXTRA_INIT_MUTEXED`, so SQLite calls itself ready a moment before
+/// the encryption is, and `PRAGMA key` on another thread fails in between.
+fn initialise() {
+    static ONCE: Once = Once::new();
+    // An error here comes back when the caller opens its own connection.
+    ONCE.call_once(|| drop(Connection::open_in_memory()));
+}
+
 pub(crate) fn open_keyed(
     path: &Path,
     key: &MasterKey,
@@ -56,6 +67,7 @@ pub(crate) fn open_keyed(
 ) -> Result<Connection, StoreError> {
     let conn = Connection::open_with_flags(path, flags)?;
     // Errors reach us as return values; keep SQLCipher quiet on stderr.
+    initialise();
     conn.pragma_update(None, "cipher_log_level", "NONE")?;
     conn.pragma_update(None, "key", key.sqlcipher_key().as_str())?;
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
