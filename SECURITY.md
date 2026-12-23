@@ -1,7 +1,7 @@
 # Security Policy
 
-openPrax stores health data that is protected by § 203 StGB and Art. 9 DSGVO. We take
-vulnerabilities seriously.
+openPrax stores health data (Art. 9 DSGVO) that practitioners must keep confidential.
+We take vulnerabilities seriously.
 
 ## Reporting
 
