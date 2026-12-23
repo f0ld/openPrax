@@ -27,7 +27,7 @@
     },
     {
       description: "Held at 1.18: 1.19 cuts off descenders on Linux, see Cargo.toml. Raise by hand after comparing screenshots.",
-      matchPackageNames: ["slint", "slint-build", "i-slint-backend-testing"],
+      matchPackageNames: ["slint", "slint-build", "i-slint-core", "i-slint-backend-testing"],
       groupName: "Slint",
       allowedVersions: "<1.19",
     },
