@@ -59,7 +59,79 @@ fn purge_rows(
     Ok(())
 }
 
-/// Removes the attachments and the blobs no other attachment uses; returns
+/// Removes invoices with everything that belongs to them, and the services.
+/// Rows that refer to another one of the same table go first.
+fn remove_billing(tx: &Transaction<'_>, actor: UserId, id: PatientId) -> Result<(), StoreError> {
+    tx.execute(
+        "DELETE FROM invoice_draft WHERE patient_id = ?1",
+        [id.to_string()],
+    )?;
+    for (table, select) in [
+        (
+            "dunning",
+            "SELECT t.id FROM dunning t JOIN invoice i ON i.id = t.invoice_id \
+             WHERE i.patient_id = ?1",
+        ),
+        (
+            "invoice_closing",
+            "SELECT t.id FROM invoice_closing t JOIN invoice i ON i.id = t.invoice_id \
+             WHERE i.patient_id = ?1",
+        ),
+        (
+            "payment",
+            "SELECT t.id FROM payment t JOIN invoice i ON i.id = t.invoice_id \
+             WHERE i.patient_id = ?1 ORDER BY t.reverses_id IS NULL",
+        ),
+    ] {
+        let rows = ids(tx, select, id)?;
+        let delete = format!("DELETE FROM {table} WHERE id = ?1");
+        purge_rows(tx, actor, table, &rows, &delete)?;
+    }
+    tx.execute(
+        "DELETE FROM invoice_line WHERE invoice_id IN (SELECT id FROM invoice WHERE patient_id = ?1)",
+        [id.to_string()],
+    )?;
+    let invoices = ids(
+        tx,
+        "SELECT id FROM invoice WHERE patient_id = ?1 ORDER BY cancels_id IS NULL",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "invoice",
+        &invoices,
+        "DELETE FROM invoice WHERE id = ?1",
+    )?;
+    let versions = ids(
+        tx,
+        "SELECT v.performed_id || ':' || v.version FROM performed_service_version v \
+         JOIN performed_service p ON p.id = v.performed_id WHERE p.patient_id = ?1",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "performed_service_version",
+        &versions,
+        "DELETE FROM performed_service_version \
+         WHERE performed_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    )?;
+    let services = ids(
+        tx,
+        "SELECT id FROM performed_service WHERE patient_id = ?1",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "performed_service",
+        &services,
+        "DELETE FROM performed_service WHERE id = ?1",
+    )
+}
+
+/// Removes the attachments, the invoices and the files nobody else uses; returns
 /// the number of attachments and the blob files to delete after commit.
 fn remove_attachments(
     tx: &Transaction<'_>,
@@ -68,9 +140,13 @@ fn remove_attachments(
 ) -> Result<(usize, Vec<String>), StoreError> {
     let shas = ids(
         tx,
-        "SELECT DISTINCT sha256 FROM attachment WHERE patient_id = ?1",
+        "SELECT sha256 FROM attachment WHERE patient_id = ?1 \
+         UNION SELECT pdf_sha256 FROM invoice WHERE patient_id = ?1 \
+         UNION SELECT d.pdf_sha256 FROM dunning d JOIN invoice i ON i.id = d.invoice_id \
+         WHERE i.patient_id = ?1",
         id,
     )?;
+    remove_billing(tx, actor, id)?;
     let attachments = ids(tx, "SELECT id FROM attachment WHERE patient_id = ?1", id)?;
     purge_rows(
         tx,
@@ -82,7 +158,7 @@ fn remove_attachments(
     let mut files = Vec::new();
     for sha in &shas {
         let still_used: bool = tx.query_row(
-            "SELECT EXISTS (SELECT 1 FROM attachment WHERE sha256 = ?1)",
+            "SELECT EXISTS (SELECT 1 FROM blob_use WHERE sha256 = ?1)",
             [sha],
             |r| r.get(0),
         )?;

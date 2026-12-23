@@ -4,7 +4,6 @@ use std::sync::Once;
 
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey, WrappedKey};
 use openprax_domain::UserId;
-use openprax_domain::retention::{PeriodStart, default_rules};
 use rusqlite::backup::StepResult;
 use rusqlite::{Connection, OpenFlags, Transaction, params};
 use serde::{Deserialize, Serialize};
@@ -185,19 +184,7 @@ impl Store {
                 params![practice.name, practice.owner, practice.address, practice.tax_number, practice.permit_authority, now()],
             )?;
             audit::record_row(tx, None, "practice", "1", Op::Insert)?;
-            for rule in default_rules() {
-                let id = uuid::Uuid::now_v7().to_string();
-                let start = match rule.start {
-                    PeriodStart::FromDate => "from_date",
-                    PeriodStart::FromEndOfYear => "from_end_of_year",
-                };
-                tx.execute(
-                    "INSERT INTO retention_rule (id, class, years, start, valid_from, legal_basis, created_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![id, rule.class.as_str(), rule.years, start, rule.valid_from.to_string(), rule.legal_basis, now()],
-                )?;
-                audit::record_row(tx, None, "retention_rule", &id, Op::Insert)?;
-            }
+            crate::retention::add_missing_rules(tx)?;
             Ok(())
         })?;
         tracing::info!("Neue Praxis angelegt");
@@ -226,13 +213,17 @@ impl Store {
             let n = crate::fulltext::rebuild(&conn)?;
             tracing::info!(entries = n, "Volltextindex aufgebaut");
         }
-        Ok(Self {
+        let mut store = Self {
             conn,
             dir: dir.clone(),
             key: key.clone(),
             kdf: KdfParams::default(),
             _lock: lock,
-        })
+        };
+        if from < migrate::SCHEMA_VERSION {
+            store.write(None, crate::retention::add_missing_rules)?;
+        }
+        Ok(store)
     }
 
     /// Lists migrations that [`Store::open`] would apply, without applying them.

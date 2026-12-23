@@ -526,13 +526,18 @@ pub fn restore(
             problems.push(format!("Anhang {}: {e}", b.sha256));
         }
     }
+    // Before opening: that updates a backup of an earlier version, and the
+    // update may add events of its own (new retention rules).
+    let restored = open_keyed(&target.database(), &key, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let head = audit::head(&restored)?.map(|(_, hash)| hex::encode(hash));
+    drop(restored);
+    if head != manifest.chain_head {
+        problems.push("Kettenkopf stimmt nicht mit dem Manifest überein".into());
+    }
     let store = Store::open(target, &key)?;
     problems.extend(store.integrity_check()?);
     let report = store.verify_chain(None)?;
     problems.extend(report.problems.iter().map(ToString::to_string));
-    if report.head.map(hex::encode) != manifest.chain_head {
-        problems.push("Kettenkopf stimmt nicht mit dem Manifest überein".into());
-    }
     problems.extend(store.verify_blobs()?);
     Ok((store, problems))
 }

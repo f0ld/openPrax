@@ -203,6 +203,73 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         Mutability::Mutable,
         "SELECT json_array(key, value, updated_at, author_id) FROM practice_detail WHERE key = ?1",
     ),
+    (
+        "service",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, created_at) FROM service WHERE id = ?1",
+    ),
+    (
+        "service_version",
+        "service_id || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(service_id, version, number, title, fee, vat, active, valid_from, author_id) \
+         FROM service_version \
+         WHERE service_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    ),
+    (
+        "performed_service",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, patient_id, created_at, author_id) FROM performed_service WHERE id = ?1",
+    ),
+    (
+        "performed_service_version",
+        "performed_id || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(performed_id, version, day, service_id, number, title, by_analogy, \
+         quantity, fee, vat, withdrawn, valid_from, author_id) FROM performed_service_version \
+         WHERE performed_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    ),
+    (
+        "invoice_series",
+        "year",
+        Mutability::AppendOnly,
+        "SELECT json_array(year, first_no, created_at, author_id) FROM invoice_series WHERE year = ?1",
+    ),
+    // The lines belong to the invoice: one more or less changes its snapshot.
+    (
+        "invoice",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, patient_id, year, no, kind, cancels_id, issued_on, due_on, recipient, \
+         net, tax, gross, content, pdf_sha256, created_at, author_id, \
+         json((SELECT json_group_array(json_array(position, performed_id, day, number, title, \
+          by_analogy, quantity, fee, amount, vat, vat_percent)) \
+          FROM (SELECT * FROM invoice_line l WHERE l.invoice_id = i.id ORDER BY position)))) \
+         FROM invoice i WHERE id = ?1",
+    ),
+    (
+        "payment",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, invoice_id, day, amount, way, reference, bank_key, reverses_id, \
+         created_at, author_id) FROM payment WHERE id = ?1",
+    ),
+    (
+        "invoice_closing",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, invoice_id, kind, reason, created_at, author_id) \
+         FROM invoice_closing WHERE id = ?1",
+    ),
+    (
+        "dunning",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, invoice_id, level, issued_on, due_on, fee, interest, content, \
+         pdf_sha256, created_at, author_id) FROM dunning WHERE id = ?1",
+    ),
 ];
 
 fn snapshot_spec(

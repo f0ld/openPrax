@@ -95,7 +95,9 @@ pub fn default_rules() -> Vec<RetentionRule> {
             RecordClass::BookingRecord,
             8,
             PeriodStart::FromEndOfYear,
-            jiff::civil::date(2025, 1, 1),
+            // Also for older documents whose period had not ended on
+            // 31 Dec 2024 (Art. 97 § 19a Abs. 2 EGAO).
+            jiff::civil::date(2015, 1, 1),
             "§ 147 Abs. 3 AO i.d.F. BEG IV",
         ),
         rule(
@@ -183,13 +185,21 @@ mod tests {
         assert_eq!(rule.retain_until(date(2026, 3, 15)), date(2036, 3, 15));
     }
 
+    /// 8 years, also for older documents whose 10 years had not ended on
+    /// 31 Dec 2024 (§ 147 Abs. 3 AO, Art. 97 § 19a Abs. 2 EGAO).
     #[test]
-    fn booking_records_from_2025_kept_eight_years_after_year_end() {
+    fn req_gobd_3_booking_records_kept_eight_years_after_year_end() {
         let rules = default_rules();
-        let old = applicable_rule(&rules, RecordClass::BookingRecord, date(2024, 6, 1)).unwrap();
-        assert_eq!(old.retain_until(date(2024, 6, 1)), date(2034, 12, 31));
-        let new = applicable_rule(&rules, RecordClass::BookingRecord, date(2025, 6, 1)).unwrap();
-        assert_eq!(new.retain_until(date(2025, 6, 1)), date(2033, 12, 31));
+        let until = |day| {
+            applicable_rule(&rules, RecordClass::BookingRecord, day)
+                .unwrap()
+                .retain_until(day)
+        };
+        assert_eq!(until(date(2024, 6, 1)), date(2032, 12, 31));
+        assert_eq!(until(date(2025, 6, 1)), date(2033, 12, 31));
+        // The 10 years for documents from 2014 ended on 31 Dec 2024.
+        assert_eq!(until(date(2014, 12, 31)), date(2024, 12, 31));
+        assert_eq!(until(date(2015, 1, 1)), date(2023, 12, 31));
     }
 
     #[test]
