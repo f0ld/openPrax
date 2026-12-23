@@ -3,11 +3,14 @@
 //! Passwords are read from the terminal, or from `OPENPRAX_PASSWORD` for
 //! scripted use (e.g. scheduled backups).
 
+use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
+use openprax_app::access_db::{AccessDb, AccessError};
 use openprax_app::{DataDir, PracticeInfo, Session, SetupRequest, setup_practice};
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey};
 use openprax_store::Store;
@@ -99,6 +102,25 @@ enum Cmd {
         #[arg(long)]
         rolle: openprax_domain::Role,
     },
+    /// Aufbau einer Access-Datenbank (.mdb, .accdb) eines anderen
+    /// Praxisprogramms beschreiben, ohne Inhalte auszugeben. Die Datei wird
+    /// nur gelesen. Ein Kennwort wird abgefragt oder aus
+    /// `OPENPRAX_ACCESS_PASSWORD` gelesen.
+    AccessStruktur {
+        /// Access-Datei; am besten eine Kopie
+        datei: PathBuf,
+        /// Zusätzlich die häufigen Werte einer Schlüsselspalte zeigen, z. B.
+        /// `Patienten.Geschlecht` (mehrfach möglich)
+        #[arg(long, value_name = "TABELLE.SPALTE")]
+        werte: Vec<String>,
+        /// Zusätzlich eine kleine Schlüsseltabelle ganz zeigen, z. B. die
+        /// Arten von Einträgen (mehrfach möglich)
+        #[arg(long, value_name = "TABELLE")]
+        tabelle: Vec<String>,
+        /// Bericht in eine neue Datei schreiben statt auf den Bildschirm
+        #[arg(long)]
+        nach: Option<PathBuf>,
+    },
     /// Ausstehende Schema-Migrationen anzeigen bzw. ausführen
     Migrate {
         #[arg(long)]
@@ -123,6 +145,87 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Access keeps this file next to a database that is open.
+fn open_elsewhere(path: &Path) -> bool {
+    ["ldb", "laccdb"]
+        .iter()
+        .any(|ext| path.with_extension(ext).exists())
+}
+
+fn open_access(path: &Path) -> Result<AccessDb> {
+    if open_elsewhere(path) {
+        eprintln!(
+            "Hinweis: Die Datenbank ist anscheinend noch geöffnet. Bitte das andere Programm \
+             schließen oder eine Kopie verwenden, sonst kann der Bericht unvollständig sein."
+        );
+    }
+    match AccessDb::open(path, None) {
+        Err(AccessError::PasswordRequired) => {
+            let pw = match std::env::var("OPENPRAX_ACCESS_PASSWORD") {
+                Ok(pw) => pw,
+                Err(_) => rpassword::prompt_password("Kennwort der Access-Datei: ")
+                    .context("Kennwort konnte nicht gelesen werden")?,
+            };
+            Ok(AccessDb::open(path, Some(&pw))?)
+        }
+        other => Ok(other?),
+    }
+}
+
+fn access_structure(path: &Path, codes: &[String], tables: &[String]) -> Result<String> {
+    let mut db = open_access(path)?;
+    let mut out = db.structure()?.to_string();
+    if codes.is_empty() && tables.is_empty() {
+        return Ok(out);
+    }
+    writeln!(
+        out,
+        "\n## Werte\n\n**Dieser Abschnitt enthält Inhalte der ausdrücklich genannten Spalten und \
+         Tabellen. Vor der Weitergabe prüfen, dass darin keine Personen vorkommen.**"
+    )?;
+    for name in codes {
+        let (table, column) = name
+            .rsplit_once('.')
+            .with_context(|| format!("„{name}“: erwartet wird TABELLE.SPALTE"))?;
+        writeln!(out, "\n### {name}\n")?;
+        match db.code_values(table, column) {
+            Ok(v) => {
+                for (value, n) in &v.values {
+                    let value = if value.is_empty() { "(leer)" } else { value };
+                    writeln!(out, "- {value}: {n}")?;
+                }
+                if v.hidden > 0 {
+                    writeln!(
+                        out,
+                        "- {} seltene Werte (weniger als {}-mal) werden nicht angezeigt",
+                        v.hidden,
+                        openprax_app::access_db::MIN_OCCURRENCES
+                    )?;
+                }
+            }
+            Err(e @ AccessError::Refused(_)) => writeln!(out, "{e}")?,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    for name in tables {
+        writeln!(out, "\n### Tabelle {name}\n")?;
+        match db.small_table(name) {
+            Ok(t) => {
+                writeln!(out, "| {} |", t.columns.join(" | "))?;
+                writeln!(out, "|{}", " --- |".repeat(t.columns.len()))?;
+                for row in &t.rows {
+                    let cells: Vec<String> =
+                        row.iter().map(|c| c.to_text().replace('|', "\\|")).collect();
+                    writeln!(out, "| {} |", cells.join(" | "))?;
+                }
+            }
+            Err(e @ AccessError::Refused(_)) => writeln!(out, "{e}")?,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(out)
 }
 
 fn run(cli: Cli) -> Result<ExitCode> {
@@ -153,6 +256,28 @@ fn run(cli: Cli) -> Result<ExitCode> {
             recovery,
         } => restore_cmd(&datei, &nach, login, recovery),
         Cmd::RestoreTest { login, datei } => restore_test(&dir, &login, datei),
+        Cmd::AccessStruktur {
+            datei,
+            werte,
+            tabelle,
+            nach,
+        } => {
+            let report = access_structure(&datei, &werte, &tabelle)?;
+            match nach {
+                Some(path) => {
+                    // Never over an existing file: it could be the database.
+                    std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&path)
+                        .and_then(|mut f| f.write_all(report.as_bytes()))
+                        .with_context(|| format!("{} nicht geschrieben", path.display()))?;
+                    println!("Bericht geschrieben: {}", path.display());
+                }
+                None => print!("{report}"),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
         Cmd::Migrate { login, dry_run } => migrate(&dir, &login, dry_run),
         Cmd::UserAdd {
             login,

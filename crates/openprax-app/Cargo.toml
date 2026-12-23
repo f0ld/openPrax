@@ -16,6 +16,7 @@ openprax-catalogs.workspace = true
 openprax-docs.workspace = true
 zip.workspace = true
 csv.workspace = true
+jetdb.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 hex.workspace = true

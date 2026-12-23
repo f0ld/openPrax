@@ -116,18 +116,28 @@ const CP1252_HIGH: [char; 32] = [
     '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
 ];
 
+/// The Windows-1252 byte of a character; `?` if it has none.
+pub(crate) fn cp1252_byte(c: char) -> u8 {
+    if let Some(i) = CP1252_HIGH.iter().position(|&h| h == c) {
+        return 0x80 + u8::try_from(i).expect("32 entries");
+    }
+    u8::try_from(u32::from(c)).unwrap_or(b'?')
+}
+
+/// The character of a Windows-1252 byte.
+pub(crate) const fn cp1252_char(b: u8) -> char {
+    match b {
+        0x80..=0x9F => CP1252_HIGH[(b - 0x80) as usize],
+        _ => b as char,
+    }
+}
+
 fn decode(bytes: &[u8]) -> (String, &'static str) {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     match std::str::from_utf8(bytes) {
         Ok(s) => (s.to_owned(), "UTF-8"),
         Err(_) => (
-            bytes
-                .iter()
-                .map(|&b| match b {
-                    0x80..=0x9F => CP1252_HIGH[usize::from(b - 0x80)],
-                    _ => char::from(b),
-                })
-                .collect(),
+            bytes.iter().map(|&b| cp1252_char(b)).collect(),
             "Windows-1252",
         ),
     }

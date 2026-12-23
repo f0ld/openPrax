@@ -3,6 +3,7 @@
 //! front end can bypass them.
 
 mod access;
+pub mod access_db;
 pub mod csv_import;
 mod export;
 pub mod logging;
