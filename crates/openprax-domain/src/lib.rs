@@ -5,6 +5,7 @@
 //! isolation.
 
 pub mod authority;
+pub mod billing;
 pub mod consent;
 pub mod diagnosis;
 pub mod diff;

@@ -1,6 +1,6 @@
 [package]
 name = "openprax-catalogs"
-description = "openPrax catalogues: ICD-10-GM importer, GebüH data, Textbausteine."
+description = "openPrax catalogues: ICD-10-GM importer, maximum amounts of the federal Beihilfe."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
