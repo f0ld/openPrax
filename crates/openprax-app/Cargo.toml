@@ -8,6 +8,10 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# Data for the scripted walk through the UI (development only).
+demo = []
+
 [dependencies]
 openprax-domain.workspace = true
 openprax-crypto.workspace = true

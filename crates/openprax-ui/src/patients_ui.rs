@@ -380,6 +380,7 @@ fn open_at(
             crate::consents_ui::refresh(ui);
             crate::records_ui::clear(ui);
             crate::records_ui::refresh(ui);
+            crate::services_ui::card_opened(ui);
             p.set_card_error("".into());
             ui.set_page("card".into());
             if from.is_some() {

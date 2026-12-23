@@ -26,8 +26,8 @@ use slint::{ComponentHandle, Model, SharedString};
 
 use crate::config::Config;
 use crate::{
-    AppWindow, Commands, Consents, Documents, Dx, Import, Patients, Phase, Records, Session,
-    Updates, with_app,
+    AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Phase, Records,
+    Session, Svc, Updates, with_app,
 };
 
 const PASSWORD: &str = "ein-langes-passwort";
@@ -252,6 +252,10 @@ fn workflows_of_spec_7_2() {
         quick_entry(&ui);
         correcting_an_entry(&ui);
         diagnosis_with_icd(&ui);
+        price_list(&ui);
+        recording_services(&ui);
+        writing_an_invoice(&ui).await;
+        payments_and_cancelling(&ui, &dir);
         let attachment = attachments(&ui, &dir);
         closing_treatment(&ui);
         patient_access_request(&ui, &dir, &attachment);
@@ -496,6 +500,192 @@ fn diagnosis_with_icd(ui: &AppWindow) {
     assert_eq!(last.kind, "Diagnose");
     assert!(last.body.contains("G47.0"), "{}", last.body);
     assert!(last.body.contains("Erschöpfungssyndrom"), "{}", last.body);
+}
+
+/// The palette opens the price list; an entry of the Beihilfe list is taken
+/// over with an own price, and a service of the practice is added.
+fn price_list(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    shortcut(ui, &[Key::Control], "k");
+    type_text(ui, "preisliste");
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(ui.get_page(), "billing");
+    for (number, fee) in [("4", "24,50"), ("21.1", "26,00")] {
+        fill(ui, "Im Verzeichnis suchen", number);
+        b.invoke_list_search(); // `edited` needs real typing
+        let first = b.get_list_rows().row_data(0).unwrap();
+        assert_eq!(first.number, number);
+        b.invoke_list_take(0);
+        assert!(b.get_price_open());
+        fill(ui, "Preis (€)", fee);
+        press(ui, "Speichern");
+        assert!(!b.get_price_open(), "{}", b.get_price_error());
+    }
+    press(ui, "Neue Leistung");
+    fill(ui, "Text auf der Rechnung", "Blutegel,\n 4 Stück");
+    press(ui, "Speichern");
+    assert!(b.get_price_error().starts_with("Bitte einen Preis"));
+    fill(ui, "Preis (€)", "60");
+    press(ui, "Speichern");
+    assert!(!b.get_price_open(), "{}", b.get_price_error());
+    let titles: Vec<String> = b.get_prices().iter().map(|p| p.title.into()).collect();
+    assert_eq!(titles.len(), 3);
+    assert!(titles.contains(&"Blutegel, 4 Stück".to_owned()));
+
+    press(ui, "Angaben");
+    assert_eq!(b.get_tab(), "settings");
+    fill(
+        ui,
+        "Anschrift der Praxis (Straße, PLZ Ort)",
+        "Lindenstraße 1, 12345 Musterstadt",
+    );
+    fill(ui, "Steuernummer", "06/123/45678");
+    fill(ui, "IBAN", "DE89 3704 0044 0532 0130 01");
+    press(ui, "Rechnungsangaben speichern");
+    assert!(b.get_settings_error(), "a wrong IBAN is refused");
+    fill(ui, "IBAN", "DE89 3704 0044 0532 0130 00");
+    press(ui, "Rechnungsangaben speichern");
+    assert!(!b.get_settings_error(), "{}", b.get_settings_status());
+}
+
+/// Ctrl+G and three services without a mouse (P4-06), then a correction.
+fn recording_services(ui: &AppWindow) {
+    let v = ui.global::<Svc>();
+    let patient = session(|s| s.search_patients("müller", 1).unwrap().hits[0].id);
+    crate::patients_ui::open_patient(ui, patient);
+    shortcut(ui, &[Key::Control], "g");
+    assert!(v.get_open(), "Ctrl+G opens the services");
+    for query in ["4", "21.1", "blutegel"] {
+        type_text(ui, query); // the focus is in the search field
+        shortcut(ui, &[], Key::Return);
+        assert_eq!(v.get_query(), "", "taken over, ready for the next");
+    }
+    assert_eq!(v.get_items().row_count(), 3, "{}", v.get_error());
+    assert_eq!(v.get_sum(), "110,50 €");
+    shortcut(ui, &[Key::Control], Key::Return);
+    assert!(!v.get_open(), "{}", v.get_error());
+    assert_eq!(v.get_rows().row_count(), 3);
+    assert!(
+        v.get_rows_info().contains("110,50 €"),
+        "{}",
+        v.get_rows_info()
+    );
+
+    // Typing a quantity keeps the field: the list is not rebuilt.
+    let row = |part: &str| {
+        let rows = v.get_rows();
+        let i = rows.iter().position(|r| r.title.contains(part)).unwrap();
+        i32::try_from(i).unwrap()
+    };
+    v.invoke_select(row("Blutegel"));
+    assert!(v.get_editing());
+    v.invoke_set_quantity(0, "x".into());
+    v.invoke_save();
+    assert!(v.get_error().contains("Anzahl"), "{}", v.get_error());
+    v.invoke_set_quantity(0, "2".into());
+    assert_eq!(v.get_sum(), "120,00 €");
+    shortcut(ui, &[Key::Control], Key::Return);
+    assert!(!v.get_open(), "{}", v.get_error());
+    assert!(
+        v.get_rows_info().contains("170,50 €"),
+        "{}",
+        v.get_rows_info()
+    );
+
+    // The same again is offered, and Escape throws it away.
+    press(ui, "Leistungen erfassen");
+    assert!(v.get_open());
+    shortcut(ui, &[], Key::Escape);
+    assert!(!v.get_open());
+    assert_eq!(ui.get_page(), "card");
+}
+
+/// From the card to an issued invoice; the draft survives a lock.
+async fn writing_an_invoice(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    press(ui, "Rechnung schreiben");
+    assert_eq!(ui.get_page(), "invoice-edit");
+    assert_eq!(b.get_error(), "");
+    assert_eq!(b.get_services().row_count(), 3);
+    assert_eq!(b.get_total(), "170,50 €");
+    until("the preview", || b.get_pages() == 1).await;
+    b.invoke_choose_service(2, false);
+    b.set_closing("Gute Besserung".into());
+    b.invoke_changed();
+    ui.invoke_lock(); // before the draft timer fires
+    assert_eq!(ui.get_screen(), "unlock");
+    assert_eq!(b.get_recipient(), "", "nothing stays behind");
+    type_text(ui, PASSWORD);
+    shortcut(ui, &[], Key::Return);
+    until("unlocking", || ui.get_screen() == "main").await;
+    press(ui, "Rechnungen");
+    press(ui, "Nicht abgerechnet");
+    assert_eq!(b.get_unbilled().row_count(), 1);
+    b.invoke_write_for(0);
+    assert_eq!(b.get_closing(), "Gute Besserung");
+    assert!(!b.get_services().row_data(2).unwrap().chosen);
+    let left = b.get_total();
+    b.invoke_choose_service(2, true);
+    until("the new total", || b.get_total() != left).await;
+    assert_eq!(b.get_total(), "170,50 €");
+
+    press(ui, "Rechnung ausstellen …");
+    press(ui, "Jetzt ausstellen");
+    assert_eq!(ui.get_page(), "invoice", "{}", b.get_error());
+    let year = jiff::Zoned::now().year();
+    assert_eq!(b.get_title(), format!("Rechnung {year}-00001").as_str());
+    until("the invoice", || b.get_pages() == 1).await;
+    // Showing it again after a payment reads (and logs) it only once.
+    let opened = || {
+        session(|s| s.access_log(None, None, 1000))
+            .unwrap()
+            .iter()
+            .filter(|e| e.action.starts_with("invoice_open"))
+            .count()
+    };
+    assert_eq!(opened(), 1);
+}
+
+/// Part payment, taking it back, full payment, then cancelling.
+fn payments_and_cancelling(ui: &AppWindow, dir: &Path) {
+    let b = ui.global::<Billing>();
+    press(ui, "Zahlung erfassen");
+    assert_eq!(b.get_pay_amount(), "170,50", "the open amount is filled in");
+    fill(ui, "Betrag (€)", "100");
+    press(ui, "Speichern");
+    assert!(!b.get_message_is_error(), "{}", b.get_message());
+    assert!(
+        b.get_state().starts_with("70,50 € offen"),
+        "{}",
+        b.get_state()
+    );
+    b.invoke_start_undo(0);
+    press(ui, "Zurücknehmen");
+    assert!(b.get_state().starts_with("Offen bis"), "{}", b.get_state());
+    assert_eq!(b.get_payments().row_count(), 2, "nothing is erased");
+
+    press(ui, "Zahlung erfassen");
+    press(ui, "Speichern");
+    assert_eq!(b.get_state(), "Bezahlt");
+    let pdf = dir.join("rechnung.pdf");
+    press(ui, "PDF speichern …");
+    fill(ui, "Zieldatei", &pdf.to_string_lossy());
+    press(ui, "Speichern");
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+
+    press(ui, "Stornieren …");
+    press(ui, "Stornieren");
+    assert!(b.get_message().contains("-00002"), "{}", b.get_message());
+    assert!(b.get_pay_back(), "the money has to go back");
+    let open = |tab: &str| {
+        b.invoke_load(tab.into());
+        b.get_rows().row_count()
+    };
+    assert_eq!(open("all"), 2);
+    b.invoke_load("unbilled".into());
+    assert_eq!(b.get_unbilled().row_count(), 1, "free for a new invoice");
+    let patient = session(|s| s.search_patients("müller", 1).unwrap().hits[0].id);
+    crate::patients_ui::open_patient(ui, patient);
 }
 
 /// A file attached through the path field is encrypted on disk, previewed,

@@ -211,6 +211,20 @@ pub struct InvoiceProposal {
     pub hints: Vec<String>,
 }
 
+/// An invoice as it will look, marked as a draft and without a number.
+/// Rendering takes a moment and can happen on another thread.
+#[derive(Debug, Clone)]
+pub struct InvoicePreview {
+    doc: InvoiceDoc,
+    pub total: Cents,
+}
+
+impl InvoicePreview {
+    pub fn pdf(&self) -> Result<Vec<u8>, AppError> {
+        Ok(invoice_pdf(&self.doc)?)
+    }
+}
+
 /// An invoice with everything that followed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvoiceView {
@@ -559,6 +573,14 @@ impl Session {
 
     // --- Writing invoices --------------------------------------------------
 
+    /// The name of a patient, for the page an invoice is written on.
+    pub fn patient_name(&self, patient: PatientId) -> Result<String, AppError> {
+        self.require(Permission::ReadMasterData)?;
+        self.check_readable(patient)?;
+        let record = self.store.patient(patient)?.ok_or(AppError::NotFound)?;
+        Ok(record.data.display_name())
+    }
+
     /// Patients with services that are not on an invoice yet.
     pub fn unbilled(&self) -> Result<Vec<Unbilled>, AppError> {
         self.require(Permission::Billing)?;
@@ -787,17 +809,20 @@ impl Session {
         Ok((doc, new, totals))
     }
 
-    /// The PDF as it will look, marked as a draft and without a number.
+    /// Checks the draft and prepares the preview.
     pub fn preview_invoice(
         &self,
         patient: PatientId,
         draft: &InvoiceDraft,
-    ) -> Result<Vec<u8>, AppError> {
+    ) -> Result<InvoicePreview, AppError> {
         self.require(Permission::Billing)?;
         self.check_not_blocked(patient)?;
         let (mut doc, new, totals) = self.invoice_doc(patient, draft)?;
         finish(&mut doc, None, &new, &totals);
-        Ok(invoice_pdf(&doc)?)
+        Ok(InvoicePreview {
+            doc,
+            total: totals.gross,
+        })
     }
 
     /// Issues the invoice. From now on it cannot be changed, only cancelled.
@@ -814,6 +839,54 @@ impl Session {
             finish(&mut doc, Some(number), &new, totals);
             render(&doc)
         })?)
+    }
+
+    /// An invoice from `days` ago with one service, for the tests and the
+    /// demo. Not in any release: an invoice is always dated today.
+    #[cfg(any(test, feature = "demo"))]
+    pub fn demo_invoice(
+        &mut self,
+        patient: PatientId,
+        days: i64,
+        fee: Cents,
+    ) -> Result<String, AppError> {
+        let day = today()
+            .checked_sub(days.days())
+            .map_err(|e| invalid(e.to_string()))?;
+        self.record_services(
+            patient,
+            &[PerformedData {
+                day,
+                service_id: None,
+                number: "21.1".into(),
+                title: "Akupunktur".into(),
+                by_analogy: false,
+                quantity: 1,
+                fee,
+                vat: openprax_domain::billing::VatKind::Healing,
+            }],
+        )?;
+        let mut draft = self.invoice_proposal(patient)?.draft;
+        let services = self.performed_services(patient)?;
+        draft.services.retain(|id| {
+            services
+                .iter()
+                .any(|s| s.id == *id && s.data.day == day && s.data.fee == fee)
+        });
+        let (mut doc, mut new, _) = self.invoice_doc(patient, &draft)?;
+        new.issued_on = day;
+        new.due_on = day
+            .checked_add(14.days())
+            .map_err(|e| invalid(e.to_string()))?;
+        doc.date = german(new.issued_on);
+        let me = self.me();
+        Ok(self
+            .store
+            .issue_invoice(me, &new, |number, totals| {
+                finish(&mut doc, Some(number), &new, totals);
+                render(&doc)
+            })?
+            .id)
     }
 
     /// Cancels an invoice with a document of its own (Storno). The services
@@ -892,6 +965,12 @@ impl Session {
         Ok(self.store.invoices(filter)?)
     }
 
+    /// The years with invoices, newest first.
+    pub fn invoice_years(&self) -> Result<Vec<i16>, AppError> {
+        self.require(Permission::Billing)?;
+        Ok(self.store.invoice_years()?)
+    }
+
     pub fn invoice(&self, id: &str) -> Result<InvoiceView, AppError> {
         self.require(Permission::Billing)?;
         Ok(InvoiceView {
@@ -936,6 +1015,25 @@ impl Session {
     }
 
     pub fn reminder_document(&mut self, invoice: &str, level: u8) -> Result<Vec<u8>, AppError> {
+        self.issued_reminder(invoice, level, "reminder_open")
+    }
+
+    pub fn save_reminder_document(
+        &mut self,
+        invoice: &str,
+        level: u8,
+        dest: &Path,
+    ) -> Result<(), AppError> {
+        let data = self.issued_reminder(invoice, level, "reminder_export")?;
+        write_new(dest, &data)
+    }
+
+    fn issued_reminder(
+        &mut self,
+        invoice: &str,
+        level: u8,
+        action: &str,
+    ) -> Result<Vec<u8>, AppError> {
         self.require(Permission::Billing)?;
         let i = self.store.invoice(invoice)?.ok_or(AppError::NotFound)?;
         let r = self
@@ -944,7 +1042,7 @@ impl Session {
             .into_iter()
             .find(|r| r.level == level)
             .ok_or(AppError::NotFound)?;
-        self.issued_document(&i, &r.pdf, "reminder_open")
+        self.issued_document(&i, &r.pdf, action)
     }
 
     // --- Payments ----------------------------------------------------------
@@ -1364,6 +1462,8 @@ mod tests {
         assert!(
             s.preview_invoice(patient, &p.draft)
                 .unwrap()
+                .pdf()
+                .unwrap()
                 .starts_with(b"%PDF")
         );
         assert_eq!(s.invoices(&InvoiceFilter::default()).unwrap(), []);
@@ -1736,26 +1836,13 @@ mod tests {
     }
 
     /// An invoice issued `days` ago and due after 14 days.
-    fn old_invoice(s: &mut Session, patient: PatientId, days: i32, fee: i64) -> String {
-        s.record_services(patient, &[service("Akupunktur", fee, VatKind::Healing)])
-            .unwrap();
-        let draft = s.invoice_proposal(patient).unwrap().draft;
-        let (mut doc, mut new, _) = s.invoice_doc(patient, &draft).unwrap();
-        new.issued_on = today().checked_sub(days.days()).unwrap();
-        new.due_on = new.issued_on.checked_add(14.days()).unwrap();
-        let me = s.me();
-        s.store
-            .issue_invoice(me, &new, |n, totals| {
-                finish(&mut doc, Some(n), &new, totals);
-                render(&doc)
-            })
-            .unwrap()
-            .id
+    fn old_invoice(s: &mut Session, patient: PatientId, days: i64, fee: i64) -> String {
+        s.demo_invoice(patient, days, Cents(fee)).unwrap()
     }
 
     #[test]
     fn reminders_claim_only_what_is_owed() {
-        let (_tmp, _dir, mut s, patient) = setup();
+        let (tmp, _dir, mut s, patient) = setup();
         let settings = s.billing_settings().unwrap();
         s.set_billing_settings(&BillingSettings {
             reminder_fee: Cents(110),
@@ -1786,6 +1873,13 @@ mod tests {
         assert!(s.reminder_proposal(&id).is_err(), "not due yet");
         assert!(s.reminder_document(&id, 1).unwrap().starts_with(b"%PDF"));
         assert!(s.reminder_document(&id, 2).is_err());
+        let file = tmp.path().join("mahnung.pdf");
+        s.save_reminder_document(&id, 1, &file).unwrap();
+        assert!(std::fs::read(&file).unwrap().starts_with(b"%PDF"));
+        assert!(
+            s.save_reminder_document(&id, 1, &file).is_err(),
+            "nothing is overwritten"
+        );
         assert!(s.verify(None).unwrap().0.is_ok());
     }
 

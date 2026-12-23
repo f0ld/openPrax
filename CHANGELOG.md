@@ -6,6 +6,24 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- **Abrechnung** (Seitenleiste „Rechnungen“, für Praxisinhaber und die Rolle
+  Abrechnung):
+  - Leistungen auf der Karteikarte erfassen (Strg+G): aus der eigenen
+    Preisliste, mit freiem Text oder „wie beim letzten Mal“. Solange keine
+    Rechnung geschrieben ist, lassen sie sich ändern und löschen.
+  - Preisliste mit Übernahme aus den Höchstbeträgen der Beihilfe des Bundes
+    oder aus einem eigenen Verzeichnis (CSV), zum Beispiel dem GebüH. openPrax
+    weist darauf hin, wenn ein Preis über dem Höchstbetrag liegt.
+  - Rechnungen mit Vorschau, Briefkopf, Diagnosen, Steuerbefreiung und
+    QR-Code für die Banking-App. Nach dem Ausstellen ist eine Rechnung
+    unveränderlich; eine Stornorechnung hebt sie auf.
+  - Zahlungen von Hand erfassen, zurücknehmen oder auf eine andere Rechnung
+    übertragen; Liste der offenen und überfälligen Rechnungen.
+  - Zahlungserinnerung und zwei Mahnstufen, auf Wunsch mit Verzugszinsen.
+  - Barzahlungen erfasst openPrax bewusst nicht: Es wäre sonst eine
+    elektronische Kasse.
+  - Rechnungen, Zahlungen und Mahnungen stehen im Änderungsprotokoll und in
+    der Datensicherung und zählen für die Aufbewahrungsfrist.
 - Dateiauswahl über den Dialog des Betriebssystems („Durchsuchen …“) für
   Anhänge, Exporte, PDF und Datenauskunft, CSV- und ICD-Import, Scan-Ordner
   sowie Daten- und Sicherungsverzeichnis bei der Einrichtung. Pfade lassen

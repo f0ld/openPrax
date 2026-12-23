@@ -11,6 +11,11 @@ pub enum Action {
     NewPatient,
     Fulltext,
     Diagnosis,
+    RecordServices,
+    WriteInvoice,
+    OpenInvoices,
+    Unbilled,
+    PriceList,
     RetentionReview,
     AccessLog,
     Documents,
@@ -36,11 +41,16 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 13] = [
+    pub const ALL: [Action; 18] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
         Action::Diagnosis,
+        Action::RecordServices,
+        Action::WriteInvoice,
+        Action::OpenInvoices,
+        Action::Unbilled,
+        Action::PriceList,
         Action::RetentionReview,
         Action::AccessLog,
         Action::Documents,
@@ -59,6 +69,11 @@ impl Action {
             Action::NewPatient => "Neuer Patient",
             Action::Fulltext => "Volltextsuche",
             Action::Diagnosis => "Diagnose erfassen",
+            Action::RecordServices => "Leistungen erfassen",
+            Action::WriteInvoice => "Rechnung schreiben",
+            Action::OpenInvoices => "Offene Rechnungen",
+            Action::Unbilled => "Nicht abgerechnete Leistungen",
+            Action::PriceList => "Preisliste",
             Action::RetentionReview => "Aufbewahrung prüfen",
             Action::AccessLog => "Zugriffsprotokoll",
             Action::Documents => "Datenschutz-Unterlagen",
@@ -78,6 +93,11 @@ impl Action {
             Action::NewPatient => "anlegen aufnehmen",
             Action::Fulltext => "suchen einträge text",
             Action::Diagnosis => "icd kode",
+            Action::RecordServices => "gebüh ziffer behandlung abrechnen",
+            Action::WriteInvoice => "abrechnen abrechnung",
+            Action::OpenInvoices => "zahlung mahnung erinnerung überfällig storno",
+            Action::Unbilled => "abrechnung rechnung offen",
+            Action::PriceList => "gebührenverzeichnis gebüh beihilfe honorar",
             Action::RetentionReview => "fristen löschen löschbar akten gesperrt",
             Action::AccessLog => "wer geöffnet protokoll zugriffe datenschutz",
             Action::Documents => {
@@ -98,7 +118,12 @@ impl Action {
             Action::NewPatient => "Strg+N",
             Action::Fulltext => "Strg+Umschalt+F",
             Action::Diagnosis => "Strg+D",
+            Action::RecordServices => "Strg+G",
             Action::Patients
+            | Action::WriteInvoice
+            | Action::OpenInvoices
+            | Action::Unbilled
+            | Action::PriceList
             | Action::RetentionReview
             | Action::AccessLog
             | Action::Import
@@ -116,6 +141,11 @@ impl Action {
             Action::NewPatient => ctx.can(Permission::WriteMasterData),
             Action::Fulltext => ctx.can(Permission::ReadClinical),
             Action::Diagnosis => ctx.card_open && ctx.can(Permission::WriteClinical),
+            Action::RecordServices => ctx.card_open && ctx.can(Permission::RecordServices),
+            Action::WriteInvoice => ctx.card_open && ctx.can(Permission::Billing),
+            Action::OpenInvoices | Action::Unbilled | Action::PriceList => {
+                ctx.can(Permission::Billing)
+            }
             Action::RetentionReview => ctx.can(Permission::DeleteRecords),
             Action::AccessLog => ctx.can(Permission::ViewAccessLog),
             Action::Import | Action::Documents => ctx.can(Permission::ManagePractice),
@@ -166,9 +196,10 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     (
         "Strg+Enter",
-        "Karteikarte: Eintrag, Korrektur oder Diagnosen speichern",
+        "Karteikarte: Eintrag, Korrektur, Diagnosen oder Leistungen speichern",
     ),
     ("Strg+D", "Karteikarte: Diagnose erfassen"),
+    ("Strg+G", "Karteikarte: Leistungen erfassen"),
     (
         "A: B: D: T: M: N:",
         "Schnelleintrag: Anamnese, Befund, Diagnose, Therapie, Medikation, Notiz",
@@ -220,6 +251,9 @@ mod tests {
         let offered = matching("", ctx);
         assert!(offered.contains(&Action::NewPatient) && offered.contains(&Action::Lock));
         assert!(!offered.contains(&Action::Fulltext) && !offered.contains(&Action::Diagnosis));
+        assert!(
+            !offered.contains(&Action::RecordServices) && !offered.contains(&Action::OpenInvoices)
+        );
         assert!(
             !offered.contains(&Action::Backup)
                 && !offered.contains(&Action::RetentionReview)

@@ -10,6 +10,7 @@
 #[cfg(test)]
 mod a11y_check;
 mod accesslog_ui;
+mod billing_ui;
 mod commands;
 mod commands_ui;
 mod config;
@@ -27,6 +28,7 @@ mod patients_ui;
 mod power;
 mod records_ui;
 mod scan_inbox;
+mod services_ui;
 mod snippets_ui;
 mod updates_ui;
 mod users_ui;
@@ -61,10 +63,12 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, CommandRow, Commands, ConsentRow,
-    Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow,
-    Import, ImportColumn, ImportPreviewRow, PatientForm, PatientRow, Patients, Records, ReviewRow,
-    ShortcutRow, SnippetRow, Snippets, Updates, UserRow, Users,
+    AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, Billing, ChoiceRow, CommandRow,
+    Commands, ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, Files,
+    FulltextRow, HistoryRow, IcdRow, Import, ImportColumn, ImportPreviewRow, InvoiceRow,
+    PatientForm, PatientRow, Patients, PaymentRow, PriceRow, Records, ReviewRow, ServiceHit,
+    ServiceItem, ServiceRow, ShortcutRow, SnippetRow, Snippets, SumLine, Svc, UnbilledRow, Updates,
+    UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -224,6 +228,8 @@ pub(crate) struct App {
     pub(crate) import: import_ui::ImportState,
     pub(crate) users: users_ui::UsersState,
     pub(crate) documents: documents_ui::DocumentsState,
+    pub(crate) services: services_ui::ServicesState,
+    pub(crate) billing: billing_ui::BillingState,
     pub(crate) updates: updates_ui::UpdatesState,
     pub(crate) jobs: jobs::JobState,
     /// Shown recovery key, until the user has re-typed it.
@@ -321,6 +327,8 @@ fn start(
             import: import_ui::ImportState::default(),
             users: users_ui::UsersState::default(),
             documents: documents_ui::DocumentsState::default(),
+            services: services_ui::ServicesState::default(),
+            billing: billing_ui::BillingState::default(),
             updates: updates_ui::UpdatesState::default(),
             jobs: jobs::JobState::default(),
             pending_recovery: None,
@@ -344,6 +352,8 @@ fn start(
     files_ui::wire(&ui);
     users_ui::wire(&ui);
     documents_ui::wire(&ui);
+    services_ui::wire(&ui);
+    billing_ui::wire(&ui);
     updates_ui::wire(&ui);
     jobs::wire(&ui);
     let idle_timer = start_idle_timer(&ui);
@@ -697,6 +707,8 @@ fn enter_main(ui: &AppWindow) {
             import_ui::on_unlocked(ui, s);
             users_ui::on_unlocked(ui, s);
             documents_ui::on_unlocked(ui, s);
+            services_ui::on_unlocked(ui, s);
+            billing_ui::on_unlocked(ui, s);
             updates_ui::on_unlocked(ui, s, app.config.update_check);
         }
     });
@@ -719,6 +731,7 @@ fn enter_main(ui: &AppWindow) {
 fn lock(ui: &AppWindow) {
     // Never lose input: save the unsaved entry text before the key is dropped.
     patients_ui::flush_draft(ui);
+    billing_ui::flush(ui);
     // Jobs hold a copy of the key.
     with_app(|app| app.jobs.cancel());
     jobs::stop_closing(ui);
@@ -752,6 +765,8 @@ fn lock(ui: &AppWindow) {
         import_ui::clear(ui);
         users_ui::clear(ui);
         documents_ui::clear(ui);
+        services_ui::clear(ui);
+        billing_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());

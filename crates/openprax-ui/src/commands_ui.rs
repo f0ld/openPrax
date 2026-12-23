@@ -5,8 +5,8 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::commands::{Action, Context, SHORTCUTS, matching};
 use crate::{
-    AccessLog, AppWindow, CommandRow, Commands, Dx, Phase, Records, ShortcutRow, patients_ui,
-    with_app,
+    AccessLog, AppWindow, Billing, CommandRow, Commands, Dx, Phase, Records, ShortcutRow, Svc,
+    patients_ui, with_app,
 };
 
 /// Patients shown in the palette below the actions.
@@ -105,7 +105,15 @@ fn run(ui: &AppWindow, i: i32) {
             Action::Patients => ui.invoke_show_patients(),
             Action::NewPatient => ui.invoke_new_patient(),
             Action::Fulltext => ui.set_page("fulltext".into()),
-            Action::Diagnosis => ui.global::<Dx>().set_open(true),
+            Action::Diagnosis => {
+                ui.global::<Svc>().invoke_cancel();
+                ui.global::<Dx>().set_open(true);
+            }
+            Action::RecordServices => ui.global::<Svc>().invoke_start(),
+            Action::WriteInvoice => ui.global::<Svc>().invoke_write_invoice(),
+            Action::OpenInvoices => ui.global::<Billing>().invoke_load("open".into()),
+            Action::Unbilled => ui.global::<Billing>().invoke_load("unbilled".into()),
+            Action::PriceList => ui.global::<Billing>().invoke_load("prices".into()),
             Action::RetentionReview => ui.global::<Records>().invoke_load_review(),
             Action::Import => ui.global::<crate::Import>().invoke_open_page(),
             Action::Documents => ui.global::<crate::Documents>().invoke_load(),

@@ -10,6 +10,8 @@ import { Patients } from "patients.slint";
 import { Dx, IcdImportSettings } from "diagnosis.slint";
 import { Records, RetentionPage, ReviewReminder } from "records.slint";
 import { AccessLog, AccessLogPage } from "accesslog.slint";
+import { Svc } from "services.slint";
+import { Billing, BillingPage, InvoiceEditPage, InvoicePage } from "billing.slint";
 import { Import, ImportPage, ImportSettings } from "import.slint";
 
 export struct BackupInfo {
@@ -287,6 +289,11 @@ export component Shell inherits Rectangle {
                     active: root.page == "fulltext";
                     clicked => { root.page = "fulltext"; }
                 }
+                if Billing.allowed: NavButton {
+                    text: "Rechnungen";
+                    active: root.page == "billing" || root.page == "invoice" || root.page == "invoice-edit";
+                    clicked => { Billing.load("open"); }
+                }
                 if Records.can-review: NavButton {
                     text: "Aufbewahrung";
                     active: root.page == "retention";
@@ -330,10 +337,14 @@ export component Shell inherits Rectangle {
             if root.page == "card": CardPage {
                 can-edit: root.can-edit && !Records.blocked;
                 can-correct: root.can-write-clinical && !Records.blocked;
+                can-record: Svc.allowed && !Records.blocked;
             }
             if root.page == "retention": RetentionPage { }
             if root.page == "access-log": AccessLogPage { }
             if root.page == "import": ImportPage { }
+            if root.page == "billing": BillingPage { }
+            if root.page == "invoice-edit": InvoiceEditPage { }
+            if root.page == "invoice": InvoicePage { }
             if root.page == "users": UsersPage { }
             if root.page == "documents": DocumentsPage { }
             if root.page == "settings": SettingsPage {

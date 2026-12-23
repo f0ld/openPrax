@@ -81,7 +81,33 @@ Beim ersten Start führt ein Assistent durch fünf Schritte:
 openPrax sichert ungespeicherte Einträge alle zwei Sekunden als Entwurf und
 sperrt sich nach 5 Minuten ohne Eingabe (einstellbar). Strg+L sperrt sofort.
 
-## 4. Datensicherung
+## 4. Abrechnung
+
+Einmalig einrichten (Praxisinhaber):
+
+1. „Rechnungen“ → „Angaben“: Anschrift, Steuernummer und IBAN eintragen. Wer
+   während des Jahres von einem anderen Programm wechselt, legt dort auch die
+   erste laufende Nummer fest.
+2. „Rechnungen“ → „Preisliste“: Leistungen aus der Beihilfeliste übernehmen
+   oder eigene anlegen. Das GebüH darf openPrax nicht mitliefern; wer es als
+   Tabelle hat, kann es als CSV-Datei einlesen.
+
+Danach:
+
+| Aufgabe | So geht es |
+| --- | --- |
+| Leistung erfassen | Karteikarte, Strg+G: Ziffer oder Text tippen, Enter übernimmt den ersten Treffer, Strg+Enter speichert |
+| Leistung ändern | Links auf der Karteikarte anklicken, solange sie nicht auf einer Rechnung steht |
+| Rechnung schreiben | Karteikarte „Rechnung schreiben“ oder „Rechnungen“ → „Nicht abgerechnet“. Rechts steht die Vorschau; erst „Jetzt ausstellen“ vergibt die Nummer |
+| Fehler auf einer Rechnung | Rechnung öffnen, „Stornieren“. openPrax legt gleich einen neuen Entwurf an |
+| Zahlung eintragen | „Rechnungen“ → „Offen“, Rechnung öffnen, „Zahlung erfassen“ |
+| Bar bezahlt | Ins eigene Kassenbuch eintragen und die Rechnung als „Erledigt“ markieren. openPrax ist keine Kasse |
+| Erinnern und mahnen | Überfällige Rechnung öffnen, „Zahlungserinnerung oder Mahnung“ |
+
+Eine ausgestellte Rechnung lässt sich nicht mehr ändern oder löschen. Das
+verlangt das Steuerrecht.
+
+## 5. Datensicherung
 
 openPrax sichert von selbst: beim Schließen des Fensters und einmal am Tag,
 sobald die eingestellte Stunde erreicht (Vorgabe: 12 Uhr) und die Praxis
@@ -109,7 +135,7 @@ Jede Sicherung und jeder Karteikarten-Ausdruck enthält einen Prüfwert des
 Änderungsprotokolls. Passt eine ältere Sicherung nicht mehr dazu, meldet
 openPrax das und löscht sie nicht.
 
-## 5. Datenschutz-Funktionen
+## 6. Datenschutz-Funktionen
 
 - **Behandlung abschließen** (Karteikarte): openPrax berechnet, bis wann die
   Akte aufzubewahren ist (10 Jahre, § 630f BGB).
@@ -132,10 +158,11 @@ openPrax das und löscht sie nicht.
   Karteikarte „Information drucken“ und „Heute ausgehändigt“.
 - **Zugriffsprotokoll**: wer wann welche Akte geöffnet hat.
 
-## 6. Benutzer und Rollen
+## 7. Benutzer und Rollen
 
 Die Praxisinhaberin bzw. der Praxisinhaber sieht alles. Weitere Rollen:
-Therapeut (Karteikarte), Empfang und Abrechnung (nur Stammdaten). Weitere
+Therapeut (Karteikarte und Leistungen), Abrechnung (Stammdaten, Leistungen und
+Rechnungen, keine Karteikarte) und Empfang (nur Stammdaten). Weitere
 Benutzer legt die Inhaberin oder der Inhaber unter „Benutzer“ in der
 Seitenleiste an; dort lassen sich auch Rollen ändern, Passwörter zurücksetzen
 und Benutzer deaktivieren.
@@ -150,7 +177,7 @@ openprax-cli --dir <Datenverzeichnis> user-add --login <Ihr Anmeldename> \
 
 Rollen: `Inhaber`, `Therapeut`, `Empfang`, `Abrechnung`.
 
-## 7. Wo liegen die Daten?
+## 8. Wo liegen die Daten?
 
 Einstellungen → „Über openPrax“ zeigt das Datenverzeichnis. Alles darin ist
 verschlüsselt. Zum Entfernen: Programm löschen, dann das Datenverzeichnis

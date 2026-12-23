@@ -8,8 +8,7 @@
   wird gesichert), eine Garantie dafür gibt es vor 1.0 nicht.
 - **Unsignierte Programme.** Windows und macOS warnen beim ersten Start
   (siehe Schnellstart).
-- **Kein Abrechnungs- und Terminmodul.** Rechnungen (GebüH), Termine,
-  E-Mail und Mahnwesen folgen in späteren Phasen.
+- **Kein Terminmodul.** Termine und E-Mail folgen in späteren Phasen.
 - **Ein Arbeitsplatz.** Die Daten können nicht von mehreren Rechnern
   gleichzeitig benutzt werden.
 - **Keine automatischen Updates.** Neue Versionen manuell herunterladen. Eine
@@ -53,6 +52,22 @@
   wird sie nachgeholt.
 - **Sicherungsziel:** Voreingestellt ist ein Ordner auf demselben Rechner. Bitte
   auf ein USB- oder Netzlaufwerk umstellen.
+
+## Abrechnung
+
+- **Noch nicht steuerlich geprüft.** Eine Steuerberatung hat die Rechnungen und
+  Abläufe noch nicht angesehen (P4-22).
+- **Keine Kasse.** Barzahlungen lassen sich nicht erfassen.
+- **Kontoauszüge** werden noch nicht eingelesen (P4-12), Daten für die
+  Steuerberatung und für eine Betriebsprüfung noch nicht ausgegeben (P4-14 bis
+  P4-16).
+- **Das GebüH** liegt nicht bei. Die mitgelieferte Liste der Beihilfe weicht
+  stellenweise davon ab.
+- **Rechnungen gehen nur auf Papier oder als PDF-Datei** hinaus, nicht per
+  E-Mail und nicht als E-Rechnung. Für Rechnungen an Privatpersonen ist keine
+  E-Rechnung vorgeschrieben.
+- **Rechnungen aus dem vorigen Programm** werden nicht übernommen. Sie müssen
+  dort oder als PDF weiter aufbewahrt werden.
 
 ## Übernahme aus anderen Programmen
 

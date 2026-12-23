@@ -752,6 +752,16 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 
+    /// The years with invoices, newest first.
+    pub fn invoice_years(&self) -> Result<Vec<i16>, StoreError> {
+        let mut stmt = self
+            .conn()
+            .prepare_cached("SELECT DISTINCT year FROM invoice ORDER BY year DESC")?;
+        Ok(stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?)
+    }
+
     // --- Payments ----------------------------------------------------------
 
     /// Records money that arrived, or went back (negative). Never cash: the

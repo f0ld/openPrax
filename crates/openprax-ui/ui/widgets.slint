@@ -39,6 +39,12 @@ export component Field inherits VerticalLayout {
     }
 }
 
+/// How much fits side by side, in relation to the font size (P3-09). Set by
+/// the window.
+export global Screen {
+    in-out property <bool> narrow;
+}
+
 /// Something clickable that also works without a mouse (P2-25): reachable
 /// with Tab, activated with Enter or Space, with a visible focus ring, and
 /// exposing the default action to screen readers. Children are drawn inside;

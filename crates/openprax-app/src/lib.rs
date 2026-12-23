@@ -16,10 +16,12 @@ pub mod update;
 
 pub use access::action_label;
 pub use billing::{
-    BillingSettings, FeeList, InvoiceDraft, InvoiceProposal, InvoiceView, ReminderProposal,
+    BillingSettings, FeeList, InvoiceDraft, InvoicePreview, InvoiceProposal, InvoiceView,
+    ReminderProposal,
 };
 pub use documents::{NoticeStatus, Workstation};
 pub use export::entry_note;
+pub use openprax_catalogs::beihilfe::AS_OF as BEIHILFE_AS_OF;
 pub use openprax_docs::compliance::ComplianceDoc;
 pub use openprax_docs::preview;
 pub use openprax_store::access::AccessRecord;
