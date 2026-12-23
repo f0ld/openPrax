@@ -23,6 +23,8 @@ pub struct Workstation {
     pub backup_dir: String,
     pub backup_hour: u32,
     pub idle_minutes: u64,
+    /// openPrax looks for new versions by itself (P3-19).
+    pub update_check: bool,
     pub version: String,
 }
 
@@ -206,6 +208,7 @@ impl Session {
             backup_dir: workstation.backup_dir.clone(),
             backup_hour: workstation.backup_hour,
             idle_minutes: workstation.idle_minutes,
+            update_check: workstation.update_check,
             last_backup: time(status.last_backup),
             last_test: time(status.last_restore_test),
             version: workstation.version.clone(),

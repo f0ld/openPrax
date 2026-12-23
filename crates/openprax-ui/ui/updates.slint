@@ -1,0 +1,69 @@
+import { Button, GroupBox, Switch } from "std-widgets.slint";
+import { Hint, ErrorText } from "widgets.slint";
+import { Files } from "files.slint";
+
+/// Search for new versions (P3-19, ADR-010).
+export global Updates {
+    // There is a release key, and the package can be replaced by hand.
+    in property <bool> available;
+    // The Inhaber decides whether openPrax may go online.
+    in property <bool> can-change;
+    in-out property <bool> enabled;
+    in property <bool> busy;
+    in property <string> status;
+    in property <bool> status-is-error;
+    // Newer version, e.g. „Version 0.2.0 vom 02.05.2027“; empty if none.
+    in property <string> found;
+    in property <string> summary;
+    in property <bool> security;
+    in property <string> file-status;
+    in property <bool> file-ok;
+    callback toggled();
+    callback check();
+    callback open-page();
+    callback check-file(path: string);
+}
+
+/// The new version and how to get it, on the start page and in the settings.
+export component UpdateNotice inherits VerticalLayout {
+    spacing: 8px;
+    Text { text: Updates.found; font-weight: 700; wrap: word-wrap; }
+    if Updates.security: ErrorText { text: "Schließt eine Sicherheitslücke. Bitte bald einspielen."; }
+    if Updates.summary != "": Text { text: Updates.summary; wrap: word-wrap; }
+    Hint { text: "Bitte vorher sichern. Nach dem Herunterladen können Sie prüfen, ob die Datei wirklich von openPrax stammt."; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button { text: "Download-Seite öffnen"; clicked => { Updates.open-page(); } }
+        Button {
+            text: "Datei prüfen …";
+            clicked => {
+                let path = Files.open-file("Heruntergeladene Datei wählen", "", "", "");
+                if (path != "") { Updates.check-file(path); }
+            }
+        }
+    }
+    if Updates.file-status != "" && Updates.file-ok: Text { text: Updates.file-status; wrap: word-wrap; }
+    if Updates.file-status != "" && !Updates.file-ok: ErrorText { text: Updates.file-status; }
+}
+
+export component UpdateSettings inherits GroupBox {
+    title: "Neue Versionen";
+    VerticalLayout {
+        spacing: 8px;
+        Switch {
+            text: "Einmal pro Woche nach neuen Versionen suchen";
+            enabled: Updates.can-change;
+            checked <=> Updates.enabled;
+            toggled => { Updates.toggled(); }
+        }
+        Hint { text: "Dabei ruft openPrax eine kleine Datei von GitHub ab. GitHub erfährt die Internetadresse (IP) Ihres Anschlusses, aber nichts über Ihre Praxis oder Ihre Patienten. openPrax lädt und installiert nichts von selbst."; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Jetzt suchen"; enabled: Updates.can-change && !Updates.busy; clicked => { Updates.check(); } }
+        }
+        if Updates.status != "" && !Updates.status-is-error: Text { text: Updates.status; wrap: word-wrap; }
+        if Updates.status != "" && Updates.status-is-error: ErrorText { text: Updates.status; }
+        if Updates.found != "": UpdateNotice { }
+    }
+}

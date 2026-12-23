@@ -20,7 +20,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
   - Datenbank (SQLCipher, AES-256), Anhänge und Sicherungen sind verschlüsselt. Ohne Passwort oder Notfallschlüssel ist ein entwendeter Rechner oder Datenträger nicht lesbar.
   - Jede Person hat ein eigenes Konto mit Passwort (mindestens 10 Zeichen, Argon2id) und eine Rolle: Inhaber, Therapeut, Empfang oder Abrechnung. Empfang und Abrechnung sehen keine Behandlungsdaten.
   - Automatische Sperre nach #d.idle_minutes Minuten ohne Eingabe und vor dem Ruhezustand. Die Einstellung gilt für diesen Rechner.
-  - openPrax überträgt keine Daten über das Internet; es gibt keine Fernwartung und keine Nutzungsstatistik.
+  - openPrax überträgt keine Praxis- oder Patientendaten über das Internet; es gibt keine Fernwartung und keine Nutzungsstatistik.#if d.update_check [ Eingeschaltet ist die wöchentliche Suche nach neuen Versionen: Sie ruft eine Datei von GitHub ab; dabei wird die IP-Adresse des Anschlusses übermittelt.]
   - Gesperrte Akten (Art. 18 DSGVO) erscheinen in keiner Liste; nur die Praxisleitung kann sie mit Angabe eines Grundes öffnen.
 ], todo(
   [Praxisräume und Aktenschränke sind außerhalb der Öffnungszeiten abgeschlossen.],

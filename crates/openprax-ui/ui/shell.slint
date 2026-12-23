@@ -2,6 +2,7 @@ import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palett
 import { PathInput, PathKind } from "files.slint";
 import { Users, UsersPage } from "users.slint";
 import { Documents, DocumentsPage } from "documents.slint";
+import { Updates, UpdateNotice, UpdateSettings } from "updates.slint";
 import { Heading, Hint, ErrorText, Pressable } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.slint";
 import { SnippetSettings } from "snippets.slint";
@@ -68,6 +69,10 @@ component StartPage inherits ScrollView {
                 Text { text: root.backup.problems; wrap: word-wrap; }
                 Hint { text: "Bewahren Sie alle Sicherungen auf und holen Sie Hilfe, bevor Sie weiterarbeiten. Automatische Sicherungen sind angehalten, vorhandene werden nicht ersetzt. Das Ergebnis der Prüfung ist im Änderungsprotokoll vermerkt."; }
             }
+        }
+        if Updates.found != "": GroupBox {
+            title: "Neue Version";
+            UpdateNotice { }
         }
         if Records.review-due: GroupBox {
             title: "Aufbewahrungsfristen";
@@ -205,6 +210,7 @@ component SettingsPage inherits ScrollView {
                 if Patients.scan-status != "": Text { text: Patients.scan-status; wrap: word-wrap; }
             }
         }
+        if Updates.available: UpdateSettings { }
         GroupBox {
             title: "Über openPrax";
             VerticalLayout {

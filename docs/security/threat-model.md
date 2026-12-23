@@ -1,6 +1,8 @@
-# Threat model v1 (draft, P0-08)
+# Threat model v2 (draft)
 
-STRIDE analysis of the single-workstation setup (Phases 1–3). Review each phase.
+STRIDE analysis of the single-workstation setup (Phases 1–3). First version
+P0-08; reviewed for the Phase 3 changes (installers, update search, importers,
+background jobs) on 2026-12-23 (P3-25). Review each phase.
 
 ## Assets
 
@@ -22,7 +24,9 @@ STRIDE analysis of the single-workstation setup (Phases 1–3). Review each phas
                                   backups/ ──▶ USB / network share (encrypted)
 ```
 
-Trust boundary 1: the OS user account (data dir is mode 0700).
+Trust boundary 1: the OS user account (data dir is mode 0700; on Windows it lies
+in the local part of the user profile. A folder chosen elsewhere inherits the
+rights of its parent, and only the encryption protects it).
 Trust boundary 2: the master key (everything at rest is encrypted under it).
 Trust boundary 3: the machine (backups and exports leave it).
 
@@ -41,9 +45,10 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T9 | D | Deleted or corrupted key slot file | Recovery key; backups include `keyslots.json`; verified backups and restore tests | Done |
 | T10 | D | Two instances writing at once | Exclusive lock file | Done |
 | T11 | I | Patient data in logs or crash reports | No PII in `tracing` fields; logs stay in the 0700 data dir; test runs all P1 workflows at TRACE and checks for names, logins, passwords, recovery key | Done |
-| T12 | I | Data leaving by email or network | No network calls; encrypted PDFs only after confirmation (REQ-SEC-1/2) | By design; email in Phase 4 |
+| T12 | I | Data leaving by email or network | No network calls except the opt-in search for new versions, which sends nothing about the practice (one place in the code: `updates_ui.rs`); encrypted PDFs only after confirmation (REQ-SEC-1/2) | By design; email in Phase 4 |
 | T13 | I | Key material in swap or core dumps | Keys are zeroized on drop; background jobs hold a second copy, which locking cancels (ADR-008); no mlock yet | Open |
-| T14 | T | Malicious dependency | `cargo-deny`, `cargo-audit`, pinned toolchain, SBOM | CI configured |
+| T14 | T | A dependency or build tool is replaced by a harmful one | `Cargo.lock`, `cargo deny`, `cargo audit`, pinned toolchain; build actions pinned to commits; downloaded build tools checked by hash; updates wait seven days (Renovate); a second build on a fresh machine must be identical (Linux); bill of materials per release (ADR-009) | Done in the workflow; Renovate not installed yet; Windows and macOS builds are not compared |
+| T15 | S | Forged update notice or installer | Signed notice (SLH-DSA, minisign format) with the hash of every package, checked before anything is shown; nothing is downloaded or installed by itself (ADR-010) | Built; inactive until the release key exists (P3-16). Until then nobody can tell a forged download from a real one, except by comparing builds |
 | T16 | T | Swapped or altered attachment files | SHA-256 bound as AEAD associated data; hash checked on read | Done |
 | T17 | I | Attachment file names reveal content | Names are keyed hashes (ADR-004) | Done |
 | T18 | I | Blocked record read by staff (Art. 18 DSGVO) | Hidden from lists and searches; readable only by the Inhaber after giving a reason, which goes to the access log; no changes while blocked | Done |
@@ -52,11 +57,16 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T21 | I | Printable recovery sheet left on disk | Written to a private temp file (0600), deleted when the key is confirmed, on lock and on exit | Done; a viewer that still holds the file open (Windows) can keep it |
 | T22 | T | Template injection through record text | Typst gets the data as JSON, never as source; the Typst world serves no files but that JSON; no packages, no system fonts | Done |
 | T23 | T/D | Crafted or damaged Access file in the import | Reader in safe Rust, panics caught, opened read-only; only tables are read; fuzz target (ADR-007); every row is checked before anything is saved | Done for master data |
-| T15 | S | Forged update | Updates opt-in and minisign-verified | Phase 3 |
-| T24 | T | A dependency or build tool is replaced by a harmful one | `Cargo.lock`, `cargo deny` and `cargo audit`; updates wait seven days (Renovate); downloaded build tools checked by hash; second build on a fresh machine must be identical (Linux); bill of materials per release (ADR-009) | Partly: actions pinned by Renovate, signing open (P3-16) |
+| T24 | T/E | A planted DLL next to the program, or a changed program file | The MSI installs into "Program Files", which only administrators can write; the C runtime is linked in | Done for the MSI and the .deb; the ZIP archive runs from any folder and has no such protection |
+| T25 | D/T | The uninstaller or an update damages practice data | Installers contain program files only; the data folder is chosen in the setup and unknown to them; migrations make a backup first (ADR-003) | Done; tried by installing and uninstalling in the Release workflow |
+| T26 | T | A harmful answer from the network attacks the parser | HTTPS only, 256 KiB limit, 20 s timeout, two redirects; the signature is checked over the raw bytes before the JSON is read | Done |
+| T27 | I | A printed or exported compliance document reveals the practice's weak points | The documents hold no patient data; the patient notice names no technical details; temp files are private and deleted on lock | Done; storing the PDFs safely is up to the practice |
+| T28 | E | A folder name with `&` runs a command when a PDF is opened on Windows | The path is always quoted for `cmd` (`start_command`) | Done, unit-tested; not tried on a real desktop |
 
 ## Open points
 
+- Shortcuts depend on the keyboard focus. When the focused element disappears,
+  the main window takes over (`keep_focus`), so that Ctrl+L always locks.
 - mlock / disabling core dumps for key pages (T13).
 - Lock before sleep: manual sleep test on Windows and macOS (T3, ADR-005).
 - Reasons for opening a blocked record stay in the access log after deletion;

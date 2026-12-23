@@ -48,6 +48,9 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   Aktualisieren. Praxisdaten bleiben beim Aktualisieren und Deinstallieren
   unberührt.
 - openPrax gibt es auch für Rechner mit ARM-Prozessor (Windows und Linux).
+- Vorbereitet, aber noch nicht eingeschaltet: eine freiwillige Suche nach neuen
+  Versionen. Sie zeigt nur einen unterschriebenen Hinweis an und installiert
+  nichts von selbst.
 - Jeder Veröffentlichung liegt eine Stückliste der verwendeten Bibliotheken bei
   (CycloneDX).
 - `openprax-cli access-struktur` beschreibt den Aufbau der Access-Datenbank
@@ -66,6 +69,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   passen, meldet Abweichungen und bewahrt diese Sicherungen auf.
 
 ### Verbessert
+- Tastenkürzel wirken jetzt auch nach dem Anklicken eines ICD-Treffers (vorher
+  blieben Strg+Enter und Esc ohne Wirkung) und bei Bedienung ohne Maus, wenn der
+  zuletzt ausgelöste Knopf verschwindet. Dort war auch Strg+L zum Sperren
+  betroffen.
 - Große Schrift (150–200 %): Seitenleiste, Karteikarte, Diagnosen,
   Benutzer, CSV-Import, Zugriffsprotokoll, Befehlspalette und
   Tastenkürzel-Übersicht passen sich an, statt Text abzuschneiden. Diagnosen

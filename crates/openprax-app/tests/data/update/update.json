@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "version": "0.2.0",
+  "date": "2027-05-02",
+  "security": true,
+  "summary": "Behebt ein Sicherheitsproblem beim Import.",
+  "files": [
+    { "name": "openprax-v0.2.0-windows-x86_64.msi", "sha256": "924ad806891c5e92c4c37dfe91cb752f3d09ce25aa39551e6271b59a02830520" }
+  ]
+}

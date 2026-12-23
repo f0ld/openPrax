@@ -41,8 +41,8 @@ Ausführliche Anleitung: Schnellstart-Anleitung zu openPrax. Ergänzende Regeln 
 
 = 3 Technische Systemdokumentation
 == Aufbau
-openPrax ist ein lokales Programm für Windows, macOS und Linux ohne Server und ohne
-Internetverbindung. Quelltext, Aufbau und Prüfverfahren sind öffentlich; zur eingesetzten Version
+openPrax ist ein lokales Programm für Windows, macOS und Linux ohne Server; die
+Patientendaten verlassen den Rechner nur als Sicherung, Ausdruck oder Export. Quelltext, Aufbau und Prüfverfahren sind öffentlich; zur eingesetzten Version
 gehört der gleich bezeichnete Stand des Quelltexts.
 #rows(
   [Datenbank], [eine mit SQLCipher (AES-256) verschlüsselte SQLite-Datei, Schema-Version #d.schema],

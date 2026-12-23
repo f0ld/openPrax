@@ -6,6 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use jiff::civil::Date;
+use semver::Version;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -27,13 +29,20 @@ pub struct Config {
     pub reported_backups: Vec<String>,
     /// Folder the scanner writes into (Scan-Eingang); none if empty.
     pub scan_dir: Option<PathBuf>,
+    /// Search for new versions once a week (P3-19); off unless chosen.
+    pub update_check: bool,
+    pub update_checked_on: Option<Date>,
+    /// Newest version seen in the last successful search.
+    pub update_known: Option<Version>,
 }
 
 impl Default for Config {
     fn default() -> Self {
         let data = directories::ProjectDirs::from("org", "openprax", "openPrax").map_or_else(
             || PathBuf::from("openprax-daten"),
-            |d| d.data_dir().to_owned(),
+            // Not the roaming profile: Windows would copy the open database
+            // to a server when signing out.
+            |d| d.data_local_dir().to_owned(),
         );
         Self {
             data_dir: data.join("praxis"),
@@ -46,6 +55,9 @@ impl Default for Config {
             backup_hour: 12,
             reported_backups: Vec::new(),
             scan_dir: None,
+            update_check: false,
+            update_checked_on: None,
+            update_known: None,
         }
     }
 }

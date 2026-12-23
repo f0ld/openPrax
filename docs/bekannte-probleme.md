@@ -12,7 +12,9 @@
   E-Mail und Mahnwesen folgen in späteren Phasen.
 - **Ein Arbeitsplatz.** Die Daten können nicht von mehreren Rechnern
   gleichzeitig benutzt werden.
-- **Keine automatischen Updates.** Neue Versionen manuell herunterladen.
+- **Keine automatischen Updates.** Neue Versionen manuell herunterladen. Eine
+  freiwillige Suche nach neuen Versionen ist vorbereitet; sie erscheint in den
+  Einstellungen, sobald Veröffentlichungen unterschrieben werden.
 
 ## Bedienung
 

@@ -472,7 +472,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 - [ ] **P3-16** Signing in the release workflow: SignPath for Windows, codesign + notarization for macOS, minisign signatures for all artifacts; publish the public key in `SECURITY.md`.
 - [ ] **P3-17** Supply chain: CycloneDX SBOM per release, Renovate weekly updates, reproducible-build check in CI (spec 9.3).
 - [ ] **P3-18** ARM64 builds for Linux and Windows (section 4).
-- [ ] **P3-19** Opt-in update check with signature verification (REQ-DS-3); ADR choosing Velopack or a minisign-verified download.
+- [x] **P3-19** Opt-in update check with signature verification (REQ-DS-3); ADR choosing Velopack or a minisign-verified download. Built as a signed notice without a download (ADR-010); inactive until the release key of P3-16 is in `RELEASE_KEYS`.
 
 **SoliPrax import** (needs P3-04)
 
@@ -498,7 +498,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 **Gate**
 
-- [ ] **P3-25** Threat model review for Phase 3 changes (installers, signing, update check, importers).
+- [ ] **P3-25** Threat model review for Phase 3 changes (installers, signing, update check, importers). Done on 2026-12-23 for everything but signing (P3-16) and the SoliPrax mapping (P3-20/21).
 - [ ] **P3-26** Measure all section 4 budgets on the reference laptop; update `docs/performance.md`.
 - [ ] **P3-27** Moderated usability test with ≥ 3 Heilpraktiker (task success ≥ 90%, SUS ≥ 75); fix the findings.
 - [ ] **P3-28** Release v0.2 beta: signed installers on all 3 OSes, migration test from 0.1 data, German changelog, updated quick-start guide and known-issues list.

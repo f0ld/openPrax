@@ -42,6 +42,7 @@ pub fn workstation(app: &App) -> Workstation {
         backup_dir: app.config.backup_dir.display().to_string(),
         backup_hour: app.config.backup_hour,
         idle_minutes: app.config.idle_minutes.into(),
+        update_check: app.config.update_check,
         version: env!("CARGO_PKG_VERSION").to_owned(),
     }
 }

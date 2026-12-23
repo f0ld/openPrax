@@ -10,6 +10,7 @@ mod export;
 pub mod logging;
 pub mod rtf;
 mod session;
+pub mod update;
 
 pub use access::action_label;
 pub use documents::{NoticeStatus, Workstation};

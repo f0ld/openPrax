@@ -120,6 +120,8 @@ pub struct ComplianceData {
     pub backup_dir: String,
     pub backup_hour: u32,
     pub idle_minutes: u64,
+    /// openPrax looks for new versions on the internet.
+    pub update_check: bool,
     pub last_backup: String,
     pub last_test: String,
     pub version: String,
@@ -173,6 +175,7 @@ mod tests {
             backup_dir: "/media/usb/openprax".into(),
             backup_hour: 12,
             idle_minutes: 5,
+            update_check: true,
             last_backup: "23.12.2026, 12:00 Uhr".into(),
             last_test: "noch nie".into(),
             version: "0.2.0".into(),

@@ -2,7 +2,7 @@ import { Palette } from "std-widgets.slint";
 import { SetupWizard } from "setup.slint";
 import { UnlockScreen } from "unlock.slint";
 import { Shell, BackupInfo, ClosingScreen } from "shell.slint";
-import { Patients, PatientRow, EntryRow, PatientForm, HistoryRow, AttachmentRow, FulltextRow } from "patients.slint";
+import { CardKeys, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, AttachmentRow, FulltextRow } from "patients.slint";
 import { Snippets, SnippetRow } from "snippets.slint";
 import { Dx, IcdRow, DxItem } from "diagnosis.slint";
 import { Consents, ConsentRow } from "consents.slint";
@@ -13,8 +13,9 @@ import { Import, ImportColumn, ImportPreviewRow } from "import.slint";
 import { Files } from "files.slint";
 import { Users, UserRow } from "users.slint";
 import { Documents, DocumentRow } from "documents.slint";
+import { Updates } from "updates.slint";
 
-export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow }
+export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow, Updates }
 
 export component AppWindow inherits Window {
     title: "openPrax";
@@ -95,6 +96,12 @@ export component AppWindow inherits Window {
             keys.focus();
         }
     }
+    // A focused element that disappears (a button that closes its own dialog,
+    // a search hit) takes the focus with it, and no key would reach the app.
+    // Called before a key is delivered if nothing has the focus.
+    public function restore-focus() {
+        keys.focus();
+    }
 
     keys := FocusScope {
         width: 100%;
@@ -120,6 +127,14 @@ export component AppWindow inherits Window {
             }
             if (root.screen == "main" && root.can-create && event.modifiers.control && (event.text == "n" || event.text == "N")) {
                 root.new-patient();
+                return accept;
+            }
+            return reject;
+        }
+        // Only reached when nothing on the card has the focus.
+        key-pressed(event) => {
+            if (root.screen == "main" && root.page == "card" && !Commands.open && !Commands.help-open && !root.closing
+                && CardKeys.handle(event, root.can-write-clinical && !Records.blocked)) {
                 return accept;
             }
             return reject;

@@ -46,8 +46,8 @@ Begründung: #gaps(2)
 
 == 1 Beschreibung der Verarbeitung
 openPrax ist ein Programm zur Patientenverwaltung und Behandlungsdokumentation. Es läuft auf einem
-Rechner der Praxis und speichert alle Daten dort verschlüsselt; es überträgt keine Daten über das
-Internet. Verarbeitet werden Stammdaten und Gesundheitsdaten der Patientinnen und Patienten sowie
+Rechner der Praxis und speichert alle Daten dort verschlüsselt; es überträgt keine
+Patientendaten über das Internet. Verarbeitet werden Stammdaten und Gesundheitsdaten der Patientinnen und Patienten sowie
 Zugriffsdaten der Benutzer. Einzelheiten: Verzeichnis von Verarbeitungstätigkeiten, Teil A. Das
 Programm berechnet und schlägt keine Diagnosen oder Therapien vor.
 
