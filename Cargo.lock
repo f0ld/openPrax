@@ -4933,6 +4933,7 @@ name = "openprax-app"
 version = "0.1.0-alpha.1"
 dependencies = [
  "csv",
+ "hex",
  "jiff",
  "jsonschema",
  "openprax-catalogs",

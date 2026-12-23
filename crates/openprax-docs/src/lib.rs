@@ -58,6 +58,11 @@ pub struct CardDoc {
     pub entries: Vec<EntryLine>,
     /// "Gedruckt am 06.11.2026, 11:30 Uhr von Erika Musterfrau"
     pub printed: String,
+    /// Audit chain head in hex, printed as an anchor outside the database
+    /// (P3-29). Empty prints nothing.
+    pub chain_head: String,
+    /// "06.11.2026, 11:30 Uhr"
+    pub chain_head_at: String,
 }
 
 /// The Notfallschlüssel sheet printed during setup (spec 7.1 screen 1).
@@ -121,6 +126,8 @@ mod tests {
                 },
             ],
             printed: "Gedruckt am 06.11.2026 von Erika Musterfrau".into(),
+            chain_head: "78349658a3302d9c4900702b9a652408d8583f636ab5cb3638e123e976622882".into(),
+            chain_head_at: "06.11.2026, 11:30 Uhr".into(),
         }
     }
 

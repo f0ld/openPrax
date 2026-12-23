@@ -758,6 +758,9 @@ fn on_backup_now(ui: &AppWindow) {
         move |s| s.backup(&target).map_err(|e| e.to_string()),
         |ui, r| {
             let msg = match r {
+                Ok(rep) if rep.is_ok() && !rep.mismatched.is_empty() => {
+                    (anchor_warning(&rep.mismatched), true)
+                }
                 Ok(rep) if rep.is_ok() => (
                     format!(
                         "Sicherung erfolgreich geschrieben und geprüft: {} ({} neue Anhänge).",
@@ -778,6 +781,22 @@ fn on_backup_now(ui: &AppWindow) {
             refresh_backup_info(ui, Some(msg));
         },
     );
+}
+
+/// The backup is fine, but older ones do not belong to this history (P3-29).
+fn anchor_warning(mismatched: &[std::path::PathBuf]) -> String {
+    let names: Vec<_> = mismatched
+        .iter()
+        .filter_map(|p| p.file_name())
+        .map(|n| n.to_string_lossy())
+        .collect();
+    format!(
+        "Die Sicherung ist geschrieben und geprüft. Ältere Sicherungen passen aber nicht zum \
+         Änderungsprotokoll: {}. Das ist normal, wenn die Praxis aus einer noch älteren \
+         Sicherung wiederhergestellt wurde. Sonst wurde das Protokoll verändert: Bewahren Sie \
+         diese Dateien auf. openPrax löscht sie nicht.",
+        names.join(", ")
+    )
 }
 
 fn on_test_restore(ui: &AppWindow) {

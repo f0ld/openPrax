@@ -1,12 +1,12 @@
 # Legal review (P3-01)
 
-As of 11 November 2026. **This is the maintainer's own assessment, not legal or tax advice.** It goes to a lawyer, a tax advisor and a data-protection officer for confirmation before v0.2. The detailed reasoning, sources and questions for them are kept outside the repository.
+As of 11 November 2026. **This is the maintainer's own assessment, not legal or tax advice.** It goes to a lawyer, a tax advisor and a data-protection officer for confirmation before v0.2. The detailed reasoning, sources and questions for them are kept outside the repository. Decisions made while answers are open are listed in [`assumptions.md`](assumptions.md).
 
 Confidence: **high** = clear wording or settled view; **medium** = defensible, other views exist; **low** = thin sources, must be checked.
 
 | ID | Question | Result | Confidence | Consequence for openPrax |
 | --- | --- | --- | --- | --- |
-| L-01 | Is versioning plus the audit hash chain enough for § 630f Abs. 1 BGB and GoBD immutability? | Yes. The law asks that changes stay recognisable, not for a qualified timestamp (BGH VI ZR 84/19). A hash chain cannot prove that the key holder did not rebuild the whole database. | medium–high | Write the chain head into every backup and PDF export as an external anchor (P3-29). |
+| L-01 | Is versioning plus the audit hash chain enough for § 630f Abs. 1 BGB and GoBD immutability? | Yes. The law asks that changes stay recognisable, not for a qualified timestamp (BGH VI ZR 84/19). A hash chain cannot prove that the key holder did not rebuild the whole database. | medium–high | Chain head is in every backup and on every Karteikarte PDF as an external anchor (P3-29, done; assumption A-01). |
 | L-02 | Does the law now say „Behandlungsakte“? | Unverified; no effect on the product. | low | None. |
 | L-03 | Retention period | 10 years after treatment end is right. Longer retention only case by case, with a reason (Art. 17 Abs. 3 lit. e DSGVO; § 199 Abs. 2 BGB). | high / medium | Per-patient retention extension with mandatory reason (P3-30). |
 | L-04 | Does § 203 StGB apply to Heilpraktiker? | Probably **not**: the profession has no state-regulated training. Confidentiality follows from the treatment contract and data-protection law; no right to refuse testimony (§ 53 StPO). | medium–high | Spec 3.3 renamed to „Professional confidentiality“; REQ-SEC-1..3 unchanged. Patient notice makes no promise about seizure protection. |

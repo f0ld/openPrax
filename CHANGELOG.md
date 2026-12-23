@@ -27,6 +27,12 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   Windows, macOS), nicht erst nach dem Aufwachen.
 - Die Datenbankbibliothek (SQLCipher) enthält die Korrektur für
   CVE-2026-119375. Vorhandene Daten und Sicherungen bleiben lesbar.
+- Sicherungen sind zusätzlich gegen künftige Quantencomputer verschlüsselt.
+  Ältere Sicherungen lassen sich weiterhin zurückspielen; Version
+  0.1.0-alpha.1 kann die neuen nicht lesen.
+- Jeder Karteikarten-Ausdruck trägt einen Prüfwert des Änderungsprotokolls. Bei
+  jeder Sicherung prüft openPrax, ob ältere Sicherungen noch zum Protokoll
+  passen, meldet Abweichungen und bewahrt diese Sicherungen auf.
 
 ### Verbessert
 - Große Schrift (150–200 %): Seitenleiste, Karteikarte, Diagnosen,

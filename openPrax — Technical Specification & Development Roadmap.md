@@ -145,7 +145,7 @@ The reference machine is a mid-range 2022 laptop (4 cores, 8 GB RAM, SSD). Devel
 
 **Platforms.** Linux x86\_64 (AppImage, Flatpak, .deb), Windows 10/11 x64 (MSI), macOS 13+ universal (signed and notarized .dmg). ARM64 builds for Linux and Windows in Phase 3.
 
-**Reliability.** No data loss on power failure (SQLite WAL with `synchronous=FULL`). Database integrity and the audit chain are verified at every start and before every backup.
+**Reliability.** No data loss on power failure (SQLite WAL with `synchronous=FULL`). Database integrity and the audit chain are verified at every start (P3-31) and on every backup after it is written.
 
 ## 5. Architecture and tech stack
 
@@ -174,7 +174,7 @@ openPrax is one native Rust desktop binary built from a Cargo workspace of layer
 | Database | SQLite via `rusqlite` with bundled **SQLCipher** | Single encrypted file, zero admin, FTS5 full-text search, proven durability | — |
 | Migrations | `rusqlite_migration`, forward-only, embedded | Upgrades run automatically after a backup | `refinery` |
 | Password hashing / KDF | `argon2` (Argon2id, 64 MiB, 3 passes) | Current OWASP recommendation | — |
-| Backup encryption | `age` crate (X25519 + passphrase) | Simple, audited format | — |
+| Backup encryption | `age` crate (ML-KEM-768 + X25519 hybrid, ADR-006) | Simple, audited format | — |
 | PDF | `typst` as a library | Excellent typography; templates editable by users | `printpdf` |
 | Dates, money | `jiff` for time zones, integer cents for money (`i64`) | No floating-point currency bugs | `chrono`, `rust_decimal` |
 | Errors, logging | `thiserror`, `anyhow` (app only), `tracing` with local file logs, no PII | Structured diagnostics | — |
@@ -217,7 +217,7 @@ Money is stored as integer cents. All timestamps are UTC with a separate local-t
 
 ### 6.2 Audit hash chain
 
-Each `audit_event.hash` = SHA-256(`prev_hash` ‖ `seq` ‖ `at` ‖ `user_id` ‖ `table` ‖ `row_id` ‖ `op` ‖ `payload_hash`). The newest hash (the *chain head*) is printed on every backup report and can optionally be written to a second location, such as a USB stick or the practice's email. Verification walks the chain and recomputes each `payload_hash` from the stored rows. This gives tamper evidence for REQ-DOC-2 and REQ-GOBD-1; it does not stop someone with the key from rewriting everything, which is why the external copy of the chain head matters.
+Each `audit_event.hash` = SHA-256(`prev_hash` ‖ `seq` ‖ `at` ‖ `user_id` ‖ `table` ‖ `row_id` ‖ `op` ‖ `payload_hash`). The newest hash (the *chain head*) is stored in every backup and printed on every Karteikarte PDF, so copies exist outside the database (ADR-006). Verification walks the chain and recomputes each `payload_hash` from the stored rows. This gives tamper evidence for REQ-DOC-2 and REQ-GOBD-1; it does not stop someone with the key from rewriting everything, which is why the external copy of the chain head matters.
 
 Database triggers reject `UPDATE` and `DELETE` on version tables and on `audit_event`. The only exception is the retention purge (6.3), which runs in a dedicated, logged transaction.
 
@@ -321,7 +321,7 @@ Each later module gets its own detailed spec section, like section 7, written at
 
 ### 9.2 Backup and restore
 
-- Automatic encrypted backup (`age`) when the app closes and daily at a set time, using SQLite's online backup API plus changed attachments.
+- Automatic encrypted backup (`age`) when the app closes and daily at a set time (P3-32), using SQLite's online backup API plus changed attachments.
 - Retention: 7 daily, 4 weekly, 12 monthly copies. Targets: a local folder, a USB drive or a network share. Cloud targets only as already-encrypted files.
 - Each backup is verified after writing (decrypt, integrity check, chain verification) and the result is shown in the status bar.
 - „Wiederherstellung testen“ restores into a temporary directory to prove backups work; the UI nags if no test ran in 90 days.
@@ -483,8 +483,13 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 **From the legal review** (`docs/legal-review.md`)
 
-- [ ] **P3-29** Chain-head anchoring (L-01): write the audit chain head hash into every backup manifest and every PDF export; `verify` reports when an older anchor no longer matches the chain.
+- [x] **P3-29** Chain-head anchoring (L-01): write the audit chain head hash into every backup manifest and every PDF export; `verify` reports when an older anchor no longer matches the chain.
 - [ ] **P3-30** Retention extension (L-03): extend a patient's retention deadline case by case with a mandatory reason, logged in the audit chain and shown on the card.
+
+**Gaps found in review** (`docs/assumptions.md`)
+
+- [ ] **P3-31** Verify database and audit chain after every start in the background (about 13 s on the reference dataset, so not before the first screen); show findings on the start page and log the result.
+- [ ] **P3-32** Automatic backup when the app closes and daily (spec 9.2), with a visible warning when the target is missing or the last backup is too old.
 
 **Gate**
 

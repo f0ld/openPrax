@@ -1,6 +1,6 @@
 # ADR-004: Backup format and attachment storage
 
-- Status: Accepted
+- Status: Accepted; backup key and container version amended by ADR-006
 - Date: 2026-11-04
 
 ## Attachments (P1-08)

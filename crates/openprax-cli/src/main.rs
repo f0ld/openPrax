@@ -46,9 +46,14 @@ enum Cmd {
         /// Mit dem Notfallschlüssel statt mit Benutzer und Passwort öffnen
         #[arg(long, conflicts_with = "login")]
         recovery: bool,
-        /// Früher notierter Kettenkopf (hex), der in der Kette vorkommen muss
+        /// Früher notierter Kettenkopf (hex), der in der Kette vorkommen muss,
+        /// z. B. der Prüfwert auf einem Karteikarten-Ausdruck
         #[arg(long)]
         expect_head: Option<String>,
+        /// Ordner mit Sicherungen, deren Kettenköpfe in der Kette vorkommen
+        /// müssen (Standard: <dir>/backups)
+        #[arg(long)]
+        sicherungen: Option<PathBuf>,
     },
     /// Verschlüsselte Sicherung schreiben, prüfen und alte Sicherungen aufräumen
     Backup {
@@ -138,7 +143,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
             login,
             recovery,
             expect_head,
-        } => verify(&dir, login, recovery, expect_head),
+            sicherungen,
+        } => verify(&dir, login, recovery, expect_head, sicherungen),
         Cmd::Backup { login, ziel } => backup_cmd(&dir, &login, ziel),
         Cmd::Restore {
             datei,
@@ -190,7 +196,9 @@ fn verify(
     login: Option<String>,
     recovery: bool,
     expect_head: Option<String>,
+    sicherungen: Option<PathBuf>,
 ) -> Result<ExitCode> {
+    let sicherungen = sicherungen.unwrap_or_else(|| dir.backups());
     let expected = expect_head
         .map(|h| -> Result<[u8; 32]> {
             let bytes = hex::decode(h.trim()).context("Kettenkopf ist kein Hex")?;
@@ -199,13 +207,19 @@ fn verify(
                 .map_err(|_| anyhow::anyhow!("Kettenkopf muss 32 Bytes haben"))
         })
         .transpose()?;
-    let (report, integrity) = if recovery {
+    let (report, integrity, anchors) = if recovery {
         let key = recovery_unlock(dir)?;
         let store = Store::open(dir, &key)?;
-        (store.verify_chain(expected)?, store.integrity_check()?)
+        (
+            store.verify_chain(expected)?,
+            store.integrity_check()?,
+            store.check_anchors(&sicherungen)?,
+        )
     } else {
         let login = login.context("--login oder --recovery angeben")?;
-        Session::unlock(dir, &login, &password("Passwort: ")?)?.verify(expected)?
+        let session = Session::unlock(dir, &login, &password("Passwort: ")?)?;
+        let (report, integrity) = session.verify(expected)?;
+        (report, integrity, session.check_anchors(&sicherungen)?)
     };
     println!("Protokolleinträge: {}", report.events);
     if let Some(head) = report.head {
@@ -217,12 +231,34 @@ fn verify(
     for p in &report.problems {
         println!("PROTOKOLL: {p}");
     }
-    if report.is_ok() && integrity.is_empty() {
+    println!(
+        "Sicherungen:       {} passend, {} nicht lesbar",
+        anchors.matching,
+        anchors.unreadable.len()
+    );
+    print_mismatched(&anchors.mismatched);
+    if report.is_ok() && integrity.is_empty() && anchors.is_ok() {
         println!("Prüfung bestanden.");
         Ok(ExitCode::SUCCESS)
     } else {
         println!("Prüfung FEHLGESCHLAGEN.");
         Ok(ExitCode::from(2))
+    }
+}
+
+fn print_mismatched(paths: &[PathBuf]) {
+    for p in paths {
+        println!(
+            "ABWEICHUNG: Der Kettenkopf der Sicherung {} ist nicht im Protokoll.",
+            p.display()
+        );
+    }
+    if !paths.is_empty() {
+        println!(
+            "Das ist normal, wenn die Praxis aus einer noch älteren Sicherung \
+             wiederhergestellt wurde. Sonst wurde das Protokoll verändert. Diese \
+             Sicherungen aufbewahren; openPrax löscht sie nicht."
+        );
     }
 }
 
@@ -263,6 +299,7 @@ fn backup_cmd(dir: &DataDir, login: &str, ziel: Option<PathBuf>) -> Result<ExitC
     for p in &report.removed {
         println!("Alte Sicherung entfernt: {}", p.display());
     }
+    print_mismatched(&report.mismatched);
     if report.is_ok() {
         println!("Sicherung geprüft: in Ordnung.");
         Ok(ExitCode::SUCCESS)

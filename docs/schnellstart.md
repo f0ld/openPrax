@@ -81,7 +81,12 @@ Startseite → „Jetzt sichern“ schreibt eine verschlüsselte Sicherung in de
 Sicherungsordner und prüft sie sofort. „Wiederherstellung testen“ spielt die
 neueste Sicherung probeweise zurück – bitte mindestens alle drei Monate; die
 Startseite erinnert daran. Ältere Sicherungen werden automatisch ausgedünnt
-(7 tägliche, 4 wöchentliche, 12 monatliche).
+(7 tägliche, 4 wöchentliche, 12 monatliche). openPrax sichert noch nicht von
+selbst: Bitte am Ende jedes Praxistags sichern.
+
+Jede Sicherung und jeder Karteikarten-Ausdruck enthält einen Prüfwert des
+Änderungsprotokolls. Passt eine ältere Sicherung nicht mehr dazu, meldet
+openPrax das und löscht sie nicht.
 
 ## 5. Datenschutz-Funktionen
 

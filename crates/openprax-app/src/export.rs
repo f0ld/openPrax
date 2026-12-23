@@ -63,6 +63,8 @@ pub(crate) struct CardParts<'a> {
     pub entries: &'a [TimelineEntry],
     pub printed_by: &'a str,
     pub now: jiff::Zoned,
+    /// Newest audit hash at the time of printing.
+    pub chain_head: Option<openprax_store::audit::Hash>,
 }
 
 /// Labelled master-data lines; empty values are left out.
@@ -176,6 +178,8 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
             p.now.strftime("%d.%m.%Y, %H:%M Uhr"),
             p.printed_by
         ),
+        chain_head: p.chain_head.map(hex::encode).unwrap_or_default(),
+        chain_head_at: p.now.strftime("%d.%m.%Y, %H:%M Uhr").to_string(),
     }
 }
 

@@ -69,3 +69,15 @@
     #e.body
   ]
 ]
+
+// Anchor (P3-29): the audit chain head on paper, outside the database.
+#if d.chain_head != "" [
+  #block(breakable: false, above: 2em, width: 100%)[
+    #line(length: 100%, stroke: 0.4pt)
+    #set text(size: 8pt, fill: luma(90))
+    Prüfwert des Änderungsprotokolls, Stand #d.chain_head_at: \
+    #text(font: "DejaVu Sans Mono", size: 7.5pt, d.chain_head) \
+    Mit diesem Wert lässt sich später prüfen, ob das Protokoll bis zu diesem
+    Zeitpunkt nachträglich verändert wurde.
+  ]
+]

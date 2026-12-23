@@ -242,6 +242,30 @@ pub fn head(conn: &Connection) -> Result<Option<(i64, Hash)>, StoreError> {
         .optional()?)
 }
 
+/// Which of `wanted` are hashes of events in the chain. Says nothing about
+/// the chain itself; [`verify`] does.
+pub(crate) fn known_hashes(
+    conn: &Connection,
+    wanted: &HashSet<Hash>,
+) -> Result<HashSet<Hash>, StoreError> {
+    let mut found = HashSet::new();
+    if wanted.is_empty() {
+        return Ok(found);
+    }
+    let mut stmt = conn.prepare("SELECT hash FROM audit_event ORDER BY seq DESC")?;
+    let mut rows = stmt.query([])?;
+    while let Some(r) = rows.next()? {
+        let hash: Hash = r.get(0)?;
+        if wanted.contains(&hash) {
+            found.insert(hash);
+            if found.len() == wanted.len() {
+                break;
+            }
+        }
+    }
+    Ok(found)
+}
+
 fn append_raw(
     conn: &Connection,
     user: Option<UserId>,

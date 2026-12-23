@@ -15,7 +15,7 @@ use openprax_domain::{EntryId, PatientId};
 use openprax_domain::{Permission, Role, UserId};
 use openprax_store::access::{AccessQuery, AccessRecord};
 use openprax_store::audit::{Hash, VerifyReport};
-use openprax_store::backup::BackupReport;
+use openprax_store::backup::{AnchorReport, BackupReport};
 use openprax_store::consents::Consent;
 use openprax_store::entries::{EntryVersion, TimelineEntry};
 use openprax_store::fulltext::FulltextHit;
@@ -745,6 +745,7 @@ impl Session {
             entries: &entries,
             printed_by: &self.user.display_name,
             now: jiff::Zoned::now(),
+            chain_head: self.store.chain_head()?,
         });
         let pdf = openprax_docs::card_pdf(&doc)?;
         let me = self.me();
@@ -883,6 +884,13 @@ impl Session {
             self.store.verify_chain(expected_head)?,
             self.store.integrity_check()?,
         ))
+    }
+
+    /// Checks that the chain heads recorded in the backups in `target` are
+    /// still part of the audit chain (P3-29).
+    pub fn check_anchors(&self, target: &Path) -> Result<AnchorReport, AppError> {
+        self.require(Permission::RunBackup)?;
+        Ok(self.store.check_anchors(target)?)
     }
 
     /// Writes an encrypted, verified backup into `target` and rotates old ones.

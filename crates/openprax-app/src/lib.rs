@@ -12,7 +12,7 @@ pub use access::action_label;
 pub use openprax_docs::preview;
 pub use openprax_store::access::AccessRecord;
 
-pub use openprax_store::backup::BackupReport;
+pub use openprax_store::backup::{AnchorReport, BackupReport};
 pub use openprax_store::consents::Consent;
 pub use openprax_store::entries::{EntryVersion, TimelineEntry};
 pub use openprax_store::fulltext::FulltextHit;

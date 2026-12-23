@@ -46,6 +46,11 @@
   gelöschte Akte enthalten, bis diese turnusgemäß ersetzt werden (etwa ein
   Jahr).
 
+- **Keine automatische Sicherung:** Gesichert wird nur mit „Jetzt sichern“.
+- **Prüfung beim Start fehlt noch:** Datenbank und Änderungsprotokoll werden
+  bei jeder Sicherung und beim Wiederherstellungstest geprüft, nicht beim
+  Programmstart.
+
 ## Kataloge
 
 - **ICD-10-GM** muss aus dem eigenen BfArM-Download importiert werden

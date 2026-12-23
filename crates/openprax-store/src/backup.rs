@@ -12,10 +12,15 @@
 //! ```
 //!
 //! The age payload is a tar archive of `manifest.json` and `praxis.opdb`,
-//! encrypted to the practice's X25519 backup identity. That identity is sealed
+//! encrypted to the practice's backup key: hybrid post-quantum (ML-KEM-768 with
+//! X25519) in version 2, plain X25519 in version 1 (ADR-006). That key is sealed
 //! under the master key and stored in `keyslots.json`. So a backup can be
 //! restored on a new machine with any user's password or the recovery key,
 //! and with nothing else.
+//!
+//! The manifest records the audit chain head. Kept outside the database, it is
+//! an anchor: [`Store::check_anchors`] reports backups whose head is no longer
+//! part of the chain (P3-29).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
@@ -39,7 +44,9 @@ use crate::store::{backup_conn, integrity_problems, open_keyed};
 use crate::{DataDir, SCHEMA_VERSION, Store, StoreError};
 
 const MAGIC: &[u8; 8] = b"OPRAXBAK";
-const VERSION: u8 = 1;
+/// Version 2 uses a post-quantum backup key; version 1 stays readable.
+const VERSION: u8 = 2;
+const OLDEST_VERSION: u8 = 1;
 const IDENTITY_AAD: &[u8] = b"openprax/backup-identity/v1";
 const EXTENSION: &str = "opbak";
 const MANIFEST: &str = "manifest.json";
@@ -114,12 +121,34 @@ pub struct BackupReport {
     pub problems: Vec<String>,
     /// Older backups removed by rotation.
     pub removed: Vec<PathBuf>,
+    /// Older backups whose chain head is not in the current chain. Rotation
+    /// keeps them, because they may be evidence.
+    pub mismatched: Vec<PathBuf>,
 }
 
 impl BackupReport {
     #[must_use]
     pub fn is_ok(&self) -> bool {
         self.problems.is_empty()
+    }
+}
+
+/// Result of comparing the chain heads in older backups with the live chain.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AnchorReport {
+    /// Backups whose chain head is part of the current chain.
+    pub matching: usize,
+    /// Backups whose chain head is not. Either history was rewritten, or the
+    /// practice was restored from an older backup than this one.
+    pub mismatched: Vec<PathBuf>,
+    /// Backups that this practice's key cannot read (damaged or foreign).
+    pub unreadable: Vec<PathBuf>,
+}
+
+impl AnchorReport {
+    #[must_use]
+    pub fn is_ok(&self) -> bool {
+        self.mismatched.is_empty()
     }
 }
 
@@ -219,9 +248,11 @@ pub fn select_kept(stamps: &[Timestamp]) -> BTreeSet<usize> {
     keep
 }
 
-/// Deletes backups in `target` that [`select_kept`] does not keep.
-pub fn rotate(target: &Path) -> Result<Vec<PathBuf>, StoreError> {
-    let backups = list_backups(target)?;
+/// Deletes backups in `target` that [`select_kept`] does not keep. Those in
+/// `protected` are left alone and do not count.
+pub fn rotate(target: &Path, protected: &[PathBuf]) -> Result<Vec<PathBuf>, StoreError> {
+    let mut backups = list_backups(target)?;
+    backups.retain(|(_, p)| !protected.contains(p));
     let stamps: Vec<Timestamp> = backups.iter().map(|(t, _)| *t).collect();
     let keep = select_kept(&stamps);
     let mut removed = Vec::new();
@@ -244,7 +275,7 @@ fn read_header(path: &Path) -> Result<(KeySlots, BufReader<File>), StoreError> {
     if &magic[..8] != MAGIC {
         return Err(err("keine openPrax-Sicherungsdatei"));
     }
-    if magic[8] != VERSION {
+    if !(OLDEST_VERSION..=VERSION).contains(&magic[8]) {
         return Err(err(format!("unbekannte Sicherungsversion {}", magic[8])));
     }
     let mut len = [0u8; 4];
@@ -258,14 +289,38 @@ fn read_header(path: &Path) -> Result<(KeySlots, BufReader<File>), StoreError> {
     Ok((KeySlots::from_json(&slots)?, r))
 }
 
-fn unseal_identity(slots: &KeySlots, key: &MasterKey) -> Result<age::x25519::Identity, StoreError> {
+/// The secret key that opens backups.
+enum BackupKey {
+    PostQuantum(age::pq::Identity),
+    /// Backups written before container version 2.
+    X25519(age::x25519::Identity),
+}
+
+impl BackupKey {
+    fn parse(s: &str) -> Result<Self, StoreError> {
+        if let Ok(id) = age::pq::Identity::from_str(s) {
+            return Ok(Self::PostQuantum(id));
+        }
+        age::x25519::Identity::from_str(s)
+            .map(Self::X25519)
+            .map_err(err)
+    }
+
+    fn as_age(&self) -> &dyn age::Identity {
+        match self {
+            Self::PostQuantum(id) => id,
+            Self::X25519(id) => id,
+        }
+    }
+}
+
+fn unseal_identity(slots: &KeySlots, key: &MasterKey) -> Result<BackupKey, StoreError> {
     let sealed = slots
         .backup_identity
         .as_ref()
         .ok_or_else(|| err("kein Sicherungsschlüssel hinterlegt"))?;
     let plain = open(key.as_bytes(), sealed, IDENTITY_AAD)?;
-    let s = std::str::from_utf8(&plain).map_err(err)?;
-    age::x25519::Identity::from_str(s).map_err(err)
+    BackupKey::parse(std::str::from_utf8(&plain).map_err(err)?)
 }
 
 /// Decrypts a backup: extracts the database into `extract_to/praxis.opdb` and
@@ -280,7 +335,7 @@ fn open_backup(
     let identity = unseal_identity(&slots, &key)?;
     let decryptor = age::Decryptor::new(reader).map_err(err)?;
     let plain = decryptor
-        .decrypt(std::iter::once(&identity as &dyn age::Identity))
+        .decrypt(std::iter::once(identity.as_age()))
         .map_err(err)?;
     let mut archive = tar::Archive::new(plain);
     let mut manifest = None;
@@ -317,7 +372,7 @@ fn read_manifest(path: &Path, key: &MasterKey) -> Result<Manifest, StoreError> {
     let identity = unseal_identity(&slots, key)?;
     let decryptor = age::Decryptor::new(reader).map_err(err)?;
     let plain = decryptor
-        .decrypt(std::iter::once(&identity as &dyn age::Identity))
+        .decrypt(std::iter::once(identity.as_age()))
         .map_err(err)?;
     let mut archive = tar::Archive::new(plain);
     let mut entry = archive
@@ -464,18 +519,17 @@ pub fn restore(
 // --- Writing ---
 
 impl Store {
-    /// The practice's backup identity, created on first use.
-    // X25519 until the backup format moves to post-quantum keys (P3-29).
-    #[allow(deprecated)]
-    fn backup_identity(
-        &mut self,
-        actor: Option<UserId>,
-    ) -> Result<age::x25519::Identity, StoreError> {
+    /// The practice's backup key, created on first use. An X25519 key from
+    /// before container version 2 is replaced; the backups made with it carry
+    /// their own sealed copy, so they stay readable.
+    fn backup_identity(&mut self, actor: Option<UserId>) -> Result<age::pq::Identity, StoreError> {
         let mut slots = self.key_slots()?;
-        if slots.backup_identity.is_some() {
-            return unseal_identity(&slots, self.master_key());
+        if slots.backup_identity.is_some()
+            && let BackupKey::PostQuantum(id) = unseal_identity(&slots, self.master_key())?
+        {
+            return Ok(id);
         }
-        let identity = age::x25519::Identity::generate();
+        let identity = age::pq::Identity::generate();
         let secret = identity.to_string();
         slots.backup_identity = Some(seal(
             self.master_key().as_bytes(),
@@ -494,6 +548,35 @@ impl Store {
             Ok(())
         })?;
         Ok(identity)
+    }
+
+    /// Compares the chain head recorded in every backup in `target` with the
+    /// live audit chain (P3-29, legal review L-01). The chain alone cannot show
+    /// that someone holding the key rebuilt all of it; a head written down
+    /// earlier in another place can.
+    pub fn check_anchors(&self, target: &Path) -> Result<AnchorReport, StoreError> {
+        let mut report = AnchorReport::default();
+        let mut heads: Vec<(PathBuf, Hash)> = Vec::new();
+        for (_, path) in list_backups(target)? {
+            let head = read_manifest(&path, self.master_key())
+                .ok()
+                .and_then(|m| m.chain_head)
+                .and_then(|h| Hash::try_from(hex::decode(h).ok()?).ok());
+            match head {
+                Some(h) => heads.push((path, h)),
+                None => report.unreadable.push(path),
+            }
+        }
+        let wanted = heads.iter().map(|(_, h)| *h).collect();
+        let found = audit::known_hashes(self.conn(), &wanted)?;
+        for (path, h) in heads {
+            if found.contains(&h) {
+                report.matching += 1;
+            } else {
+                report.mismatched.push(path);
+            }
+        }
+        Ok(report)
     }
 
     /// Writes an encrypted backup into `target`, verifies it, and rotates old
@@ -578,8 +661,15 @@ impl Store {
             BlobCheck::Only(&copied),
         )?
         .problems;
+        let mismatched = self.check_anchors(target)?.mismatched;
+        if !mismatched.is_empty() {
+            tracing::warn!(
+                count = mismatched.len(),
+                "Kettenkopf älterer Sicherungen nicht im Protokoll"
+            );
+        }
         let removed = if problems.is_empty() {
-            let removed = rotate(target)?;
+            let removed = rotate(target, &mismatched)?;
             prune_blobs(target, self.master_key());
             removed
         } else {
@@ -593,6 +683,7 @@ impl Store {
             blobs_copied: copied.len(),
             problems,
             removed,
+            mismatched,
         })
     }
 
@@ -639,12 +730,10 @@ impl Store {
     }
 }
 
-// X25519 until the backup format moves to post-quantum keys (P3-29).
-#[allow(deprecated)]
 fn write_container(
     path: &Path,
     slots_json: &[u8],
-    recipient: &age::x25519::Recipient,
+    recipient: &age::pq::Recipient,
     manifest_json: &[u8],
     db: &Path,
 ) -> Result<(), StoreError> {

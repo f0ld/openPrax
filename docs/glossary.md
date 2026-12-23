@@ -29,7 +29,7 @@ identifiers, issues and docs use the English one.
 | Textbaustein | `snippet` | `#shortcut` expansion |
 | Zugriffsprotokoll | `access_log` | Who opened or exported what (REQ-DS-2) |
 | Änderungsprotokoll | audit log, `audit_event` | Hash chain (spec 6.2) |
-| Kettenkopf | chain head | Newest audit hash; keep a copy outside the DB |
+| Kettenkopf | chain head | Newest audit hash; called „Prüfwert des Änderungsprotokolls“ on PDFs |
 | Notfallschlüssel | recovery key, `RecoveryKey` | Printed once at setup |
 | Hauptschlüssel | master key, `MasterKey` | Encrypts all data |
 | Schlüsselfach | key slot, `KeySlot` | Master key wrapped by a password or recovery key |

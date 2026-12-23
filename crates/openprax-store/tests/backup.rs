@@ -218,11 +218,77 @@ fn rotation_removes_old_backups() {
         )
         .unwrap();
     }
-    let removed = backup::rotate(&target).unwrap();
+    let removed = backup::rotate(&target, &[]).unwrap();
     let left = list_backups(&target).unwrap();
     assert_eq!(removed.len() + left.len(), 31);
     // Newest real backup, plus the last January 2025 backup (monthly) and up to
     // 6 more daily and 3 more weekly ones.
     assert!(left.iter().any(|(_, p)| p == &path));
     assert!(left.len() <= 1 + 6 + 3 + 1, "{}", left.len());
+}
+
+#[test]
+fn backups_use_the_post_quantum_recipient_only() {
+    let mut fx = setup();
+    let path = fx
+        .store
+        .backup(None, &fx.tmp.path().join("usb"))
+        .unwrap()
+        .path;
+    let bytes = fs::read(&path).unwrap();
+    let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
+    assert!(has(b"-> mlkem768x25519 "));
+    assert!(!has(b"-> X25519 "));
+}
+
+/// Someone with the key can rebuild the whole database, and its chain is then
+/// consistent in itself. The chain head in an older backup gives it away.
+#[test]
+fn req_doc_2_rebuilt_history_is_exposed_by_older_backups() {
+    let mut fx = setup();
+    let target = fx.tmp.path().join("usb");
+    let first = fx.store.backup(None, &target).unwrap().path;
+    let old = target.join("openprax-20250106T120000Z.opbak");
+    fs::rename(first, &old).unwrap();
+    assert!(fx.store.check_anchors(&target).unwrap().is_ok());
+
+    let dir = DataDir::new(fx.tmp.path().join("neu-aufgebaut"));
+    let mut rebuilt = Store::create(&dir, &fx.key, &PracticeInfo::default()).unwrap();
+    assert!(rebuilt.verify_chain(None).unwrap().is_ok());
+    assert_eq!(
+        rebuilt.check_anchors(&target).unwrap().mismatched,
+        vec![old.clone()]
+    );
+
+    // A new backup reports it and rotation leaves the evidence alone, however
+    // many newer backups there are.
+    let newest = rebuilt.backup(None, &target).unwrap();
+    assert!(newest.is_ok());
+    assert_eq!(newest.mismatched, vec![old.clone()]);
+    for day in 1..=30 {
+        let name = format!("openprax-202601{day:02}T120000Z.opbak");
+        fs::copy(&newest.path, target.join(name)).unwrap();
+    }
+    let report = rebuilt.backup(None, &target).unwrap();
+    assert!(!report.removed.is_empty() && !report.removed.contains(&old));
+    assert!(old.exists());
+}
+
+#[test]
+fn foreign_and_damaged_backups_are_unreadable_not_mismatched() {
+    let mut fx = setup();
+    let target = fx.tmp.path().join("usb");
+    let own = fx.store.backup(None, &target).unwrap().path;
+    let other = MasterKey::generate();
+    let dir = DataDir::new(fx.tmp.path().join("andere-praxis"));
+    let mut other = Store::create(&dir, &other, &PracticeInfo::default()).unwrap();
+    let foreign = target.join("openprax-20250106T120000Z.opbak");
+    let elsewhere = other.backup(None, &fx.tmp.path().join("usb2")).unwrap();
+    fs::copy(elsewhere.path, &foreign).unwrap();
+    let damaged = target.join("openprax-20250105T120000Z.opbak");
+    let bytes = fs::read(own).unwrap();
+    fs::write(&damaged, &bytes[..bytes.len() / 8]).unwrap();
+    let report = fx.store.check_anchors(&target).unwrap();
+    assert_eq!(report.unreadable, vec![foreign, damaged]);
+    assert_eq!((report.matching, report.is_ok()), (1, true));
 }
