@@ -25,6 +25,8 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ### Sicherheit
 - openPrax sperrt sich, bevor der Rechner in den Ruhezustand geht (Linux,
   Windows, macOS), nicht erst nach dem Aufwachen.
+- Die Datenbankbibliothek (SQLCipher) enthält die Korrektur für
+  CVE-2026-119375. Vorhandene Daten und Sicherungen bleiben lesbar.
 
 ### Verbessert
 - Große Schrift (150–200 %): Seitenleiste, Karteikarte, Diagnosen,

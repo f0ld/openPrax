@@ -7,7 +7,8 @@ exclude = ["spikes", "fuzz"]
 [workspace.package]
 version = "0.1.0-alpha.1"
 edition = "2024"
-rust-version = "1.89"
+# The real minimum of our dependencies (Slint, Typst); cargo picks versions by it.
+rust-version = "1.92"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/f0ld/openPrax"
 authors = ["openPrax contributors"]
@@ -45,8 +46,8 @@ getrandom = "0.3"
 zeroize = { version = "1", features = ["derive"] }
 argon2 = "0.6"
 chacha20poly1305 = "0.11"
-age = "0.12"
-rusqlite = { version = "0.41", features = ["bundled-sqlcipher", "backup"] }
+age = "0.13"
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "backup"] }
 clap = { version = "4", features = ["derive", "env"] }
 proptest = "1"
 criterion = { version = "0.7", default-features = false }
@@ -55,10 +56,12 @@ tar = "0.4"
 quick-xml = "0.42"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 directories = "6"
-slint = { version = "1.18", features = ["unstable-winit-030"] }
-slint-build = "1.18"
+# Held at 1.18: 1.19.1 picks another default font on Linux and cuts off
+# descenders in wrapped text. Compare `cargo xtask screenshots` before raising.
+slint = { version = "~1.18.1", features = ["unstable-winit-030"] }
+slint-build = "~1.18.1"
 # UI end-to-end tests (P3-11); same version as slint.
-i-slint-backend-testing = "1.18"
+i-slint-backend-testing = "~1.18.1"
 rpassword = "7"
 rfd = "0.18"
 # Lock before sleep (P3-10, ADR-005); all already in the tree via slint/winit/rfd.

@@ -465,6 +465,8 @@ pub fn restore(
 
 impl Store {
     /// The practice's backup identity, created on first use.
+    // X25519 until the backup format moves to post-quantum keys (P3-29).
+    #[allow(deprecated)]
     fn backup_identity(
         &mut self,
         actor: Option<UserId>,
@@ -637,6 +639,8 @@ impl Store {
     }
 }
 
+// X25519 until the backup format moves to post-quantum keys (P3-29).
+#[allow(deprecated)]
 fn write_container(
     path: &Path,
     slots_json: &[u8],

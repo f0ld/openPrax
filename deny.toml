@@ -10,10 +10,6 @@ yanked = "deny"
 # ones (Slint, AccessKit, winit, age) are tracked through their upstreams.
 unmaintained = "workspace"
 ignore = [
-    # crypto-bigint 0.5 timing issues, pulled in by age 0.12 -> p256 for its
-    # P-256 recipient type. openPrax uses X25519 identities only, so the
-    # affected code never runs. Remove once age moves to crypto-bigint >= 0.7.6.
-    { id = "RUSTSEC-2026-0387", reason = "p256 path in age is unused (X25519 only)" },
     # quick-xml 0.38 via typst -> hayagriva -> citationberg, which parses CSL
     # bibliography styles. openPrax templates use no bibliography, and the
     # Typst world (openprax-docs) refuses every file but its own JSON data, so

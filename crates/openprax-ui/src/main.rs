@@ -399,7 +399,7 @@ fn start_idle_timer(ui: &AppWindow) -> slint::Timer {
     let weak = ui.as_weak();
     timer.start(slint::TimerMode::Repeated, IDLE_CHECK, move || {
         let idle = with_app(|app| {
-            let timeout = Duration::from_secs(u64::from(app.config.idle_minutes.clamp(1, 60)) * 60);
+            let timeout = Duration::from_mins(u64::from(app.config.idle_minutes.clamp(1, 60)));
             let wall_idle = SystemTime::now()
                 .duration_since(app.last_input_wall)
                 .unwrap_or_default();
@@ -573,9 +573,9 @@ fn on_unlock(ui: &AppWindow) {
             match result {
                 Ok(mut session) => {
                     let needs_recovery = with_app(|app| {
-                        session.set_idle_timeout(Duration::from_secs(
-                            u64::from(app.config.idle_minutes) * 60,
-                        ));
+                        session.set_idle_timeout(Duration::from_mins(u64::from(
+                            app.config.idle_minutes,
+                        )));
                         !app.config.recovery_confirmed && session.user().role == Role::Inhaber
                     });
                     if needs_recovery {
@@ -822,7 +822,7 @@ fn on_settings_changed(ui: &AppWindow) {
         app.config.idle_minutes = minutes;
         let _ = app.config.save(&app.config_path);
         if let Phase::Unlocked(s) = &mut app.phase {
-            s.set_idle_timeout(Duration::from_secs(u64::from(minutes) * 60));
+            s.set_idle_timeout(Duration::from_mins(u64::from(minutes)));
         }
     });
 }

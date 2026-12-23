@@ -29,7 +29,7 @@ use openprax_store::users::{User, unlock};
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
 
 /// Default idle time before auto-lock (spec 7.1).
-pub const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+pub const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_mins(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
@@ -991,12 +991,12 @@ mod tests {
     fn auto_lock_after_idle_timeout() {
         let (_t, _d, mut s) = setup();
         let t0 = Instant::now();
-        s.set_idle_timeout(Duration::from_secs(300));
+        s.set_idle_timeout(Duration::from_mins(5));
         s.touch(t0);
         assert!(!s.is_idle(t0 + Duration::from_secs(299)));
-        assert!(s.is_idle(t0 + Duration::from_secs(300)));
+        assert!(s.is_idle(t0 + Duration::from_mins(5)));
         s.touch(t0 + Duration::from_secs(250));
-        assert!(!s.is_idle(t0 + Duration::from_secs(300)));
+        assert!(!s.is_idle(t0 + Duration::from_mins(5)));
     }
 
     #[test]
