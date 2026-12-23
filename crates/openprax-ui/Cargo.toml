@@ -75,6 +75,7 @@ assets = [
 
 [build-dependencies]
 slint-build.workspace = true
+winresource.workspace = true
 
 [dev-dependencies]
 i-slint-backend-testing.workspace = true

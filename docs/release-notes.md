@@ -8,13 +8,16 @@ CSV-Import und verschlüsselte Datensicherung. Alles lokal und verschlüsselt.
 
 | Datei | System |
 | --- | --- |
-| `…-windows-x86_64.zip` | Windows 10/11, 64 Bit |
-| `…-macos-universal.zip` | macOS 13 oder neuer, Apple-Chip und Intel |
-| `openprax_…_amd64.deb` | Debian, Ubuntu, Linux Mint (x86_64) |
-| `…-linux-x86_64.AppImage` | Linux x86_64, glibc 2.35 oder neuer |
+| `…-windows-x86_64.msi` | Windows 10/11, 64 Bit |
+| `…-windows-aarch64.msi` | Windows 11 auf ARM |
+| `…-macos-universal.dmg` | macOS 13 oder neuer, Apple-Chip und Intel |
+| `openprax_…_amd64.deb`, `…_arm64.deb` | Debian, Ubuntu, Linux Mint |
+| `…-linux-….AppImage` | Linux, glibc 2.35 oder neuer |
 | `…-linux-x86_64.flatpak` | Linux x86_64 mit Flatpak |
-| `…-linux-x86_64.tar.gz` | Linux x86_64, glibc 2.35 oder neuer |
+| `…-windows-….zip`, `…-linux-….tar.gz` | ohne Installation |
 
-Die Programme sind nicht signiert: Wie man sie trotzdem startet, steht in
-`schnellstart.md` im Archiv. Bekannte Einschränkungen: `bekannte-probleme.md`.
-Prüfsummen: `SHA256SUMS.txt`.
+Die Programme sind nicht signiert: Wie man sie trotzdem startet, steht im
+[Schnellstart](https://github.com/f0ld/openPrax/blob/main/docs/schnellstart.md).
+[Bekannte Einschränkungen](https://github.com/f0ld/openPrax/blob/main/docs/bekannte-probleme.md).
+Prüfsummen: `SHA256SUMS.txt`. Verwendete Bibliotheken (Stückliste im Format
+CycloneDX): `…-sbom.cdx.json`.

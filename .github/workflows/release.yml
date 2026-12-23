@@ -1,44 +1,73 @@
 name: Release
 
-# Pushing a tag like v0.1.0-alpha.1 builds unsigned binaries for Linux,
-# Windows and macOS and attaches them to a DRAFT GitHub release. Nothing is
-# published until a maintainer reviews the draft and clicks "Publish".
-# Started by hand on a branch, it builds the packages without a release.
+# Pushing a tag like v0.1.0-alpha.1 tests and builds unsigned packages for
+# Linux, Windows and macOS and attaches them to a DRAFT GitHub release.
+# Nothing is published until a maintainer reviews the draft and clicks
+# "Publish". Started by hand on a branch, it builds the chosen packages
+# without a release.
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Packages to build
+        type: choice
+        options: [all, linux, windows, macos, flatpak]
+        default: all
+      tests:
+        description: Run the test suite in release mode first
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
+  PLATFORMS: ${{ inputs.platforms || 'all' }}
 
 jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - id: matrix
+        # The oldest supported Ubuntu, so the binary runs on older glibc too.
+        run: |
+          jq -c --arg p "$PLATFORMS" 'map(select($p == "all" or .platform == $p)) | {include: .}' <<'JSON' | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"
+          [
+            {"platform": "linux", "name": "linux-x86_64", "arch": "x86_64", "os": "ubuntu-22.04"},
+            {"platform": "linux", "name": "linux-aarch64", "arch": "aarch64", "os": "ubuntu-22.04-arm"},
+            {"platform": "windows", "name": "windows-x86_64", "arch": "x86_64", "os": "windows-latest"},
+            {"platform": "windows", "name": "windows-aarch64", "arch": "aarch64", "os": "windows-11-arm"},
+            {"platform": "macos", "name": "macos-universal", "arch": "universal", "os": "macos-latest"}
+          ]
+          JSON
+
   build:
     name: Build (${{ matrix.name }})
+    needs: plan
+    if: needs.plan.outputs.matrix != '{"include":[]}'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          # Oldest supported runner, so the binary runs on older glibc too.
-          - name: linux-x86_64
-            os: ubuntu-22.04
-          - name: windows-x86_64
-            os: windows-latest
-          - name: macos-universal
-            os: macos-latest
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          target: ${{ matrix.name == 'macos-universal' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          target: ${{ matrix.platform == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          # The action sets "-D warnings" otherwise, and that would switch
+          # off the static C runtime of .cargo/config.toml.
+          rustflags: ""
       - name: Install system libraries (Slint)
-        if: runner.os == 'Linux'
+        if: matrix.platform == 'linux'
         run: >-
           sudo apt-get update && sudo apt-get install -y pkg-config
           libfontconfig1-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev
@@ -48,84 +77,66 @@ jobs:
       # Bash: Git's Perl lacks modules OpenSSL's Configure needs, the
       # runner's Strawberry Perl has them.
       - name: Test
+        if: github.event_name == 'push' || inputs.tests
         env:
           # Element names for the UI tests; the packages are built without.
           OPENPRAX_UI_TEST: "1"
-        run: cargo test --workspace --release --features openprax-store/vendored-openssl
+          # Optimising every test program across crates took 35 minutes of
+          # linking. The packages are built with the settings in Cargo.toml.
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: cargo test --workspace --release --locked --features openprax-store/vendored-openssl
 
+      - name: Build (Linux)
+        if: matrix.platform == 'linux'
+        run: packaging/build.sh
       - name: Install packaging tools (Linux)
-        if: matrix.name == 'linux-x86_64'
+        if: matrix.platform == 'linux'
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-deb
       - name: Package (Linux)
-        if: matrix.name == 'linux-x86_64'
-        shell: bash
+        if: matrix.platform == 'linux'
+        run: packaging/linux/package.sh "$GITHUB_REF_NAME" dist
+      - name: Try the package (Linux)
+        if: matrix.platform == 'linux'
         run: |
-          cargo build --release -p openprax-ui -p openprax-cli --features openprax-store/vendored-openssl
-          mkdir dist
-          dir="openprax-${GITHUB_REF_NAME}-linux-x86_64"
-          mkdir "$dir"
-          cp target/release/openprax target/release/openprax-cli "$dir/"
-          cp LICENSE README.md CHANGELOG.md docs/schnellstart.md docs/bekannte-probleme.md "$dir/"
-          tar czf "dist/$dir.tar.gz" "$dir"
-          # .deb and AppImage with desktop entry and icon (P3-13).
-          cargo deb -p openprax-ui --no-build -o dist/
-          curl -sSfL -o appimagetool \
-            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
-          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool" | sha256sum -c
-          chmod +x appimagetool
-          APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$PWD/appimagetool" \
-            packaging/linux/appimage.sh "${GITHUB_REF_NAME}" dist
+          sudo apt-get install -y ./dist/*.deb
+          openprax-cli --version
+          test -x /usr/bin/openprax
 
-      - name: Package (Windows)
-        if: matrix.name == 'windows-x86_64'
+      - name: Build (Windows)
+        if: matrix.platform == 'windows'
         shell: pwsh
         run: |
-          cargo build --release -p openprax-ui -p openprax-cli --features openprax-store/vendored-openssl
+          cargo build --release --locked -p openprax-ui -p openprax-cli --features openprax-store/vendored-openssl
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $dir = "openprax-$env:GITHUB_REF_NAME-windows-x86_64"
-          New-Item -ItemType Directory $dir | Out-Null
-          Copy-Item target/release/openprax.exe, target/release/openprax-cli.exe $dir
-          Copy-Item LICENSE, README.md, CHANGELOG.md, docs/schnellstart.md, docs/bekannte-probleme.md $dir
-          New-Item -ItemType Directory dist | Out-Null
-          Compress-Archive -Path $dir -DestinationPath "dist/$dir.zip"
+      - name: Package (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: packaging/windows/package.ps1 -Version $env:GITHUB_REF_NAME -Arch ${{ matrix.arch }} -Out dist
+      - name: Try the package (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: packaging/windows/try.ps1 -Msi (Get-Item dist/*.msi).FullName
 
-      - name: Package (macOS, universal app)
-        if: matrix.name == 'macos-universal'
-        shell: bash
+      - name: Build (macOS, both architectures)
+        if: matrix.platform == 'macos'
         run: |
-          for t in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --release -p openprax-ui -p openprax-cli --target "$t" --features openprax-store/vendored-openssl
-          done
-          version="${GITHUB_REF_NAME#v}"
-          app="openPrax.app"
-          mkdir -p "$app/Contents/MacOS"
-          lipo -create -output "$app/Contents/MacOS/openprax" \
-            target/aarch64-apple-darwin/release/openprax target/x86_64-apple-darwin/release/openprax
-          lipo -create -output openprax-cli \
-            target/aarch64-apple-darwin/release/openprax-cli target/x86_64-apple-darwin/release/openprax-cli
-          cat > "$app/Contents/Info.plist" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>CFBundleName</key><string>openPrax</string>
-            <key>CFBundleDisplayName</key><string>openPrax</string>
-            <key>CFBundleIdentifier</key><string>org.openprax.openPrax</string>
-            <key>CFBundleVersion</key><string>${version}</string>
-            <key>CFBundleShortVersionString</key><string>${version}</string>
-            <key>CFBundleExecutable</key><string>openprax</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>LSMinimumSystemVersion</key><string>13.0</string>
-            <key>NSHighResolutionCapable</key><true/>
-          </dict></plist>
-          PLIST
-          dir="openprax-${GITHUB_REF_NAME}-macos-universal"
-          mkdir "$dir"
-          mv "$app" openprax-cli "$dir/"
-          cp LICENSE README.md CHANGELOG.md docs/schnellstart.md docs/bekannte-probleme.md "$dir/"
-          mkdir dist
-          ditto -c -k --keepParent "$dir" "dist/$dir.zip"
+          packaging/build.sh --target aarch64-apple-darwin
+          packaging/build.sh --target x86_64-apple-darwin
+      - name: Package (macOS)
+        if: matrix.platform == 'macos'
+        run: packaging/macos/dmg.sh "$GITHUB_REF_NAME" dist
+      - name: Try the package (macOS)
+        if: matrix.platform == 'macos'
+        run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/openprax dist/*.dmg
+          codesign --verify --strict --deep /tmp/openprax/openPrax.app
+          /tmp/openprax/openPrax.app/Contents/MacOS/openprax-cli --version
+          lipo -archs /tmp/openprax/openPrax.app/Contents/MacOS/openprax
+          ls -la /tmp/openprax
+          hdiutil detach /tmp/openprax
 
       - uses: actions/upload-artifact@v4
         with:
@@ -136,6 +147,8 @@ jobs:
   # Flatpak bundle from packaging/linux/org.openprax.openPrax.yml (P3-13).
   flatpak:
     name: Build (flatpak-x86_64)
+    needs: plan
+    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'flatpak'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     container:
@@ -161,9 +174,57 @@ jobs:
           path: openprax-${{ github.ref_name }}-linux-x86_64.flatpak
           if-no-files-found: error
 
+  # What is in the programs (P3-17).
+  sbom:
+    name: Bill of materials
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-cyclonedx@0.5.10
+      - run: packaging/sbom.sh "$GITHUB_REF_NAME" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: dist/*
+          if-no-files-found: error
+
+  # Builds the Linux programs a second time on a fresh machine: they must be
+  # identical to the packaged ones (P3-17). A failure does not hold back the
+  # draft, but shows up in the run.
+  reproducible:
+    name: Reproducible (linux-x86_64)
+    needs: build
+    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'linux'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ""
+          cache: false
+      - name: Install system libraries (Slint)
+        run: >-
+          sudo apt-get update && sudo apt-get install -y pkg-config
+          libfontconfig1-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev
+      - run: packaging/build.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x86_64
+          path: packaged
+      - run: |
+          tar xzf packaged/*.tar.gz --strip-components 1 -C packaged
+          sha256sum packaged/openprax packaged/openprax-cli target/release/openprax target/release/openprax-cli
+          cmp packaged/openprax target/release/openprax
+          cmp packaged/openprax-cli target/release/openprax-cli
+
   draft:
     name: Draft release
-    needs: [build, flatpak]
+    needs: [build, flatpak, sbom]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:

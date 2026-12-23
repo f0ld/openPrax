@@ -10,34 +10,40 @@ Die Vorabversionen sind nicht signiert. Das Betriebssystem warnt deshalb
 beim ersten Start; so geht es trotzdem:
 
 **Windows (10/11, 64 Bit)**
-1. ZIP-Datei entpacken (Rechtsklick → „Alle extrahieren“).
-2. `openprax.exe` doppelklicken.
-3. Erscheint „Der Computer wurde durch Windows geschützt“: auf
-   „Weitere Informationen“ klicken, dann „Trotzdem ausführen“.
+1. Die `.msi`-Datei doppelklicken: `…-windows-x86_64.msi` für die meisten
+   Rechner, `…-windows-aarch64.msi` für Windows auf ARM (Snapdragon).
+2. Erscheint „Der Computer wurde durch Windows geschützt“: auf
+   „Weitere Informationen“ klicken, dann „Trotzdem ausführen“. Bei der Frage
+   nach dem unbekannten Herausgeber „Ja“ wählen.
+3. openPrax aus dem Startmenü starten.
+
+Aktualisieren: die neue `.msi`-Datei ebenso ausführen. Praxisdaten bleiben
+dabei und auch beim Deinstallieren erhalten. Ohne Installation geht es mit der
+ZIP-Datei: entpacken und `openprax.exe` starten.
 
 **macOS (ab 13, Apple-Chip und Intel)**
-1. ZIP-Datei doppelklicken; `openPrax.app` in den Ordner „Programme“ ziehen.
-2. Beim ersten Mal **mit Rechtsklick → „Öffnen“** starten und die Nachfrage
-   mit „Öffnen“ bestätigen. (Ein Doppelklick zeigt nur „kann nicht geöffnet
-   werden“.)
-3. Falls macOS weiterhin blockiert: Systemeinstellungen → Datenschutz &
-   Sicherheit → unten „Dennoch öffnen“.
+1. Die `.dmg`-Datei doppelklicken und `openPrax` auf „Programme“ ziehen.
+2. openPrax starten. macOS meldet, dass es das Programm nicht prüfen konnte;
+   die Meldung schließen.
+3. Systemeinstellungen → Datenschutz & Sicherheit → unten „Dennoch öffnen“.
+   Das ist nur beim ersten Mal nötig. (Bis macOS 14 geht auch Rechtsklick →
+   „Öffnen“.)
 
-**Linux (x86_64, glibc ab 2.35, z. B. Ubuntu 22.04, Fedora 36)**
+**Linux (x86_64 oder ARM64, glibc ab 2.35, z. B. Ubuntu 22.04, Fedora 36)**
 
 Drei Wege, alle mit Eintrag im Anwendungsmenü:
 
 - **Debian, Ubuntu, Linux Mint:** die `.deb`-Datei doppelklicken oder
-  `sudo apt install ./openprax_*_amd64.deb`.
+  `sudo apt install ./openprax_*_amd64.deb` (ARM: `_arm64.deb`).
 - **Jede Distribution, ohne Installation:** die `.AppImage`-Datei
   ausführbar machen und starten
   (`chmod +x openprax-*.AppImage && ./openprax-*.AppImage`). Sie liegt
   nicht im Anwendungsmenü, außer man richtet das selbst ein.
-- **Flatpak (z. B. Fedora Silverblue):**
+- **Flatpak (z. B. Fedora Silverblue, nur x86_64):**
   `flatpak install --user openprax-*.flatpak`. Das Programm darf nur auf den
   persönlichen Ordner und auf USB-Laufwerke zugreifen, nicht ins Netz.
 
-Das Archiv `…-linux-x86_64.tar.gz` gibt es weiterhin: entpacken und
+Das Archiv `…-linux-….tar.gz` gibt es weiterhin: entpacken und
 `./openprax` starten.
 
 ## 2. Einrichtung (einmalig)

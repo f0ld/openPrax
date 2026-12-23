@@ -10,3 +10,4 @@
 | [0006](0006-post-quantum-backups-and-chain-anchors.md) | Post-quantum backup keys and chain anchors | Accepted |
 | [0007](0007-reading-access-databases.md) | Reading Access databases of other programs | Accepted |
 | [0008](0008-background-check-and-backups.md) | Background check and automatic backups | Accepted |
+| [0009](0009-installers-and-release-builds.md) | Installers and release builds | Accepted |

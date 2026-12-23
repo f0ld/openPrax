@@ -1,0 +1,45 @@
+// Weekly dependency updates (P3-17, spec 9.3). Works once the Renovate app
+// is installed for this repository; nothing is merged without a review.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: [
+    "config:recommended",
+    ":disableDependencyDashboard",
+    // Actions by commit hash instead of a tag that can be moved.
+    "helpers:pinGitHubActionDigests",
+  ],
+  timezone: "Europe/Berlin",
+  schedule: ["before 7am on monday"],
+  prConcurrentLimit: 3,
+  // A compromised release is usually found within days.
+  minimumReleaseAge: "7 days",
+  // Security fixes do not wait for either.
+  vulnerabilityAlerts: { enabled: true, schedule: ["at any time"], minimumReleaseAge: null },
+  // Versions of transitive crates (Cargo.lock) once a month.
+  lockFileMaintenance: { enabled: true, schedule: ["before 7am on the first day of the month"] },
+  ignorePaths: ["spikes/**"],
+  packageRules: [
+    {
+      description: "Compatible updates in one pull request",
+      matchManagers: ["cargo"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "Rust crates (compatible)",
+    },
+    {
+      description: "Held at 1.18: 1.19 cuts off descenders on Linux, see Cargo.toml. Raise by hand after comparing screenshots.",
+      matchPackageNames: ["slint", "slint-build", "i-slint-backend-testing"],
+      groupName: "Slint",
+      allowedVersions: "<1.19",
+    },
+    {
+      description: "These belong together",
+      matchPackageNames: ["typst", "typst-pdf", "typst-layout", "typst-assets", "comemo"],
+      groupName: "Typst",
+    },
+    {
+      description: "Encryption and storage: always on their own",
+      matchPackageNames: ["rusqlite", "age", "argon2", "chacha20poly1305", "sha2", "getrandom", "zeroize"],
+      groupName: null,
+    },
+  ],
+}

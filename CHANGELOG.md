@@ -43,6 +43,13 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - Patienten lassen sich auch direkt aus einer Access-Datenbank (`.mdb`,
   `.accdb`) übernehmen, nicht nur aus CSV. Die Datei wird nur gelesen; ein
   Kennwort wird abgefragt.
+- Installationsprogramm für Windows (`.msi`) mit Eintrag im Startmenü und
+  Programmsymbol, Datenträgerabbild für macOS (`.dmg`), beides auch zum
+  Aktualisieren. Praxisdaten bleiben beim Aktualisieren und Deinstallieren
+  unberührt.
+- openPrax gibt es auch für Rechner mit ARM-Prozessor (Windows und Linux).
+- Jeder Veröffentlichung liegt eine Stückliste der verwendeten Bibliotheken bei
+  (CycloneDX).
 - `openprax-cli access-struktur` beschreibt den Aufbau der Access-Datenbank
   eines anderen Praxisprogramms, ohne Inhalte auszugeben.
 
@@ -74,6 +81,8 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   in der ICD-Suche.
 
 ### Behoben
+- openPrax startet unter Windows auch auf einem frisch eingerichteten Rechner.
+  Bisher fehlte dort unter Umständen `VCRUNTIME140.dll`.
 - Eine Diagnose nach dem Behandlungsende verlängert jetzt wie jeder andere
   Eintrag die Aufbewahrungsfrist. Vor dem Löschen einer Akte wird die Frist
   außerdem neu berechnet, damit auch ältere Daten geschützt sind.

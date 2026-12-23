@@ -466,7 +466,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 **Installers and release pipeline**
 
-- [ ] **P3-13** Linux packages: AppImage and .deb with desktop entry and icon; Flatpak manifest.
+- [x] **P3-13** Linux packages: AppImage and .deb with desktop entry and icon; Flatpak manifest.
 - [ ] **P3-14** Windows MSI via `cargo-wix` with Start-menu entry and icon.
 - [ ] **P3-15** macOS .dmg with app bundle icon.
 - [ ] **P3-16** Signing in the release workflow: SignPath for Windows, codesign + notarization for macOS, minisign signatures for all artifacts; publish the public key in `SECURITY.md`.

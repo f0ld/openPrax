@@ -22,5 +22,8 @@ clap.workspace = true
 hex.workspace = true
 rpassword.workspace = true
 
+[build-dependencies]
+winresource.workspace = true
+
 [lints]
 workspace = true

@@ -53,6 +53,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T22 | T | Template injection through record text | Typst gets the data as JSON, never as source; the Typst world serves no files but that JSON; no packages, no system fonts | Done |
 | T23 | T/D | Crafted or damaged Access file in the import | Reader in safe Rust, panics caught, opened read-only; only tables are read; fuzz target (ADR-007); every row is checked before anything is saved | Done for master data |
 | T15 | S | Forged update | Updates opt-in and minisign-verified | Phase 3 |
+| T24 | T | A dependency or build tool is replaced by a harmful one | `Cargo.lock`, `cargo deny` and `cargo audit`; updates wait seven days (Renovate); downloaded build tools checked by hash; second build on a fresh machine must be identical (Linux); bill of materials per release (ADR-009) | Partly: actions pinned by Renovate, signing open (P3-16) |
 
 ## Open points
 

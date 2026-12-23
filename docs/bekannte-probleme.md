@@ -69,7 +69,10 @@
 
 - **Linux:** `.deb`, AppImage und das Archiv benötigen glibc 2.35 oder
   neuer. Das AppImage legt keinen Eintrag im Anwendungsmenü an.
-- **macOS:** noch ohne eigenes Programmsymbol.
+- **ARM64 (Windows, Linux):** automatisch gebaut und getestet, aber noch nicht
+  auf einem echten Praxisrechner ausprobiert.
+- **Windows:** Das Installationsprogramm unterscheidet Vorabversionen nicht
+  nach ihrer Reihenfolge; es ersetzt auch eine neuere durch eine ältere.
 - **Leistung** ist auf dem Entwicklungsrechner gemessen (alle Zielwerte
   deutlich unterschritten, siehe `docs/performance.md`), auf dem
   Referenz-Laptop noch nicht.
