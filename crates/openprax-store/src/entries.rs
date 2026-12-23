@@ -85,13 +85,16 @@ fn checked_body(body: &str) -> Result<String, StoreError> {
     Ok(b.to_owned())
 }
 
-fn insert_entry(
+/// Adds an entry with its first version. Diagnoses belong to a Diagnose entry;
+/// `body` is then their text.
+pub(crate) fn insert_entry(
     tx: &Transaction<'_>,
     actor: UserId,
     patient: PatientId,
     kind: EntryKind,
     created_at: &str,
     body: &str,
+    diagnoses: &[Diagnosis],
 ) -> Result<EntryId, StoreError> {
     let id = EntryId::new();
     let n = tx.execute(
@@ -109,7 +112,7 @@ fn insert_entry(
         return Err(StoreError::Invalid("Patient nicht gefunden".into()));
     }
     audit::record_row(tx, Some(actor), "entry", &id.to_string(), Op::Insert)?;
-    insert_version(tx, actor, id, 1, body, "")?;
+    insert_version(tx, actor, id, 1, body, "", diagnoses)?;
     tx.execute(
         "UPDATE patient_current SET last_contact = max(last_contact, ?1) WHERE patient_id = ?2",
         params![created_at, patient.to_string()],
@@ -124,12 +127,15 @@ fn insert_version(
     version: u32,
     body: &str,
     reason: &str,
+    diagnoses: &[Diagnosis],
 ) -> Result<(), StoreError> {
     tx.execute(
         "INSERT INTO entry_version (entry_id, version, body, structured_json, valid_from, author_id, reason) \
          VALUES (?1, ?2, ?3, '{}', ?4, ?5, ?6)",
         params![id.to_string(), version, body, now(), actor.to_string(), reason],
     )?;
+    // Diagnoses first, so the audit snapshot of the version covers them.
+    insert_diagnoses(tx, id, version, diagnoses)?;
     audit::record_row(
         tx,
         Some(actor),
@@ -163,7 +169,7 @@ impl Store {
         let body = checked_body(body)?;
         let at = created_at.map_or_else(now, |t| t.to_string());
         let id = self.write(Some(actor), |tx| {
-            insert_entry(tx, actor, patient, kind, &at, &body)
+            insert_entry(tx, actor, patient, kind, &at, &body, &[])
         })?;
         Ok(self.entry(id)?.expect("just created"))
     }
@@ -187,6 +193,7 @@ impl Store {
                     e.kind,
                     &e.created_at.to_string(),
                     body,
+                    &[],
                 )?;
             }
             Ok(entries.len())
@@ -210,7 +217,7 @@ impl Store {
             return Ok(current);
         }
         self.write(Some(actor), |tx| {
-            insert_version(tx, actor, id, current.version + 1, &body, reason.trim())
+            insert_version(tx, actor, id, current.version + 1, &body, reason.trim(), &[])
         })?;
         Ok(self.entry(id)?.expect("exists"))
     }
@@ -399,30 +406,7 @@ impl Store {
         let body = render_all(items);
         let at = now();
         let id = self.write(Some(actor), |tx| {
-            let id = EntryId::new();
-            let n = tx.execute(
-                "INSERT INTO entry (id, patient_id, case_id, kind, created_at, author_id) \
-                 SELECT ?1, ?2, NULL, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM patient WHERE id = ?2)",
-                params![id.to_string(), patient.to_string(), EntryKind::Diagnose.code(), at, actor.to_string()],
-            )?;
-            if n == 0 {
-                return Err(StoreError::Invalid("Patient nicht gefunden".into()));
-            }
-            audit::record_row(tx, Some(actor), "entry", &id.to_string(), Op::Insert)?;
-            tx.execute(
-                "INSERT INTO entry_version (entry_id, version, body, structured_json, valid_from, author_id, reason) \
-                 VALUES (?1, 1, ?2, '{}', ?3, ?4, '')",
-                params![id.to_string(), body, now(), actor.to_string()],
-            )?;
-            // Diagnoses first, so the audit snapshot of the version covers them.
-            insert_diagnoses(tx, id, 1, items)?;
-            audit::record_row(tx, Some(actor), "entry_version", &format!("{id}:1"), Op::Insert)?;
-            crate::fulltext::index_entry(tx, id, &body)?;
-            tx.execute(
-                "UPDATE patient_current SET last_contact = max(last_contact, ?1) WHERE patient_id = ?2",
-                params![at, patient.to_string()],
-            )?;
-            Ok(id)
+            insert_entry(tx, actor, patient, EntryKind::Diagnose, &at, &body, items)
         })?;
         Ok(self.entry(id)?.expect("just created"))
     }

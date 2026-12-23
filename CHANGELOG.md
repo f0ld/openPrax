@@ -47,6 +47,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   Strg+N, im Schnelleintrag beim Öffnen der Karteikarte, im Korrekturtext und
   in der ICD-Suche.
 
+### Behoben
+- Eine Diagnose nach dem Behandlungsende verlängert jetzt wie jeder andere
+  Eintrag die Aufbewahrungsfrist. Vor dem Löschen einer Akte wird die Frist
+  außerdem neu berechnet, damit auch ältere Daten geschützt sind.
+
 ## [0.1.0-alpha.1] – 2026-11-06
 
 Erste Vorabversion (nur Testdaten). Schnellstart: `docs/schnellstart.md`,

@@ -196,6 +196,11 @@ impl Store {
         id: PatientId,
         today: Date,
     ) -> Result<PurgeReport, StoreError> {
+        // Deleting is final: decide on the record as it is now, not on a
+        // deadline computed earlier.
+        self.write(Some(actor), |tx| {
+            crate::retention::refresh(tx, Some(actor), id)
+        })?;
         let info = self
             .retention(id)?
             .ok_or_else(|| StoreError::Invalid("Patient nicht gefunden".into()))?;

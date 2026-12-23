@@ -115,6 +115,47 @@ fn req_doc_3_later_documentation_extends_retention() {
     assert!(fx.store.verify_chain(None).unwrap().is_ok());
 }
 
+/// Diagnoses are saved on another path than other entries and once did not
+/// move the deadline: the record would have become deletable too early.
+#[test]
+fn req_doc_3_a_later_diagnosis_extends_retention() {
+    let mut fx = setup();
+    let p = fx
+        .store
+        .create_patient(fx.user, &MasterData::new("Muster", "Max", date(1970, 1, 1)))
+        .unwrap();
+    fx.store
+        .set_treatment_end(fx.user, p.id, Some(date(2012, 5, 31)))
+        .unwrap();
+    let diagnosis = openprax_domain::diagnosis::Diagnosis {
+        icd_code: None,
+        icd_version: None,
+        text: "Kreuzschmerz".into(),
+        certainty: openprax_domain::diagnosis::Certainty::default(),
+        laterality: openprax_domain::diagnosis::Laterality::default(),
+    };
+    fx.store
+        .add_diagnoses(fx.user, p.id, &[diagnosis])
+        .unwrap();
+    let ten_years = today().checked_add(jiff::Span::new().years(10)).unwrap();
+    let r = fx.store.retention(p.id).unwrap().unwrap();
+    assert_eq!(r.retain_until, Some(ten_years));
+    assert!(fx.store.verify_chain(None).unwrap().is_ok());
+
+    // A record saved before the fix still holds the old, too early deadline.
+    // Deleting works out the deadline again and refuses.
+    fx.store
+        .write(Some(fx.user), |tx| {
+            tx.execute("UPDATE retention SET retain_until = '2022-05-31'", [])?;
+            Ok(())
+        })
+        .unwrap();
+    assert!(fx.store.purge_patient(fx.user, p.id, today()).is_err());
+    assert!(fx.store.patient(p.id).unwrap().is_some());
+    let r = fx.store.retention(p.id).unwrap().unwrap();
+    assert_eq!(r.retain_until, Some(ten_years));
+}
+
 #[test]
 fn review_lists_only_records_past_their_deadline() {
     let mut fx = setup();
