@@ -177,6 +177,19 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "SELECT json_array(patient_id, treatment_end, retain_until, blocked, blocked_reason, deleted_at) \
          FROM retention WHERE patient_id = ?1",
     ),
+    (
+        "import_run",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, source, file_sha256, imported_at, author_id) FROM import_run WHERE id = ?1",
+    ),
+    (
+        "import_origin",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, run_id, source, target, source_key, patient_id, target_id, documented_at) \
+         FROM import_origin WHERE id = ?1",
+    ),
 ];
 
 fn snapshot_spec(
@@ -185,11 +198,25 @@ fn snapshot_spec(
     SNAPSHOTS.iter().find(|(t, ..)| *t == table)
 }
 
-/// The canonical snapshot of a row, or `None` if the row does not exist.
+/// Backups of earlier versions are checked as they are, without the tables
+/// added since.
+fn table_exists(conn: &Connection, table: &str) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?1)",
+        [table],
+        |r| r.get(0),
+    )?)
+}
+
+/// The canonical snapshot of a row, or `None` if the row does not exist. A
+/// table that is not there has no rows, so events about them stand out.
 fn snapshot(conn: &Connection, table: &str, row_id: &str) -> Result<Option<String>, StoreError> {
     let (_, _, _, query) = snapshot_spec(table)
         .ok_or_else(|| StoreError::Invalid(format!("Tabelle {table} wird nicht protokolliert")))?;
-    Ok(conn.query_row(query, [row_id], |r| r.get(0)).optional()?)
+    match conn.query_row(query, [row_id], |r| r.get(0)).optional() {
+        Err(_) if !table_exists(conn, table)? => Ok(None),
+        found => Ok(found?),
+    }
 }
 
 fn sha256(data: &[u8]) -> Hash {
@@ -548,6 +575,9 @@ fn check_unaudited_rows(
     problems: &mut Vec<Problem>,
 ) -> Result<(), StoreError> {
     for (table, pk, ..) in SNAPSHOTS {
+        if !table_exists(conn, table)? {
+            continue;
+        }
         let audited: HashSet<&str> = latest
             .keys()
             .filter(|(t, _)| t == table)

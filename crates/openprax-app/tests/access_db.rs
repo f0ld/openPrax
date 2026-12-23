@@ -54,7 +54,10 @@ fn reads_tables_of_both_formats() {
         assert_eq!(long.len(), "Lange Anamnese. ".len() * 900 - 1);
 
         let d = db.read_table("Dokumente").unwrap();
-        assert_eq!(d.rows[2][3], Cell::Bytes(b"%PDF-1.4 synthetisch 2".to_vec()));
+        assert_eq!(
+            d.rows[2][3],
+            Cell::Bytes(b"%PDF-1.4 synthetisch 2".to_vec())
+        );
         assert!(db.read_table("Leer").unwrap().rows.is_empty());
         assert_eq!(
             db.read_table("Rechnungen"),
@@ -182,7 +185,8 @@ fn password_of_old_files_is_respected() {
     if let Some(dir) = std::env::var_os("OPENPRAX_WRITE_LOCKED_MDB") {
         std::fs::write(dir, &locked).unwrap();
     }
-    let open = |p: Option<&str>| AccessDb::from_bytes(locked.clone(), p).map(|db| db.tables().len());
+    let open =
+        |p: Option<&str>| AccessDb::from_bytes(locked.clone(), p).map(|db| db.tables().len());
     assert_eq!(open(None), Err(AccessError::PasswordRequired));
     assert_eq!(open(Some("")), Err(AccessError::PasswordRequired));
     assert_eq!(open(Some("übung-1")), Err(AccessError::WrongPassword));

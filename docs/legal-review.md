@@ -25,6 +25,6 @@ Confidence: **high** = clear wording or settled view; **medium** = defensible, o
 | L-17 | VAT and e-invoicing | § 4 Nr. 14 UStG exemption; B2C and exempt services need no e-invoice. | medium–high | Phase 4. |
 | L-18 | Liability | Free software: liability for intent and gross negligence only (§ 521 BGB). EU Product Liability Directive 2024/2853 and CRA exempt FOSS outside a commercial activity; donations are fine, paid support is not. | medium | No paid support or sales until clarified; consider a non-profit association before the real-data pilot. |
 | L-19 | Trademark „openPrax“ vs. „4prax“ | Likelihood of confusion probably low („prax“ is descriptive). | low | Professional clearance before branding. |
-| L-20 | SoliPrax import | Reading the practice's own data files is fine; no decompiling; check the licence terms of the installation used (GeschGehG § 3); analyse only test patients. | medium | Constraints for P3-04 and P3-20/21. |
+| L-20 | SoliPrax import | Reading the practice's own data files is fine; no decompiling; check the licence terms of the installation used (GeschGehG § 3); analyse only test patients, or pass on only a structure report without contents; never work around a password. | medium | Constraints for P3-04 and P3-20/21. |
 | L-21 | Are templates legal services? | No (BGH I ZR 113/20 „Smartlaw“). | high | Every template carries „Muster – keine Rechtsberatung“. |
 | L-22 | Verfahrensdokumentation | GoBD Rz. 151 ff.; openPrax supplies the technical system part. | high | Template (P3-24). |

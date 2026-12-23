@@ -21,6 +21,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - Linux-Pakete: `.deb` für Debian und Ubuntu, AppImage und Flatpak, mit
   Eintrag im Anwendungsmenü. openPrax hat ein eigenes Programmsymbol, auch
   in der Taskleiste.
+- Patienten lassen sich auch direkt aus einer Access-Datenbank (`.mdb`,
+  `.accdb`) übernehmen, nicht nur aus CSV. Die Datei wird nur gelesen; ein
+  Kennwort wird abgefragt.
+- `openprax-cli access-struktur` beschreibt den Aufbau der Access-Datenbank
+  eines anderen Praxisprogramms, ohne Inhalte auszugeben.
 
 ### Sicherheit
 - openPrax sperrt sich, bevor der Rechner in den Ruhezustand geht (Linux,

@@ -123,7 +123,7 @@ fn candidate_from_row(r: &Row<'_>) -> rusqlite::Result<Candidate> {
 }
 
 /// Validates and normalizes master data.
-fn checked(data: &MasterData) -> Result<MasterData, StoreError> {
+pub(crate) fn checked(data: &MasterData) -> Result<MasterData, StoreError> {
     let data = data.clone().normalized();
     let today = jiff::Zoned::now().date();
     data.validate(today).map_err(StoreError::Validation)?;
@@ -206,7 +206,7 @@ fn index_patient(
     Ok(())
 }
 
-fn create_in_tx(
+pub(crate) fn create_in_tx(
     tx: &Transaction<'_>,
     actor: UserId,
     d: &MasterData,

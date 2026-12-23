@@ -25,7 +25,7 @@ pub fn action_label(action: &str) -> String {
         "export_art15" => "Datenauskunft exportiert (Art. 15 DSGVO)",
         "fulltext_search" => "Volltextsuche",
         "csv_import" => {
-            return format!("Patienten importiert (CSV): {}", detail.unwrap_or_default());
+            return format!("Patienten importiert: {}", detail.unwrap_or_default());
         }
         "retention_review" => "Aufbewahrungsfristen geprüft",
         VIEW_ACTION => "Zugriffsprotokoll angesehen",

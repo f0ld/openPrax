@@ -8,7 +8,8 @@ use std::rc::Rc;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use openprax_app::{
-    AppError, Attachment, FulltextHit, PatientHit, PatientRecord, Session, TimelineEntry, preview,
+    AppError, Attachment, FulltextHit, PatientHit, PatientRecord, Session, TimelineEntry,
+    entry_note, preview,
 };
 use openprax_domain::Permission;
 use openprax_domain::patient::{InsuranceKind, MasterData, Sex};
@@ -93,18 +94,7 @@ fn entry_row(e: &TimelineEntry) -> EntryRow {
         date: local(&e.created_at, "%d.%m.%Y %H:%M").into(),
         author: e.author_name.clone().into(),
         body: e.body.clone().into(),
-        changed: e
-            .changed_at
-            .as_deref()
-            .map(|c| {
-                format!(
-                    "geändert am {} (Version {})",
-                    local(c, "%d.%m.%Y %H:%M"),
-                    e.version
-                )
-            })
-            .unwrap_or_default()
-            .into(),
+        note: entry_note(e).into(),
     }
 }
 

@@ -73,6 +73,34 @@
         "created_at": {
           "type": "string",
           "description": "RFC 3339 timestamp, UTC (e.g. 2026-11-06T10:14:03.123Z)."
+        },
+        "imported": {
+          "type": "array",
+          "description": "The patient's records in other programs that were taken over. Missing if there are none.",
+          "items": {
+            "type": "object",
+            "description": "One such record.",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "source_key",
+              "imported_at"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "Name of the other program."
+              },
+              "source_key": {
+                "type": "string",
+                "description": "Key of the record in that program."
+              },
+              "imported_at": {
+                "type": "string",
+                "description": "RFC 3339 timestamp, UTC (e.g. 2026-11-06T10:14:03.123Z)."
+              }
+            }
+          }
         }
       }
     },
@@ -395,6 +423,30 @@
                 }
               }
             }
+          },
+          "imported": {
+            "type": "object",
+            "description": "Only for entries taken over from another program: created_at is the date given there, the first version's valid_from the time of the import.",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "source_key",
+              "imported_at"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "Name of the other program."
+              },
+              "source_key": {
+                "type": "string",
+                "description": "Key of the record in that program."
+              },
+              "imported_at": {
+                "type": "string",
+                "description": "RFC 3339 timestamp, UTC (e.g. 2026-11-06T10:14:03.123Z)."
+              }
+            }
           }
         }
       }
@@ -445,6 +497,30 @@
           "file": {
             "type": "string",
             "description": "Path of the file inside the export ZIP, e.g. anhaenge/01-Laborbefund.pdf."
+          },
+          "imported": {
+            "type": "object",
+            "description": "Only for files taken over from another program.",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "source_key",
+              "imported_at"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "Name of the other program."
+              },
+              "source_key": {
+                "type": "string",
+                "description": "Key of the record in that program."
+              },
+              "imported_at": {
+                "type": "string",
+                "description": "RFC 3339 timestamp, UTC (e.g. 2026-11-06T10:14:03.123Z)."
+              }
+            }
           }
         }
       }

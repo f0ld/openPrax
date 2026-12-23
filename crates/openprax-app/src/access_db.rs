@@ -129,9 +129,7 @@ impl Cell {
             Self::Decimal(s) => s.replace('.', ","),
             Self::Float(n) => n.to_string().replace('.', ","),
             Self::Text(s) => s.trim().to_owned(),
-            Self::DateTime(t) if t.time() == Time::midnight() => {
-                t.strftime("%d.%m.%Y").to_string()
-            }
+            Self::DateTime(t) if t.time() == Time::midnight() => t.strftime("%d.%m.%Y").to_string(),
             Self::DateTime(t) => t.strftime("%d.%m.%Y %H:%M").to_string(),
         }
     }
@@ -269,6 +267,14 @@ impl AccessDb {
         Ok(read_table_def(&mut self.reader, &name, page)?)
     }
 
+    /// The column names of a table.
+    pub fn columns(&mut self, name: &str) -> Result<Vec<String>, AccessError> {
+        guarded(|| {
+            let def = self.definition(name)?;
+            Ok(def.columns.into_iter().map(|c| c.name).collect())
+        })
+    }
+
     /// Calls `f` with every row, one at a time; returns the number of rows
     /// that could not be decoded.
     fn each_row(
@@ -376,9 +382,9 @@ impl AccessDb {
             .iter()
             .map(|c| {
                 let single = |kind: fn(&jetdb::IndexDef) -> bool| {
-                    def.indexes
-                        .iter()
-                        .any(|i| kind(i) && i.columns.len() == 1 && i.columns[0].col_num == c.col_num)
+                    def.indexes.iter().any(|i| {
+                        kind(i) && i.columns.len() == 1 && i.columns[0].col_num == c.col_num
+                    })
                 };
                 ColumnInfo {
                     name: c.name.clone(),
@@ -829,7 +835,11 @@ impl fmt::Display for Structure {
         if !self.guesses.is_empty() {
             writeln!(f, "\n## Vermutete Beziehungen (aus den Werten)\n")?;
             for g in &self.guesses {
-                let how = if g.likely { "wahrscheinlich" } else { "möglich" };
+                let how = if g.likely {
+                    "wahrscheinlich"
+                } else {
+                    "möglich"
+                };
                 write!(f, "- {} → {} ({how}", g.from, g.to)?;
                 if g.orphans > 0 {
                     write!(f, ", {} Werte ohne Gegenstück", g.orphans)?;

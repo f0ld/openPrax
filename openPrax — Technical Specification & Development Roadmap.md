@@ -447,7 +447,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 - [x] **P3-01** Legal-review list (carries over P0-09): `docs/legal-review.md` with every *Legal review* item of section 3 and 12.1 and the questions for lawyer, tax advisor and data-protection officer. Send it out; the documentation-module items (3.1–3.3, REQ-CAT-1) must be answered before v0.2.
 - [ ] **P3-02** Practitioner contacts (carries over P0-10): interview 3 Heilpraktiker, find one to use v0.1 with synthetic patients for a week (v0.1 gate), and line up 3–5 for the P3-27 usability test.
 - [ ] **P3-03** Signing accounts: apply to SignPath Foundation (Windows) and the Apple Developer Program; generate the minisign key pair and store all secrets as GitHub Actions secrets.
-- [ ] **P3-04** SoliPrax data spike: get a trial installation and a user's permission for a sample, document the export and file formats in `docs/import/soliprax.md`, and answer the open question in 12.1.
+- [ ] **P3-04** SoliPrax data spike: get a trial installation and a user's permission for a sample, document the export and file formats in `docs/import/soliprax.md`, and answer the open question in 12.1. Prepared: steps and rules in `docs/import/soliprax.md`, reader and structure report (ADR-007).
 
 **Close alpha gaps** (`docs/bekannte-probleme.md`)
 
@@ -472,8 +472,8 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 **SoliPrax import** (needs P3-04)
 
-- [ ] **P3-20** SoliPrax patient master data importer: parser for the formats found in P3-04, reusing the P2-23 column-mapping dialog; dry-run report; fuzz target.
-- [ ] **P3-21** SoliPrax record import: entries and diagnoses keep their original dates, are marked „importiert“ and are authored by the importing user (REQ-DOC-1/2 tests); attachments where the format allows.
+- [ ] **P3-20** SoliPrax patient master data importer: parser for the formats found in P3-04, reusing the P2-23 column-mapping dialog; dry-run report; fuzz target. Prepared: the import dialog reads Access files; the mapping of SoliPrax codes is missing.
+- [ ] **P3-21** SoliPrax record import: entries and diagnoses keep their original dates, are marked „importiert“ and are authored by the importing user (REQ-DOC-1/2 tests); attachments where the format allows. Prepared: storage with origin and original dates (schema v9), RTF to text; the mapping, the check run and the dialog are missing.
 
 **Compliance templates** (REQ-DS-5, REQ-GOBD-5)
 
@@ -490,6 +490,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 - [ ] **P3-31** Verify database and audit chain after every start in the background (about 13 s on the reference dataset, so not before the first screen); show findings on the start page and log the result.
 - [ ] **P3-32** Automatic backup when the app closes and daily (spec 9.2), with a visible warning when the target is missing or the last backup is too old.
+- [ ] **P3-33** Delete the access log of a record together with the record, or keep it for a set time without a link to the person (legal review L-11; needs the answer of the data-protection officer).
 
 **Gate**
 

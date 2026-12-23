@@ -26,6 +26,8 @@ pub struct TimelineEntry {
     pub body: String,
     /// Time of the newest version, if the entry was corrected.
     pub changed_at: Option<String>,
+    /// The program the entry was taken over from (P3-21).
+    pub imported_from: Option<String>,
 }
 
 /// One version of an entry (history view, spec 7.1 screen 7).
@@ -53,11 +55,12 @@ fn conv_err(e: impl std::error::Error + Send + Sync + 'static) -> rusqlite::Erro
 }
 
 const TIMELINE_SELECT: &str = "SELECT e.id, e.kind, e.created_at, e.author_id, u.display_name, \
-    v.version, v.body, v.valid_from \
+    v.version, v.body, v.valid_from, o.source \
     FROM entry e \
     JOIN entry_version v ON v.entry_id = e.id \
      AND v.version = (SELECT max(version) FROM entry_version WHERE entry_id = e.id) \
-    JOIN user u ON u.id = e.author_id";
+    JOIN user u ON u.id = e.author_id \
+    LEFT JOIN import_origin o ON o.target_id = e.id AND o.target = 'entry'";
 
 fn timeline_from_row(r: &Row<'_>) -> rusqlite::Result<TimelineEntry> {
     let id: String = r.get(0)?;
@@ -74,10 +77,11 @@ fn timeline_from_row(r: &Row<'_>) -> rusqlite::Result<TimelineEntry> {
         version,
         body: r.get(6)?,
         changed_at: if version > 1 { Some(r.get(7)?) } else { None },
+        imported_from: r.get(8)?,
     })
 }
 
-fn checked_body(body: &str) -> Result<String, StoreError> {
+pub(crate) fn checked_body(body: &str) -> Result<String, StoreError> {
     let b = body.trim();
     if b.is_empty() {
         return Err(StoreError::Invalid("Der Eintrag ist leer.".into()));
@@ -217,7 +221,15 @@ impl Store {
             return Ok(current);
         }
         self.write(Some(actor), |tx| {
-            insert_version(tx, actor, id, current.version + 1, &body, reason.trim(), &[])
+            insert_version(
+                tx,
+                actor,
+                id,
+                current.version + 1,
+                &body,
+                reason.trim(),
+                &[],
+            )
         })?;
         Ok(self.entry(id)?.expect("exists"))
     }

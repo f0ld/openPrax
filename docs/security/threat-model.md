@@ -51,6 +51,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T20 | I | Exported PDFs leave the encryption | Export only after a confirmation that names the consequence; logged; file name has the patient number, not the name; never overwrites | Done |
 | T21 | I | Printable recovery sheet left on disk | Written to a private temp file (0600), deleted when the key is confirmed, on lock and on exit | Done; a viewer that still holds the file open (Windows) can keep it |
 | T22 | T | Template injection through record text | Typst gets the data as JSON, never as source; the Typst world serves no files but that JSON; no packages, no system fonts | Done |
+| T23 | T/D | Crafted or damaged Access file in the import | Reader in safe Rust, panics caught, opened read-only; only tables are read; fuzz target (ADR-007); every row is checked before anything is saved | Done for master data |
 | T15 | S | Forged update | Updates opt-in and minisign-verified | Phase 3 |
 
 ## Open points

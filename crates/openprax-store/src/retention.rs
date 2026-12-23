@@ -3,7 +3,9 @@
 //! `retain_until` runs from the later of the Behandlungsende and the last
 //! change to the record (a note or attachment added after the end extends
 //! it), using the `retention_rule` valid on that day. It is recomputed on
-//! every such change, so it can never fall behind the record.
+//! every such change, so it can never fall behind the record. What was taken
+//! over from another program (P3-21) counts from its date there, not from the
+//! day of the import; without such a date, from the import.
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -146,9 +148,14 @@ pub(crate) fn refresh(
         Some(end) => {
             let last_change: Option<String> = tx.query_row(
                 "SELECT max(at) FROM ( \
-                   SELECT v.valid_from AS at FROM entry e JOIN entry_version v ON v.entry_id = e.id \
+                   SELECT iif(v.version = 1 AND o.documented_at <> '', o.documented_at, v.valid_from) AS at \
+                   FROM entry e JOIN entry_version v ON v.entry_id = e.id \
+                   LEFT JOIN import_origin o ON o.target_id = e.id AND o.target = 'entry' \
                    WHERE e.patient_id = ?1 \
-                   UNION ALL SELECT imported_at FROM attachment WHERE patient_id = ?1)",
+                   UNION ALL SELECT iif(o.documented_at <> '', o.documented_at, a.imported_at) \
+                   FROM attachment a \
+                   LEFT JOIN import_origin o ON o.target_id = a.id AND o.target = 'attachment' \
+                   WHERE a.patient_id = ?1)",
                 [id.to_string()],
                 |r| r.get(0),
             )?;

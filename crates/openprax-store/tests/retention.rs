@@ -134,9 +134,7 @@ fn req_doc_3_a_later_diagnosis_extends_retention() {
         certainty: openprax_domain::diagnosis::Certainty::default(),
         laterality: openprax_domain::diagnosis::Laterality::default(),
     };
-    fx.store
-        .add_diagnoses(fx.user, p.id, &[diagnosis])
-        .unwrap();
+    fx.store.add_diagnoses(fx.user, p.id, &[diagnosis]).unwrap();
     let ten_years = today().checked_add(jiff::Span::new().years(10)).unwrap();
     let r = fx.store.retention(p.id).unwrap().unwrap();
     assert_eq!(r.retain_until, Some(ten_years));

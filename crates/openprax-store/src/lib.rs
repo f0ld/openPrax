@@ -16,6 +16,7 @@ mod error;
 pub mod export;
 pub mod fulltext;
 pub mod icd;
+pub mod import;
 pub mod keyslots;
 mod migrate;
 pub mod patient_files;

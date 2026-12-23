@@ -3,7 +3,7 @@
 //! optionally to an entry. Rows are append-only.
 
 use openprax_domain::{EntryId, PatientId, UserId};
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, Row, Transaction, params};
 
 use crate::attachments::ContentHash;
 use crate::audit::{self, Op};
@@ -22,6 +22,15 @@ pub struct Attachment {
     pub sha256: ContentHash,
     pub size: u64,
     pub imported_at: String,
+}
+
+/// A file to attach.
+#[derive(Debug, Clone, Copy)]
+pub struct NewAttachment<'a> {
+    pub patient: PatientId,
+    pub entry: Option<EntryId>,
+    pub filename: &'a str,
+    pub data: &'a [u8],
 }
 
 /// Content type from the file's first bytes, falling back to the extension.
@@ -96,6 +105,28 @@ impl Store {
         filename: &str,
         data: &[u8],
     ) -> Result<Attachment, StoreError> {
+        let file = NewAttachment {
+            patient,
+            entry,
+            filename,
+            data,
+        };
+        self.store_attachment(actor, &file, |_, _| Ok(()))
+    }
+
+    /// Stores a file; `also` runs in the same transaction with the new ID.
+    pub(crate) fn store_attachment(
+        &mut self,
+        actor: UserId,
+        file: &NewAttachment<'_>,
+        also: impl FnOnce(&Transaction<'_>, &str) -> Result<(), StoreError>,
+    ) -> Result<Attachment, StoreError> {
+        let NewAttachment {
+            patient,
+            entry,
+            filename,
+            data,
+        } = *file;
         if data.is_empty() {
             return Err(StoreError::Invalid("Die Datei ist leer.".into()));
         }
@@ -122,6 +153,7 @@ impl Store {
                 ],
             )?;
             audit::record_row(tx, Some(actor), "attachment", &id, Op::Insert)?;
+            also(tx, &id)?;
             crate::retention::refresh(tx, Some(actor), patient)
         })?;
         Ok(self.attachment(&id)?.expect("just inserted"))

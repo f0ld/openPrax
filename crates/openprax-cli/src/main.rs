@@ -216,8 +216,10 @@ fn access_structure(path: &Path, codes: &[String], tables: &[String]) -> Result<
                 writeln!(out, "| {} |", t.columns.join(" | "))?;
                 writeln!(out, "|{}", " --- |".repeat(t.columns.len()))?;
                 for row in &t.rows {
-                    let cells: Vec<String> =
-                        row.iter().map(|c| c.to_text().replace('|', "\\|")).collect();
+                    let cells: Vec<String> = row
+                        .iter()
+                        .map(|c| c.to_text().replace('|', "\\|"))
+                        .collect();
                     writeln!(out, "| {} |", cells.join(" | "))?;
                 }
             }

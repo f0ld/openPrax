@@ -19,7 +19,8 @@ export struct EntryRow {
     date: string,
     author: string,
     body: string,
-    changed: string,
+    // "importiert aus …", "geändert am …"
+    note: string,
 }
 
 export struct HistoryRow {
@@ -452,7 +453,7 @@ export component CardPage inherits FocusScope {
                         // Selecting an entry opens it for correction.
                         enabled: Patients.clinical-allowed && root.can-correct;
                         accessible-role: list-item;
-                        accessible-label: e.date + ", " + e.kind + ": " + e.body;
+                        accessible-label: e.date + ", " + e.kind + ": " + e.body + (e.note != "" ? " (" + e.note + ")" : "");
                         activated => { Patients.select-entry(i); }
                         Rectangle {
                             border-radius: 4px;
@@ -470,7 +471,7 @@ export component CardPage inherits FocusScope {
                                 Text { text: e.author; color: Palette.foreground.with-alpha(0.7); horizontal-stretch: 1; overflow: elide; }
                             }
                             Text { text: e.body; wrap: word-wrap; }
-                            if e.changed != "": Hint { text: e.changed; font-size: 0.85rem; }
+                            if e.note != "": Hint { text: e.note; font-size: 0.85rem; }
                         }
                     }
                 }

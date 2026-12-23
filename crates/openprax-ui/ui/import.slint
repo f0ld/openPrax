@@ -16,12 +16,18 @@ export struct ImportPreviewRow {
     kind: int,
 }
 
-/// CSV import of patient master data (P2-23); Rust reads and writes this.
+/// Import of patient master data from CSV (P2-23) and Access files (P3-20);
+/// Rust reads and writes this.
 export global Import {
     in-out property <bool> can-import;
     in-out property <string> path;
     in-out property <string> file-info;
     in-out property <string> error;
+    // Access files: password, and which table holds the patients.
+    in-out property <bool> needs-password;
+    in-out property <string> password;
+    in-out property <[string]> tables;
+    in-out property <int> table;
     in-out property <[ImportColumn]> columns;
     in-out property <[string]> target-labels;
     in-out property <[ImportPreviewRow]> rows;
@@ -31,6 +37,7 @@ export global Import {
     in-out property <string> done;
     callback open-page();
     callback load();
+    callback select-table(int);
     callback set-target(int, int);
     callback run();
 }
@@ -40,10 +47,10 @@ export component ImportSettings inherits GroupBox {
     title: "Patienten importieren";
     VerticalLayout {
         spacing: 8px;
-        Hint { text: "Stammdaten aus einer CSV-Datei übernehmen, z. B. aus dem Export eines anderen Praxisprogramms oder einer Tabellenkalkulation."; }
+        Hint { text: "Stammdaten aus einer CSV-Datei (Export eines anderen Praxisprogramms, Tabellenkalkulation) oder einer Access-Datenbank (.mdb, .accdb) übernehmen."; }
         HorizontalLayout {
             alignment: start;
-            Button { text: "CSV-Import öffnen"; clicked => { Import.open-page(); } }
+            Button { text: "Import öffnen"; clicked => { Import.open-page(); } }
         }
     }
 }
@@ -53,23 +60,46 @@ export component ImportPage inherits ScrollView {
         padding: 24px;
         spacing: 12px;
         alignment: start;
-        Heading { text: "Patienten aus CSV importieren"; }
-        Hint { text: "Erste Zeile: Spaltennamen. Trennzeichen (; , Tab) und Zeichensatz (UTF-8 oder Windows) werden erkannt. Übernommen werden nur Stammdaten; jede Zeile wird geprüft, bevor etwas gespeichert wird."; }
+        Heading { text: "Patienten importieren"; }
+        Hint { text: "CSV: Die erste Zeile enthält die Spaltennamen, Trennzeichen und Zeichensatz werden erkannt. Access: Die Datei wird nur gelesen; bitte das andere Programm vorher schließen oder eine Kopie verwenden. Übernommen werden nur Stammdaten; jede Zeile wird geprüft, bevor etwas gespeichert wird."; }
         HorizontalLayout {
             spacing: 8px;
             PathInput {
                 text <=> Import.path;
-                dialog-title: "CSV-Datei wählen";
-                filter-name: "CSV-Dateien";
-                extensions: "csv,txt";
+                dialog-title: "Datei wählen";
+                filter-name: "CSV- und Access-Dateien";
+                extensions: "csv,txt,mdb,accdb";
                 placeholder: "/pfad/zur/patienten.csv";
-                label: "CSV-Datei";
+                label: "Importdatei";
                 accepted => { Import.load(); }
             }
             Button { text: "Datei lesen"; horizontal-stretch: 0; clicked => { Import.load(); } }
         }
+        if Import.needs-password: HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                text <=> Import.password;
+                input-type: password;
+                placeholder-text: "Kennwort der Access-Datei";
+                accessible-label: "Kennwort der Access-Datei";
+                accepted => { Import.load(); }
+            }
+            Button { text: "Öffnen"; horizontal-stretch: 0; clicked => { Import.load(); } }
+        }
         if Import.error != "": ErrorText { text: Import.error; }
         if Import.done != "": Text { text: Import.done; font-weight: 700; wrap: word-wrap; }
+        if Import.tables.length > 0: HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            Text { text: "Tabelle mit den Patienten"; vertical-alignment: center; font-weight: 700; }
+            ComboBox {
+                width: min(20rem, root.visible-width * 0.5);
+                model: Import.tables;
+                current-index: Import.table;
+                accessible-label: "Tabelle mit den Patienten";
+                selected => { Import.select-table(self.current-index); }
+            }
+        }
         if Import.file-info != "": Hint { text: Import.file-info; }
 
         if Import.columns.length > 0: Text { text: "Spalten zuordnen"; font-weight: 700; font-size: 1.1rem; }

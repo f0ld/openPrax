@@ -23,7 +23,7 @@ use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
 
 use crate::config::Config;
-use crate::{AppWindow, Dx, Patients, Phase, Records, Session, with_app};
+use crate::{AppWindow, Dx, Import, Patients, Phase, Records, Session, with_app};
 
 const PASSWORD: &str = "ein-langes-passwort";
 /// Longest wait for a background task or a timer.
@@ -211,6 +211,7 @@ fn workflows_of_spec_7_2() {
         closing_treatment(&ui);
         patient_access_request(&ui, &dir, &attachment);
         search_everything(&ui).await;
+        import_from_access(&ui);
         finished.set(true);
         let _ = slint::quit_event_loop();
     })
@@ -400,8 +401,8 @@ fn correcting_an_entry(ui: &AppWindow) {
     assert_eq!(p.get_selected_entry(), -1);
     let row = &entries(ui)[1];
     assert!(row.body.starts_with("RR 130/80"), "{}", row.body);
-    assert!(row.changed.starts_with("geändert am"), "{}", row.changed);
-    assert!(row.changed.contains("Version 2"), "{}", row.changed);
+    assert!(row.note.starts_with("geändert am"), "{}", row.note);
+    assert!(row.note.contains("Version 2"), "{}", row.note);
 
     // The history shows the original next to the correction.
     el_containing(ui, "Befund: RR 130/80").invoke_accessible_default_action();
@@ -614,4 +615,50 @@ async fn search_everything(ui: &AppWindow) {
     assert_eq!(ui.get_page(), "card");
     let hit = usize::try_from(p.get_highlight_entry()).expect("an entry is highlighted");
     assert!(entries(ui)[hit].body.contains("Kopfschmerzen"));
+}
+
+/// Patients out of another program's Access database (P3-20): password, the
+/// right table among several, check, import.
+fn import_from_access(ui: &AppWindow) {
+    let im = ui.global::<Import>();
+    press(ui, "Einstellungen");
+    press(ui, "Import öffnen");
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../openprax-app/tests/fixtures/access/praxis-2000-kennwort.mdb"
+    );
+    fill(ui, "Importdatei", file);
+    press(ui, "Datei lesen");
+    assert!(im.get_needs_password(), "{}", im.get_error());
+    fill(ui, "Kennwort der Access-Datei", "falsch");
+    press(ui, "Öffnen");
+    assert_eq!(im.get_error(), "Das Kennwort der Access-Datei ist falsch.");
+    fill(ui, "Kennwort der Access-Datei", "Übung-1");
+    press(ui, "Öffnen");
+    assert_eq!((im.get_error(), im.get_password()), ("".into(), "".into()));
+    let tables: Vec<SharedString> = im.get_tables().iter().collect();
+    let chosen = usize::try_from(im.get_table()).unwrap();
+    assert_eq!(tables[chosen], "Patienten");
+    el(ui, "Tabelle mit den Patienten");
+
+    // This program stores the sex as a number: nothing is guessed, the rows
+    // are refused until the column is left out.
+    assert_eq!(im.get_ready(), 0, "{}", im.get_summary());
+    let sex = im
+        .get_columns()
+        .iter()
+        .position(|c| c.header == "Geschlecht")
+        .unwrap();
+    im.invoke_set_target(i32::try_from(sex).unwrap(), 0);
+    assert_eq!(im.get_ready(), 23, "{}", im.get_summary());
+    // The button is below the visible part of the page, where the testing
+    // backend finds nothing.
+    im.invoke_run();
+    assert_eq!(im.get_done(), "23 Patienten importiert.");
+    assert_eq!(im.get_tables().row_count(), 0);
+    assert_eq!(
+        session(|s| s.search_patients("Šimek", 10).unwrap().hits.len()),
+        7,
+        "four patients with that name, three with it in a double name"
+    );
 }

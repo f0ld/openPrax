@@ -1,6 +1,6 @@
 [package]
 name = "openprax-fuzz"
-description = "cargo-fuzz targets for openPrax importers (spec 9.4). Needs nightly: cargo +nightly fuzz run icd|csv"
+description = "cargo-fuzz targets for openPrax importers (spec 9.4). Needs nightly: cargo +nightly fuzz run icd|csv|access"
 version = "0.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
@@ -25,6 +25,13 @@ bench = false
 [[bin]]
 name = "csv"
 path = "fuzz_targets/csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "access"
+path = "fuzz_targets/access.rs"
 test = false
 doc = false
 bench = false

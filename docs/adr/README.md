@@ -8,3 +8,4 @@
 | [0004](0004-backup-format.md) | Backup format and attachment storage | Accepted |
 | [0005](0005-lock-before-sleep.md) | Lock before sleep; the one exception to „no unsafe“ | Accepted |
 | [0006](0006-post-quantum-backups-and-chain-anchors.md) | Post-quantum backup keys and chain anchors | Accepted |
+| [0007](0007-reading-access-databases.md) | Reading Access databases of other programs | Accepted |

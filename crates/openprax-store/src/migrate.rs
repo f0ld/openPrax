@@ -17,6 +17,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/v006_fulltext.sql"),
     include_str!("migrations/v007_purge.sql"),
     include_str!("migrations/v008_access_index.sql"),
+    include_str!("migrations/v009_import.sql"),
 ];
 
 /// The schema version this build creates and understands.

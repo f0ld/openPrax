@@ -15,6 +15,10 @@ Status: **open** (nobody qualified has confirmed it), **confirmed** or
 | A-02 | 2026-12-23 | Backups whose chain head no longer matches may be kept until the practice decides, even though they can contain a record that was deleted after its retention period. | They may be the only evidence of a manipulation; the user is told which files they are. | Rotate them out like the others, or ask for a decision after a set time. | Data-protection officer | open |
 | A-03 | 2026-12-23 | The chain head on a PDF handed to a patient is not personal data and tells them nothing about other patients. | It is one SHA-256 value over the whole log and cannot be reversed. | Print it only on the practice's own copies. | Data-protection officer | open |
 | A-04 | 2026-12-23 | Hybrid ML-KEM-768 with X25519 as implemented by the `age` crate is a sound choice for backups. | It is the crate's recommended type and stays at least as strong as X25519 if ML-KEM fails. We have not reviewed the implementation. | Change the recipient type; the container version allows it. | Security reviewer | open |
+| A-05 | 2026-12-23 | SoliPrax keeps its data in a Microsoft Access database. | Reported by the maintainer; not verified, no public documentation found. | The reader is of no use for SoliPrax; look for an export. | Structure report (P3-04) | open |
+| A-06 | 2026-12-23 | The structure report of a practice's database may leave the practice. It holds names of tables and columns, numbers and forms of values, no contents. | Without contents it does not relate to a person; the user is told to look through the names first. | Analyse only on site or with test patients. | Data-protection officer | open |
+| A-07 | 2026-12-23 | The retention period of imported records runs from their original dates, not from the day of the import. A file without a date counts from the import. | § 630f Abs. 3 BGB counts from the end of treatment; an import documents nothing new. Without a date, longer is the safe side. | Count from the import: records are kept up to ten years longer. | Lawyer, data-protection officer | open |
+| A-08 | 2026-12-23 | An imported entry may have the importing user as author, as long as it is marked „importiert aus …“ and shows the original date and the time of the import. | The importing user is the one who put it into this record (REQ-DOC-1, REQ-DOC-2). | Store the author named in the old program as well. | Lawyer | open |
 
 ## Gaps between the specification and the code
 
@@ -24,3 +28,4 @@ Found on 2026-12-23. Until they are closed, nobody should be told otherwise.
 | --- | --- | --- |
 | Spec 4: database and audit chain are verified at every start. | They are verified on a copy after each backup, in the restore test and by `openprax-cli verify`, not at start. | P3-31 |
 | Spec 9.2: automatic backup when the app closes and daily. | Backups start only when the user clicks „Jetzt sichern“. | P3-32 |
+| Legal review L-11: the access log is kept as long as the record. | It is never deleted, not even with the record. | P3-33 |

@@ -117,6 +117,15 @@ fn remove_content(
         "DELETE FROM consent WHERE id = ?1",
     )?;
 
+    let origins = ids(tx, "SELECT id FROM import_origin WHERE patient_id = ?1", id)?;
+    purge_rows(
+        tx,
+        actor,
+        "import_origin",
+        &origins,
+        "DELETE FROM import_origin WHERE id = ?1",
+    )?;
+
     tx.execute(
         "DELETE FROM entry_fts WHERE rowid IN (SELECT rowid FROM entry WHERE patient_id = ?1)",
         [id.to_string()],

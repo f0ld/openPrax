@@ -14,6 +14,8 @@ on:
   pull_request:
     paths:
       - crates/openprax-app/src/csv_import.rs
+      - crates/openprax-app/src/access_db.rs
+      - crates/openprax-app/src/rtf.rs
       - crates/openprax-catalogs/src/icd.rs
       - fuzz/**
       - .github/workflows/fuzz.yml
@@ -30,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [csv, icd]
+        target: [csv, icd, access]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

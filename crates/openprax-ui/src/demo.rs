@@ -495,29 +495,44 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 95 => {
                     snapshot(&ui, &dir, "49-csv-importiert");
+                    let im = ui.global::<Import>();
+                    im.set_path(
+                        concat!(
+                            env!("CARGO_MANIFEST_DIR"),
+                            "/../openprax-app/tests/fixtures/access/praxis-2000-kennwort.mdb"
+                        )
+                        .into(),
+                    );
+                    im.invoke_load();
+                    snapshot(&ui, &dir, "49b-access-kennwort");
+                    im.set_password("Übung-1".into());
+                    im.invoke_load();
+                }
+                96 => {
+                    snapshot(&ui, &dir, "49c-access-tabelle");
                     // Keyboard only (P2-25): Tab to the Patienten entry in
                     // the sidebar and press Enter.
                     ui.set_page("start".into());
                     ui.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
                 }
-                96 => {
+                97 => {
                     let tab = slint::platform::Key::Tab;
                     for _ in 0..4 {
                         ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: tab.into() });
                         ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: tab.into() });
                     }
                 }
-                97 => {
+                98 => {
                     snapshot(&ui, &dir, "50-tastatur-fokus");
                     let enter = slint::platform::Key::Return;
                     ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: enter.into() });
                     ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: enter.into() });
                 }
-                98 => {
+                99 => {
                     snapshot(&ui, &dir, "51-tastatur-enter");
                     println!("demo: keyboard page={}", ui.get_page());
                 }
-                99 => {
+                100 => {
                     // User management (P3-07): create a Therapeut.
                     ui.set_page("users".into());
                     let u = ui.global::<Users>();
@@ -530,7 +545,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     u.invoke_create();
                 }
                 // 100..=105: Argon2id runs on the worker thread.
-                106 => {
+                107 => {
                     snapshot(&ui, &dir, "52-benutzer");
                     let u = ui.global::<Users>();
                     let tom = (0..u.get_rows().row_count())
@@ -541,8 +556,8 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         u.set_confirm_deactivate(i);
                     }
                 }
-                107 => snapshot(&ui, &dir, "53-benutzer-rolle-deaktivieren"),
-                108 => {
+                108 => snapshot(&ui, &dir, "53-benutzer-rolle-deaktivieren"),
+                109 => {
                     println!(
                         "demo: resident {} MB",
                         crate::resident_mb().map_or("?".to_owned(), |m| m.to_string())

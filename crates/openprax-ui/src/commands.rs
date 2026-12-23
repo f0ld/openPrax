@@ -59,7 +59,7 @@ impl Action {
             Action::Diagnosis => "Diagnose erfassen",
             Action::RetentionReview => "Aufbewahrung prüfen",
             Action::AccessLog => "Zugriffsprotokoll",
-            Action::Import => "Patienten importieren (CSV)",
+            Action::Import => "Patienten importieren (CSV, Access)",
             Action::Backup => "Jetzt sichern",
             Action::RestoreTest => "Wiederherstellung testen",
             Action::Settings => "Einstellungen",

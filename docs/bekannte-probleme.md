@@ -51,6 +51,13 @@
   bei jeder Sicherung und beim Wiederherstellungstest geprüft, nicht beim
   Programmstart.
 
+## Übernahme aus anderen Programmen
+
+- Aus CSV-Dateien und Access-Datenbanken werden nur Stammdaten übernommen.
+  Karteikarten-Einträge und Dokumente aus SoliPrax folgen (P3-21).
+- Geschlecht und Versicherungsart werden nur als Wort oder übliche Abkürzung
+  erkannt, nicht als Zahlenschlüssel anderer Programme.
+
 ## Kataloge
 
 - **ICD-10-GM** muss aus dem eigenen BfArM-Download importiert werden

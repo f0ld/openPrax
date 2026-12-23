@@ -1,5 +1,8 @@
-//! CSV import page (P2-23).
+//! Import of patient master data from CSV (P2-23) and Access files (P3-20).
 
+use std::path::Path;
+
+use openprax_app::access_db::{AccessDb, AccessError};
 use openprax_app::csv_import::{CsvTable, Target, guess_mapping, read_table};
 use openprax_app::{ImportRow, Session};
 use openprax_domain::Permission;
@@ -12,6 +15,7 @@ const PREVIEW: usize = 300;
 
 #[derive(Default)]
 pub struct ImportState {
+    access: Option<AccessDb>,
     table: Option<CsvTable>,
     mapping: Vec<Target>,
     checked: Vec<ImportRow>,
@@ -40,6 +44,12 @@ pub fn wire(ui: &AppWindow) {
     });
     let w = ui.as_weak();
     im.on_load(move || load(&w.unwrap()));
+    let w = ui.as_weak();
+    im.on_select_table(move |i| {
+        if let Ok(i) = usize::try_from(i) {
+            select_table(&w.unwrap(), i);
+        }
+    });
     let w = ui.as_weak();
     im.on_set_target(move |col, target| {
         let ui = w.unwrap();
@@ -71,13 +81,21 @@ pub fn clear(ui: &AppWindow) {
     let im = ui.global::<Import>();
     im.set_can_import(false);
     im.set_path("".into());
-    im.set_file_info("".into());
     im.set_error("".into());
+    im.set_done("".into());
+    reset(&im);
+}
+
+/// Forgets the file read, not its path.
+fn reset(im: &Import<'_>) {
+    im.set_needs_password(false);
+    im.set_password("".into());
+    im.set_tables(ModelRc::default());
+    im.set_file_info("".into());
     im.set_columns(ModelRc::default());
     im.set_rows(ModelRc::default());
     im.set_summary("".into());
     im.set_ready(0);
-    im.set_done("".into());
 }
 
 fn load(ui: &AppWindow) {
@@ -85,19 +103,128 @@ fn load(ui: &AppWindow) {
     im.set_error("".into());
     im.set_done("".into());
     let path = im.get_path().trim().to_owned();
+    let password = im.get_password().to_string();
+    reset(&im);
+    with_app(|app| app.import = ImportState::default());
+    let is_access = Path::new(&path)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("mdb") || e.eq_ignore_ascii_case("accdb"));
+    if is_access {
+        return load_access(ui, Path::new(&path), &password);
+    }
     let table = std::fs::read(&path)
         .map_err(|e| format!("Datei nicht lesbar: {e}"))
         .and_then(|bytes| read_table(&bytes));
-    let table = match table {
-        Ok(t) => t,
+    match table {
+        Ok(t) => {
+            let info = format!(
+                "{} Zeilen · Zeichensatz {} · Trennzeichen „{}“",
+                t.rows.len(),
+                t.encoding,
+                if t.delimiter == '\t' {
+                    "Tab".to_owned()
+                } else {
+                    t.delimiter.to_string()
+                }
+            );
+            show(ui, t, &info);
+        }
+        Err(e) => im.set_error(e.into()),
+    }
+}
+
+fn load_access(ui: &AppWindow, path: &Path, password: &str) {
+    let im = ui.global::<Import>();
+    let given = (!password.is_empty()).then_some(password);
+    let db = match AccessDb::open(path, given) {
+        Ok(db) => db,
         Err(e) => {
+            im.set_needs_password(matches!(
+                e,
+                AccessError::PasswordRequired | AccessError::WrongPassword
+            ));
+            return im.set_error(e.to_string().into());
+        }
+    };
+    let tables = db.tables();
+    if tables.is_empty() {
+        let linked = db.linked_tables();
+        return im.set_error(
+            if linked.is_empty() {
+                "Die Access-Datei enthält keine Tabellen.".to_owned()
+            } else {
+                "Diese Datei enthält nur Verknüpfungen. Die Daten liegen in einer anderen \
+                 Access-Datei, oft im selben Ordner."
+                    .to_owned()
+            }
+            .into(),
+        );
+    }
+    im.set_tables(ModelRc::new(VecModel::from(
+        tables.iter().map(SharedString::from).collect::<Vec<_>>(),
+    )));
+    let best = with_app(|app| {
+        let db = app.import.access.insert(db);
+        likely_patients(db, &tables)
+    });
+    im.set_table(i32::try_from(best).unwrap_or(0));
+    select_table(ui, best);
+}
+
+/// The table whose columns fit patient master data best.
+fn likely_patients(db: &mut AccessDb, tables: &[String]) -> usize {
+    let score = |t: &String| {
+        db.columns(t).map_or(0, |columns| {
+            let mapping = guess_mapping(&columns);
+            let found = mapping.iter().filter(|t| **t != Target::Ignore).count();
+            // Without a birth date nobody can be imported.
+            found
+                + if mapping.contains(&Target::BirthDate) {
+                    100
+                } else {
+                    0
+                }
+        })
+    };
+    let scores: Vec<usize> = tables.iter().map(score).collect();
+    let best = scores.iter().max().copied().unwrap_or(0);
+    scores.iter().position(|s| *s == best).unwrap_or(0)
+}
+
+fn select_table(ui: &AppWindow, index: usize) {
+    let im = ui.global::<Import>();
+    im.set_error("".into());
+    let table = with_app(|app| {
+        let db = app.import.access.as_mut()?;
+        let name = db.tables().get(index)?.clone();
+        Some(db.as_csv_table(&name))
+    });
+    match table {
+        Some(Ok(t)) => {
+            let info = format!("{} Datensätze · {}", t.rows.len(), t.encoding);
+            show(ui, t, &info);
+        }
+        Some(Err(e)) => {
             im.set_columns(ModelRc::default());
             im.set_rows(ModelRc::default());
             im.set_summary("".into());
+            im.set_file_info("".into());
             im.set_ready(0);
-            return im.set_error(e.into());
+            im.set_error(e.to_string().into());
         }
-    };
+        None => {}
+    }
+}
+
+/// The start of a value on one line.
+fn sample(value: &str) -> SharedString {
+    let words: Vec<&str> = value.split_whitespace().take(20).collect();
+    words.join(" ").chars().take(80).collect::<String>().into()
+}
+
+/// Shows a table's columns with a proposed mapping and checks the rows.
+fn show(ui: &AppWindow, table: CsvTable, info: &str) {
+    let im = ui.global::<Import>();
     let mapping = guess_mapping(&table.headers);
     let columns: Vec<ImportColumn> = table
         .headers
@@ -109,9 +236,8 @@ fn load(ui: &AppWindow) {
                 .rows
                 .iter()
                 .find_map(|r| r.get(i).filter(|v| !v.is_empty()))
-                .cloned()
-                .unwrap_or_default()
-                .into(),
+                .map(|v| sample(v))
+                .unwrap_or_default(),
             target: Target::ALL
                 .iter()
                 .position(|t| *t == mapping[i])
@@ -119,19 +245,7 @@ fn load(ui: &AppWindow) {
                 .unwrap_or(0),
         })
         .collect();
-    im.set_file_info(
-        format!(
-            "{} Zeilen · Zeichensatz {} · Trennzeichen „{}“",
-            table.rows.len(),
-            table.encoding,
-            if table.delimiter == '\t' {
-                "Tab".to_owned()
-            } else {
-                table.delimiter.to_string()
-            }
-        )
-        .into(),
-    );
+    im.set_file_info(info.into());
     im.set_columns(ModelRc::new(VecModel::from(columns)));
     with_app(|app| {
         app.import.table = Some(table);
@@ -220,11 +334,7 @@ fn run(ui: &AppWindow) {
     match result {
         Some(Ok(n)) => {
             with_app(|app| app.import = ImportState::default());
-            im.set_columns(ModelRc::default());
-            im.set_rows(ModelRc::default());
-            im.set_summary("".into());
-            im.set_file_info("".into());
-            im.set_ready(0);
+            reset(&im);
             im.set_done(format!("{n} Patienten importiert.").into());
         }
         Some(Err(e)) => im.set_error(e.to_string().into()),

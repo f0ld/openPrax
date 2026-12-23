@@ -55,6 +55,28 @@ pub(crate) fn retention_status(r: &RetentionInfo, today: Date) -> String {
     }
 }
 
+/// What else to know about an entry: taken over from another program,
+/// corrected later. Empty for an ordinary entry.
+#[must_use]
+pub fn entry_note(e: &TimelineEntry) -> String {
+    let imported = e
+        .imported_from
+        .as_deref()
+        .map(|source| format!("importiert aus {source}"));
+    let changed = e.changed_at.as_deref().map(|c| {
+        format!(
+            "geändert am {} (Version {})",
+            local(c, "%d.%m.%Y %H:%M"),
+            e.version
+        )
+    });
+    imported
+        .into_iter()
+        .chain(changed)
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 pub(crate) struct CardParts<'a> {
     pub practice: &'a PracticeInfo,
     pub record: &'a PatientRecord,
@@ -147,17 +169,7 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
             kind: e.kind.label().into(),
             author: e.author_name.clone(),
             body: e.body.clone(),
-            note: e
-                .changed_at
-                .as_deref()
-                .map(|c| {
-                    format!(
-                        "geändert am {} (Version {})",
-                        local(c, "%d.%m.%Y %H:%M"),
-                        e.version
-                    )
-                })
-                .unwrap_or_default(),
+            note: entry_note(e),
         })
         .collect();
     CardDoc {

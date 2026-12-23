@@ -6,6 +6,8 @@
 //! retention state. Codes are the stored codes (e.g. `insurance_kind:
 //! "privat"`), names of authors are resolved.
 
+use std::collections::HashMap;
+
 use openprax_domain::PatientId;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -43,6 +45,9 @@ pub struct ExportPatient {
     pub id: String,
     pub patient_no: u32,
     pub created_at: String,
+    /// The patient's records in other programs that were taken over.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub imported: Vec<ExportOrigin>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -90,7 +95,17 @@ pub struct ExportEntry {
     pub kind: String,
     pub created_at: String,
     pub author: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imported: Option<ExportOrigin>,
     pub versions: Vec<ExportEntryVersion>,
+}
+
+/// Where imported data comes from (P3-21).
+#[derive(Debug, Clone, Serialize)]
+pub struct ExportOrigin {
+    pub source: String,
+    pub source_key: String,
+    pub imported_at: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -121,6 +136,8 @@ pub struct ExportAttachment {
     pub sha256: String,
     pub size: u64,
     pub imported_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imported: Option<ExportOrigin>,
     /// Path of the file inside the export archive; set by the writer.
     pub file: String,
 }
@@ -170,6 +187,31 @@ fn master_data(conn: &Connection, id: &str) -> Result<Vec<ExportMasterData>, Sto
     )
 }
 
+/// Origins of a patient's imported rows of one kind, by the row's ID.
+fn origins(
+    conn: &Connection,
+    patient: &str,
+    target: &str,
+) -> Result<Vec<(String, ExportOrigin)>, StoreError> {
+    rows(
+        conn,
+        "SELECT o.target_id, o.source, o.source_key, r.imported_at \
+         FROM import_origin o JOIN import_run r ON r.id = o.run_id \
+         WHERE o.patient_id = ?1 AND o.target = ?2 ORDER BY r.imported_at, o.source_key",
+        [patient, target],
+        |r| {
+            Ok((
+                r.get(0)?,
+                ExportOrigin {
+                    source: r.get(1)?,
+                    source_key: r.get(2)?,
+                    imported_at: r.get(3)?,
+                },
+            ))
+        },
+    )
+}
+
 fn entries(conn: &Connection, id: &str) -> Result<Vec<ExportEntry>, StoreError> {
     let mut out = rows(
         conn,
@@ -183,11 +225,14 @@ fn entries(conn: &Connection, id: &str) -> Result<Vec<ExportEntry>, StoreError> 
                 kind: r.get(1)?,
                 created_at: r.get(2)?,
                 author: r.get(3)?,
+                imported: None,
                 versions: Vec::new(),
             })
         },
     )?;
+    let mut imported: HashMap<_, _> = origins(conn, id, "entry")?.into_iter().collect();
     for e in &mut out {
+        e.imported = imported.remove(&e.id);
         e.versions = rows(
             conn,
             "SELECT v.version, v.valid_from, coalesce(u.display_name, v.author_id), v.reason, v.body \
@@ -240,7 +285,7 @@ impl Store {
         if master_data.is_empty() {
             return Ok(None);
         }
-        let patient = conn.query_row(
+        let mut patient = conn.query_row(
             "SELECT id, patient_no, created_at FROM patient WHERE id = ?1",
             [&id],
             |r| {
@@ -248,9 +293,14 @@ impl Store {
                     id: r.get(0)?,
                     patient_no: r.get(1)?,
                     created_at: r.get(2)?,
+                    imported: Vec::new(),
                 })
             },
         )?;
+        patient.imported = origins(conn, &id, "patient")?
+            .into_iter()
+            .map(|(_, o)| o)
+            .collect();
         let retention = conn
             .query_row(
                 "SELECT treatment_end, retain_until, blocked, blocked_reason \
@@ -287,7 +337,7 @@ impl Store {
                 })
             },
         )?;
-        let attachments = rows(
+        let mut attachments = rows(
             conn,
             "SELECT id, entry_id, filename, mime, sha256, size, imported_at FROM attachment \
              WHERE patient_id = ?1 ORDER BY imported_at, id",
@@ -301,10 +351,15 @@ impl Store {
                     sha256: r.get(4)?,
                     size: r.get::<_, i64>(5)?.unsigned_abs(),
                     imported_at: r.get(6)?,
+                    imported: None,
                     file: String::new(),
                 })
             },
         )?;
+        let mut imported: HashMap<_, _> = origins(conn, &id, "attachment")?.into_iter().collect();
+        for a in &mut attachments {
+            a.imported = imported.remove(&a.id);
+        }
         let practice = self.practice()?;
         Ok(Some(PatientExport {
             format: FORMAT,

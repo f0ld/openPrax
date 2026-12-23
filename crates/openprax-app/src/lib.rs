@@ -7,9 +7,11 @@ pub mod access_db;
 pub mod csv_import;
 mod export;
 pub mod logging;
+pub mod rtf;
 mod session;
 
 pub use access::action_label;
+pub use export::entry_note;
 pub use openprax_docs::preview;
 pub use openprax_store::access::AccessRecord;
 
