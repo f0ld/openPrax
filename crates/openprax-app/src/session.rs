@@ -2,7 +2,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use jiff::civil::Date;
-use jiff::{SignedDuration, Timestamp};
+use jiff::{SignedDuration, Timestamp, Zoned};
 
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey};
 use openprax_domain::consent::ConsentKind;
@@ -15,11 +15,12 @@ use openprax_domain::{EntryId, PatientId};
 use openprax_domain::{Permission, Role, UserId};
 use openprax_store::access::{AccessQuery, AccessRecord};
 use openprax_store::audit::{Hash, VerifyReport};
-use openprax_store::backup::{AnchorReport, BackupReport};
+use openprax_store::backup::{AnchorReport, BackupJob, BackupReport};
 use openprax_store::consents::Consent;
 use openprax_store::entries::{EntryVersion, TimelineEntry};
 use openprax_store::fulltext::FulltextHit;
 use openprax_store::icd::IcdHit;
+use openprax_store::job::{Cancel, CheckJob, CheckReport};
 use openprax_store::patient_files::Attachment;
 use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 use openprax_store::purge::{DeletionLogEntry, PurgeReport};
@@ -900,6 +901,55 @@ impl Session {
         Ok(self.store.backup(Some(me), target)?)
     }
 
+    /// Prepares a backup to run on another thread (P3-32). Automatic ones run
+    /// for every role: the practice must not go without a backup because only
+    /// the reception is signed in, and the file is encrypted anyway. They are
+    /// logged without a user.
+    ///
+    /// Once there has been a backup, a missing target is an error, because it
+    /// is probably a drive that is not connected.
+    pub fn prepare_backup(
+        &mut self,
+        trigger: BackupTrigger,
+        target: &Path,
+        cancel: &Cancel,
+    ) -> Result<BackupJob, AppError> {
+        let actor = self.backup_actor(trigger)?;
+        let first = self.store.backup_status()?.0.is_none();
+        let job = self.store.prepare_backup(actor, target, cancel)?;
+        Ok(if first { job } else { job.require_target() })
+    }
+
+    /// Logs the result of a prepared backup.
+    pub fn record_backup(
+        &mut self,
+        trigger: BackupTrigger,
+        report: &BackupReport,
+    ) -> Result<(), AppError> {
+        let actor = self.backup_actor(trigger)?;
+        Ok(self.store.record_backup(actor, report)?)
+    }
+
+    fn backup_actor(&self, trigger: BackupTrigger) -> Result<Option<UserId>, AppError> {
+        match trigger {
+            BackupTrigger::Manual => {
+                self.require(Permission::RunBackup)?;
+                Ok(Some(self.me()))
+            }
+            BackupTrigger::Automatic => Ok(None),
+        }
+    }
+
+    /// Prepares the check of database and audit log that follows every start
+    /// (P3-31, spec 4). It runs for every role and reads no contents out.
+    pub fn prepare_check(&self, cancel: &Cancel) -> Result<CheckJob, AppError> {
+        Ok(self.store.prepare_check(cancel)?)
+    }
+
+    pub fn record_check(&mut self, report: &CheckReport) -> Result<(), AppError> {
+        Ok(self.store.record_check(None, report)?)
+    }
+
     /// „Wiederherstellung testen“: restores `backup` into a temporary
     /// directory and verifies it. Empty result means the test passed.
     pub fn test_restore(&mut self, backup: &Path) -> Result<Vec<String>, AppError> {
@@ -945,6 +995,32 @@ const RETENTION_REVIEW_ACTION: &str = "retention_review";
 
 /// How often the UI asks for a restore test (spec 9.2).
 pub const RESTORE_TEST_INTERVAL: SignedDuration = SignedDuration::from_hours(90 * 24);
+
+/// Who asked for a backup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackupTrigger {
+    Manual,
+    /// Daily or when the app closes.
+    Automatic,
+}
+
+/// Whether the daily backup is due: none was made since the last time the
+/// clock passed `hour`. After a weekend that is right after signing in.
+#[must_use]
+pub fn daily_backup_due(last: Option<Timestamp>, now: &Zoned, hour: i8) -> bool {
+    let at = |day: Date| {
+        day.at(hour.clamp(0, 23), 0, 0, 0)
+            .to_zoned(now.time_zone().clone())
+            .ok()
+    };
+    let slot = at(now.date())
+        .filter(|t| t <= now)
+        .or_else(|| at(now.date().yesterday().ok()?));
+    match (last, slot) {
+        (Some(last), Some(slot)) => last < slot.timestamp(),
+        _ => true,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BackupStatus {
@@ -1072,6 +1148,52 @@ mod tests {
         assert!(matches!(
             eva.backup(&t.path().join("usb")),
             Err(AppError::Forbidden)
+        ));
+        // The automatic ones run whoever is signed in.
+        let target = t.path().join("usb");
+        let cancel = Cancel::default();
+        assert!(matches!(
+            eva.prepare_backup(BackupTrigger::Manual, &target, &cancel),
+            Err(AppError::Forbidden)
+        ));
+        let report = eva
+            .prepare_backup(BackupTrigger::Automatic, &target, &cancel)
+            .unwrap()
+            .run()
+            .unwrap();
+        eva.record_backup(BackupTrigger::Automatic, &report)
+            .unwrap();
+        assert!(
+            eva.backup_status(Timestamp::now())
+                .unwrap()
+                .last_backup
+                .is_some()
+        );
+        // From now on a missing target is a drive that is not connected.
+        std::fs::remove_dir_all(&target).unwrap();
+        let job = eva
+            .prepare_backup(BackupTrigger::Automatic, &target, &cancel)
+            .unwrap();
+        assert!(matches!(job.run(), Err(StoreError::TargetMissing(_))));
+    }
+
+    #[test]
+    fn when_the_daily_backup_is_due() {
+        let at = |s: &str| -> Zoned { format!("{s}[Europe/Berlin]").parse().unwrap() };
+        let due =
+            |last: &str, now: &str| daily_backup_due(Some(at(last).timestamp()), &at(now), 12);
+        assert!(daily_backup_due(None, &at("2026-12-23T08:00"), 12));
+        // Backed up yesterday evening: due from noon.
+        assert!(!due("2026-12-22T18:00", "2026-12-23T11:59"));
+        assert!(due("2026-12-22T18:00", "2026-12-23T12:00"));
+        assert!(!due("2026-12-23T12:01", "2026-12-23T18:00"));
+        // After the weekend: right away in the morning.
+        assert!(due("2026-12-18T18:00", "2026-12-21T08:00"));
+        // The hour that summer time skips.
+        assert!(daily_backup_due(
+            Some(at("2027-03-27T18:00").timestamp()),
+            &at("2027-03-28T04:00"),
+            2
         ));
     }
 

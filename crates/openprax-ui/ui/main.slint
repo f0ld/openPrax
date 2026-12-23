@@ -1,7 +1,7 @@
 import { Palette } from "std-widgets.slint";
 import { SetupWizard } from "setup.slint";
 import { UnlockScreen } from "unlock.slint";
-import { Shell, BackupInfo } from "shell.slint";
+import { Shell, BackupInfo, ClosingScreen } from "shell.slint";
 import { Patients, PatientRow, EntryRow, PatientForm, HistoryRow, AttachmentRow, FulltextRow } from "patients.slint";
 import { Snippets, SnippetRow } from "snippets.slint";
 import { Dx, IcdRow, DxItem } from "diagnosis.slint";
@@ -72,6 +72,17 @@ export component AppWindow inherits Window {
     callback new-patient();
     callback lock();
     callback backup-now();
+    in-out property <bool> can-backup;
+    in-out property <int> backup-hour: 12;
+    in-out property <string> backup-settings-status;
+    in-out property <bool> backup-settings-error;
+    callback save-backup-settings();
+    // Closing waits for the backup (P3-32).
+    in-out property <bool> closing;
+    in-out property <string> closing-error;
+    callback close-retry();
+    callback close-cancel();
+    callback close-without-backup();
     callback test-restore();
     callback settings-changed();
 
@@ -170,6 +181,12 @@ export component AppWindow inherits Window {
             backup-now => { root.backup-now(); }
             test-restore => { root.test-restore(); }
             settings-changed => { root.settings-changed(); }
+            can-backup: root.can-backup;
+            backup-dir <=> root.backup-dir;
+            backup-hour <=> root.backup-hour;
+            backup-settings-status: root.backup-settings-status;
+            backup-settings-error: root.backup-settings-error;
+            save-backup-settings => { root.save-backup-settings(); }
         }
 
         if root.screen == "main" && Commands.open: CommandPalette {
@@ -179,6 +196,14 @@ export component AppWindow inherits Window {
         if root.screen == "main" && Commands.help-open: ShortcutHelp {
             width: 100%;
             height: 100%;
+        }
+        if root.screen == "main" && root.closing: ClosingScreen {
+            width: 100%;
+            height: 100%;
+            error: root.closing-error;
+            retry => { root.close-retry(); }
+            back => { root.close-cancel(); }
+            close-now => { root.close-without-backup(); }
         }
     }
 }

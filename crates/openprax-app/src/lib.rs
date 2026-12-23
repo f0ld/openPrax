@@ -20,6 +20,7 @@ pub use openprax_store::consents::Consent;
 pub use openprax_store::entries::{EntryVersion, TimelineEntry};
 pub use openprax_store::fulltext::FulltextHit;
 pub use openprax_store::icd::IcdHit;
+pub use openprax_store::job::{Cancel, CheckReport};
 pub use openprax_store::patient_files::Attachment;
 pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 pub use openprax_store::purge::{DeletionLogEntry, PurgeReport};
@@ -28,6 +29,6 @@ pub use openprax_store::snippets::Snippet;
 pub use openprax_store::users::User;
 pub use openprax_store::{DataDir, PracticeInfo};
 pub use session::{
-    AppError, BackupStatus, ImportRow, RESTORE_TEST_INTERVAL, Session, SetupRequest,
-    recovery_sheet_pdf, setup_practice,
+    AppError, BackupStatus, BackupTrigger, ImportRow, RESTORE_TEST_INTERVAL, Session, SetupRequest,
+    daily_backup_due, recovery_sheet_pdf, setup_practice,
 };

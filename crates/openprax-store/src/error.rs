@@ -29,6 +29,10 @@ pub enum StoreError {
     KeySlots(String),
     #[error("Sicherung: {0}")]
     Backup(String),
+    #[error("Das Sicherungsziel {0} ist nicht erreichbar")]
+    TargetMissing(PathBuf),
+    #[error("Abgebrochen")]
+    Cancelled,
     #[error("{}", .0.iter().map(|e| e.message.as_str()).collect::<Vec<_>>().join(" "))]
     Validation(Vec<openprax_domain::patient::FieldError>),
     #[error("{0}")]

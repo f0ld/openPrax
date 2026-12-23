@@ -34,8 +34,8 @@
 ## Sicherheit
 
 - **Ruhezustand:** openPrax sperrt sich, bevor der Rechner einschläft. Ist
-  gerade ein Dateiauswahl-Dialog offen oder läuft eine Sicherung, wird erst
-  nach dem Aufwachen gesperrt. Unter Linux braucht das systemd-logind (bei
+  gerade ein Dateiauswahl-Dialog offen oder läuft ein Wiederherstellungstest,
+  wird erst nach dem Aufwachen gesperrt. Unter Linux braucht das systemd-logind (bei
   allen gängigen Distributionen vorhanden).
 - **Notfallschlüssel-PDF unter Windows:** Hält das PDF-Programm die Datei
   noch geöffnet, kann openPrax sie nach der Bestätigung nicht sofort
@@ -45,11 +45,12 @@
 - **Löschen nach Fristablauf:** In vorhandenen Datensicherungen bleibt eine
   gelöschte Akte enthalten, bis diese turnusgemäß ersetzt werden (etwa ein
   Jahr).
-
-- **Keine automatische Sicherung:** Gesichert wird nur mit „Jetzt sichern“.
-- **Prüfung beim Start fehlt noch:** Datenbank und Änderungsprotokoll werden
-  bei jeder Sicherung und beim Wiederherstellungstest geprüft, nicht beim
-  Programmstart.
+- **Automatische Sicherung** braucht eine entsperrte Praxis. Sie entfällt, wenn
+  openPrax beim Schließen gesperrt ist oder der Rechner heruntergefahren wird,
+  ohne dass das Fenster vorher geschlossen wurde. Nach der nächsten Anmeldung
+  wird sie nachgeholt.
+- **Sicherungsziel:** Voreingestellt ist ein Ordner auf demselben Rechner. Bitte
+  auf ein USB- oder Netzlaufwerk umstellen.
 
 ## Übernahme aus anderen Programmen
 

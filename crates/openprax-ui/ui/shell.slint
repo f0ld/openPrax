@@ -16,6 +16,13 @@ export struct BackupInfo {
     test-due: bool,
     message: string,
     message-is-error: bool,
+    // What runs in the background at the moment.
+    activity: string,
+    // Automatic backups do not work or the last one is too old.
+    warning: string,
+    // Result of the check after the start: fine, or what was found.
+    check: string,
+    problems: string,
 }
 
 component NavButton inherits Pressable {
@@ -52,6 +59,15 @@ component StartPage inherits ScrollView {
         alignment: start;
         Heading { text: "Guten Tag, " + root.user-name; }
         Hint { text: "Vorabversion: Patientensuche und Karteikarte mit Schnelleintrag sind verfügbar. Bitte nur mit Testdaten arbeiten."; }
+        if root.backup.problems != "": GroupBox {
+            title: "Auffälligkeiten in den Daten";
+            VerticalLayout {
+                spacing: 8px;
+                ErrorText { text: "Die Prüfung nach dem Start hat Abweichungen gefunden. Ursache kann ein defekter Datenträger sein oder eine Änderung außerhalb von openPrax."; }
+                Text { text: root.backup.problems; wrap: word-wrap; }
+                Hint { text: "Bewahren Sie alle Sicherungen auf und holen Sie Hilfe, bevor Sie weiterarbeiten. Automatische Sicherungen sind angehalten, vorhandene werden nicht ersetzt. Das Ergebnis der Prüfung ist im Änderungsprotokoll vermerkt."; }
+            }
+        }
         if Records.review-due: GroupBox {
             title: "Aufbewahrungsfristen";
             ReviewReminder { }
@@ -61,6 +77,8 @@ component StartPage inherits ScrollView {
             VerticalLayout {
                 spacing: 8px;
                 Text { text: "Letzte Sicherung: " + root.backup.last-backup; }
+                if root.backup.warning != "": ErrorText { text: root.backup.warning; }
+                Hint { text: "openPrax sichert einmal am Tag und beim Schließen."; }
                 Text { text: "Letzter erfolgreicher Wiederherstellungstest: " + root.backup.last-test; }
                 if root.backup.test-due: ErrorText {
                     text: "Bitte testen Sie die Wiederherstellung – nur eine getestete Sicherung ist eine Sicherung.";
@@ -68,9 +86,10 @@ component StartPage inherits ScrollView {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    Button { text: "Jetzt sichern"; primary: true; enabled: !root.busy; clicked => { root.backup-now(); } }
+                    Button { text: "Jetzt sichern"; primary: true; enabled: !root.busy && root.backup.activity != "Datensicherung läuft …"; clicked => { root.backup-now(); } }
                     Button { text: "Wiederherstellung testen"; enabled: !root.busy; clicked => { root.test-restore(); } }
                 }
+                if root.backup.check != "": Hint { text: root.backup.check; }
                 if root.backup.message != "" && root.backup.message-is-error: ErrorText { text: root.backup.message; }
                 if root.backup.message != "" && !root.backup.message-is-error: Text { text: root.backup.message; wrap: word-wrap; }
             }
@@ -85,7 +104,13 @@ component SettingsPage inherits ScrollView {
     in property <string> data-dir;
     in property <string> version;
     in property <bool> show-snippets;
+    in property <bool> can-backup;
+    in-out property <string> backup-dir;
+    in-out property <int> backup-hour;
+    in property <string> backup-status;
+    in property <bool> backup-status-is-error;
     callback changed();
+    callback save-backup();
 
     VerticalLayout {
         padding: 24px;
@@ -128,6 +153,32 @@ component SettingsPage inherits ScrollView {
                     accessible-label: "Automatisch sperren nach Minuten";
                     edited => { root.changed(); }
                 }
+            }
+        }
+        if root.can-backup: GroupBox {
+            title: "Datensicherung";
+            VerticalLayout {
+                spacing: 8px;
+                Hint { text: "openPrax sichert beim Schließen und einmal am Tag, sobald die eingestellte Stunde erreicht und die Praxis entsperrt ist. Am besten liegt das Ziel auf einem anderen Gerät, z. B. einem USB-Laufwerk oder Netzlaufwerk."; }
+                PathInput {
+                    kind: PathKind.folder;
+                    text <=> root.backup-dir;
+                    dialog-title: "Sicherungsziel wählen";
+                    label: "Sicherungsziel";
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Täglich ab (Stunde)"; vertical-alignment: center; }
+                    SpinBox {
+                        minimum: 0;
+                        maximum: 23;
+                        value <=> root.backup-hour;
+                        accessible-label: "Tägliche Sicherung ab Stunde";
+                    }
+                    Button { text: "Sicherung einstellen"; horizontal-stretch: 0; clicked => { root.save-backup(); } }
+                }
+                if root.backup-status != "" && root.backup-status-is-error: ErrorText { text: root.backup-status; }
+                if root.backup-status != "" && !root.backup-status-is-error: Text { text: root.backup-status; }
             }
         }
         if root.show-snippets: SnippetSettings { }
@@ -183,6 +234,12 @@ export component Shell inherits Rectangle {
     in property <bool> can-create;
     in property <bool> can-edit;
     in property <bool> can-write-clinical;
+    in property <bool> can-backup;
+    in-out property <string> backup-dir;
+    in-out property <int> backup-hour;
+    in property <string> backup-settings-status;
+    in property <bool> backup-settings-error;
+    callback save-backup-settings();
     callback show-patients();
     callback new-patient();
     callback lock();
@@ -273,6 +330,12 @@ export component Shell inherits Rectangle {
                 data-dir: root.data-dir;
                 version: root.version;
                 show-snippets: root.can-write-clinical;
+                can-backup: root.can-backup;
+                backup-dir <=> root.backup-dir;
+                backup-hour <=> root.backup-hour;
+                backup-status: root.backup-settings-status;
+                backup-status-is-error: root.backup-settings-error;
+                save-backup => { root.save-backup-settings(); }
                 changed => { root.settings-changed(); }
             }
         }
@@ -284,10 +347,53 @@ export component Shell inherits Rectangle {
                 padding-top: 4px;
                 padding-bottom: 4px;
                 Hint {
-                    text: root.busy ? "Bitte warten …" : "Letzte Sicherung: " + root.backup.last-backup;
+                    text: root.busy ? "Bitte warten …"
+                        : root.backup.activity != "" ? root.backup.activity
+                        : "Letzte Sicherung: " + root.backup.last-backup;
+                    font-size: 0.9rem;
+                }
+                if root.backup.warning != "" || root.backup.problems != "": ErrorText {
+                    text: "Achtung: " + (root.backup.problems != "" ? "Auffälligkeiten in den Daten" : "Problem mit der Datensicherung") + ", siehe Startseite";
                     font-size: 0.9rem;
                 }
             }
+        }
+    }
+}
+
+/// The window was closed: a backup first (P3-32).
+export component ClosingScreen inherits FocusScope {
+    in property <string> error;
+    callback retry();
+    callback back();
+    callback close-now();
+
+    // Typing must not reach the page below.
+    init => { self.focus(); }
+    capture-key-pressed(event) => {
+        if (event.text == Key.Escape) {
+            root.back();
+            return accept;
+        }
+        return reject;
+    }
+    key-pressed(event) => { return accept; }
+    Rectangle { background: Palette.background; }
+    TouchArea { } // swallow clicks on the page below
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        alignment: center;
+        if root.error == "": Heading { text: "Datensicherung läuft …"; horizontal-alignment: center; }
+        if root.error == "": Hint { text: "openPrax schließt sich, sobald die Sicherung geschrieben und geprüft ist."; horizontal-alignment: center; }
+        if root.error != "": Heading { text: "Bitte beachten"; horizontal-alignment: center; }
+        if root.error != "": ErrorText { text: root.error; horizontal-alignment: center; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: center;
+            if root.error != "": Button { text: "Erneut sichern"; primary: true; clicked => { root.retry(); } }
+            Button { text: "Zurück zu openPrax"; clicked => { root.back(); } }
+            Button { text: "Ohne weitere Sicherung schließen"; clicked => { root.close-now(); } }
         }
     }
 }

@@ -47,7 +47,7 @@ zeroize = { version = "1", features = ["derive"] }
 argon2 = "0.6"
 chacha20poly1305 = "0.11"
 age = "0.13"
-rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "backup"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "backup", "hooks"] }
 clap = { version = "4", features = ["derive", "env"] }
 proptest = "1"
 criterion = { version = "0.7", default-features = false }

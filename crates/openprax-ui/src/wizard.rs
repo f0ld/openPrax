@@ -42,7 +42,15 @@ pub fn check_locations(data_dir: &str, backup_dir: &str) -> Result<(), String> {
     if DataDir::new(data).exists() {
         return Err("In diesem Verzeichnis gibt es bereits eine Praxis.".into());
     }
-    if Path::new(backup_dir.trim()).starts_with(data) {
+    check_backup_dir(&DataDir::new(data), Path::new(backup_dir.trim()))
+}
+
+/// Also used when the target is changed later (P3-32).
+pub fn check_backup_dir(data: &DataDir, backup: &Path) -> Result<(), String> {
+    if !backup.is_absolute() {
+        return Err("Bitte den vollständigen Pfad des Sicherungsziels angeben.".into());
+    }
+    if backup.starts_with(data.root()) {
         return Err("Das Sicherungsziel darf nicht im Datenverzeichnis liegen.".into());
     }
     Ok(())

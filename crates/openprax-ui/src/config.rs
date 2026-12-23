@@ -20,6 +20,11 @@ pub struct Config {
     pub recovery_confirmed: bool,
     /// Shown on the unlock screen, before the database can be read.
     pub practice_name: String,
+    /// Hour of the daily backup (P3-32).
+    pub backup_hour: u32,
+    /// Backups in the target that do not fit the audit log and have been
+    /// mentioned already (file names).
+    pub reported_backups: Vec<String>,
     /// Folder the scanner writes into (Scan-Eingang); none if empty.
     pub scan_dir: Option<PathBuf>,
 }
@@ -38,6 +43,8 @@ impl Default for Config {
             idle_minutes: 5,
             recovery_confirmed: false,
             practice_name: String::new(),
+            backup_hour: 12,
+            reported_backups: Vec::new(),
             scan_dir: None,
         }
     }
@@ -72,6 +79,10 @@ impl Config {
         fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
         fs::rename(&tmp, path)?;
         Ok(())
+    }
+
+    pub fn backup_hour(&self) -> i8 {
+        i8::try_from(self.backup_hour.min(23)).unwrap_or(12)
     }
 
     /// Font scale clamped to the supported 100–200 % (spec 4).

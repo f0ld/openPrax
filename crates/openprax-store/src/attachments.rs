@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use openprax_crypto::{DataKey, MasterKey, open, seal};
 use openprax_domain::UserId;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 use crate::audit::{self, Op};
@@ -110,6 +110,18 @@ pub(crate) fn open_blob(
     Ok(data)
 }
 
+pub(crate) fn list_blobs(conn: &Connection) -> Result<Vec<BlobInfo>, StoreError> {
+    let mut stmt = conn.prepare("SELECT sha256, file_name, size FROM blob ORDER BY sha256")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(BlobInfo {
+            sha256: ContentHash(r.get(0)?),
+            file_name: r.get(1)?,
+            size: r.get::<_, i64>(2)?.unsigned_abs(),
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 impl Store {
     /// Stores `data` encrypted and returns its content hash. Storing the same
     /// content twice keeps one copy.
@@ -180,17 +192,7 @@ impl Store {
 
     /// All blobs, ordered by hash.
     pub fn blobs(&self) -> Result<Vec<BlobInfo>, StoreError> {
-        let mut stmt = self
-            .conn()
-            .prepare("SELECT sha256, file_name, size FROM blob ORDER BY sha256")?;
-        let rows = stmt.query_map([], |r| {
-            Ok(BlobInfo {
-                sha256: ContentHash(r.get(0)?),
-                file_name: r.get(1)?,
-                size: r.get::<_, i64>(2)?.unsigned_abs(),
-            })
-        })?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        list_blobs(self.conn())
     }
 
     /// Decrypts every blob and checks its hash. Returns the problems found.

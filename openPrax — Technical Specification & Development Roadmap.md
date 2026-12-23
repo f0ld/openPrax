@@ -488,8 +488,8 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 **Gaps found in review** (`docs/assumptions.md`)
 
-- [ ] **P3-31** Verify database and audit chain after every start in the background (about 13 s on the reference dataset, so not before the first screen); show findings on the start page and log the result.
-- [ ] **P3-32** Automatic backup when the app closes and daily (spec 9.2), with a visible warning when the target is missing or the last backup is too old.
+- [x] **P3-31** Verify database and audit chain after every start in the background (about 13 s on the reference dataset, so not before the first screen); show findings on the start page and log the result.
+- [x] **P3-32** Automatic backup when the app closes and daily (spec 9.2), with a visible warning when the target is missing or the last backup is too old.
 - [ ] **P3-33** Delete the access log of a record together with the record, or keep it for a set time without a link to the person (legal review L-11; needs the answer of the data-protection officer).
 
 **Gate**

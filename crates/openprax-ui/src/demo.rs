@@ -556,11 +556,27 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         u.set_confirm_deactivate(i);
                     }
                 }
-                108 => snapshot(&ui, &dir, "53-benutzer-rolle-deaktivieren"),
-                109 => {
+                108 => {
+                    snapshot(&ui, &dir, "53-benutzer-rolle-deaktivieren");
+                    // A drive that is missing, first noticed on closing (P3-32).
+                    let usb = dir.join("usb");
+                    std::fs::rename(&usb, dir.join("usb-abgezogen")).unwrap();
+                    ui.window().dispatch_event(slint::platform::WindowEvent::CloseRequested);
+                    snapshot(&ui, &dir, "54-schliessen-sicherung");
+                }
+                110 => {
+                    snapshot(&ui, &dir, "55-schliessen-ziel-fehlt");
+                    ui.invoke_close_cancel();
+                    ui.set_page("start".into());
+                    let mut info = ui.get_backup();
+                    info.problems = "• Datensatz entry/0197… wurde außerhalb von openPrax verändert (Nr. 4711)".into();
+                    ui.set_backup(info);
+                }
+                111 => snapshot(&ui, &dir, "56-start-warnungen"),
+                112 => {
                     println!(
                         "demo: resident {} MB",
-                        crate::resident_mb().map_or("?".to_owned(), |m| m.to_string())
+                        crate::memory_mb("VmRSS")
                     );
                     println!("demo: screen={} page={} done", ui.get_screen(), ui.get_page());
                     let _ = slint::quit_event_loop();

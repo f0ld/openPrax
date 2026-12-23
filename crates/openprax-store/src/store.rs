@@ -5,10 +5,12 @@ use std::sync::Once;
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey, WrappedKey};
 use openprax_domain::UserId;
 use openprax_domain::retention::{PeriodStart, default_rules};
+use rusqlite::backup::StepResult;
 use rusqlite::{Connection, OpenFlags, Transaction, params};
 use serde::{Deserialize, Serialize};
 
 use crate::audit::{self, Hash, Op, VerifyReport};
+use crate::job::Cancel;
 use crate::keyslots::{KeySlot, KeySlots, SlotKind};
 use crate::{DataDir, StoreError, migrate, now};
 
@@ -48,8 +50,6 @@ fn acquire_lock(dir: &DataDir) -> Result<File, StoreError> {
     }
 }
 
-/// Opens a SQLCipher connection and applies the key. Fails with
-/// [`StoreError::BadKey`] if the key does not decrypt the file.
 /// Lets one thread initialise SQLite and SQLCipher before any other gets a
 /// connection. `libsqlite3-sys` builds SQLCipher without
 /// `SQLITE_EXTRA_INIT_MUTEXED`, so SQLite calls itself ready a moment before
@@ -60,14 +60,16 @@ fn initialise() {
     ONCE.call_once(|| drop(Connection::open_in_memory()));
 }
 
+/// Opens a SQLCipher connection and applies the key. Fails with
+/// [`StoreError::BadKey`] if the key does not decrypt the file.
 pub(crate) fn open_keyed(
     path: &Path,
     key: &MasterKey,
     flags: OpenFlags,
 ) -> Result<Connection, StoreError> {
+    initialise();
     let conn = Connection::open_with_flags(path, flags)?;
     // Errors reach us as return values; keep SQLCipher quiet on stderr.
-    initialise();
     conn.pragma_update(None, "cipher_log_level", "NONE")?;
     conn.pragma_update(None, "key", key.sqlcipher_key().as_str())?;
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
@@ -98,6 +100,7 @@ pub(crate) fn backup_conn(
     src: &Connection,
     key: &MasterKey,
     dest: &Path,
+    cancel: &Cancel,
 ) -> Result<(), StoreError> {
     if dest.exists() {
         return Err(StoreError::Invalid(format!(
@@ -109,7 +112,15 @@ pub(crate) fn backup_conn(
     target.pragma_update(None, "key", key.sqlcipher_key().as_str())?;
     {
         let backup = rusqlite::backup::Backup::new(src, &mut target)?;
-        backup.run_to_completion(256, std::time::Duration::ZERO, None)?;
+        loop {
+            cancel.check()?;
+            match backup.step(256)? {
+                StepResult::Done => break,
+                StepResult::More => {}
+                // Someone else holds a lock on the source.
+                _ => std::thread::sleep(std::time::Duration::from_millis(5)),
+            }
+        }
     }
     // Backups are single files: fold the WAL in and switch it off.
     target.pragma_update(None, "journal_mode", "DELETE")?;
@@ -117,13 +128,17 @@ pub(crate) fn backup_conn(
 }
 
 /// Runs SQLite's and SQLCipher's integrity checks. A page that fails
-/// authentication is reported as a finding, not as an error.
-pub(crate) fn integrity_problems(conn: &Connection) -> Vec<String> {
+/// authentication is reported as a finding, not as an error. `whole_file`
+/// adds SQLCipher's own check, which reads the file past any transaction.
+pub(crate) fn integrity_problems(conn: &Connection, whole_file: bool) -> Vec<String> {
     let mut problems = Vec::new();
     for (pragma, ok) in [
         ("integrity_check", Some("ok")),
         ("cipher_integrity_check", None),
-    ] {
+    ]
+    .into_iter()
+    .take(if whole_file { 2 } else { 1 })
+    {
         let rows: rusqlite::Result<Vec<String>> = conn
             .prepare(&format!("PRAGMA {pragma}"))
             .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect());
@@ -204,7 +219,7 @@ impl Store {
                 .backups()
                 .join(format!("vor-migration-v{from}-{ts}.opdb"));
             tracing::info!(from, "Sicherung vor Schema-Migration");
-            backup_conn(conn, key, &dest)
+            backup_conn(conn, key, &dest, &Cancel::default())
         })?;
         // The full-text index (v6) is derived data that SQL alone cannot fold.
         if (1..6).contains(&from) {
@@ -363,7 +378,7 @@ impl Store {
 
     /// SQLite and SQLCipher page integrity. Empty means healthy.
     pub fn integrity_check(&self) -> Result<Vec<String>, StoreError> {
-        Ok(integrity_problems(&self.conn))
+        Ok(integrity_problems(&self.conn, true))
     }
 
     /// Writes a consistent, key-encrypted copy of the database to `dest`.
@@ -371,7 +386,7 @@ impl Store {
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
         }
-        backup_conn(&self.conn, &self.key, dest)
+        backup_conn(&self.conn, &self.key, dest, &Cancel::default())
     }
 
     /// The master key, for components that encrypt with it (attachments, backups).

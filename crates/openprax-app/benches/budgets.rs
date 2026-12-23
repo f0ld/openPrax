@@ -13,7 +13,7 @@
 use std::time::{Duration, Instant};
 
 use jiff::civil::date;
-use openprax_app::{Session, SetupRequest, setup_practice};
+use openprax_app::{BackupTrigger, Cancel, Session, SetupRequest, setup_practice};
 use openprax_crypto::KdfParams;
 use openprax_domain::entry::EntryKind;
 use openprax_domain::patient::MasterData;
@@ -263,6 +263,33 @@ fn main() {
         drop(s.retention_review(jiff::Zoned::now().date()).unwrap());
     });
     check("Retention review list", None, review);
+    // The check after the start and the automatic backup run next to the user
+    // (P3-31, P3-32); searching and saving must stay within budget meanwhile.
+    let cancel = Cancel::default();
+    let job = s.prepare_check(&cancel).unwrap();
+    let begin = Instant::now();
+    let worker = std::thread::spawn(move || (job.run().unwrap(), begin.elapsed()));
+    let search = measure(5, || drop(s.search_patients("schm", 50).unwrap()));
+    let save = measure(9, || {
+        drop(s.add_quick_entry(ids[1], "V: Kontrolle.").unwrap());
+    });
+    let (report, elapsed) = worker.join().unwrap();
+    assert!(report.is_ok(), "{:?}", report.problems);
+    check("Patient search during the check", Some(50), search);
+    check("Save an entry during the check", Some(30), save);
+    check("Check after the start, in the background", None, elapsed);
+    let job = s
+        .prepare_backup(BackupTrigger::Automatic, export_dir.path(), &cancel)
+        .unwrap();
+    let begin = Instant::now();
+    let worker = std::thread::spawn(move || (job.run().unwrap(), begin.elapsed()));
+    let save = measure(9, || {
+        drop(s.add_quick_entry(ids[1], "V: Kontrolle.").unwrap());
+    });
+    let (report, elapsed) = worker.join().unwrap();
+    assert!(report.is_ok(), "{:?}", report.problems);
+    check("Save an entry during a backup", Some(30), save);
+    check("Automatic backup, in the background", None, elapsed);
     let _ = Role::Inhaber;
 
     let mut failed = false;

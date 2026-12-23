@@ -34,7 +34,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T2 | I | Password guessing on a stolen copy | Argon2id 64 MiB × 3 per guess; minimum length 10 | Done |
 | T3 | S | Colleague uses an unlocked screen | Auto-lock after idle (default 5 min, any keyboard/pointer input counts); locks before the OS sleeps (logind delay inhibitor, Windows suspend callback, macOS sleep notification, ADR-005) and, as a fallback, right after waking (wall-clock check); Ctrl+L; closing the window drops the key | Done; Windows/macOS hooks still need a manual test on real machines |
 | T4 | E | Reception reads clinical entries | Role checks in `openprax-app`, not in UI | Done |
-| T5 | T | Editing history behind the app's back (with the key) | Append-only triggers, hash chain, row snapshots; verified on every backup and by `openprax-cli verify` | Done; verification at every start is open (P3-31) |
+| T5 | T | Editing history behind the app's back (with the key) | Append-only triggers, hash chain, row snapshots; verified after every start, on every backup and by `openprax-cli verify` | Done |
 | T6 | T | Rewriting the whole chain with the key | Chain head in every backup and on every Karteikarte PDF; heads of older backups are compared with the chain at each backup, and backups that do not match are kept (ADR-006) | Done, as far as the backups and printouts are kept out of the attacker's reach |
 | T7 | T | Bit rot or tampering of the file without the key | SQLCipher page HMAC; `cipher_integrity_check` | Done |
 | T8 | R | User denies having opened a record | Access log, append-only and audited: opening a card, history, attachments (open/export), searches; viewer for the Inhaber, whose viewing is logged too | Done |
@@ -42,7 +42,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T10 | D | Two instances writing at once | Exclusive lock file | Done |
 | T11 | I | Patient data in logs or crash reports | No PII in `tracing` fields; logs stay in the 0700 data dir; test runs all P1 workflows at TRACE and checks for names, logins, passwords, recovery key | Done |
 | T12 | I | Data leaving by email or network | No network calls; encrypted PDFs only after confirmation (REQ-SEC-1/2) | By design; email in Phase 4 |
-| T13 | I | Key material in swap or core dumps | Keys are zeroized on drop; no mlock yet | Open |
+| T13 | I | Key material in swap or core dumps | Keys are zeroized on drop; background jobs hold a second copy, which locking cancels (ADR-008); no mlock yet | Open |
 | T14 | T | Malicious dependency | `cargo-deny`, `cargo-audit`, pinned toolchain, SBOM | CI configured |
 | T16 | T | Swapped or altered attachment files | SHA-256 bound as AEAD associated data; hash checked on read | Done |
 | T17 | I | Attachment file names reveal content | Names are keyed hashes (ADR-004) | Done |

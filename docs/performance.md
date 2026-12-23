@@ -30,8 +30,12 @@ Framework 13 (Linux), release build, 2026-11-06. The reference laptop
 | Save an entry | < 30 ms | 0.3 ms |
 | Full-text search, slowest query | < 300 ms | 1.0 ms |
 | Input latency | < 16 ms | not measured automatically; no perceptible lag in manual use |
-| Idle memory (unlocked, list and card shown) | < 150 MB | 125 MB |
+| Idle memory (unlocked, list and card shown, after the check at start) | < 150 MB | 146 MB (2026-12-23); 170 MB for the 12 s of the check |
 | Installer size | < 40 MB | binary 67 MB, 20 MB compressed (xz) |
+
+While the check after the start or a backup runs in the background (P3-31,
+P3-32), search stays at 0.9 ms and saving at 0.3 ms. On this dataset the check
+takes 12 s and a backup 16 s (2026-12-23).
 
 Not budgeted, tracked for regressions: Karteikarte PDF with 2,000 entries
 170 ms; Art. 15 export of that record 240–300 ms; access log (newest 500)

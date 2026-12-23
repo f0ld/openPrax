@@ -352,6 +352,27 @@ pub fn record_purge(
     append_raw(conn, user, table, row_id, Op::Purge, sha256(b""))
 }
 
+/// Subjects of [`record_system`] that do not change the practice's data.
+pub(crate) const BACKUP: &str = "backup";
+pub(crate) const RESTORE_TEST: &str = "restore_test";
+pub(crate) const START_CHECK: &str = "start_check";
+
+/// Whether anything but backups and checks was logged after the event with
+/// this hash. `None` if there is no such event.
+pub(crate) fn changed_since(conn: &Connection, hash: Hash) -> Result<Option<bool>, StoreError> {
+    let seq: Option<i64> = conn
+        .query_row("SELECT seq FROM audit_event WHERE hash = ?1", [hash], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    let Some(seq) = seq else { return Ok(None) };
+    Ok(Some(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM audit_event WHERE seq > ?1 AND NOT (op = 'system' AND tbl IN (?2, ?3, ?4)))",
+        rusqlite::params![seq, BACKUP, RESTORE_TEST, START_CHECK],
+        |r| r.get(0),
+    )?))
+}
+
 /// Records an event that is not a row change, e.g. a password change. The
 /// payload is hashed; only the hash is stored.
 pub fn record_system(
@@ -462,8 +483,9 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
     let mut running = GENESIS;
     let mut events = 0u64;
     let mut seen_expected = expected_head.is_none();
-    // (table, row_id) -> (seq, op, payload_hash) of the latest event
-    let mut latest: HashMap<(String, String), (i64, Op, Hash)> = HashMap::new();
+    // Rows of append-only tables are checked on the way and kept here only if
+    // purged: there are hundreds of thousands, and this runs next to the user.
+    let mut latest = Latest::new();
 
     let mut stmt = conn.prepare(
         "SELECT seq, at, user_id, tbl, row_id, op, payload_hash, prev_hash, hash \
@@ -508,7 +530,8 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
         running = ev.hash;
 
         if let Some((_, _, mutability, _)) = snapshot_spec(&ev.table) {
-            if *mutability == Mutability::AppendOnly && op == Op::Insert {
+            let append_only = *mutability == Mutability::AppendOnly;
+            if append_only && op == Op::Insert {
                 check_row(
                     conn,
                     &ev.table,
@@ -518,10 +541,12 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
                     &mut problems,
                 )?;
             }
-            latest.insert(
-                (ev.table.clone(), ev.row_id.clone()),
-                (ev.seq, op, ev.payload_hash),
-            );
+            let key = (ev.table, ev.row_id);
+            if append_only && op != Op::Purge {
+                latest.remove(&key);
+            } else {
+                latest.insert(key, (ev.seq, op, ev.payload_hash));
+            }
         }
     }
 
@@ -534,26 +559,8 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
         _ => true,
     });
 
-    for ((table, row_id), (seq, op, payload_hash)) in &latest {
-        let mutability = snapshot_spec(table).map(|s| s.2);
-        match op {
-            Op::Purge => {
-                if snapshot(conn, table, row_id)?.is_some() {
-                    problems.push(Problem::RowChanged {
-                        seq: *seq,
-                        table: table.clone(),
-                        row_id: row_id.clone(),
-                    });
-                }
-            }
-            _ if mutability == Some(Mutability::Mutable) => {
-                check_row(conn, table, row_id, *seq, *payload_hash, &mut problems)?;
-            }
-            _ => {}
-        }
-    }
-
-    check_unaudited_rows(conn, &latest, &mut problems)?;
+    check_latest(conn, &latest, &mut problems)?;
+    check_unaudited_rows(conn, &mut problems)?;
 
     if let (Some(expected), false) = (expected_head, seen_expected) {
         problems.push(Problem::HeadNotFound { expected });
@@ -567,31 +574,52 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
     })
 }
 
-/// Reports rows of audited tables that have no audit event at all, i.e. rows
-/// inserted behind the application's back.
-fn check_unaudited_rows(
+/// `(table, row_id) -> (seq, op, payload_hash)` of the latest event.
+type Latest = HashMap<(String, String), (i64, Op, Hash)>;
+
+/// Purged rows must be gone; mutable ones must match their latest event.
+fn check_latest(
     conn: &Connection,
-    latest: &HashMap<(String, String), (i64, Op, Hash)>,
+    latest: &Latest,
     problems: &mut Vec<Problem>,
 ) -> Result<(), StoreError> {
+    for ((table, row_id), (seq, op, payload_hash)) in latest {
+        let mutability = snapshot_spec(table).map(|s| s.2);
+        match op {
+            Op::Purge => {
+                if snapshot(conn, table, row_id)?.is_some() {
+                    problems.push(Problem::RowChanged {
+                        seq: *seq,
+                        table: table.clone(),
+                        row_id: row_id.clone(),
+                    });
+                }
+            }
+            _ if mutability == Some(Mutability::Mutable) => {
+                check_row(conn, table, row_id, *seq, *payload_hash, problems)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Reports rows of audited tables that have no audit event at all, i.e. rows
+/// inserted behind the application's back.
+fn check_unaudited_rows(conn: &Connection, problems: &mut Vec<Problem>) -> Result<(), StoreError> {
     for (table, pk, ..) in SNAPSHOTS {
         if !table_exists(conn, table)? {
             continue;
         }
-        let audited: HashSet<&str> = latest
-            .keys()
-            .filter(|(t, _)| t == table)
-            .map(|(_, id)| id.as_str())
-            .collect();
-        let mut stmt = conn.prepare(&format!("SELECT CAST({pk} AS TEXT) FROM {table}"))?;
-        for id in stmt.query_map([], |r| r.get::<_, String>(0))? {
-            let id = id?;
-            if !audited.contains(id.as_str()) {
-                problems.push(Problem::RowNotAudited {
-                    table: (*table).to_owned(),
-                    row_id: id,
-                });
-            }
+        let mut stmt = conn.prepare(&format!(
+            "SELECT id FROM (SELECT CAST({pk} AS TEXT) AS id FROM {table}) AS r \
+             WHERE NOT EXISTS (SELECT 1 FROM audit_event e WHERE e.tbl = ?1 AND e.row_id = r.id)"
+        ))?;
+        for id in stmt.query_map([table], |r| r.get::<_, String>(0))? {
+            problems.push(Problem::RowNotAudited {
+                table: (*table).to_owned(),
+                row_id: id?,
+            });
         }
     }
     Ok(())

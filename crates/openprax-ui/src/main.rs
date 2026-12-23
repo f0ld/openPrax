@@ -21,6 +21,7 @@ mod dx_ui;
 mod e2e;
 mod files_ui;
 mod import_ui;
+mod jobs;
 mod patients_ui;
 mod power;
 mod records_ui;
@@ -51,7 +52,7 @@ use jiff::tz::TimeZone;
 use openprax_app::logging::{LogGuard, init_file_logging};
 use openprax_app::{DataDir, PracticeInfo, Session, SetupRequest, setup_practice};
 use openprax_crypto::{KdfParams, RecoveryKey};
-use openprax_domain::Role;
+use openprax_domain::{Permission, Role};
 use openprax_store::backup::list_backups;
 use slint::ComponentHandle;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
@@ -82,18 +83,18 @@ pub(crate) fn open_with_system(path: &std::path::Path) -> Result<(), String> {
         .map_err(|e| format!("Konnte die Datei nicht öffnen: {e}"))
 }
 
-/// Resident memory in MB (Linux only; for the performance probes).
-pub(crate) fn resident_mb() -> Option<u64> {
-    let status = std::fs::read_to_string("/proc/self/status").ok()?;
-    let kb: u64 = status
-        .lines()
-        .find_map(|l| l.strip_prefix("VmRSS:"))?
-        .trim()
-        .trim_end_matches("kB")
-        .trim()
-        .parse()
-        .ok()?;
-    Some(kb / 1024)
+/// Memory of this process in MB (Linux only; for the performance probes):
+/// `VmRSS` now, `VmHWM` at its highest.
+pub(crate) fn memory_mb(field: &str) -> String {
+    let mb = || -> Option<u64> {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let line = status
+            .lines()
+            .find_map(|l| l.strip_prefix(field)?.strip_prefix(':'))?;
+        let kb: u64 = line.trim().trim_end_matches("kB").trim().parse().ok()?;
+        Some(kb / 1024)
+    };
+    mb().map_or("?".to_owned(), |m| m.to_string())
 }
 
 /// `OPENPRAX_STARTUP_PROBE=1`: prints the time to the first rendered frame
@@ -111,7 +112,7 @@ fn startup_probe(ui: &AppWindow, started: Instant) {
         println!(
             "startup: first frame after {} ms, resident {} MB",
             started.elapsed().as_millis(),
-            resident_mb().map_or("?".to_owned(), |m| m.to_string())
+            memory_mb("VmRSS")
         );
         let login = std::env::var("OPENPRAX_PROBE_LOGIN").ok();
         let password = std::env::var("OPENPRAX_PROBE_PASSWORD").ok();
@@ -144,6 +145,10 @@ fn probe_after_unlock(ui: &AppWindow) {
             if ui.get_screen() != "main" {
                 return;
             }
+            // Idle means: the check and the backup after the start are done.
+            if step.get() > 2 && !ui.get_backup().activity.is_empty() {
+                return;
+            }
             let p = ui.global::<Patients>();
             match step.replace(step.get() + 1) {
                 0 => ui.invoke_show_patients(),
@@ -152,8 +157,9 @@ fn probe_after_unlock(ui: &AppWindow) {
                 3..=7 => {} // let it settle
                 _ => {
                     println!(
-                        "probe: unlocked, list and card shown, resident {} MB",
-                        resident_mb().map_or("?".to_owned(), |m| m.to_string())
+                        "probe: unlocked, list and card shown, resident {} MB, at most {} MB",
+                        memory_mb("VmRSS"),
+                        memory_mb("VmHWM")
                     );
                     let _ = slint::quit_event_loop();
                 }
@@ -188,6 +194,7 @@ pub(crate) struct App {
     pub(crate) access_log: accesslog_ui::AccessLogState,
     pub(crate) import: import_ui::ImportState,
     pub(crate) users: users_ui::UsersState,
+    pub(crate) jobs: jobs::JobState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
     /// The printable recovery sheet: a private temp file, deleted on drop
@@ -251,6 +258,7 @@ fn start(
     ui.set_idle_minutes(i32::try_from(config.idle_minutes.clamp(1, 60)).unwrap_or(5));
     ui.set_data_dir(config.data_dir.to_string_lossy().into_owned().into());
     ui.set_backup_dir(config.backup_dir.to_string_lossy().into_owned().into());
+    ui.set_backup_hour(config.backup_hour().into());
 
     let dir = DataDir::new(&config.data_dir);
     let log = dir
@@ -281,6 +289,7 @@ fn start(
             access_log: accesslog_ui::AccessLogState::default(),
             import: import_ui::ImportState::default(),
             users: users_ui::UsersState::default(),
+            jobs: jobs::JobState::default(),
             pending_recovery: None,
             recovery_pdf: None,
             lock_requested: false,
@@ -301,6 +310,7 @@ fn start(
     import_ui::wire(&ui);
     files_ui::wire(&ui);
     users_ui::wire(&ui);
+    jobs::wire(&ui);
     let idle_timer = start_idle_timer(&ui);
     Ok((ui, idle_timer))
 }
@@ -351,6 +361,7 @@ fn main() -> Result<()> {
 
     ui.run()?;
     // Closing the window locks: the session (and its key) is dropped here.
+    with_app(|app| app.jobs.shut_down());
     APP.with(|a| a.borrow_mut().take());
     Ok(())
 }
@@ -387,8 +398,6 @@ fn wire_callbacks(ui: &AppWindow) {
     let weak = ui.as_weak();
     ui.on_lock(move || lock(&weak.unwrap()));
     let weak = ui.as_weak();
-    ui.on_backup_now(move || on_backup_now(&weak.unwrap()));
-    let weak = ui.as_weak();
     ui.on_test_restore(move || on_test_restore(&weak.unwrap()));
     let weak = ui.as_weak();
     ui.on_settings_changed(move || on_settings_changed(&weak.unwrap()));
@@ -404,10 +413,14 @@ fn start_idle_timer(ui: &AppWindow) -> slint::Timer {
                 .duration_since(app.last_input_wall)
                 .unwrap_or_default();
             matches!(app.phase, Phase::Unlocked(_))
+                && !app.jobs.is_closing()
                 && (app.last_input.elapsed() >= timeout || wall_idle >= timeout)
         });
-        if idle && let Some(ui) = weak.upgrade() {
+        let Some(ui) = weak.upgrade() else { return };
+        if idle {
             lock(&ui);
+        } else {
+            jobs::tick(&ui);
         }
     });
     timer
@@ -646,14 +659,21 @@ fn enter_main(ui: &AppWindow) {
     ui.set_page("start".into());
     ui.set_error("".into());
     ui.set_backup(BackupInfo::default());
-    refresh_backup_info(ui, None);
+    ui.set_can_backup(with_app(|app| {
+        matches!(&app.phase, Phase::Unlocked(s) if s.user().role.allows(Permission::RunBackup))
+    }));
+    jobs::refresh(ui);
     ui.set_screen("main".into());
+    jobs::tick(ui);
 }
 
 /// Locks the session: closes the database and wipes the key from memory.
 fn lock(ui: &AppWindow) {
     // Never lose input: save the unsaved entry text before the key is dropped.
     patients_ui::flush_draft(ui);
+    // Jobs hold a copy of the key.
+    with_app(|app| app.jobs.cancel());
+    jobs::stop_closing(ui);
     let locked = with_app(
         |app| match std::mem::replace(&mut app.phase, Phase::Locked) {
             Phase::Unlocked(s) => {
@@ -695,24 +715,14 @@ fn lock(ui: &AppWindow) {
     }
 }
 
-// --- Backup ---
+// --- Restore test ---
 
-fn refresh_backup_info(ui: &AppWindow, message: Option<(String, bool)>) {
-    let status = with_app(|app| match &app.phase {
-        Phase::Unlocked(s) => s.backup_status(Timestamp::now()).ok(),
-        _ => None,
-    });
+fn show_message(ui: &AppWindow, (text, is_error): (String, bool)) {
     let mut info = ui.get_backup();
-    if let Some(st) = status {
-        info.last_backup = local_time(st.last_backup).into();
-        info.last_test = local_time(st.last_restore_test).into();
-        info.test_due = st.restore_test_due;
-    }
-    if let Some((text, is_error)) = message {
-        info.message = text.into();
-        info.message_is_error = is_error;
-    }
+    info.message = text.into();
+    info.message_is_error = is_error;
     ui.set_backup(info);
+    jobs::refresh(ui);
 }
 
 /// Moves the session to a worker thread for `work`, then back.
@@ -751,54 +761,6 @@ pub(crate) fn with_session_in_background<R: Send + 'static>(
     );
 }
 
-fn on_backup_now(ui: &AppWindow) {
-    let target = with_app(|app| app.config.backup_dir.clone());
-    with_session_in_background(
-        ui,
-        move |s| s.backup(&target).map_err(|e| e.to_string()),
-        |ui, r| {
-            let msg = match r {
-                Ok(rep) if rep.is_ok() && !rep.mismatched.is_empty() => {
-                    (anchor_warning(&rep.mismatched), true)
-                }
-                Ok(rep) if rep.is_ok() => (
-                    format!(
-                        "Sicherung erfolgreich geschrieben und geprüft: {} ({} neue Anhänge).",
-                        rep.path
-                            .file_name()
-                            .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_default(),
-                        rep.blobs_copied
-                    ),
-                    false,
-                ),
-                Ok(rep) => (
-                    format!("Die Sicherung ist fehlerhaft: {}", rep.problems.join("; ")),
-                    true,
-                ),
-                Err(e) => (format!("Sicherung fehlgeschlagen: {e}"), true),
-            };
-            refresh_backup_info(ui, Some(msg));
-        },
-    );
-}
-
-/// The backup is fine, but older ones do not belong to this history (P3-29).
-fn anchor_warning(mismatched: &[std::path::PathBuf]) -> String {
-    let names: Vec<_> = mismatched
-        .iter()
-        .filter_map(|p| p.file_name())
-        .map(|n| n.to_string_lossy())
-        .collect();
-    format!(
-        "Die Sicherung ist geschrieben und geprüft. Ältere Sicherungen passen aber nicht zum \
-         Änderungsprotokoll: {}. Das ist normal, wenn die Praxis aus einer noch älteren \
-         Sicherung wiederhergestellt wurde. Sonst wurde das Protokoll verändert: Bewahren Sie \
-         diese Dateien auf. openPrax löscht sie nicht.",
-        names.join(", ")
-    )
-}
-
 fn on_test_restore(ui: &AppWindow) {
     let target = with_app(|app| app.config.backup_dir.clone());
     let newest = list_backups(&target)
@@ -806,11 +768,10 @@ fn on_test_restore(ui: &AppWindow) {
         .and_then(|l| l.into_iter().next())
         .map(|(_, p)| p);
     let Some(file) = newest else {
-        refresh_backup_info(
+        return show_message(
             ui,
-            Some(("Es gibt noch keine Sicherung zum Testen.".into(), true)),
+            ("Es gibt noch keine Sicherung zum Testen.".into(), true),
         );
-        return;
     };
     with_session_in_background(
         ui,
@@ -824,7 +785,7 @@ fn on_test_restore(ui: &AppWindow) {
                 ),
                 Err(e) => (format!("Wiederherstellungstest fehlgeschlagen: {e}"), true),
             };
-            refresh_backup_info(ui, Some(msg));
+            show_message(ui, msg);
         },
     );
 }

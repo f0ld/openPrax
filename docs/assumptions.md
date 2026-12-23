@@ -26,6 +26,4 @@ Found on 2026-12-23. Until they are closed, nobody should be told otherwise.
 
 | Statement | Actual state | Ticket |
 | --- | --- | --- |
-| Spec 4: database and audit chain are verified at every start. | They are verified on a copy after each backup, in the restore test and by `openprax-cli verify`, not at start. | P3-31 |
-| Spec 9.2: automatic backup when the app closes and daily. | Backups start only when the user clicks „Jetzt sichern“. | P3-32 |
 | Legal review L-11: the access log is kept as long as the record. | It is never deleted, not even with the record. | P3-33 |

@@ -300,8 +300,14 @@ fn delete(ui: &AppWindow) {
     let Some(patient) = patients_ui::current_patient() else {
         return;
     };
-    let result = with_session(|s, _| s.delete_record(patient, today()));
     let r = ui.global::<Records>();
+    if !crate::jobs::make_way_for_deletion(ui) {
+        r.set_delete_confirm(false);
+        return r.set_error(
+            "Bitte warten Sie mit dem Löschen, bis die Datensicherung fertig ist.".into(),
+        );
+    }
+    let result = with_session(|s, _| s.delete_record(patient, today()));
     match result {
         Some(Ok(report)) => {
             patients_ui::forget_card(ui);

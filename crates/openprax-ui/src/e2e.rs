@@ -212,6 +212,8 @@ fn workflows_of_spec_7_2() {
         patient_access_request(&ui, &dir, &attachment);
         search_everything(&ui).await;
         import_from_access(&ui);
+        automatic_backup(&ui, &dir).await;
+        closing_with_a_backup(&ui, &dir).await;
         finished.set(true);
         let _ = slint::quit_event_loop();
     })
@@ -622,7 +624,7 @@ async fn search_everything(ui: &AppWindow) {
 fn import_from_access(ui: &AppWindow) {
     let im = ui.global::<Import>();
     press(ui, "Einstellungen");
-    press(ui, "Import öffnen");
+    im.invoke_open_page();
     let file = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../openprax-app/tests/fixtures/access/praxis-2000-kennwort.mdb"
@@ -661,4 +663,79 @@ fn import_from_access(ui: &AppWindow) {
         7,
         "four patients with that name, three with it in a double name"
     );
+}
+
+fn backups(dir: &Path) -> usize {
+    openprax_store::backup::list_backups(dir).unwrap().len()
+}
+
+/// The check after the start (P3-31) and the backups (P3-32) run by themselves.
+async fn automatic_backup(ui: &AppWindow, dir: &Path) {
+    let target = dir.join("sicherungen");
+    // By now the check has long finished; the first daily backup followed it.
+    until("the first daily backup", || {
+        ui.get_backup().activity.is_empty() && backups(&target) == 1
+    })
+    .await;
+    let info = ui.get_backup();
+    assert_eq!((info.problems, info.warning), ("".into(), "".into()));
+    assert!(
+        info.check.contains("keine Auffälligkeiten"),
+        "{}",
+        info.check
+    );
+    assert_ne!(info.last_backup, "noch nie");
+
+    press(ui, "Start");
+    press(ui, "Jetzt sichern");
+    // The page stays usable meanwhile.
+    assert!(!ui.get_busy());
+    until("the backup by hand", || !ui.get_backup().message.is_empty()).await;
+    let info = ui.get_backup();
+    assert!(!info.message_is_error, "{}", info.message);
+    assert_eq!(backups(&target), 1, "one per day is kept");
+
+    // Settings: another target, which has no backup yet.
+    ui.set_backup_dir(
+        dir.join("praxis/sicherungen")
+            .to_string_lossy()
+            .as_ref()
+            .into(),
+    );
+    ui.invoke_save_backup_settings();
+    assert!(ui.get_backup_settings_error());
+    ui.set_backup_dir(dir.join("usb").to_string_lossy().as_ref().into());
+    ui.invoke_save_backup_settings();
+    assert!(
+        !ui.get_backup_settings_error(),
+        "{}",
+        ui.get_backup_settings_status()
+    );
+}
+
+/// Closing the window: first a drive that is missing, then a backup.
+async fn closing_with_a_backup(ui: &AppWindow, dir: &Path) {
+    let usb = dir.join("usb");
+    let close = || ui.window().dispatch_event(WindowEvent::CloseRequested);
+    std::fs::remove_dir_all(&usb).unwrap();
+    close();
+    assert!(ui.get_closing());
+    until("the missing drive to be reported", || {
+        !ui.get_closing_error().is_empty()
+    })
+    .await;
+    assert!(
+        ui.get_closing_error().contains("nicht erreichbar"),
+        "{}",
+        ui.get_closing_error()
+    );
+    assert!(!usb.exists());
+    press(ui, "Zurück zu openPrax");
+    assert!(!ui.get_closing());
+    assert!(ui.get_backup().warning.contains("nicht erreichbar"));
+    el_containing(ui, "Problem mit der Datensicherung");
+
+    std::fs::create_dir(&usb).unwrap();
+    close();
+    until("the backup on closing", || backups(&usb) == 1).await;
 }

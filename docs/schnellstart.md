@@ -77,12 +77,27 @@ sperrt sich nach 5 Minuten ohne Eingabe (einstellbar). Strg+L sperrt sofort.
 
 ## 4. Datensicherung
 
-Startseite → „Jetzt sichern“ schreibt eine verschlüsselte Sicherung in den
-Sicherungsordner und prüft sie sofort. „Wiederherstellung testen“ spielt die
-neueste Sicherung probeweise zurück – bitte mindestens alle drei Monate; die
-Startseite erinnert daran. Ältere Sicherungen werden automatisch ausgedünnt
-(7 tägliche, 4 wöchentliche, 12 monatliche). openPrax sichert noch nicht von
-selbst: Bitte am Ende jedes Praxistags sichern.
+openPrax sichert von selbst: beim Schließen des Fensters und einmal am Tag,
+sobald die eingestellte Stunde erreicht (Vorgabe: 12 Uhr) und die Praxis
+entsperrt ist. Jede Sicherung ist verschlüsselt und wird sofort geprüft; Sie
+können währenddessen weiterarbeiten. „Jetzt sichern“ auf der Startseite geht
+jederzeit zusätzlich.
+
+- Ziel und Stunde stehen unter „Einstellungen“ → „Datensicherung“. Das Ziel
+  gehört auf ein anderes Gerät (USB-Laufwerk, Netzlaufwerk): Eine Sicherung auf
+  derselben Festplatte hilft nicht, wenn diese ausfällt.
+- Fehlt das Ziel oder schlägt eine Sicherung fehl, steht das auf der Startseite
+  und in der Statuszeile.
+- Ist openPrax gesperrt, wenn Sie das Fenster schließen, entfällt die Sicherung.
+  Sie wird nach der nächsten Anmeldung nachgeholt.
+- „Wiederherstellung testen“ spielt die neueste Sicherung probeweise zurück –
+  bitte mindestens alle drei Monate; die Startseite erinnert daran.
+- Ältere Sicherungen werden automatisch ausgedünnt (7 tägliche, 4 wöchentliche,
+  12 monatliche).
+
+Einmal am Tag prüft openPrax nach der Anmeldung außerdem die Datenbank und das
+Änderungsprotokoll. Findet es Abweichungen, zeigt die Startseite sie an, und
+automatische Sicherungen halten an, damit keine gute Sicherung ersetzt wird.
 
 Jede Sicherung und jeder Karteikarten-Ausdruck enthält einen Prüfwert des
 Änderungsprotokolls. Passt eine ältere Sicherung nicht mehr dazu, meldet

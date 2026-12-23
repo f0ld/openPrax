@@ -21,6 +21,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - Linux-Pakete: `.deb` für Debian und Ubuntu, AppImage und Flatpak, mit
   Eintrag im Anwendungsmenü. openPrax hat ein eigenes Programmsymbol, auch
   in der Taskleiste.
+- Automatische Datensicherung: beim Schließen und einmal am Tag, im
+  Hintergrund. Ziel und Uhrzeit stehen in den Einstellungen; ein fehlendes Ziel
+  oder eine fehlgeschlagene Sicherung wird gemeldet.
+- openPrax prüft Datenbank und Änderungsprotokoll täglich nach der Anmeldung
+  und zeigt Auffälligkeiten auf der Startseite.
 - Patienten lassen sich auch direkt aus einer Access-Datenbank (`.mdb`,
   `.accdb`) übernehmen, nicht nur aus CSV. Die Datei wird nur gelesen; ein
   Kennwort wird abgefragt.

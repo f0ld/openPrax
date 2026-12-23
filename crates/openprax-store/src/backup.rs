@@ -34,11 +34,12 @@ use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use openprax_crypto::{MasterKey, RecoveryKey, open, seal};
 use openprax_domain::UserId;
-use rusqlite::{OpenFlags, OptionalExtension};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use crate::attachments::{ContentHash, blob_path, open_blob};
+use crate::attachments::{ContentHash, blob_path, list_blobs, open_blob};
 use crate::audit::{self, Hash};
+use crate::job::{Cancel, Snapshot};
 use crate::keyslots::KeySlots;
 use crate::store::{backup_conn, integrity_problems, open_keyed};
 use crate::{DataDir, SCHEMA_VERSION, Store, StoreError};
@@ -53,6 +54,10 @@ const MANIFEST: &str = "manifest.json";
 const DATABASE: &str = "praxis.opdb";
 /// Upper bound for the cleartext header (key slots).
 const MAX_HEADER: u32 = 1 << 20;
+/// Working folder inside the target, removed when the backup is done.
+const TMP_PREFIX: &str = ".openprax-tmp-";
+/// A working folder this old belongs to no running backup.
+const LEFTOVER_AGE: std::time::Duration = std::time::Duration::from_hours(24);
 
 /// How many backups rotation keeps (spec 9.2).
 pub const KEEP_DAILY: usize = 7;
@@ -124,6 +129,8 @@ pub struct BackupReport {
     /// Older backups whose chain head is not in the current chain. Rotation
     /// keeps them, because they may be evidence.
     pub mismatched: Vec<PathBuf>,
+    /// The manifest as written; the audit log keeps its hash.
+    manifest: Vec<u8>,
 }
 
 impl BackupReport {
@@ -329,6 +336,7 @@ fn open_backup(
     path: &Path,
     unlock: Unlock<'_>,
     extract_to: &Path,
+    cancel: &Cancel,
 ) -> Result<(Manifest, MasterKey, KeySlots), StoreError> {
     let (slots, reader) = read_header(path)?;
     let key = unlock.master_key(&slots)?;
@@ -352,7 +360,8 @@ fn open_backup(
             DATABASE => {
                 let dest = extract_to.join(DATABASE);
                 let mut out = File::create(&dest).map_err(StoreError::io(&dest))?;
-                io::copy(&mut entry, &mut out).map_err(StoreError::io(&dest))?;
+                io::copy(&mut cancel.reader(&mut entry), &mut out)
+                    .map_err(StoreError::io(&dest))?;
                 out.sync_all().map_err(StoreError::io(&dest))?;
                 have_db = true;
             }
@@ -434,14 +443,25 @@ pub fn verify_backup(
     unlock: Unlock<'_>,
     blobs: BlobCheck<'_>,
 ) -> Result<VerifyBackupReport, StoreError> {
+    verify_with(path, unlock, blobs, &Cancel::default())
+}
+
+fn verify_with(
+    path: &Path,
+    unlock: Unlock<'_>,
+    blobs: BlobCheck<'_>,
+    cancel: &Cancel,
+) -> Result<VerifyBackupReport, StoreError> {
     let tmp = tempfile::tempdir().map_err(StoreError::io(std::env::temp_dir()))?;
-    let (manifest, key, _) = open_backup(path, unlock, tmp.path())?;
-    let conn = open_keyed(
+    let (manifest, key, _) = open_backup(path, unlock, tmp.path(), cancel)?;
+    let mut conn = open_keyed(
         &tmp.path().join(DATABASE),
         &key,
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )?;
-    let mut problems = integrity_problems(&conn);
+    cancel.watch(&mut conn)?;
+    let mut problems = integrity_problems(&conn, true);
+    cancel.check()?;
     let report = audit::verify(&conn, None)?;
     problems.extend(report.problems.iter().map(ToString::to_string));
     if report.head.map(hex::encode) != manifest.chain_head {
@@ -449,6 +469,7 @@ pub fn verify_backup(
     }
     let dir = blobs_dir(path);
     for b in &manifest.blobs {
+        cancel.check()?;
         let p = blob_path(&dir, &b.file_name);
         let decrypt = match blobs {
             BlobCheck::All => true,
@@ -491,7 +512,7 @@ pub fn restore(
         return Err(StoreError::AlreadyExists(target.root().to_owned()));
     }
     target.create_layout()?;
-    let (manifest, key, slots) = open_backup(path, unlock, target.root())?;
+    let (manifest, key, slots) = open_backup(path, unlock, target.root(), &Cancel::default())?;
     slots.save(&target.keyslots())?;
     let src = blobs_dir(path);
     let mut problems = Vec::new();
@@ -555,28 +576,7 @@ impl Store {
     /// that someone holding the key rebuilt all of it; a head written down
     /// earlier in another place can.
     pub fn check_anchors(&self, target: &Path) -> Result<AnchorReport, StoreError> {
-        let mut report = AnchorReport::default();
-        let mut heads: Vec<(PathBuf, Hash)> = Vec::new();
-        for (_, path) in list_backups(target)? {
-            let head = read_manifest(&path, self.master_key())
-                .ok()
-                .and_then(|m| m.chain_head)
-                .and_then(|h| Hash::try_from(hex::decode(h).ok()?).ok());
-            match head {
-                Some(h) => heads.push((path, h)),
-                None => report.unreadable.push(path),
-            }
-        }
-        let wanted = heads.iter().map(|(_, h)| *h).collect();
-        let found = audit::known_hashes(self.conn(), &wanted)?;
-        for (path, h) in heads {
-            if found.contains(&h) {
-                report.matching += 1;
-            } else {
-                report.mismatched.push(path);
-            }
-        }
-        Ok(report)
+        anchors(self.conn(), self.master_key(), target)
     }
 
     /// Writes an encrypted backup into `target`, verifies it, and rotates old
@@ -586,104 +586,53 @@ impl Store {
         actor: Option<UserId>,
         target: &Path,
     ) -> Result<BackupReport, StoreError> {
-        fs::create_dir_all(target).map_err(StoreError::io(target))?;
+        let report = self
+            .prepare_backup(actor, target, &Cancel::default())?
+            .run()?;
+        self.record_backup(actor, &report)?;
+        Ok(report)
+    }
+
+    /// Prepares a backup of the practice as it is now. [`BackupJob::run`] may
+    /// happen on another thread; [`Store::record_backup`] logs the result.
+    pub fn prepare_backup(
+        &mut self,
+        actor: Option<UserId>,
+        target: &Path,
+        cancel: &Cancel,
+    ) -> Result<BackupJob, StoreError> {
         let identity = self.backup_identity(actor)?;
-        let now = Timestamp::now();
-        let mut path = target.join(format!("{}.{EXTENSION}", file_stem(now)));
-        for n in 2.. {
-            if !path.exists() {
-                break;
-            }
-            path = target.join(format!("{}-{n}.{EXTENSION}", file_stem(now)));
-        }
+        let keyslots = self.data_dir().keyslots();
+        let slots_json = fs::read(&keyslots).map_err(StoreError::io(&keyslots))?;
+        Ok(BackupJob {
+            snapshot: self.snapshot(cancel)?,
+            recipient: identity.to_public(),
+            slots_json,
+            target: target.to_owned(),
+            create_target: true,
+        })
+    }
 
-        let tmp = tempfile::tempdir_in(target).map_err(StoreError::io(target))?;
-        let db = tmp.path().join(DATABASE);
-        backup_conn(self.conn(), self.master_key(), &db)?;
-        let chain_head = self.chain_head()?;
-
-        // Copy new blobs (immutable, already sealed).
-        let blobs = self.blobs()?;
-        let dest_blobs = target.join("blobs");
-        let mut copied = BTreeSet::new();
-        for b in &blobs {
-            let to = blob_path(&dest_blobs, &b.file_name);
-            if to.exists() {
-                continue;
-            }
-            let from = blob_path(&self.data_dir().attachments(), &b.file_name);
-            let data = fs::read(&from).map_err(StoreError::io(&from))?;
-            crate::attachments::write_atomic(&to, &data)?;
-            copied.insert(b.file_name.clone());
-        }
-
-        let manifest = Manifest {
-            format: 1,
-            created_at: now.to_string(),
-            schema_version: SCHEMA_VERSION,
-            chain_head: chain_head.map(hex::encode),
-            blobs: blobs
-                .iter()
-                .map(|b| ManifestBlob {
-                    sha256: b.sha256.as_str().to_owned(),
-                    file_name: b.file_name.clone(),
-                    size: b.size,
-                })
-                .collect(),
-        };
-        let manifest_json = serde_json::to_vec_pretty(&manifest).map_err(err)?;
-        let slots_json = fs::read(self.data_dir().keyslots())
-            .map_err(StoreError::io(self.data_dir().keyslots()))?;
-
-        let part = path.with_extension(format!("{EXTENSION}.part"));
-        write_container(
-            &part,
-            &slots_json,
-            &identity.to_public(),
-            &manifest_json,
-            &db,
-        )?;
-        fs::rename(&part, &path).map_err(StoreError::io(&path))?;
-        drop(tmp);
-
-        let name = path
+    /// Logs a finished backup. Only one that passed its verification counts
+    /// as the last backup.
+    pub fn record_backup(
+        &mut self,
+        actor: Option<UserId>,
+        report: &BackupReport,
+    ) -> Result<(), StoreError> {
+        let name = report
+            .path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        self.write(actor, |tx| {
-            audit::record_system(tx, actor, "backup", &name, &manifest_json)?;
-            Ok(())
-        })?;
-
-        let problems = verify_backup(
-            &path,
-            Unlock::Key(self.master_key()),
-            BlobCheck::Only(&copied),
-        )?
-        .problems;
-        let mismatched = self.check_anchors(target)?.mismatched;
-        if !mismatched.is_empty() {
-            tracing::warn!(
-                count = mismatched.len(),
-                "Kettenkopf älterer Sicherungen nicht im Protokoll"
-            );
-        }
-        let removed = if problems.is_empty() {
-            let removed = rotate(target, &mismatched)?;
-            prune_blobs(target, self.master_key());
-            removed
+        let subject = if report.is_ok() {
+            audit::BACKUP
         } else {
-            Vec::new()
+            "backup_failed"
         };
-        tracing::info!(ok = problems.is_empty(), "Sicherung geschrieben");
-        Ok(BackupReport {
-            path,
-            chain_head,
-            blobs_total: blobs.len(),
-            blobs_copied: copied.len(),
-            problems,
-            removed,
-            mismatched,
+        self.write(actor, |tx| {
+            audit::record_system(tx, actor, subject, &name, &report.manifest)?;
+            Ok(())
         })
     }
 
@@ -708,7 +657,7 @@ impl Store {
             audit::record_system(
                 tx,
                 actor,
-                "restore_test",
+                audit::RESTORE_TEST,
                 outcome,
                 problems.join("\n").as_bytes(),
             )?;
@@ -730,12 +679,216 @@ impl Store {
     }
 }
 
+fn anchors(conn: &Connection, key: &MasterKey, target: &Path) -> Result<AnchorReport, StoreError> {
+    let mut report = AnchorReport::default();
+    let mut heads: Vec<(PathBuf, Hash)> = Vec::new();
+    for (_, path) in list_backups(target)? {
+        match recorded_head(&path, key) {
+            Some(h) => heads.push((path, h)),
+            None => report.unreadable.push(path),
+        }
+    }
+    let wanted = heads.iter().map(|(_, h)| *h).collect();
+    let found = audit::known_hashes(conn, &wanted)?;
+    for (path, h) in heads {
+        if found.contains(&h) {
+            report.matching += 1;
+        } else {
+            report.mismatched.push(path);
+        }
+    }
+    Ok(report)
+}
+
+/// The chain head a backup was made at.
+fn recorded_head(backup: &Path, key: &MasterKey) -> Option<Hash> {
+    let head = read_manifest(backup, key).ok()?.chain_head?;
+    Hash::try_from(hex::decode(head).ok()?).ok()
+}
+
+/// A backup ready to be written, on any thread. The copy holds the practice as
+/// it was when the job was prepared.
+#[derive(Debug)]
+pub struct BackupJob {
+    snapshot: Snapshot,
+    recipient: age::pq::Recipient,
+    slots_json: Vec<u8>,
+    target: PathBuf,
+    create_target: bool,
+}
+
+impl BackupJob {
+    /// Fails with [`StoreError::TargetMissing`] instead of creating the target
+    /// folder. A USB drive or network share that is not connected must not be
+    /// replaced by a folder on the local disk.
+    #[must_use]
+    pub fn require_target(mut self) -> Self {
+        self.create_target = false;
+        self
+    }
+
+    /// Like [`BackupJob::run`], but does nothing if the newest backup in the
+    /// target already holds everything.
+    pub fn run_if_changed(self) -> Result<Option<BackupReport>, StoreError> {
+        self.check_target()?;
+        let newest = list_backups(&self.target)?.into_iter().next();
+        let changed = match newest.and_then(|(_, p)| recorded_head(&p, &self.snapshot.key)) {
+            Some(head) => audit::changed_since(&self.snapshot.conn, head)?.unwrap_or(true),
+            None => true,
+        };
+        if changed {
+            self.run().map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Writes the backup, verifies it, and rotates old ones if it is fine.
+    pub fn run(self) -> Result<BackupReport, StoreError> {
+        let result = self.write_and_verify();
+        self.snapshot.finish(result)
+    }
+
+    fn check_target(&self) -> Result<(), StoreError> {
+        if self.target.is_dir() {
+            Ok(())
+        } else if self.create_target {
+            fs::create_dir_all(&self.target).map_err(StoreError::io(&self.target))
+        } else {
+            Err(StoreError::TargetMissing(self.target.clone()))
+        }
+    }
+
+    fn write_and_verify(&self) -> Result<BackupReport, StoreError> {
+        let Snapshot {
+            conn,
+            dir,
+            key,
+            cancel,
+        } = &self.snapshot;
+        let target = self.target.as_path();
+        self.check_target()?;
+        remove_leftovers(target);
+        let now = Timestamp::now();
+        let mut path = target.join(format!("{}.{EXTENSION}", file_stem(now)));
+        for n in 2.. {
+            if !path.exists() {
+                break;
+            }
+            path = target.join(format!("{}-{n}.{EXTENSION}", file_stem(now)));
+        }
+
+        let tmp = tempfile::Builder::new()
+            .prefix(TMP_PREFIX)
+            .tempdir_in(target)
+            .map_err(StoreError::io(target))?;
+        let db = tmp.path().join(DATABASE);
+        backup_conn(conn, key, &db, cancel)?;
+        let chain_head = audit::head(conn)?.map(|(_, h)| h);
+
+        // Copy new blobs (immutable, already sealed).
+        let blobs = list_blobs(conn)?;
+        let dest_blobs = target.join("blobs");
+        let mut copied = BTreeSet::new();
+        for b in &blobs {
+            cancel.check()?;
+            let to = blob_path(&dest_blobs, &b.file_name);
+            if to.exists() {
+                continue;
+            }
+            let from = blob_path(&dir.attachments(), &b.file_name);
+            let data = fs::read(&from).map_err(StoreError::io(&from))?;
+            crate::attachments::write_atomic(&to, &data)?;
+            copied.insert(b.file_name.clone());
+        }
+
+        let manifest = Manifest {
+            format: 1,
+            created_at: now.to_string(),
+            schema_version: SCHEMA_VERSION,
+            chain_head: chain_head.map(hex::encode),
+            blobs: blobs
+                .iter()
+                .map(|b| ManifestBlob {
+                    sha256: b.sha256.as_str().to_owned(),
+                    file_name: b.file_name.clone(),
+                    size: b.size,
+                })
+                .collect(),
+        };
+        let manifest = serde_json::to_vec_pretty(&manifest).map_err(err)?;
+
+        // Written next to the database copy, so a cancelled job leaves nothing.
+        let part = tmp.path().join("backup.part");
+        write_container(
+            &part,
+            &self.slots_json,
+            &self.recipient,
+            &manifest,
+            &db,
+            cancel,
+        )?;
+        fs::rename(&part, &path).map_err(StoreError::io(&path))?;
+        drop(tmp);
+
+        let verified = verify_with(&path, Unlock::Key(key), BlobCheck::Only(&copied), cancel);
+        if cancel.is_cancelled() {
+            // Nobody has checked this file.
+            let _ = fs::remove_file(&path);
+            return Err(StoreError::Cancelled);
+        }
+        let problems = verified?.problems;
+        let mismatched = anchors(conn, key, target)?.mismatched;
+        if !mismatched.is_empty() {
+            tracing::warn!(
+                count = mismatched.len(),
+                "Kettenkopf älterer Sicherungen nicht im Protokoll"
+            );
+        }
+        let removed = if problems.is_empty() {
+            let removed = rotate(target, &mismatched)?;
+            prune_blobs(target, key);
+            removed
+        } else {
+            Vec::new()
+        };
+        tracing::info!(ok = problems.is_empty(), "Sicherung geschrieben");
+        Ok(BackupReport {
+            path,
+            chain_head,
+            blobs_total: blobs.len(),
+            blobs_copied: copied.len(),
+            problems,
+            removed,
+            mismatched,
+            manifest,
+        })
+    }
+}
+
+/// Removes working folders that a killed process or a power cut left behind.
+fn remove_leftovers(target: &Path) {
+    let Ok(entries) = fs::read_dir(target) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > LEFTOVER_AGE));
+        if old && e.file_name().to_string_lossy().starts_with(TMP_PREFIX) {
+            let _ = fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 fn write_container(
     path: &Path,
     slots_json: &[u8],
     recipient: &age::pq::Recipient,
     manifest_json: &[u8],
     db: &Path,
+    cancel: &Cancel,
 ) -> Result<(), StoreError> {
     let file = File::create(path).map_err(StoreError::io(path))?;
     let mut w = BufWriter::new(file);
@@ -757,7 +910,10 @@ fn write_container(
     header.set_cksum();
     tar.append_data(&mut header, MANIFEST, manifest_json)
         .map_err(StoreError::io(path))?;
-    tar.append_path_with_name(db, DATABASE)
+    let db_file = File::open(db).map_err(StoreError::io(db))?;
+    header.set_size(db_file.metadata().map_err(StoreError::io(db))?.len());
+    header.set_cksum();
+    tar.append_data(&mut header, DATABASE, cancel.reader(db_file))
         .map_err(StoreError::io(path))?;
     let enc = tar.into_inner().map_err(StoreError::io(path))?;
     let w = enc.finish().map_err(StoreError::io(path))?;
