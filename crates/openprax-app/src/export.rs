@@ -39,7 +39,14 @@ pub(crate) fn retention_status(r: &RetentionInfo, today: Date) -> String {
     let end = r.treatment_end.map(date).unwrap_or_default();
     let until = r
         .retain_until
-        .map(|d| format!(", aufzubewahren bis {}", date(d)))
+        .map(|d| {
+            let extended = if r.is_extended() {
+                " (verlängert)"
+            } else {
+                ""
+            };
+            format!(", aufzubewahren bis {}{extended}", date(d))
+        })
         .unwrap_or_default();
     let blocked = if r.blocked { "Gesperrt · " } else { "" };
     match r.state(today) {

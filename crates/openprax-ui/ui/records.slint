@@ -21,6 +21,15 @@ export global Records {
     in-out property <string> end-date;
     in-out property <string> error;
     callback close-treatment();
+    // Keeping the record longer than required (P3-30, Inhaber)
+    in-out property <bool> can-extend;
+    in-out property <bool> extended;
+    in-out property <bool> extending;
+    in-out property <bool> lifting;
+    in-out property <string> extend-date;
+    in-out property <string> extend-reason;
+    callback extend();
+    callback lift-extension();
     callback reopen();
 
     // Sperrung (Inhaber)
@@ -95,6 +104,48 @@ export component TreatmentPanel inherits VerticalLayout {
     if Records.can-close && Records.closed && !Records.delete-confirm: HorizontalLayout {
         alignment: start;
         Button { text: "Behandlung wieder aufnehmen"; clicked => { Records.reopen(); } }
+    }
+
+    // Longer retention
+    if Records.can-extend && Records.closed && !Records.extending && !Records.lifting && !Records.delete-confirm: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: Records.extended ? "Verlängerung ändern …" : "Länger aufbewahren …";
+            clicked => { Records.extend-reason = ""; Records.error = ""; Records.extending = true; }
+        }
+    }
+    if Records.can-extend && Records.extended && !Records.extending && !Records.lifting && !Records.delete-confirm: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Verlängerung aufheben …";
+            clicked => { Records.extend-reason = ""; Records.error = ""; Records.lifting = true; }
+        }
+    }
+    if Records.can-extend && Records.extending: Hint {
+        text: "Nur im Einzelfall und nur so lange wie nötig, z. B. bei einem Behandlungsfehlervorwurf (Art. 17 Abs. 3 DSGVO). Der Grund wird festgehalten und steht auch in einer Datenauskunft an den Patienten.";
+        font-size: 0.85rem;
+    }
+    if Records.can-extend && Records.extending: LineEdit {
+        text <=> Records.extend-date;
+        placeholder-text: "Aufbewahren bis TT.MM.JJJJ";
+        accessible-label: "Aufbewahren bis";
+    }
+    if Records.can-extend && (Records.extending || Records.lifting): LineEdit {
+        text <=> Records.extend-reason;
+        placeholder-text: Records.lifting ? "Grund, z. B. Verfahren beendet" : "Grund, z. B. laufendes Verfahren";
+        accessible-label: Records.lifting ? "Grund der Aufhebung" : "Grund der Verlängerung";
+        accepted => {
+            if (Records.lifting) { Records.lift-extension(); } else { Records.extend(); }
+        }
+    }
+    if Records.can-extend && (Records.extending || Records.lifting): HorizontalLayout {
+        spacing: 6px;
+        Button {
+            text: "Abbrechen";
+            clicked => { Records.extending = false; Records.lifting = false; Records.error = ""; }
+        }
+        if Records.extending: Button { text: "Verlängern"; primary: true; clicked => { Records.extend(); } }
+        if Records.lifting: Button { text: "Aufheben"; primary: true; clicked => { Records.lift-extension(); } }
     }
 
     // Sperrung
@@ -250,7 +301,7 @@ export component RetentionPage inherits ScrollView {
 
         Text { text: "Frist abgelaufen"; font-weight: 700; font-size: 1.1rem; }
         Hint {
-            text: "Akten, deren Aufbewahrungsfrist abgelaufen ist (10 Jahre nach Behandlungsende bzw. letzter Dokumentation, § 630f Abs. 3 BGB). Prüfen Sie einmal im Jahr, ob eine Akte gelöscht werden kann oder aus anderen Gründen länger aufbewahrt werden muss. Gelöscht wird auf der Karteikarte.";
+            text: "Akten, deren Aufbewahrungsfrist abgelaufen ist (10 Jahre nach Behandlungsende bzw. letzter Dokumentation, § 630f Abs. 3 BGB). Prüfen Sie einmal im Jahr, ob eine Akte gelöscht werden kann oder aus anderen Gründen länger aufbewahrt werden muss. Beides geschieht auf der Karteikarte.";
         }
         Hint { text: Records.review-status; }
         RecordList { rows: Records.review-rows; open(i) => { Records.review-open(i); } }

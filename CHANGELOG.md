@@ -26,6 +26,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   oder eine fehlgeschlagene Sicherung wird gemeldet.
 - openPrax prüft Datenbank und Änderungsprotokoll täglich nach der Anmeldung
   und zeigt Auffälligkeiten auf der Startseite.
+- Akte länger aufbewahren (nur Praxisinhaber): im Einzelfall und mit Grund,
+  z. B. bei einem laufenden Verfahren, höchstens 30 Jahre im Voraus. Die
+  Karteikarte zeigt das neue Fristende; eine Verlängerung lässt sich mit Grund
+  wieder aufheben.
 - Patienten lassen sich auch direkt aus einer Access-Datenbank (`.mdb`,
   `.accdb`) übernehmen, nicht nur aus CSV. Die Datei wird nur gelesen; ein
   Kennwort wird abgefragt.

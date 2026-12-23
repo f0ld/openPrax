@@ -24,7 +24,9 @@ pub use openprax_store::job::{Cancel, CheckReport};
 pub use openprax_store::patient_files::Attachment;
 pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 pub use openprax_store::purge::{DeletionLogEntry, PurgeReport};
-pub use openprax_store::retention::{BlockedItem, RetentionInfo, ReviewItem, today};
+pub use openprax_store::retention::{
+    BlockedItem, RetentionExtension, RetentionInfo, ReviewItem, today,
+};
 pub use openprax_store::snippets::Snippet;
 pub use openprax_store::users::User;
 pub use openprax_store::{DataDir, PracticeInfo};

@@ -418,65 +418,73 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 82 => {
                     let r = ui.global::<Records>();
+                    r.set_extend_date("28.02.2034".into());
+                    r.set_extend_reason("laufendes Verfahren".into());
+                    r.set_extending(true);
+                }
+                83 => {
+                    snapshot(&ui, &dir, "38-laenger-aufbewahren");
+                    let r = ui.global::<Records>();
+                    r.set_extending(false);
                     r.set_blocking(true);
                     r.set_block_reason("Löschwunsch der Patientin".into());
                 }
-                83 => {
-                    snapshot(&ui, &dir, "38-akte-sperren");
+                84 => {
+                    snapshot(&ui, &dir, "39-akte-sperren");
                     ui.global::<Records>().invoke_block();
                 }
-                84 => {
-                    snapshot(&ui, &dir, "39-akte-gesperrt");
+                85 => {
+                    snapshot(&ui, &dir, "40-akte-gesperrt");
                     ui.global::<Records>().invoke_load_review();
                     ui.global::<Records>().invoke_blocked_open(0);
                     ui.global::<Records>().set_open_reason("Prüfung der Löschung".into());
                 }
-                85 => {
-                    snapshot(&ui, &dir, "40-gesperrte-akte-oeffnen");
+                86 => {
+                    snapshot(&ui, &dir, "41-gesperrte-akte-oeffnen");
                     ui.global::<Records>().invoke_confirm_open();
                     ui.global::<Records>().set_delete_confirm(true);
                 }
-                86 => {
-                    snapshot(&ui, &dir, "41-loeschen-bestaetigen");
+                87 => {
+                    snapshot(&ui, &dir, "42-loeschen-bestaetigen");
                     ui.global::<Records>().invoke_delete_record();
                 }
-                87 => {
-                    snapshot(&ui, &dir, "42-loeschprotokoll");
+                88 => {
+                    snapshot(&ui, &dir, "43-loeschprotokoll");
                     ui.set_page("access-log".into());
                     ui.global::<AccessLog>().invoke_load();
                 }
-                88 => {
-                    snapshot(&ui, &dir, "43-zugriffsprotokoll");
+                89 => {
+                    snapshot(&ui, &dir, "44-zugriffsprotokoll");
                     let c = ui.global::<Commands>();
                     c.invoke_search("müller".into());
                     let last = i32::try_from(slint::Model::row_count(&c.get_rows())).unwrap_or(1) - 1;
                     c.invoke_run(last);
                     ui.global::<AccessLog>().invoke_show_for_card();
                 }
-                89 => {
-                    snapshot(&ui, &dir, "44-zugriffe-einer-akte");
+                90 => {
+                    snapshot(&ui, &dir, "45-zugriffe-einer-akte");
                     ui.set_page("card".into());
                     let r = ui.global::<Records>();
                     r.invoke_pdf_prepare(false);
                     r.set_pdf_path(dir.join("karteikarte.pdf").to_string_lossy().into_owned().into());
                 }
-                90 => {
-                    snapshot(&ui, &dir, "45-karteikarte-pdf");
+                91 => {
+                    snapshot(&ui, &dir, "46-karteikarte-pdf");
                     ui.global::<Records>().invoke_pdf_save();
                 }
-                91 => {
-                    snapshot(&ui, &dir, "46-pdf-gespeichert");
+                92 => {
+                    snapshot(&ui, &dir, "47-pdf-gespeichert");
                     println!("demo: pdf={}", dir.join("karteikarte.pdf").exists());
                     let r = ui.global::<Records>();
                     r.invoke_pdf_prepare(true);
                     r.set_pdf_path(dir.join("datenauskunft.zip").to_string_lossy().into_owned().into());
                 }
-                92 => {
-                    snapshot(&ui, &dir, "47-datenauskunft");
+                93 => {
+                    snapshot(&ui, &dir, "48-datenauskunft");
                     ui.global::<Records>().invoke_pdf_save();
                     println!("demo: zip={}", dir.join("datenauskunft.zip").exists());
                 }
-                93 => {
+                94 => {
                     // Synthetic export of another program: Windows-1252, semicolons.
                     let csv = b"Name;Vorname;Geb.-Datum;Stra\xdfe;PLZ;Ort;Telefon privat;Kundennr.\r\n\
                         Schr\xf6der;J\xfcrgen;03.04.1955;Bahnhofstra\xdfe 2;79100;Freiburg;0761 22233;K-17\r\n\
@@ -489,12 +497,12 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     im.set_path(dir.join("patienten.csv").to_string_lossy().into_owned().into());
                     im.invoke_load();
                 }
-                94 => {
-                    snapshot(&ui, &dir, "48-csv-import-pruefen");
+                95 => {
+                    snapshot(&ui, &dir, "49-csv-import-pruefen");
                     ui.global::<Import>().invoke_run();
                 }
-                95 => {
-                    snapshot(&ui, &dir, "49-csv-importiert");
+                96 => {
+                    snapshot(&ui, &dir, "50-csv-importiert");
                     let im = ui.global::<Import>();
                     im.set_path(
                         concat!(
@@ -504,35 +512,35 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         .into(),
                     );
                     im.invoke_load();
-                    snapshot(&ui, &dir, "49b-access-kennwort");
+                    snapshot(&ui, &dir, "50b-access-kennwort");
                     im.set_password("Übung-1".into());
                     im.invoke_load();
                 }
-                96 => {
-                    snapshot(&ui, &dir, "49c-access-tabelle");
+                97 => {
+                    snapshot(&ui, &dir, "50c-access-tabelle");
                     // Keyboard only (P2-25): Tab to the Patienten entry in
                     // the sidebar and press Enter.
                     ui.set_page("start".into());
                     ui.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
                 }
-                97 => {
+                98 => {
                     let tab = slint::platform::Key::Tab;
                     for _ in 0..4 {
                         ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: tab.into() });
                         ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: tab.into() });
                     }
                 }
-                98 => {
-                    snapshot(&ui, &dir, "50-tastatur-fokus");
+                99 => {
+                    snapshot(&ui, &dir, "51-tastatur-fokus");
                     let enter = slint::platform::Key::Return;
                     ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: enter.into() });
                     ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: enter.into() });
                 }
-                99 => {
-                    snapshot(&ui, &dir, "51-tastatur-enter");
+                100 => {
+                    snapshot(&ui, &dir, "52-tastatur-enter");
                     println!("demo: keyboard page={}", ui.get_page());
                 }
-                100 => {
+                101 => {
                     // User management (P3-07): create a Therapeut.
                     ui.set_page("users".into());
                     let u = ui.global::<Users>();
@@ -545,8 +553,8 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     u.invoke_create();
                 }
                 // 100..=105: Argon2id runs on the worker thread.
-                107 => {
-                    snapshot(&ui, &dir, "52-benutzer");
+                108 => {
+                    snapshot(&ui, &dir, "53-benutzer");
                     let u = ui.global::<Users>();
                     let tom = (0..u.get_rows().row_count())
                         .find(|&i| u.get_rows().row_data(i).is_some_and(|r| r.login == "tom"));
@@ -556,24 +564,24 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         u.set_confirm_deactivate(i);
                     }
                 }
-                108 => {
-                    snapshot(&ui, &dir, "53-benutzer-rolle-deaktivieren");
+                109 => {
+                    snapshot(&ui, &dir, "54-benutzer-rolle-deaktivieren");
                     // A drive that is missing, first noticed on closing (P3-32).
                     let usb = dir.join("usb");
                     std::fs::rename(&usb, dir.join("usb-abgezogen")).unwrap();
                     ui.window().dispatch_event(slint::platform::WindowEvent::CloseRequested);
-                    snapshot(&ui, &dir, "54-schliessen-sicherung");
+                    snapshot(&ui, &dir, "55-schliessen-sicherung");
                 }
-                110 => {
-                    snapshot(&ui, &dir, "55-schliessen-ziel-fehlt");
+                111 => {
+                    snapshot(&ui, &dir, "56-schliessen-ziel-fehlt");
                     ui.invoke_close_cancel();
                     ui.set_page("start".into());
                     let mut info = ui.get_backup();
                     info.problems = "• Datensatz entry/0197… wurde außerhalb von openPrax verändert (Nr. 4711)".into();
                     ui.set_backup(info);
                 }
-                111 => snapshot(&ui, &dir, "56-start-warnungen"),
-                112 => {
+                112 => snapshot(&ui, &dir, "57-start-warnungen"),
+                113 => {
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")

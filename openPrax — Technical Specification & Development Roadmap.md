@@ -210,6 +210,7 @@ All clinical and financial facts are stored append-only: a change writes a new v
 | `consent` | patient\_id, kind, granted\_at, revoked\_at, document\_id | Email contact, reminders, data sharing |
 | `snippet` | shortcut, text, owner\_id | Textbausteine |
 | `retention` | patient\_id, treatment\_end, retain\_until, state | States below |
+| `retention_extension` | id, patient\_id, until, reason, created\_at, author\_id | Decisions to keep one record longer (6.3); an empty `until` takes one back |
 | `access_log` | user\_id, patient\_id, action, at | Who viewed or exported what (REQ-DS-2) |
 | `audit_event` | seq, at, user\_id, table, row\_id, op, payload\_hash, prev\_hash, hash | Hash chain (6.2) |
 
@@ -230,6 +231,8 @@ Database triggers reject `UPDATE` and `DELETE` on version tables and on `audit_e
 5. **Gelöscht** — content purged; a tombstone keeps patient\_no, the deletion date and the user, but no personal data.
 
 Retention periods live in a versioned `retention_rule` table, so a law change is a data update, not a code change.
+
+The Inhaber may extend the period of a single record with a mandatory reason, at most 30 years ahead (§ 199 Abs. 2 BGB). `retain_until` is then the later of both dates, so an extension never shortens the legal period. There is no practice-wide extension: keeping everything longer is not necessary and so not allowed (legal review L-03).
 
 ## 7. Module spec: Patient cards (Karteikarte) — MVP
 
@@ -484,7 +487,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 **From the legal review** (`docs/legal-review.md`)
 
 - [x] **P3-29** Chain-head anchoring (L-01): write the audit chain head hash into every backup manifest and every PDF export; `verify` reports when an older anchor no longer matches the chain.
-- [ ] **P3-30** Retention extension (L-03): extend a patient's retention deadline case by case with a mandatory reason, logged in the audit chain and shown on the card.
+- [x] **P3-30** Retention extension (L-03): extend a patient's retention deadline case by case with a mandatory reason, logged in the audit chain and shown on the card.
 
 **Gaps found in review** (`docs/assumptions.md`)
 

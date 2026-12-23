@@ -540,6 +540,27 @@ fn closing_treatment(ui: &AppWindow) {
     let closed = events();
     assert!(closed > before, "closing is in the audit chain");
 
+    // Keeping the record longer needs a date and a reason (P3-30).
+    let later = today.checked_add(jiff::Span::new().years(12)).unwrap();
+    let later = later.strftime("%d.%m.%Y").to_string();
+    press(ui, "Länger aufbewahren …");
+    fill(ui, "Aufbewahren bis", &later);
+    press(ui, "Verlängern");
+    assert_eq!(r.get_error(), "Bitte einen Grund angeben.");
+    fill(ui, "Grund der Verlängerung", "laufendes Verfahren");
+    press(ui, "Verlängern");
+    assert_eq!(
+        r.get_info(),
+        format!("Aufzubewahren bis {later} (verlängert: laufendes Verfahren).")
+    );
+    let extended = events();
+    assert!(extended > closed, "the extension is in the audit chain");
+    press(ui, "Verlängerung aufheben …");
+    fill(ui, "Grund der Aufhebung", "Verfahren beendet");
+    press(ui, "Aufheben");
+    assert!(r.get_info().contains(&year), "{}", r.get_info());
+    assert!(events() > extended);
+
     press(ui, "Behandlung wieder aufnehmen");
     assert!(!r.get_closed());
     assert_eq!(r.get_status(), "In Behandlung");

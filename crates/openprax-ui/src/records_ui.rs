@@ -37,6 +37,17 @@ pub fn wire(ui: &AppWindow) {
     let w = ui.as_weak();
     r.on_reopen(move || set_end(&w.unwrap(), None));
     let w = ui.as_weak();
+    r.on_extend(move || {
+        let ui = w.unwrap();
+        let r = ui.global::<Records>();
+        match parse_german_date(&r.get_extend_date()) {
+            Some(d) => extend(&ui, Some(d)),
+            None => r.set_error("Bitte das Datum als TT.MM.JJJJ eingeben.".into()),
+        }
+    });
+    let w = ui.as_weak();
+    r.on_lift_extension(move || extend(&w.unwrap(), None));
+    let w = ui.as_weak();
     r.on_load_review(move || load_review(&w.unwrap()));
     let w = ui.as_weak();
     r.on_review_open(move |i| review_open(&w.unwrap(), i));
@@ -81,13 +92,33 @@ pub fn refresh_due(ui: &AppWindow) {
 
 /// Status line and info for a record's retention state.
 pub fn describe(info: &RetentionInfo, today: jiff::civil::Date) -> (String, String) {
+    let why = info
+        .extension
+        .as_ref()
+        .filter(|e| !e.reason.is_empty())
+        .map(|e| format!(": {}", e.reason))
+        .unwrap_or_default();
     let until = info
         .retain_until
-        .map(|d| format!("Aufzubewahren bis {}.", german(d)))
+        .map(|d| {
+            if info.is_extended() {
+                format!("Aufzubewahren bis {} (verlängert{why}).", german(d))
+            } else {
+                format!("Aufzubewahren bis {}.", german(d))
+            }
+        })
         .unwrap_or_default();
     let end = info.treatment_end.map(german).unwrap_or_default();
     match info.state(today) {
-        RetentionState::Aktiv => ("In Behandlung".into(), String::new()),
+        RetentionState::Aktiv => (
+            "In Behandlung".into(),
+            info.extension.as_ref().map_or_else(String::new, |e| {
+                format!(
+                    "Nach Behandlungsende mindestens bis {} aufzubewahren (verlängert{why}).",
+                    german(e.until)
+                )
+            }),
+        ),
         RetentionState::Abgeschlossen => (format!("Abgeschlossen am {end}"), until),
         RetentionState::Gesperrt if info.treatment_end.is_some() => {
             (format!("Gesperrt · abgeschlossen am {end}"), until)
@@ -135,6 +166,8 @@ pub fn refresh(ui: &AppWindow) {
             r.set_can_close(can_close && (!info.blocked || can_block));
             r.set_blocked(info.blocked);
             r.set_can_block(can_block);
+            r.set_can_extend(can_delete);
+            r.set_extended(info.extension.is_some());
             r.set_deletable(can_delete && info.state(day).may_delete());
             r.set_can_print(can_print);
             let p = ui.global::<crate::Patients>();
@@ -170,6 +203,12 @@ pub fn clear(ui: &AppWindow) {
     r.set_can_block(false);
     r.set_blocking(false);
     r.set_block_reason("".into());
+    r.set_can_extend(false);
+    r.set_extended(false);
+    r.set_extending(false);
+    r.set_lifting(false);
+    r.set_extend_date("".into());
+    r.set_extend_reason("".into());
     r.set_deletable(false);
     r.set_delete_confirm(false);
     r.set_delete_text("".into());
@@ -211,6 +250,24 @@ fn set_end(ui: &AppWindow, end: Option<jiff::civil::Date>) {
     };
     let result = with_session(|s, _| s.set_treatment_end(patient, end));
     let r = ui.global::<Records>();
+    match result {
+        Some(Ok(_)) => {
+            clear(ui);
+            refresh(ui);
+            refresh_due(ui);
+        }
+        Some(Err(e)) => r.set_error(e.to_string().into()),
+        None => {}
+    }
+}
+
+fn extend(ui: &AppWindow, until: Option<jiff::civil::Date>) {
+    let Some(patient) = patients_ui::current_patient() else {
+        return;
+    };
+    let r = ui.global::<Records>();
+    let reason = r.get_extend_reason();
+    let result = with_session(|s, _| s.extend_retention(patient, until, &reason));
     match result {
         Some(Ok(_)) => {
             clear(ui);
@@ -487,6 +544,7 @@ mod tests {
         let mut info = RetentionInfo {
             treatment_end: None,
             retain_until: None,
+            extension: None,
             blocked: false,
             blocked_reason: String::new(),
             deleted_at: None,
@@ -505,6 +563,30 @@ mod tests {
             describe(&info, date(2030, 6, 1))
                 .0
                 .contains("Frist abgelaufen")
+        );
+
+        info.extension = Some(openprax_app::RetentionExtension {
+            until: date(2035, 1, 1),
+            reason: "laufendes Verfahren".into(),
+            author: "Erika".into(),
+            created_at: String::new(),
+        });
+        info.retain_until = Some(date(2035, 1, 1));
+        assert_eq!(
+            describe(&info, date(2030, 6, 1)).1,
+            "Aufzubewahren bis 01.01.2035 (verlängert: laufendes Verfahren)."
+        );
+        // The Empfang does not see the reason.
+        info.extension.as_mut().unwrap().reason.clear();
+        assert_eq!(
+            describe(&info, date(2030, 6, 1)).1,
+            "Aufzubewahren bis 01.01.2035 (verlängert)."
+        );
+        // Later documentation can require more than the extension.
+        info.retain_until = Some(date(2036, 1, 1));
+        assert_eq!(
+            describe(&info, date(2030, 6, 1)).1,
+            "Aufzubewahren bis 01.01.2036."
         );
     }
 }

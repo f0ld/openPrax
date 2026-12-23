@@ -20,6 +20,7 @@ identifiers, issues and docs use the English one.
 | Behandlungsfall | `treatment_case` | Optional episode grouping |
 | Behandlungsende | `treatment_end` | Starts the 10-year retention period |
 | Aufbewahrungsfrist | retention period, `RetentionRule` | Data, not code |
+| Verlängerung (der Aufbewahrung) | `RetentionExtension` | One record, with a reason, at most 30 years ahead |
 | Aufbewahrungsstatus | `RetentionState` | Aktiv, Abgeschlossen, Gesperrt, Löschbar, Gelöscht |
 | Sperrung | blocking, `RetentionState::Gesperrt` | Restricted processing (Art. 18/17 DSGVO) |
 | Löschung | purge, `Op::Purge` | Only after retention ends; leaves a tombstone |

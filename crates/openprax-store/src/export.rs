@@ -78,6 +78,18 @@ pub struct ExportRetention {
     pub retain_until: Option<String>,
     pub blocked: bool,
     pub blocked_reason: String,
+    /// Decisions to keep the record longer (P3-30), oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extensions: Vec<ExportExtension>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExportExtension {
+    /// `None`: an earlier extension was taken back.
+    pub until: Option<String>,
+    pub reason: String,
+    pub created_at: String,
+    pub author: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -271,6 +283,48 @@ fn entries(conn: &Connection, id: &str) -> Result<Vec<ExportEntry>, StoreError> 
     Ok(out)
 }
 
+fn retention(conn: &Connection, id: &str) -> Result<ExportRetention, StoreError> {
+    let mut retention = conn
+        .query_row(
+            "SELECT treatment_end, retain_until, blocked, blocked_reason \
+             FROM retention WHERE patient_id = ?1",
+            [id],
+            |r| {
+                Ok(ExportRetention {
+                    treatment_end: r.get(0)?,
+                    retain_until: r.get(1)?,
+                    blocked: r.get(2)?,
+                    blocked_reason: r.get(3)?,
+                    extensions: Vec::new(),
+                })
+            },
+        )
+        .optional()?
+        .unwrap_or(ExportRetention {
+            treatment_end: None,
+            retain_until: None,
+            blocked: false,
+            blocked_reason: String::new(),
+            extensions: Vec::new(),
+        });
+    retention.extensions = rows(
+        conn,
+        "SELECT e.until, e.reason, e.created_at, u.display_name \
+         FROM retention_extension e JOIN user u ON u.id = e.author_id \
+         WHERE e.patient_id = ?1 ORDER BY e.rowid",
+        [id],
+        |r| {
+            Ok(ExportExtension {
+                until: r.get::<_, Option<String>>(0)?.filter(|u| !u.is_empty()),
+                reason: r.get(1)?,
+                created_at: r.get(2)?,
+                author: r.get(3)?,
+            })
+        },
+    )?;
+    Ok(retention)
+}
+
 impl Store {
     /// Everything stored about a patient. `None` if there is no such
     /// patient (or the record was deleted).
@@ -301,27 +355,6 @@ impl Store {
             .into_iter()
             .map(|(_, o)| o)
             .collect();
-        let retention = conn
-            .query_row(
-                "SELECT treatment_end, retain_until, blocked, blocked_reason \
-                 FROM retention WHERE patient_id = ?1",
-                [&id],
-                |r| {
-                    Ok(ExportRetention {
-                        treatment_end: r.get(0)?,
-                        retain_until: r.get(1)?,
-                        blocked: r.get(2)?,
-                        blocked_reason: r.get(3)?,
-                    })
-                },
-            )
-            .optional()?
-            .unwrap_or(ExportRetention {
-                treatment_end: None,
-                retain_until: None,
-                blocked: false,
-                blocked_reason: String::new(),
-            });
         let consents = rows(
             conn,
             "SELECT id, kind, granted_at, revoked_at, document_id FROM consent \
@@ -373,7 +406,7 @@ impl Store {
             },
             patient,
             master_data,
-            retention,
+            retention: retention(conn, &id)?,
             consents,
             entries: entries(conn, &id)?,
             attachments,

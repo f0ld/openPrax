@@ -190,6 +190,13 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "SELECT json_array(id, run_id, source, target, source_key, patient_id, target_id, documented_at) \
          FROM import_origin WHERE id = ?1",
     ),
+    (
+        "retention_extension",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, patient_id, until, reason, created_at, author_id) \
+         FROM retention_extension WHERE id = ?1",
+    ),
 ];
 
 fn snapshot_spec(

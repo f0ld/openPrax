@@ -107,6 +107,9 @@ openPrax das und löscht sie nicht.
 
 - **Behandlung abschließen** (Karteikarte): openPrax berechnet, bis wann die
   Akte aufzubewahren ist (10 Jahre, § 630f BGB).
+- **Länger aufbewahren** (Karteikarte, nur Praxisinhaber): im Einzelfall und
+  mit Grund, z. B. bei einem Behandlungsfehlervorwurf. Der Grund steht auch in
+  einer Datenauskunft.
 - **Aufbewahrung** (nur Praxisinhaber): Liste der Akten mit abgelaufener
   Frist, gesperrte Akten, Löschprotokoll. Einmal im Jahr erinnert die
   Startseite.
