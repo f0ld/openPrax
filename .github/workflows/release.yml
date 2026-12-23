@@ -48,6 +48,9 @@ jobs:
       # Bash: Git's Perl lacks modules OpenSSL's Configure needs, the
       # runner's Strawberry Perl has them.
       - name: Test
+        env:
+          # Element names for the UI tests; the packages are built without.
+          OPENPRAX_UI_TEST: "1"
         run: cargo test --workspace --release --features openprax-store/vendored-openssl
 
       - name: Install packaging tools (Linux)
