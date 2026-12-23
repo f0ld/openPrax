@@ -101,3 +101,9 @@ assert_is_empty = "allow"
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# `jetdb` calculates with page numbers from the file it reads. In a damaged
+# file they can overflow; that must be reported, not end in reading another
+# page than the one that was meant.
+[profile.release.package.jetdb]
+overflow-checks = true
