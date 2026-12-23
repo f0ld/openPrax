@@ -12,3 +12,4 @@
 | [0008](0008-background-check-and-backups.md) | Background check and automatic backups | Accepted |
 | [0009](0009-installers-and-release-builds.md) | Installers and release builds | Accepted |
 | [0010](0010-update-check.md) | Search for new versions | Accepted; inactive until a release key exists |
+| [0011](0011-billing.md) | Billing without a cash register, with frozen invoices | Accepted |

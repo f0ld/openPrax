@@ -81,25 +81,28 @@ Heilpraktiker are probably not covered by § 203 StGB, because the profession ne
 ### 3.4 Bookkeeping integrity — GoBD, §§ 146, 147 AO
 
 - **REQ-GOBD-1** Invoices and payments are immutable once issued. Corrections are made by cancellation (Storno) plus a new document.
-- **REQ-GOBD-2** Invoice numbers are unique and gap-free per series. Every gap must be explainable from the log.
-- **REQ-GOBD-3** Retention: booking records (invoices, receipts) 8 years for documents from 2025 on, books and annual statements 10 years, business letters 6 years ([IHK Karlsruhe on BEG IV](https://www.ihk.de/karlsruhe/fachthemen/steuerrecht/aktuelles/neuer-inhalt4-buerokratieentlastungsgesetz-6347138)). Make periods configurable data, not code.
+- **REQ-GOBD-2** Invoice numbers are unique per series. openPrax also keeps them gap-free: the law does not ask for that ([UStAE 14.5 Abs. 10](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf?__blob=publicationFile)), but auditors look for gaps (GoBD Rz. 40), and without gaps there is nothing to explain.
+- **REQ-GOBD-3** Retention: booking records (invoices, receipts) 8 years, also for older documents whose period had not ended on 31 Dec 2024 ([§ 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html), [Art. 97 § 19a EGAO](https://www.gesetze-im-internet.de/aoeg_1977/art_97__19a.html)); books and annual statements 10 years, business letters 6 years. Make periods configurable data, not code.
 - **REQ-GOBD-4** Data export for tax audits (*Datenzugriff*, Z3): CSV + index.xml in the GDPdU/IDEA description standard.
 - **REQ-GOBD-5** Ship a *Verfahrensdokumentation* template that the practice completes.
 
 ### 3.5 Invoices — UStG and GebüH
 
-- **REQ-INV-1** Every invoice carries the § 14 Abs. 4 UStG mandatory fields: names and addresses, tax number, date, sequential number, service description and date, amounts.
+- **REQ-INV-1** Every invoice carries the [§ 14 Abs. 4 UStG](https://www.gesetze-im-internet.de/ustg_1980/__14.html) fields: names and addresses, tax number, date, sequential number, service description and date, amounts by tax rate, tax or the reason for the exemption. The law asks for them only towards businesses (UStAE 14.5 Abs. 1); openPrax uses them for private patients too, because insurers need nearly all of them. Insurers and the Beihilfe also want the diagnosis, a date and a number for every service, and the treated person if someone else pays.
 - **REQ-INV-2** Healing treatments are VAT-exempt under § 4 Nr. 14 UStG and the invoice must say so ([sevdesk guide](https://sevdesk.de/ratgeber/buchhaltung-finanzen/rechnungen/rechnung-als-heilpraktiker/)). Product sales or wellness services can be taxable, so the VAT rate is set per line.
-- **REQ-INV-3** Support Kleinunternehmer (§ 19 UStG) and small-amount invoices under €250 (§ 33 UStDV).
-- **REQ-INV-4** No obligation to issue e-invoices: tax-free § 4 Nr. 14 services and B2C invoices are exempt ([overview](https://kostenlose-erechnung.de/ratgeber/e-rechnung-arzt-physio-heilberufe/)). ZUGFeRD output is an optional later feature.
-- **REQ-INV-5** Line items reference GebüH numbers with a configurable fee per practice. Insurers usually reimburse only up to GebüH rates, so warn when a fee exceeds the GebüH maximum.
+- **REQ-INV-3** Support Kleinunternehmer (§ 19 UStG, [§ 34a UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__34a.html)). Small-amount invoices up to and including €250 ([§ 33 UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__33.html)) may leave fields out; openPrax prints the full set, so they need no layout of their own. VAT is never shown on an exempt line (§ 14c UStG).
+- **REQ-INV-4** No e-invoices for patients: exempt § 4 Nr. 14 services and B2C invoices are outside the duty ([BMF FAQ](https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html)). A practice must be able to *receive* them since 1 Jan 2025 (an e-mail inbox is enough) and keep the original file. From 2028 it must *issue* them for taxable services over €250 to businesses (lectures, room letting) unless it is a Kleinunternehmer; ZUGFeRD output is planned for that.
+- **REQ-INV-5** Line items carry the number of a fee schedule and the practice's own fee. Insurers reimburse up to the GebüH range, the federal Beihilfe up to its own, different maximum, so there are two separate hints when a fee is higher.
 
 ### 3.6 Cash registers — KassenSichV, § 146a AO
 
-If practice software has a cash module, tax authorities consider it an electronic recording system that needs a certified TSE, receipts and registration with the tax office ([IWW](https://www.iww.de/pfb/steuergestaltung/betriebspruefung-in-der-zahnarztpraxis-zertifizierte-technische-sicherheitseinrichtung-ztse-und-verfahrensdokumentation-f144326), [IFK](https://www.ifk.de/print/pdf/node/16831)). Using such a module is optional, but once activated it must be used.
+An invoicing program that *can* record cash payments has a cash register function. It then needs a certified TSE, and it may not even be distributed without a way to connect one. A function that is only switched off counts as well; the program must be unable to do it, and its documentation must say so ([BMF FAQ on § 146a AO, „Anwendungsbereich“, questions 4 and 11](https://www.bundesfinanzministerium.de/Content/DE/FAQ/FAQ-steuergerechtigkeit-belegpflicht.html), 30 Oct 2026).
 
-- **REQ-KASSE-1** Up to Phase 7, openPrax has **no cash register function**. Payments are recorded only as bank or card transfers against an invoice; cash is booked in the practice's separate cash book.
-- **REQ-KASSE-2** A TSE-backed cash module (cloud TSE + DSFinV-K export) is an optional Phase 7 module, built only after *Legal review*.
+- **REQ-KASSE-1** openPrax has **no cash register function**, neither hidden nor optional. Payments are recorded only as transfer, card or direct debit; the database refuses anything else. There are no cash receipts, vouchers or patient credit accounts. Cash is booked in the practice's separate cash book.
+- **REQ-KASSE-2** A TSE-backed cash module would have to be a separate program, because its mere presence would affect every user. Not planned before v1.0.
+- **REQ-KASSE-3** The Verfahrensdokumentation contains a statement that this version cannot record cash payments.
+
+The duty to use an electronic cash register ([§ 146b AO, BGBl. 2026 I Nr. 412](https://www.recht.bund.de/bgbl/1/2026/412/VO.html), from 1 Jan 2028 at the earliest) starts above €100,000 of turnover under § 19 Abs. 2 UStG, which leaves out exempt treatments, and not below €12,000 in cash. Few practices will reach that.
 
 ### 3.7 Medical Device Regulation (EU 2017/745)
 
@@ -111,7 +114,7 @@ Software qualifies as a medical device only through a diagnostic or therapeutic 
 ### 3.8 Catalogues and third-party content
 
 - **REQ-CAT-1** ICD-10-GM comes from BfArM free of charge, but downloading it creates a usage contract ([BfArM](https://www.bfarm.de/EN/Code-systems/Classifications/ICD/ICD-10-GM/_node.html)). Until redistribution is cleared, the app imports the user's own BfArM download on first run.
-- **REQ-CAT-2** The GebüH is published by the German Heilpraktiker associations. Ship only the numbers and short titles, and clear permission for longer texts (*Legal review*).
+- **REQ-CAT-2** The GebüH is published by the German Heilpraktiker associations and no licence is stated, so openPrax does not ship it; a practice can import its own list (*Legal review* L-14). What ships instead is the list of the federal Beihilfe ([Anlage 2 BBhV](https://www.gesetze-im-internet.de/bbhv/anlage_2.html)): numbers, texts and maximum amounts are part of a regulation and free of copyright (§ 5 Abs. 1 UrhG). It must never be called GebüH: numbers and amounts differ in places.
 - **REQ-CAT-3** Heilpraktiker may not prescribe prescription-only medicines. The prescription module warns when an item is flagged *verschreibungspflichtig*.
 
 ## 4. Non-functional requirements
@@ -282,12 +285,41 @@ Each later module gets its own detailed spec section, like section 7, written at
 
 ### 8.1 Billing (Phase 4)
 
-- Service catalogue: GebüH numbers with short titles, the GebüH range, the practice's own fee, and own non-GebüH services (e.g. Homöopathische Erstanamnese as a flat fee).
-- Services are captured on the Karteikarte („Leistung erfassen“, shortcut L) and collected into invoices per patient and period.
-- Invoice series with gap-free numbering (e.g. `2027-00042`), state machine Entwurf → Gestellt → (Teil-)Bezahlt / Storniert. Issued invoices are frozen as PDF and data (REQ-GOBD-1).
-- Billing recipient can differ from the patient (parents, guardians). Diagnoses on the invoice are opt-in per invoice, because insurers need them but patients may not want them shown.
-- Payments: manual entry and CAMT.053 bank-statement import with matching. Open items list. Dunning in 3 configurable levels with letter templates.
-- Exports: invoice journal CSV, DATEV Buchungsstapel CSV, GoBD Z3 export.
+v0.5 is done when a practice can record services during the treatment, send a correct invoice in under a minute, see who has not paid, and hand its tax adviser a complete export. Decisions and reasons: [ADR-011](docs/adr/0011-billing.md).
+
+**Terms.** A *service* is an item of the practice's own price list. A *performed service* is one service for one patient on one day. A *draft* can change at any time; an *invoice* never does.
+
+**Data (schema v12).** Money is in cents, quantities are whole numbers.
+
+| Table | Content | Changes |
+| --- | --- | --- |
+| `service`, `service_version` | The practice's price list: number, text, fee, VAT kind, active | New version per change |
+| `fee_schedule`, `fee_schedule_item` | Lists to compare with: Beihilfe (shipped), GebüH (imported) | Replaced as a whole |
+| `performed_service`, `performed_service_version` | Date, number, text, quantity, fee, VAT kind | New version per change, until it is on an invoice |
+| `invoice_draft` | Recipient, chosen services, diagnoses, texts | Freely, not audited |
+| `invoice`, `invoice_line` | Everything as printed, the number, the hash of the PDF | Never |
+| `payment` | Day, amount, way (transfer, card, direct debit), reference | Never; a mistake is reversed by a second row |
+| `invoice_closing` | Not pursued any further, with the kind of reason | New row per decision |
+| `dunning` | Level, day, fee, interest, the hash of the PDF | Never |
+
+**States** are derived, never stored: Entwurf → Offen → Teilweise bezahlt → Bezahlt; Überfällig (due date passed); Storniert; Erledigt (closed without a full payment).
+
+**Key workflows and acceptance criteria**
+
+- **Record services.** On the card, by number or text, several at once, with the last visit's services as a proposal. *Accept:* three services in under 10 s without the mouse.
+- **Create an invoice.** From the services not yet on an invoice; recipient, period and diagnoses can be changed; the preview is the later PDF. *Accept:* the issued PDF stays the same byte for byte after every later change to patient, practice or price list; two invoices can never get the same number; a failure while issuing uses up no number.
+- **Cancel (Storno).** A document of its own with its own number, a reference to number and date of the original, and negative amounts. The services are free again. The word „Gutschrift“ is not used: in VAT law it means something else (UStAE 14.3). *Accept:* the original is unchanged and still readable.
+- **Diagnoses on the invoice** are chosen per invoice, because insurers need them but not every patient wants them shown. They never appear in lists or exports.
+- **Payments** by hand or from a bank statement (CAMT.053). An invoice number in the reference and the amount propose the match; nothing is booked without confirmation.
+- **Dunning** in three levels with letters. The first reminder never costs anything; fees are 0 € unless the practice sets the cost of paper and postage ([BGH VIII ZR 95/18](https://gesetze.co/urteile/VIII_ZR_95-18)). Every invoice carries the notice consumers need for default after 30 days (§ 286 Abs. 3 BGB).
+- **Exports:** invoice journal as CSV, Buchungsstapel for DATEV, data for a tax audit (Z3). None contains diagnoses.
+- **Cost information** (§ 630c Abs. 3 BGB): a printable estimate and fee agreement, noted on the card.
+
+**Rights.** The roles Inhaber and Abrechnung write invoices; Therapeut also records services. The role Abrechnung sees services, but no entries: it gets no diagnoses proposed from the record.
+
+**Retention.** Invoices are kept 8 years from the end of the year. A record can only be deleted when the periods of the treatment record and of all its invoices and payments have ended.
+
+**Not in v0.5:** cash (3.6), e-invoices (REQ-INV-4), billing centres, instalment plans, sale of goods from stock.
 
 ### 8.2 Calendar (Phase 5)
 
@@ -303,10 +335,9 @@ Each later module gets its own detailed spec section, like section 7, written at
 
 ### 8.4 Accounting and statistics (Phase 7)
 
-- EÜR (Einnahmen-Überschuss-Rechnung) with SKR 03/04 mapping, expense receipts with attachments, AfA list, cash book (manual entries only), private-share calculation.
+- EÜR (Einnahmen-Überschuss-Rechnung) with SKR 03/04 mapping, expense receipts with attachments, AfA list, cash book (daily totals only, without a link to services or invoices: otherwise it is a cash register, REQ-KASSE-1), private-share calculation.
 - Year-end EÜR summary that matches the Anlage EÜR line items, as a helper for the tax return (no ELSTER submission).
 - Statistics: revenue by month, service and payer type; new versus returning patients.
-- Optional TSE cash module per REQ-KASSE-2.
 
 ### 8.5 Multi-workstation (Phase 8)
 
@@ -380,7 +411,7 @@ P2 is highlighted because it is the first release practitioners can use; everyth
 
 **Effort estimate.** About 85 weeks × 12 h ≈ 1,000 hours to v1.0, roughly 40% of it on P0–P3. Additional contributors shorten P4–P8 most, because those modules are independent of each other once the core is stable.
 
-## 11. Work-through backlog (Phases 0–3)
+## 11. Work-through backlog (Phases 0–4)
 
 Work through these tickets in order; each is sized at 2–8 hours and ends with a merged pull request with tests. A ticket is done when its tests pass on all 3 OSes, the relevant REQ tests are green, and user-visible changes are in the changelog.
 
@@ -503,11 +534,54 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 - [ ] **P3-27** Moderated usability test with ≥ 3 Heilpraktiker (task success ≥ 90%, SUS ≥ 75); fix the findings.
 - [ ] **P3-28** Release v0.2 beta: signed installers on all 3 OSes, migration test from 0.1 data, German changelog, updated quick-start guide and known-issues list.
 
+### Phase 4 — Billing (v0.5)
+
+Started on 23 Dec 2026, before the Phase 3 gate: the parts of Phase 3 still open wait for people outside the project.
+
+**Foundations**
+
+- [x] **P4-01** Check the rules against primary sources, correct sections 3.4–3.6, ADR-011, this ticket list.
+- [ ] **P4-02** Domain: VAT kinds and rates, totals per rate, invoice numbers, states, reading amounts typed in German.
+- [ ] **P4-03** Fee schedules: ship the Beihilfe list, import a list of the practice's own (GebüH) as CSV.
+- [ ] **P4-04** Schema v12 with triggers, audit snapshots and the link to retention and deletion.
+- [ ] **P4-05** Price list of the practice: take over from a fee schedule, own services, fees, hints above the maximum amounts.
+- [ ] **P4-06** Record services on the card.
+
+**Invoices**
+
+- [ ] **P4-07** Draft, preview and issue: number, frozen data and PDF in one transaction.
+- [ ] **P4-08** Invoice template (window envelope, insurers' fields, exemption texts, payment QR code).
+- [ ] **P4-09** Pages „Rechnungen“ and „Rechnung schreiben“.
+- [ ] **P4-10** Storno.
+
+**Payments**
+
+- [ ] **P4-11** Payments by hand, open items, „Erledigt“.
+- [ ] **P4-12** Bank statement import (CAMT.053) with proposed matches.
+- [ ] **P4-13** Dunning letters in three levels, default interest from a table of base rates.
+
+**Exports and compliance**
+
+- [ ] **P4-14** Invoice journal as CSV.
+- [ ] **P4-15** Data for tax audits (Z3: CSV with index.xml).
+- [ ] **P4-16** Buchungsstapel for DATEV.
+- [ ] **P4-17** Cost information with fee agreement (§ 630c Abs. 3 BGB), printable price list (§ 12 PAngV).
+- [ ] **P4-18** Verfahrensdokumentation, patient notice, records of processing and DSFA extended for billing; statement on REQ-KASSE-3.
+- [ ] **P4-19** Invoices in the Art. 15 export (schema v2) and in the record PDF.
+
+**Gate**
+
+- [ ] **P4-20** Threat model review for billing and bank data.
+- [ ] **P4-21** Performance budgets with 100,000 invoices on the reference dataset.
+- [ ] **P4-22** Review by a tax adviser (L-15 to L-17, exports, Verfahrensdokumentation).
+- [ ] **P4-23** Usability test of the billing workflows.
+- [ ] **P4-24** Release v0.5.
+
 ## 12. Open questions, risks and sources
 
 ### 12.1 Open questions (Legal review)
 
-- [ ] Does recording a cash payment against an invoice (without a cash drawer) already make openPrax an electronic recording system under § 146a AO? Tax advisor.
+- [x] Does recording a cash payment against an invoice (without a cash drawer) already make openPrax an electronic recording system under § 146a AO? Yes (BMF FAQ, section 3.6). Still open for the tax advisor: is „Erledigt“ without amount and way of payment harmless?
 - [ ] May the GebüH numbers, titles and fee ranges be redistributed in an open-source app? Ask the DDH associations.
 - [ ] Do the BfArM ICD-10-GM usage terms allow bundling the catalogue in GPL releases?
 - [ ] Is the hash-chain design sufficient as tamper evidence under § 630f Abs. 1 S. 3 BGB and the GoBD? Lawyer + tax advisor.
