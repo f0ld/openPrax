@@ -330,7 +330,7 @@ impl Session {
     }
 
     /// For changes: a blocked record is restricted (Art. 18 DSGVO).
-    fn check_not_blocked(&self, id: PatientId) -> Result<(), AppError> {
+    pub(crate) fn check_not_blocked(&self, id: PatientId) -> Result<(), AppError> {
         if self.store.is_blocked(id)? {
             Err(AppError::RecordBlocked)
         } else {
@@ -339,7 +339,7 @@ impl Session {
     }
 
     /// For reading: a blocked record only after it was opened with a reason.
-    fn check_readable(&self, id: PatientId) -> Result<(), AppError> {
+    pub(crate) fn check_readable(&self, id: PatientId) -> Result<(), AppError> {
         if self.blocked_open == Some(id) {
             Ok(())
         } else {

@@ -115,6 +115,10 @@ pub struct Invoice {
     pub closing: Option<Closing>,
     /// The last reminder: level and the new date to pay by.
     pub reminder: Option<(u8, Date)>,
+    /// Costs and interest claimed in reminders. Not part of the invoice: once
+    /// its amount is paid, openPrax does not chase them. A payment that
+    /// includes them is not too high, though.
+    pub charges: Cents,
     pub pdf: ContentHash,
 }
 
@@ -142,7 +146,15 @@ impl Invoice {
     #[must_use]
     pub fn open(&self) -> Cents {
         match self.kind {
-            InvoiceKind::Invoice => open_amount(self.gross, self.paid, self.cancelled_by.is_some()),
+            InvoiceKind::Invoice => {
+                let cancelled = self.cancelled_by.is_some();
+                let open = open_amount(self.gross, self.paid, cancelled);
+                if cancelled || open >= Cents::ZERO {
+                    open
+                } else {
+                    (open + self.charges).min(Cents::ZERO)
+                }
+            }
             InvoiceKind::Cancellation => Cents::ZERO,
         }
     }
@@ -229,7 +241,10 @@ const INVOICE: &str = "SELECT i.id, i.patient_id, coalesce(pc.display_name, ''),
      (SELECT reason FROM invoice_closing WHERE invoice_id = i.id ORDER BY rowid DESC LIMIT 1), \
      (SELECT level FROM dunning WHERE invoice_id = i.id ORDER BY rowid DESC LIMIT 1), \
      (SELECT due_on FROM dunning WHERE invoice_id = i.id ORDER BY rowid DESC LIMIT 1), \
-     i.pdf_sha256 \
+     i.pdf_sha256, \
+     (SELECT coalesce(sum(fee), 0) FROM dunning WHERE invoice_id = i.id) \
+       + coalesce((SELECT interest FROM dunning WHERE invoice_id = i.id ORDER BY rowid DESC LIMIT 1), 0) \
+       AS charges \
      FROM invoice i \
      LEFT JOIN invoice o ON o.id = i.cancels_id \
      LEFT JOIN invoice c ON c.cancels_id = i.id \
@@ -288,6 +303,7 @@ fn invoice_from_row(r: &Row<'_>) -> rusqlite::Result<Invoice> {
         closing,
         reminder,
         pdf: hash_at(r, 21)?,
+        charges: Cents(r.get(22)?),
     })
 }
 
@@ -714,7 +730,7 @@ impl Store {
              WHERE (?1 IS NULL OR i.patient_id = ?1) AND (?2 IS NULL OR i.year = ?2) \
              AND (NOT ?3 OR i.kind = 'invoice')) \
              WHERE NOT ?3 OR iif(cancelled_no IS NULL, \
-                paid > gross OR (paid < gross AND coalesce(closing, 'reopened') = 'reopened'), \
+                paid > gross + charges OR (paid < gross AND coalesce(closing, 'reopened') = 'reopened'), \
                 paid <> 0) \
              ORDER BY 4 DESC, 5 DESC LIMIT ?4"
         ))?;
@@ -765,31 +781,33 @@ impl Store {
 
     /// Undoes a payment recorded by mistake with a second row (REQ-GOBD-1).
     pub fn reverse_payment(&mut self, actor: UserId, payment_id: &str) -> Result<(), StoreError> {
+        self.write(Some(actor), |tx| reverse(tx, actor, payment_id).map(drop))
+    }
+
+    /// Moves a payment to another invoice of the same patient, for example to
+    /// the corrected one after a cancellation: undone here, recorded there.
+    pub fn move_payment(
+        &mut self,
+        actor: UserId,
+        payment_id: &str,
+        to_invoice: &str,
+    ) -> Result<(), StoreError> {
         self.write(Some(actor), |tx| {
-            let invoice_id: String = tx
-                .query_row(
-                    "SELECT invoice_id FROM payment WHERE id = ?1",
-                    [payment_id],
-                    |r| r.get(0),
-                )
-                .optional()?
-                .ok_or_else(|| invalid("Zahlung nicht gefunden"))?;
-            let old = payments(tx, &invoice_id)?
-                .into_iter()
-                .find(|p| p.id == payment_id)
-                .expect("belongs to this invoice");
-            if old.reversed || old.reverses.is_some() {
-                return Err(invalid("Diese Zahlung ist schon zurückgenommen."));
+            let to = real_invoice(tx, to_invoice)?;
+            let (from, old, bank_key) = reverse(tx, actor, payment_id)?;
+            if from.patient_id != to.patient_id || from.id == to.id {
+                return Err(invalid(
+                    "Eine Zahlung lässt sich nur auf eine andere Rechnung derselben Person übertragen.",
+                ));
             }
-            let i = real_invoice(tx, &invoice_id)?;
-            let undo = NewPayment {
+            let again = NewPayment {
                 day: old.day,
-                amount: Cents::ZERO - old.amount,
+                amount: old.amount,
                 way: old.way,
                 reference: old.reference,
-                bank_key: String::new(),
+                bank_key,
             };
-            insert_payment(tx, actor, &i, &undo, Some(payment_id)).map(drop)
+            insert_payment(tx, actor, &to, &again, None).map(drop)
         })
     }
 
@@ -957,6 +975,40 @@ fn insert_payment(
     audit::record_row(tx, Some(actor), "payment", &id, Op::Insert)?;
     refresh(tx, Some(actor), invoice.patient_id)?;
     Ok(id)
+}
+
+/// Writes the row that undoes a payment. Returns its invoice, the payment and
+/// the key of its bank entry.
+fn reverse(
+    tx: &Transaction<'_>,
+    actor: UserId,
+    payment_id: &str,
+) -> Result<(Invoice, Payment, String), StoreError> {
+    let (invoice_id, bank_key): (String, String) = tx
+        .query_row(
+            "SELECT invoice_id, bank_key FROM payment WHERE id = ?1",
+            [payment_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| invalid("Zahlung nicht gefunden"))?;
+    let old = payments(tx, &invoice_id)?
+        .into_iter()
+        .find(|p| p.id == payment_id)
+        .expect("belongs to this invoice");
+    if old.reversed || old.reverses.is_some() {
+        return Err(invalid("Diese Zahlung ist schon zurückgenommen."));
+    }
+    let i = real_invoice(tx, &invoice_id)?;
+    let undo = NewPayment {
+        day: old.day,
+        amount: Cents::ZERO - old.amount,
+        way: old.way,
+        reference: old.reference.clone(),
+        bank_key: String::new(),
+    };
+    insert_payment(tx, actor, &i, &undo, Some(payment_id))?;
+    Ok((i, old, bank_key))
 }
 
 fn payments(conn: &Connection, invoice_id: &str) -> Result<Vec<Payment>, StoreError> {

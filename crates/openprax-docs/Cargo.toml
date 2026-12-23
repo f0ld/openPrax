@@ -19,6 +19,10 @@ typst-pdf.workspace = true
 typst-layout.workspace = true
 typst-assets.workspace = true
 hayro.workspace = true
+qrcodegen.workspace = true
+
+[dev-dependencies]
+rqrr.workspace = true
 
 [lints]
 workspace = true

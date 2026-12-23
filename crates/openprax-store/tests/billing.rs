@@ -540,6 +540,58 @@ fn a_bank_entry_is_known_until_it_is_undone() {
     assert!(!fx.store.bank_entry_booked("konto/1").unwrap());
 }
 
+/// After a cancellation the money goes to the corrected invoice.
+#[test]
+fn a_payment_moves_to_another_invoice() {
+    let mut fx = setup();
+    let wrong = fx.invoice(5000).id;
+    let p = NewPayment {
+        day: today(),
+        amount: Cents(5000),
+        way: PaymentWay::Card,
+        reference: "Beleg 7".into(),
+        bank_key: "konto/1".into(),
+    };
+    let payment = fx.store.add_payment(fx.user, &wrong, &p).unwrap();
+    fx.cancel(&wrong).unwrap();
+    assert_eq!(fx.get(&wrong).open(), Cents(-5000));
+    let right = fx.invoice(4000).id;
+    assert!(
+        fx.store.move_payment(fx.user, &payment, &wrong).is_err(),
+        "same invoice"
+    );
+    assert_eq!(fx.store.payments(&wrong).unwrap().len(), 1, "undone again");
+
+    fx.store.move_payment(fx.user, &payment, &right).unwrap();
+    assert_eq!(fx.get(&wrong).open(), Cents::ZERO);
+    assert_eq!(fx.get(&right).open(), Cents(-1000));
+    let moved = &fx.store.payments(&right).unwrap()[0];
+    assert_eq!(
+        (moved.day, moved.way, moved.reference.as_str()),
+        (p.day, p.way, "Beleg 7")
+    );
+    assert!(fx.store.bank_entry_booked("konto/1").unwrap());
+
+    let other = fx
+        .store
+        .create_patient(fx.user, &MasterData::new("Fremd", "Eva", date(1980, 1, 1)))
+        .unwrap()
+        .id;
+    let ids = fx
+        .store
+        .record_services(fx.user, other, &[service("Massage", 600, VatKind::Healing)])
+        .unwrap();
+    let mut new = fx.new_invoice(&ids);
+    new.patient = other;
+    let theirs = fx
+        .store
+        .issue_invoice(fx.user, &new, |n, _| Ok(pdf(n)))
+        .unwrap();
+    let moved = moved.id.clone();
+    assert!(fx.store.move_payment(fx.user, &moved, &theirs.id).is_err());
+    fx.assert_chain();
+}
+
 #[test]
 fn closing_takes_an_invoice_off_the_list() {
     let mut fx = setup();
@@ -595,6 +647,21 @@ fn reminders_rise_and_move_the_date() {
     assert!(remind(&mut fx, 100).is_err(), "no fourth");
     assert_eq!(fx.get(&id).reminder, Some((3, due)));
     assert_eq!(fx.store.reminders(&id).unwrap().len(), 3);
+
+    // Paid with the costs: nothing to return. More than that is too much.
+    assert_eq!(fx.get(&id).charges, Cents(200));
+    assert_eq!(fx.get(&id).open(), Cents(5000), "costs are kept apart");
+    let open = |fx: &Fx| {
+        let filter = InvoiceFilter {
+            only_open: true,
+            ..Default::default()
+        };
+        fx.store.invoices(&filter).unwrap().len()
+    };
+    fx.pay(&id, 5200).unwrap();
+    assert_eq!((fx.get(&id).open(), open(&fx)), (Cents::ZERO, 0));
+    fx.pay(&id, 100).unwrap();
+    assert_eq!((fx.get(&id).open(), open(&fx)), (Cents(-100), 1));
 
     let paid = fx.invoice(100).id;
     fx.pay(&paid, 100).unwrap();

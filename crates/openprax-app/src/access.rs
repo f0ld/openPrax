@@ -24,6 +24,19 @@ pub fn action_label(action: &str) -> String {
         "export_pdf" => "Karteikarte als PDF exportiert",
         "export_art15" => "Datenauskunft exportiert (Art. 15 DSGVO)",
         "fulltext_search" => "Volltextsuche",
+        "invoice_open" => return format!("Rechnung {} geöffnet", detail.unwrap_or_default()),
+        "invoice_export" => {
+            return format!(
+                "Rechnung {} als PDF gespeichert",
+                detail.unwrap_or_default()
+            );
+        }
+        "reminder_open" => {
+            return format!(
+                "Mahnung zur Rechnung {} geöffnet",
+                detail.unwrap_or_default()
+            );
+        }
         "csv_import" => {
             return format!("Patienten importiert: {}", detail.unwrap_or_default());
         }

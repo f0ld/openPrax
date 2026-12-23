@@ -8,6 +8,7 @@
 //! PDF looks the same on every machine.
 
 pub mod compliance;
+pub mod invoice;
 pub mod preview;
 mod world;
 

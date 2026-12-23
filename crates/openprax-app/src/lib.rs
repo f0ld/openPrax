@@ -4,15 +4,20 @@
 
 mod access;
 pub mod access_db;
+mod billing;
 pub mod csv_import;
 mod documents;
 mod export;
+pub mod fee_csv;
 pub mod logging;
 pub mod rtf;
 mod session;
 pub mod update;
 
 pub use access::action_label;
+pub use billing::{
+    BillingSettings, FeeList, InvoiceDraft, InvoiceProposal, InvoiceView, ReminderProposal,
+};
 pub use documents::{NoticeStatus, Workstation};
 pub use export::entry_note;
 pub use openprax_docs::compliance::ComplianceDoc;
@@ -25,6 +30,10 @@ pub use openprax_store::details::PracticeDetails;
 pub use openprax_store::entries::{EntryVersion, TimelineEntry};
 pub use openprax_store::fulltext::FulltextHit;
 pub use openprax_store::icd::IcdHit;
+pub use openprax_store::invoices::{
+    Closing, Invoice, InvoiceFilter, InvoiceKind, InvoiceLine, NewPayment, Payment, Reminder,
+    Unbilled,
+};
 pub use openprax_store::job::{Cancel, CheckReport};
 pub use openprax_store::patient_files::Attachment;
 pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
@@ -32,6 +41,7 @@ pub use openprax_store::purge::{DeletionLogEntry, PurgeReport};
 pub use openprax_store::retention::{
     BlockedItem, RetentionExtension, RetentionInfo, ReviewItem, today,
 };
+pub use openprax_store::services::{PerformedData, PerformedService, Service, ServiceData};
 pub use openprax_store::snippets::Snippet;
 pub use openprax_store::users::User;
 pub use openprax_store::{DataDir, PracticeInfo};
