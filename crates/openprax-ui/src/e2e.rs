@@ -847,6 +847,17 @@ async fn automatic_backup(ui: &AppWindow, dir: &Path) {
     );
     assert_ne!(info.last_backup, "noch nie");
 
+    // Locking must not hide what the check found: it runs once a day, and
+    // there are no automatic backups until somebody has seen to it.
+    with_app(|app| app.jobs.checked(vec!["Kette unterbrochen (Test)".into()]));
+    lock_and_unlock(ui).await;
+    let info = ui.get_backup();
+    assert_eq!(
+        (info.problems, info.check),
+        ("• Kette unterbrochen (Test)".into(), "".into())
+    );
+    with_app(|app| app.jobs.checked(Vec::new()));
+
     press(ui, "Start");
     press(ui, "Jetzt sichern");
     // The page stays usable meanwhile.

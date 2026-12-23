@@ -70,8 +70,12 @@ pub struct JobState {
     finished: Option<Outcome>,
     /// Day of the last completed check.
     checked_on: Option<Date>,
-    /// The check found something: no automatic backups.
-    damaged: bool,
+    /// What the last check found. As long as there is something, there are no
+    /// automatic backups. Kept here, not on the screen: locking clears that,
+    /// and the check does not run again until the next day.
+    problems: Vec<String>,
+    /// When everything was last found in order.
+    healthy_at: Option<Timestamp>,
     /// Day on which an automatic backup failed its verification.
     paused_on: Option<Date>,
     retry_at: Option<Instant>,
@@ -108,6 +112,13 @@ impl JobState {
         self.closing && self.running.is_some()
     }
 
+    /// Result of a check, also of the one that is part of a backup.
+    pub fn checked(&mut self, problems: Vec<String>) {
+        self.checked_on = Some(Zoned::now().date());
+        self.healthy_at = problems.is_empty().then(Timestamp::now);
+        self.problems = problems;
+    }
+
     fn next(&self, last_backup: Option<Timestamp>, now: &Zoned, hour: i8) -> Option<Kind> {
         if self.running.is_some() || self.finished.is_some() {
             return None;
@@ -118,7 +129,7 @@ impl JobState {
         if self.checked_on != Some(now.date()) {
             return Some(Kind::Check);
         }
-        let held = self.damaged
+        let held = !self.problems.is_empty()
             || self.paused_on == Some(now.date())
             || self.retry_at.is_some_and(|t| Instant::now() < t);
         (!held && daily_backup_due(last_backup, now, hour)).then_some(Kind::Backup(Reason::Daily))
@@ -271,18 +282,7 @@ fn show_check(ui: &AppWindow, result: Result<CheckReport, StoreError>) {
         }
         Err(e) => vec![e.to_string()],
     };
-    with_app(|app| {
-        app.jobs.checked_on = Some(Zoned::now().date());
-        app.jobs.damaged = !problems.is_empty();
-    });
-    if problems.is_empty() {
-        show_healthy(ui);
-    } else {
-        let mut info = ui.get_backup();
-        info.check = "".into();
-        info.problems = findings(&problems).into();
-        ui.set_backup(info);
-    }
+    with_app(|app| app.jobs.checked(problems));
     refresh(ui);
 }
 
@@ -356,14 +356,10 @@ fn backup_done(ui: &AppWindow, reason: Reason, report: Option<&BackupReport>) {
         jobs.warning.clone_from(&notice);
         if report.is_some() {
             // The copy went through the same check as after a start.
-            jobs.checked_on = Some(Zoned::now().date());
-            jobs.damaged = false;
+            jobs.checked(Vec::new());
             jobs.paused_on = None;
         }
     });
-    if report.is_some() {
-        show_healthy(ui);
-    }
     match (reason, notice) {
         (Reason::Manual, _) => crate::show_message(
             ui,
@@ -387,17 +383,6 @@ fn hold_closing(ui: &AppWindow, text: String) {
     with_app(|app| app.jobs.closing = false);
     ui.set_closing_error(text.into());
     refresh(ui);
-}
-
-fn show_healthy(ui: &AppWindow) {
-    let mut info = ui.get_backup();
-    info.problems = "".into();
-    info.check = format!(
-        "Datenbank und Änderungsprotokoll geprüft: {}, keine Auffälligkeiten.",
-        local_time(Some(Timestamp::now()))
-    )
-    .into();
-    ui.set_backup(info);
 }
 
 fn success(r: &BackupReport) -> String {
@@ -460,6 +445,18 @@ pub fn refresh(ui: &AppWindow) {
         let Phase::Unlocked(s) = &app.phase else {
             return;
         };
+        info.problems = findings(&app.jobs.problems).into();
+        info.check = app
+            .jobs
+            .healthy_at
+            .map(|at| {
+                format!(
+                    "Datenbank und Änderungsprotokoll geprüft: {}, keine Auffälligkeiten.",
+                    local_time(Some(at))
+                )
+            })
+            .unwrap_or_default()
+            .into();
         let now = Timestamp::now();
         let Ok(st) = s.backup_status(now) else { return };
         info.last_backup = local_time(st.last_backup).into();
@@ -517,7 +514,7 @@ fn close_requested(ui: &AppWindow) -> CloseRequestResponse {
     let wait = ui.get_screen() == "main"
         && with_app(|app| {
             !matches!(app.phase, Phase::Locked | Phase::Setup)
-                && !app.jobs.damaged
+                && app.jobs.problems.is_empty()
                 && app.jobs.paused_on != Some(Zoned::now().date())
         });
     if !wait {
@@ -613,11 +610,11 @@ mod tests {
         let now = at("2026-12-23T14:00");
         let mut jobs = JobState {
             checked_on: Some(now.date()),
-            damaged: true,
+            problems: vec!["Kette unterbrochen".into()],
             ..Default::default()
         };
         assert_eq!(jobs.next(None, &now, 12), None);
-        jobs.damaged = false;
+        jobs.problems.clear();
         jobs.paused_on = Some(now.date());
         assert_eq!(jobs.next(None, &now, 12), None);
         jobs.paused_on = None;
