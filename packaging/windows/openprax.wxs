@@ -28,7 +28,6 @@
     <Icon Id="openpraxIcon.exe" SourceFile="$(var.Root)\packaging\icons\openprax.ico" />
     <Property Id="ARPPRODUCTICON" Value="openpraxIcon.exe" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/f0ld/openPrax" />
-    <Property Id="ARPNOMODIFY" Value="1" />
 
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
