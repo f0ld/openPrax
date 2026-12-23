@@ -54,8 +54,8 @@
 
 ## Plattformen
 
-- **Linux:** nur als Archiv (kein AppImage/Flatpak, kein Startmenü-Eintrag);
-  benötigt glibc 2.35 oder neuer.
+- **Linux:** `.deb`, AppImage und das Archiv benötigen glibc 2.35 oder
+  neuer. Das AppImage legt keinen Eintrag im Anwendungsmenü an.
 - **macOS:** noch ohne eigenes Programmsymbol.
 - **Leistung** ist auf dem Entwicklungsrechner gemessen (alle Zielwerte
   deutlich unterschritten, siehe `docs/performance.md`), auf dem

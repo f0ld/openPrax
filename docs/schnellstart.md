@@ -100,9 +100,13 @@ Startseite erinnert daran. Ältere Sicherungen werden automatisch ausgedünnt
 ## 6. Benutzer und Rollen
 
 Die Praxisinhaberin bzw. der Praxisinhaber sieht alles. Weitere Rollen:
-Therapeut (Karteikarte), Empfang und Abrechnung (nur Stammdaten). In dieser
-Vorabversion legt man weitere Benutzer mit dem mitgelieferten
-Kommandozeilenprogramm an (Programm vorher schließen):
+Therapeut (Karteikarte), Empfang und Abrechnung (nur Stammdaten). Weitere
+Benutzer legt die Inhaberin oder der Inhaber unter „Benutzer“ in der
+Seitenleiste an; dort lassen sich auch Rollen ändern, Passwörter zurücksetzen
+und Benutzer deaktivieren.
+
+Für die Einrichtung per Skript geht es auch mit dem mitgelieferten
+Kommandozeilenprogramm (openPrax vorher schließen):
 
 ```sh
 openprax-cli --dir <Datenverzeichnis> user-add --login <Ihr Anmeldename> \

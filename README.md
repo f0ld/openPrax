@@ -2,7 +2,7 @@
 
 Freie Praxisverwaltung für Heilpraktiker — lokal, verschlüsselt, quelloffen (GPL-3.0-or-later).
 
-> **Status: frühe Entwicklung (0.0.x).** Noch nicht für echte Patientendaten geeignet.
+> **Status: Vorabversion (0.1 Alpha).** Noch nicht für echte Patientendaten geeignet.
 > Versionen vor 0.2 sind ausdrücklich nur für synthetische Testdaten gedacht.
 
 ## Zweckbestimmung (intended purpose)
@@ -30,8 +30,9 @@ The full specification and roadmap is in
 
 ## Download
 
-Unsigned alpha builds for Windows, macOS and Linux are attached to the
-GitHub releases. Start with the German quick-start guide
+Unsigned alpha builds for Windows, macOS and Linux (from the next release on
+also as `.deb`, AppImage and Flatpak) are attached to the GitHub releases.
+Start with the German quick-start guide
 [`docs/schnellstart.md`](docs/schnellstart.md) and read the known issues in
 [`docs/bekannte-probleme.md`](docs/bekannte-probleme.md). Test data only.
 
@@ -40,7 +41,7 @@ and builds all three platforms and creates a draft release for review.
 
 ## Building
 
-Requires Rust 1.89 or newer and a C compiler. Development builds link the system
+Requires Rust 1.92 or newer and a C compiler. Development builds link the system
 OpenSSL (`libcrypto`) for SQLCipher; on Fedora install `openssl-devel`, on Debian/Ubuntu
 `libssl-dev`. Release builds can compile OpenSSL from source instead:
 `cargo build --release --features openprax-store/vendored-openssl` (needs Perl with
@@ -78,7 +79,7 @@ cargo run -p openprax-cli -- restore /media/usb/praxis-sicherung/openprax-…Z.o
 | `openprax-crypto` | Master key, Argon2id key wrapping, recovery key, blob sealing |
 | `openprax-store` | SQLCipher database, migrations, audit hash chain, key slots |
 | `openprax-docs` | PDF rendering with Typst: Karteikarte, Notfallschlüssel |
-| `openprax-catalogs` | ICD-10-GM import (ClaML, CSV); GebüH in Phase 3 |
+| `openprax-catalogs` | ICD-10-GM import (ClaML, BfArM TXT, CSV); GebüH in Phase 4 |
 | `openprax-app` | Use cases, session, permissions |
 | `openprax-ui` | Desktop UI (Slint, ADR-001) |
 | `openprax-cli` | Admin CLI: init, verify, backup, migrate |
