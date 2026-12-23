@@ -4,5 +4,8 @@
 *.opdb-shm
 /dev-data/
 
-# Legal-review reasoning for the lawyer, kept out of the repository
+# Kept out of the repository: legal-review reasoning for the lawyer with its
+# version history, and private notes
 /docs/legal-review-reasoning.md
+/docs/legal-review-reasoning-history.md
+/docs/private/
