@@ -429,6 +429,7 @@ export component CardPage inherits FocusScope {
                                 dialog-title: "Datei anhängen";
                                 placeholder: "/pfad/zur/datei.pdf";
                                 label: "Datei";
+                                stacked: true;
                                 accepted => { Patients.attach-from-path(); }
                             }
                             Button { text: "Anhängen"; clicked => { Patients.attach-from-path(); } }

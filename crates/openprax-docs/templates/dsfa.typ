@@ -1,0 +1,91 @@
+// Data protection impact assessment (P3-22, Art. 35 DSGVO): threshold check
+// first, then a voluntary assessment.
+#show: internal.with("Datenschutz-Folgenabschätzung")
+
+nach Art. 35 DSGVO. *Teil A* hält fest, ob eine Folgenabschätzung vorgeschrieben ist. *Teil B*
+ist eine Folgenabschätzung für den Einsatz von openPrax, die Sie auch freiwillig durchführen
+können.
+
+#rows([Praxis], responsible, [Datenschutz-\ beauftragte Person], officer, [Aufsichtsbehörde], gap(d.authority))
+
+= Teil A: Prüfung, ob eine Folgenabschätzung vorgeschrieben ist
+
+Vorgeschrieben ist sie bei einem voraussichtlich hohen Risiko, insbesondere bei *umfangreicher*
+Verarbeitung von Gesundheitsdaten (Art. 35 Abs. 3 lit. b DSGVO). Die Verarbeitung durch eine
+einzelne Ärztin oder einen einzelnen Arzt gilt nicht als umfangreich (Erwägungsgrund 91). Für
+eine Heilpraktikerpraxis mit einer behandelnden Person gilt nach unserer Einschätzung dasselbe.
+
+Kreuzen Sie an, was auf die Praxis zutrifft:
+
+#todo(
+  [Mehrere Behandelnde nutzen denselben Patientenbestand, oder die Zahl der Patientinnen und Patienten ist für eine Einzelpraxis ungewöhnlich hoch.],
+  [Patientendaten liegen bei Internetdiensten (z. B. Online-Terminbuchung, Videosprechstunde, Cloudspeicher).],
+  [Verfahren mit künstlicher Intelligenz oder automatischer Auswertung von Patientendaten werden eingesetzt.],
+  [Praxisräume werden mit Video überwacht.],
+  [Es werden genetische oder biometrische Daten verarbeitet.],
+  [Eine Verarbeitung steht auf der Liste der Aufsichtsbehörde nach Art. 35 Abs. 4 DSGVO.],
+)
+
+#v(0.6em)
+*Trifft nichts zu*, ist eine Folgenabschätzung nach dieser Einschätzung nicht vorgeschrieben.
+*Trifft etwas zu*, lassen Sie sich beraten. Ist sie vorgeschrieben, muss die Praxis unabhängig
+von ihrer Größe auch eine Datenschutzbeauftragte oder einen Datenschutzbeauftragten benennen
+(§ 38 Abs. 1 Satz 2 BDSG).
+
+*Ergebnis*
+#todo(
+  [nicht vorgeschrieben; Teil B wird nicht ausgefüllt],
+  [nicht vorgeschrieben; Teil B wird freiwillig ausgefüllt],
+  [vorgeschrieben],
+)
+Begründung: #gaps(2)
+#signature
+
+#pagebreak()
+= Teil B: Folgenabschätzung für openPrax
+
+== 1 Beschreibung der Verarbeitung
+openPrax ist ein Programm zur Patientenverwaltung und Behandlungsdokumentation. Es läuft auf einem
+Rechner der Praxis und speichert alle Daten dort verschlüsselt; es überträgt keine Daten über das
+Internet. Verarbeitet werden Stammdaten und Gesundheitsdaten der Patientinnen und Patienten sowie
+Zugriffsdaten der Benutzer. Einzelheiten: Verzeichnis von Verarbeitungstätigkeiten, Teil A. Das
+Programm berechnet und schlägt keine Diagnosen oder Therapien vor.
+
+== 2 Notwendigkeit und Verhältnismäßigkeit
+- Die Dokumentation ist gesetzlich vorgeschrieben (§ 630f BGB), auch elektronisch zulässig.
+- Pflichtangaben sind nur Name und Geburtsdatum.
+- Die Speicherdauer folgt der gesetzlichen Frist; längere Aufbewahrung nur im Einzelfall mit Grund.
+- Rechte der Betroffenen: Auskunft, Berichtigung, Sperrung und Löschung sind Funktionen des Programms.
+- Information der Betroffenen: Informationen zum Datenschutz, Aushändigung auf der Karteikarte vermerkt.
+
+== 3 Risiken und Maßnahmen
+Bewerten Sie das verbleibende Risiko mit *gering*, *mittel* oder *hoch*.
+
+#set text(size: 9.5pt)
+#table(
+  columns: (3.4cm, 1fr, 1fr, 1.9cm), stroke: 0.4pt + luma(150), inset: 5pt,
+  table.header([*Risiko*], [*Maßnahmen in openPrax*], [*Aufgabe der Praxis*], [*Restrisiko*]),
+  [Diebstahl oder Verlust von Rechner oder Datenträger], [Verschlüsselung von Datenbank, Anhängen und Sicherungen; keine Klartextkopien], [Starke Passwörter; Notfallschlüssel getrennt aufbewahren], [],
+  [Unbefugte sehen Daten am Bildschirm], [Automatische Sperre nach #d.idle_minutes Minuten und vor dem Ruhezustand; Rollen], [Bildschirm abwenden, beim Verlassen sperren (Strg+L)], [],
+  [Mitarbeitende öffnen Akten ohne Anlass], [Rollen, Zugriffsprotokoll, gesperrte Akten nur mit Grund], [Verpflichtung zur Verschwiegenheit; Protokoll stichprobenweise ansehen], [],
+  [Einträge werden unbemerkt verändert], [Alle Fassungen bleiben erhalten; verkettetes Protokoll, tägliche Prüfung, Prüfwerte in Sicherungen und Ausdrucken], [Sicherungen und Ausdrucke aufbewahren; Meldungen nachgehen], [],
+  [Datenverlust durch Defekt, Brand oder Schadprogramme], [Tägliche geprüfte Sicherungen, 7/4/12 Stände, Erinnerung an Wiederherstellungstests], [Sicherungsziel auf anderem Gerät, eine Kopie außer Haus; Virenschutz], [],
+  [Passwort und Notfallschlüssel gehen beide verloren], [Mehrere Konten möglich; Notfallschlüssel wird bei der Einrichtung geprüft], [Notfallschlüssel ausdrucken und sicher verwahren. Ohne beides sind die Daten endgültig verloren.], [],
+  [Ausdrucke oder Exporte geraten in falsche Hände], [Warnung vor dem Export, Protokoll, Dateinamen ohne Patientennamen], [Übergabe nur an Berechtigte; Dateien danach löschen], [],
+  [Daten werden zu lange gespeichert], [Fristen je Akte, jährliche Erinnerung, Löschung mit Protokoll], [Jährliche Prüfung durchführen; alte Datenträger vernichten], [],
+  [Fehler im Programm], [Offener Quelltext, automatische Tests; Vorabversionen sind nicht für echte Patientendaten bestimmt], [Aktualisierungen einspielen; Sicherungen testen], [],
+)
+#set text(size: 10.5pt)
+
+#block(breakable: false)[
+== 4 Ergebnis
+#todo(
+  [Das verbleibende Risiko ist vertretbar; openPrax wird eingesetzt.],
+  [Weitere Maßnahmen sind nötig (unten eintragen).],
+  [Es verbleibt ein hohes Risiko. Vor dem Einsatz ist die Aufsichtsbehörde zu konsultieren (Art. 36 DSGVO).],
+)
+#gaps(3)
+Rat der datenschutzbeauftragten Person (falls benannt): #gaps(1)
+Nächste Überprüfung am: #gap("", width: 4cm)
+#signature
+]

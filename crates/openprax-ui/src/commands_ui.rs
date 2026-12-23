@@ -108,6 +108,7 @@ fn run(ui: &AppWindow, i: i32) {
             Action::Diagnosis => ui.global::<Dx>().set_open(true),
             Action::RetentionReview => ui.global::<Records>().invoke_load_review(),
             Action::Import => ui.global::<crate::Import>().invoke_open_page(),
+            Action::Documents => ui.global::<crate::Documents>().invoke_load(),
             Action::AccessLog => {
                 ui.set_page("access-log".into());
                 ui.global::<AccessLog>().invoke_load();

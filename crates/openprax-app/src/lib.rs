@@ -5,18 +5,22 @@
 mod access;
 pub mod access_db;
 pub mod csv_import;
+mod documents;
 mod export;
 pub mod logging;
 pub mod rtf;
 mod session;
 
 pub use access::action_label;
+pub use documents::{NoticeStatus, Workstation};
 pub use export::entry_note;
+pub use openprax_docs::compliance::ComplianceDoc;
 pub use openprax_docs::preview;
 pub use openprax_store::access::AccessRecord;
 
 pub use openprax_store::backup::{AnchorReport, BackupReport};
 pub use openprax_store::consents::Consent;
+pub use openprax_store::details::PracticeDetails;
 pub use openprax_store::entries::{EntryVersion, TimelineEntry};
 pub use openprax_store::fulltext::FulltextHit;
 pub use openprax_store::icd::IcdHit;

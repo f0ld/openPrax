@@ -1,6 +1,6 @@
 //! Consents panel on the card (P2-15).
 
-use openprax_app::{AppError, Consent, Session};
+use openprax_app::{AppError, Consent, NoticeStatus, Session};
 use openprax_domain::Permission;
 use openprax_domain::consent::ConsentKind;
 use openprax_domain::search::parse_german_date;
@@ -37,6 +37,18 @@ pub fn wire(ui: &AppWindow) {
     )));
     let w = ui.as_weak();
     c.on_add(move || add(&w.unwrap()));
+    let w = ui.as_weak();
+    c.on_notice_given(move || {
+        let ui = w.unwrap();
+        let kind = ConsentKind::Datenschutzhinweis;
+        record(&ui, kind, jiff::Zoned::now().date(), None);
+    });
+    let w = ui.as_weak();
+    c.on_print_notice(move || {
+        if let Err(e) = crate::documents_ui::print_notice() {
+            w.unwrap().global::<Consents>().set_error(e.into());
+        }
+    });
     let w = ui.as_weak();
     c.on_request_revoke(move |i| {
         let ui = w.unwrap();
@@ -90,11 +102,19 @@ pub fn refresh(ui: &AppWindow) {
                 Vec::new()
             })
             .collect();
-        Ok::<_, AppError>((rows, labels, can_edit))
+        let notice_due = can_edit
+            && !state
+                .consents
+                .iter()
+                .any(|c| c.kind == ConsentKind::Datenschutzhinweis && c.is_active());
+        let printable = notice_due && matches!(s.notice_status()?, NoticeStatus::Approved(_));
+        Ok::<_, AppError>((rows, labels, can_edit, notice_due, printable))
     });
     let c = ui.global::<Consents>();
     match result {
-        Some(Ok((rows, labels, can_edit))) => {
+        Some(Ok((rows, labels, can_edit, notice_due, printable))) => {
+            c.set_notice_due(notice_due);
+            c.set_notice_printable(printable);
             c.set_rows(ModelRc::new(VecModel::from(rows)));
             c.set_doc_labels(ModelRc::new(VecModel::from(labels)));
             c.set_can_edit(can_edit);
@@ -114,7 +134,11 @@ fn row(c: &Consent) -> ConsentRow {
     } else {
         ""
     };
-    let info = format!("erteilt am {}{revoked}{document}", german(c.granted_at));
+    let info = format!(
+        "{} {}{revoked}{document}",
+        c.kind.date_label(),
+        german(c.granted_at)
+    );
     ConsentRow {
         id: c.id.clone().into(),
         label: c.kind.label().into(),
@@ -131,6 +155,8 @@ pub fn clear(ui: &AppWindow) {
     c.set_doc_labels(ModelRc::new(VecModel::from(vec![SharedString::from(
         "ohne Dokument",
     )])));
+    c.set_notice_due(false);
+    c.set_notice_printable(false);
     c.set_adding(false);
     c.set_new_kind(0);
     c.set_new_doc(0);
@@ -144,19 +170,22 @@ fn add(ui: &AppWindow) {
     let Some(date) = parse_german_date(&c.get_new_date()) else {
         return c.set_error("Bitte das Datum als TT.MM.JJJJ eingeben.".into());
     };
-    let Some(patient) = patients_ui::current_patient() else {
-        return;
-    };
     let kind = usize::try_from(c.get_new_kind())
         .ok()
         .and_then(|i| ConsentKind::ALL.get(i))
         .copied();
     let Some(kind) = kind else { return };
     let doc_index = usize::try_from(c.get_new_doc()).unwrap_or(0);
-    let result = with_session(|s, state| {
-        let doc = state.doc_ids.get(doc_index).cloned().flatten();
-        s.add_consent(patient, kind, date, doc.as_deref())
-    });
+    let doc = with_app(|app| app.consents.doc_ids.get(doc_index).cloned().flatten());
+    record(ui, kind, date, doc.as_deref());
+}
+
+fn record(ui: &AppWindow, kind: ConsentKind, date: jiff::civil::Date, document: Option<&str>) {
+    let Some(patient) = patients_ui::current_patient() else {
+        return;
+    };
+    let c = ui.global::<Consents>();
+    let result = with_session(|s, _| s.add_consent(patient, kind, date, document));
     match result {
         Some(Ok(_)) => {
             clear(ui);

@@ -199,6 +199,7 @@ All clinical and financial facts are stored append-only: a change writes a new v
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | `practice` | name, owner, address, tax\_number, Heilpraktiker-Erlaubnis authority, logo | One row; used on documents |
+| `practice_detail` | key, value, updated\_at, author\_id | Answers the practice's documents need (P3-22): contact, authority, recipients, approval of the patient notice |
 | `user` | id, display\_name, role, password\_hash (Argon2id), active, created\_at | Roles: Inhaber, Therapeut, Empfang, Abrechnung |
 | `patient` | id (UUIDv7), patient\_no, status, created\_at | Stable identity only |
 | `patient_version` | patient\_id, version, surname, given\_names, birth\_date, sex, address, phone, email, insurance\_kind, insurer, billing\_recipient\_id, notes, valid\_from, author\_id | Master-data history (append-only) |
@@ -480,9 +481,9 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 **Compliance templates** (REQ-DS-5, REQ-GOBD-5)
 
-- [ ] **P3-22** Typst templates prefilled with practice data: records of processing (Art. 30), TOMs and DSFA (Art. 35).
-- [ ] **P3-23** Patient information notice (Art. 13) as a printable template; record on the card that it was handed out.
-- [ ] **P3-24** Verfahrensdokumentation template for the documentation module, extended in Phase 4 for billing.
+- [x] **P3-22** Typst templates prefilled with practice data: records of processing (Art. 30), TOMs and DSFA (Art. 35).
+- [x] **P3-23** Patient information notice (Art. 13) as a printable template; record on the card that it was handed out.
+- [x] **P3-24** Verfahrensdokumentation template for the documentation module, extended in Phase 4 for billing.
 
 **From the legal review** (`docs/legal-review.md`)
 

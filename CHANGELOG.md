@@ -30,6 +30,16 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   z. B. bei einem laufenden Verfahren, höchstens 30 Jahre im Voraus. Die
   Karteikarte zeigt das neue Fristende; eine Verlängerung lässt sich mit Grund
   wieder aufheben.
+- Datenschutz-Unterlagen (nur Praxisinhaber, Seitenleiste „Datenschutz“):
+  Patienteninformation, Verzeichnis von Verarbeitungstätigkeiten, technische
+  und organisatorische Maßnahmen, Datenschutz-Folgenabschätzung und
+  Verfahrensdokumentation als PDF, vorbefüllt mit den Angaben der Praxis. Es
+  sind Muster, keine Rechtsberatung. Die Patienteninformation bleibt als
+  Entwurf gekennzeichnet, bis die Praxisleitung den Text freigibt.
+- Karteikarte: Hinweis, wenn die Patienteninformation noch nicht ausgehändigt
+  ist; „Heute ausgehändigt“ vermerkt das Datum.
+- Name, Anschrift und weitere Angaben der Praxis lassen sich nach der
+  Einrichtung ändern (Seitenleiste „Datenschutz“).
 - Patienten lassen sich auch direkt aus einer Access-Datenbank (`.mdb`,
   `.accdb`) übernehmen, nicht nur aus CSV. Die Datei wird nur gelesen; ein
   Kennwort wird abgefragt.
@@ -56,6 +66,8 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   Benutzer-Aktionen unter den Namen.
 - Tastenkürzel (Strg+N, Strg+K, Strg+L, Strg+Umschalt+F) wirken sofort nach
   dem Entsperren, ohne vorher in das Fenster klicken zu müssen.
+- Die linke Spalte der Karteikarte war in Fenstern mit Standardgröße rechts
+  abgeschnitten. „Durchsuchen …“ steht dort jetzt unter dem Eingabefeld.
 - Der Cursor steht dort, wo man als Nächstes schreibt: im Passwortfeld beim
   Entsperren (auch direkt nach der Einrichtung), im Feld „Nachname“ bei
   Strg+N, im Schnelleintrag beim Öffnen der Karteikarte, im Korrekturtext und

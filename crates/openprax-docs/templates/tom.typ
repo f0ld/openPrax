@@ -1,0 +1,111 @@
+// Technical and organisational measures (P3-22, Art. 32 DSGVO), ordered by
+// the protection goals of the Standard-Datenschutzmodell.
+#show: internal.with("Technische und organisatorische Maßnahmen")
+
+nach Art. 32 DSGVO, geordnet nach den Gewährleistungszielen des Standard-Datenschutzmodells
+(SDM). Was openPrax technisch leistet, ist eingetragen. Was die Praxis selbst regeln muss,
+steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
+
+#rows([Praxis], responsible, [Datenschutz-\ beauftragte Person], officer)
+
+#let goal(title, tech, practice) = [
+  = #title
+  == Durch openPrax #d.version
+  #tech
+  == Durch die Praxis
+  #practice
+]
+
+#goal([1 Vertraulichkeit], [
+  - Datenbank (SQLCipher, AES-256), Anhänge und Sicherungen sind verschlüsselt. Ohne Passwort oder Notfallschlüssel ist ein entwendeter Rechner oder Datenträger nicht lesbar.
+  - Jede Person hat ein eigenes Konto mit Passwort (mindestens 10 Zeichen, Argon2id) und eine Rolle: Inhaber, Therapeut, Empfang oder Abrechnung. Empfang und Abrechnung sehen keine Behandlungsdaten.
+  - Automatische Sperre nach #d.idle_minutes Minuten ohne Eingabe und vor dem Ruhezustand. Die Einstellung gilt für diesen Rechner.
+  - openPrax überträgt keine Daten über das Internet; es gibt keine Fernwartung und keine Nutzungsstatistik.
+  - Gesperrte Akten (Art. 18 DSGVO) erscheinen in keiner Liste; nur die Praxisleitung kann sie mit Angabe eines Grundes öffnen.
+], todo(
+  [Praxisräume und Aktenschränke sind außerhalb der Öffnungszeiten abgeschlossen.],
+  [Bildschirme sind von Wartenden nicht einsehbar.],
+  [Am Rechner meldet sich jede Person mit eigenem Betriebssystem-Konto an; dessen Sperre ist eingerichtet.],
+  [Passwörter werden nicht weitergegeben und nicht am Arbeitsplatz notiert.],
+  [Der Notfallschlüssel liegt getrennt vom Rechner an einem sicheren Ort: #gap("", width: 5.5cm)],
+  [Mitarbeitende sind schriftlich zur Verschwiegenheit verpflichtet, am: #gap("", width: 4cm)],
+  [Konten ausgeschiedener Personen werden am letzten Arbeitstag deaktiviert.],
+  [Unverschlüsselte Ausdrucke und Exporte (PDF, ZIP) werden nach der Übergabe gelöscht oder vernichtet.],
+  [Betreuung der Rechner durch: #gap(d.it_support, width: 7cm). Ein Vertrag nach Art. 28 DSGVO liegt vor, sofern Zugriff auf Patientendaten möglich ist.],
+))
+
+#goal([2 Integrität], [
+  - Einträge werden nie überschrieben: Jede Korrektur ist eine neue Fassung mit Zeitpunkt, Person und Grund; frühere Fassungen bleiben lesbar.
+  - Alle Änderungen stehen in einem Protokoll, dessen Einträge durch Prüfwerte verkettet sind. Nachträgliche Eingriffe in die Datenbank fallen bei der Prüfung auf.
+  - Datenbank und Protokoll werden täglich nach der Anmeldung und bei jeder Sicherung geprüft; Auffälligkeiten zeigt die Startseite. Automatische Sicherungen halten dann an.
+  - Der Prüfwert steht in jeder Sicherung und auf jeder gedruckten Karteikarte, also auch außerhalb der Datenbank.
+  - Grenze: Wer das Passwort der Praxisleitung und Zugriff auf alle Sicherungen hat, könnte Daten und Protokoll neu aufbauen.
+], todo(
+  [Betriebssystem und Programme werden zeitnah aktualisiert, ein Virenschutz ist aktiv.],
+  [Meldungen auf der Startseite werden sofort nachgegangen; zuständig: #gap("", width: 5cm)],
+  [Niemand außer der Praxisleitung hat Administratorrechte am Praxisrechner.],
+))
+
+#goal([3 Verfügbarkeit und Belastbarkeit], [
+  - Automatische Sicherung täglich ab #d.backup_hour Uhr und beim Schließen, sofern sich etwas geändert hat; jede Sicherung wird nach dem Schreiben geprüft.
+  - Aufbewahrt werden 7 Tages-, 4 Wochen- und 12 Monatssicherungen.
+  - Fehlt das Sicherungsziel oder ist die letzte Sicherung zu alt, warnt openPrax.
+  - Alle 90 Tage erinnert openPrax an einen Wiederherstellungstest. Letzte Sicherung: #d.last_backup. Letzter Test: #d.last_test.
+], todo(
+  [Die Sicherungen liegen auf einem anderen Gerät: #gap(d.backup_place, width: 7cm)],
+  [Mindestens eine Sicherung liegt außerhalb der Praxisräume oder ist vor Brand und Diebstahl geschützt.],
+  [Ein Ersatzrechner ist verfügbar oder kurzfristig zu beschaffen.],
+  [Der Wiederherstellungstest wird mindestens vierteljährlich durchgeführt.],
+))
+
+#goal([4 Nichtverkettung (Zweckbindung)], [
+  - Patientendaten bleiben in der Praxis und werden zu keinem anderen Zweck ausgewertet.
+  - Zusätzliche Verwendungen (E-Mail, Erinnerungen, Fotos, Weitergabe) werden als Einwilligung mit Datum erfasst, ein Widerruf ebenso.
+], todo(
+  [Patientendaten werden nicht in private Geräte, Messenger oder Internetdienste übernommen.],
+  [Fotos entstehen nur mit Einwilligung und werden nach der Übernahme vom Aufnahmegerät gelöscht.],
+))
+
+#goal([5 Transparenz], [
+  - Das Zugriffsprotokoll zeigt der Praxisleitung, wer welche Akte wann geöffnet oder exportiert hat.
+  - Quelltext, Datenformat und Prüfverfahren von openPrax sind öffentlich dokumentiert.
+], todo(
+  [Patientinnen und Patienten erhalten die Informationen zum Datenschutz (Art. 13 DSGVO); das Datum steht auf der Karteikarte.],
+  [Mitarbeitende sind über das Zugriffsprotokoll informiert.],
+  [Das Verzeichnis von Verarbeitungstätigkeiten ist aktuell.],
+))
+
+#goal([6 Intervenierbarkeit (Rechte der Betroffenen)], [
+  - Auskunft, Kopie und Datenübertragung: „Datenauskunft“ erzeugt alle gespeicherten Daten als PDF, JSON und Originaldateien.
+  - Berichtigung mit erhaltener Vorgeschichte, Einschränkung durch „Akte sperren“.
+  - Löschung nach Ablauf der Aufbewahrungsfrist; Löschprotokoll ohne Inhalte. In Sicherungen bleiben gelöschte Akten bis zu etwa zwölf Monate enthalten und werden nicht anderweitig genutzt.
+], todo(
+  [Anfragen werden innerhalb eines Monats beantwortet; zuständig: #gap("", width: 5cm)],
+  [Nach einer Wiederherstellung aus einer Sicherung werden inzwischen gelöschte Akten erneut gelöscht.],
+  [Nicht mehr benutzte Sicherungslaufwerke werden sicher gelöscht oder vernichtet.],
+))
+
+#goal([7 Datenminimierung], [
+  - Pflichtangaben sind nur Name und Geburtsdatum, alles Weitere ist freiwillig.
+  - Dateinamen von Ausdrucken und Exporten enthalten die Patientennummer, nicht den Namen.
+], todo(
+  [Es wird nur erfasst, was für Behandlung, Abrechnung oder gesetzliche Pflichten nötig ist.],
+))
+
+= 8 Datenpannen und regelmäßige Überprüfung
+
+Eine Verletzung des Schutzes von Patientendaten (z. B. gestohlener Rechner, falsch verschickter
+Befund) ist der Aufsichtsbehörde in der Regel binnen 72 Stunden zu melden (Art. 33 DSGVO), bei
+hohem Risiko auch den Betroffenen (Art. 34). Ob das Risiko bei verschlüsselten Daten entfällt,
+ist im Einzelfall zu prüfen und festzuhalten.
+
+#rows([Aufsichtsbehörde], gap(d.authority), [Zuständig in der Praxis], gap(""))
+
+Diese Maßnahmen werden mindestens einmal im Jahr überprüft (Art. 32 Abs. 1 lit. d DSGVO):
+
+#table(
+  columns: (3cm, 1fr, 4.5cm), stroke: 0.4pt + luma(150), inset: 6pt,
+  table.header([*Datum*], [*Ergebnis, Änderungen*], [*geprüft von*]),
+  ..range(5).map(_ => ([#v(0.9em)], [], [])).flatten(),
+)
+#signature

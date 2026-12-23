@@ -86,7 +86,7 @@ pub fn setup_practice(
 /// An unlocked practice with a signed-in user.
 #[derive(Debug)]
 pub struct Session {
-    store: Store,
+    pub(crate) store: Store,
     user: User,
     last_activity: Instant,
     idle_timeout: Duration,
@@ -169,7 +169,7 @@ impl Session {
         dir
     }
 
-    fn require(&self, permission: Permission) -> Result<(), AppError> {
+    pub(crate) fn require(&self, permission: Permission) -> Result<(), AppError> {
         if self.user.role.allows(permission) {
             Ok(())
         } else {
@@ -177,7 +177,7 @@ impl Session {
         }
     }
 
-    fn me(&self) -> UserId {
+    pub(crate) fn me(&self) -> UserId {
         self.user.id
     }
 

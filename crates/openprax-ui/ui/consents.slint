@@ -21,6 +21,11 @@ export global Consents {
     in-out property <string> error;
     in-out property <int> revoke-pending: -1;
     in-out property <string> revoke-text;
+    // Patient information on data protection (P3-23)
+    in-out property <bool> notice-due;
+    in-out property <bool> notice-printable;
+    callback notice-given();
+    callback print-notice();
     callback add();
     callback request-revoke(int);
     callback confirm-revoke();
@@ -55,6 +60,18 @@ export component ConsentPanel inherits VerticalLayout {
         spacing: 6px;
         Button { text: "Abbrechen"; clicked => { Consents.revoke-pending = -1; } }
         Button { text: "Widerruf erfassen"; primary: true; clicked => { Consents.confirm-revoke(); } }
+    }
+    if Consents.notice-due && !Consents.adding: Hint {
+        text: "Informationen zum Datenschutz noch nicht ausgehändigt";
+        font-size: 0.85rem;
+    }
+    if Consents.notice-due && Consents.notice-printable && !Consents.adding: Button {
+        text: "Information drucken";
+        clicked => { Consents.print-notice(); }
+    }
+    if Consents.notice-due && !Consents.adding: Button {
+        text: "Heute ausgehändigt";
+        clicked => { Consents.notice-given(); }
     }
     if Consents.can-edit && !Consents.adding && Consents.revoke-pending < 0: Button {
         text: "Einwilligung erfassen";

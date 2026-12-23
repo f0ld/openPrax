@@ -10,10 +10,10 @@ Confidence: **high** = clear wording or settled view; **medium** = defensible, o
 | L-02 | Does the law now say „Behandlungsakte“? | Unverified; no effect on the product. | low | None. |
 | L-03 | Retention period | 10 years after treatment end is right. Longer retention only case by case, with a reason (Art. 17 Abs. 3 lit. e DSGVO; § 199 Abs. 2 BGB). | high / medium | Per-patient retention extension with mandatory reason, at most 30 years ahead (P3-30, done; assumption A-09). |
 | L-04 | Does § 203 StGB apply to Heilpraktiker? | Probably **not**: the profession has no state-regulated training. Confidentiality follows from the treatment contract and data-protection law; no right to refuse testimony (§ 53 StPO). | medium–high | Spec 3.3 renamed to „Professional confidentiality“; REQ-SEC-1..3 unchanged. Patient notice makes no promise about seizure protection. |
-| L-05 | Legal basis | Art. 9 Abs. 2 lit. h DSGVO with § 22 Abs. 1 Nr. 1 lit. b BDSG; consent not recommended as the main basis. | medium | Patient notice template (P3-23) names lit. h. |
-| L-06 | Records of processing (Art. 30) | Mandatory, the < 250 employees exception does not apply to health data. | high | Template (P3-22). |
-| L-07 | DSFA (Art. 35) | Not mandatory for a single practice (recital 91). | medium–high | Voluntary template incl. threshold check (P3-22). |
-| L-08 | TOMs (Art. 32) | Template following the SDM; openPrax covers the technical part. | high | Template (P3-22). |
+| L-05 | Legal basis | Art. 9 Abs. 2 lit. h DSGVO with § 22 Abs. 1 Nr. 1 lit. b BDSG; consent not recommended as the main basis. | medium | Patient notice template (P3-23, done) names lit. h. |
+| L-06 | Records of processing (Art. 30) | Mandatory, the < 250 employees exception does not apply to health data. | high | Template (P3-22, done); part B is for what the practice does outside openPrax. |
+| L-07 | DSFA (Art. 35) | Not mandatory for a single practice (recital 91). Where it is mandatory, the practice needs a data-protection officer regardless of its size (§ 38 Abs. 1 S. 2 BDSG). | medium–high | Threshold check and voluntary assessment as separate parts of the template (P3-22, done). |
+| L-08 | TOMs (Art. 32) | Template following the SDM; openPrax covers the technical part. | high | Template (P3-22, done). |
 | L-09 | Erasure during retention | Restriction (Sperrung) per Art. 17 Abs. 3 lit. b / Art. 18; deleted records remain in rotating backups for up to a year. | high | Already built; described in the TOM template. |
 | L-10 | Art. 15 copy | First copy free, full record (CJEU C-307/22). | high | Already built. |
 | L-11 | Other data protection | No processor relationship; update check sends the IP address to GitHub, so opt-in only; access log is employee data, kept as long as the record. | high / medium | P3-19 dialog text; VVT template entry. |
@@ -26,5 +26,6 @@ Confidence: **high** = clear wording or settled view; **medium** = defensible, o
 | L-18 | Liability | Free software: liability for intent and gross negligence only (§ 521 BGB). EU Product Liability Directive 2024/2853 and CRA exempt FOSS outside a commercial activity; donations are fine, paid support is not. | medium | No paid support or sales until clarified; consider a non-profit association before the real-data pilot. |
 | L-19 | Trademark „openPrax“ vs. „4prax“ | Likelihood of confusion probably low („prax“ is descriptive). | low | Professional clearance before branding. |
 | L-20 | SoliPrax import | Reading the practice's own data files is fine; no decompiling; check the licence terms of the installation used (GeschGehG § 3); analyse only test patients, or pass on only a structure report without contents; never work around a password. | medium | Constraints for P3-04 and P3-20/21. |
-| L-21 | Are templates legal services? | No (BGH I ZR 113/20 „Smartlaw“). | high | Every template carries „Muster – keine Rechtsberatung“. |
-| L-22 | Verfahrensdokumentation | GoBD Rz. 151 ff.; openPrax supplies the technical system part. | high | Template (P3-24). |
+| L-21 | Are templates legal services? | No (BGH I ZR 113/20 „Smartlaw“). | high | Every template carries „Muster – keine Rechtsberatung“; the patient notice only until the practice has approved its text. |
+| L-22 | Verfahrensdokumentation | GoBD Rz. 151 ff.; openPrax supplies the technical system part. | high | Template (P3-24, done). |
+| L-23 | Patient notice (Art. 13) | Information, not consent: no signature, the date goes on the card. No promise about seizure or testimony (L-04). | medium–high | Template (P3-23, done); a draft until the Inhaber approves it. |

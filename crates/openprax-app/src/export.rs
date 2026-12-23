@@ -162,8 +162,9 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
                 .map(|r| format!(", widerrufen am {}", date(r)))
                 .unwrap_or_default();
             format!(
-                "{}: erteilt am {}{revoked}",
+                "{}: {} {}{revoked}",
                 c.kind.label(),
+                c.kind.date_label(),
                 date(c.granted_at)
             )
         })

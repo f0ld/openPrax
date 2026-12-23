@@ -13,6 +13,7 @@ pub enum Action {
     Diagnosis,
     RetentionReview,
     AccessLog,
+    Documents,
     Import,
     Backup,
     RestoreTest,
@@ -35,13 +36,14 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 12] = [
+    pub const ALL: [Action; 13] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
         Action::Diagnosis,
         Action::RetentionReview,
         Action::AccessLog,
+        Action::Documents,
         Action::Import,
         Action::Backup,
         Action::RestoreTest,
@@ -59,6 +61,7 @@ impl Action {
             Action::Diagnosis => "Diagnose erfassen",
             Action::RetentionReview => "Aufbewahrung prüfen",
             Action::AccessLog => "Zugriffsprotokoll",
+            Action::Documents => "Datenschutz-Unterlagen",
             Action::Import => "Patienten importieren (CSV, Access)",
             Action::Backup => "Jetzt sichern",
             Action::RestoreTest => "Wiederherstellung testen",
@@ -77,6 +80,9 @@ impl Action {
             Action::Diagnosis => "icd kode",
             Action::RetentionReview => "fristen löschen löschbar akten gesperrt",
             Action::AccessLog => "wer geöffnet protokoll zugriffe datenschutz",
+            Action::Documents => {
+                "patienteninformation verzeichnis tom dsfa verfahrensdokumentation gobd dsgvo vorlagen"
+            }
             Action::Import => "übernehmen datenübernahme excel tabelle",
             Action::Backup => "sicherung backup",
             Action::RestoreTest => "sicherung backup prüfen",
@@ -97,6 +103,7 @@ impl Action {
             | Action::AccessLog
             | Action::Import
             | Action::Backup
+            | Action::Documents
             | Action::RestoreTest
             | Action::Settings => "",
             Action::Shortcuts => "F1",
@@ -111,7 +118,7 @@ impl Action {
             Action::Diagnosis => ctx.card_open && ctx.can(Permission::WriteClinical),
             Action::RetentionReview => ctx.can(Permission::DeleteRecords),
             Action::AccessLog => ctx.can(Permission::ViewAccessLog),
-            Action::Import => ctx.can(Permission::ManagePractice),
+            Action::Import | Action::Documents => ctx.can(Permission::ManagePractice),
             Action::Backup | Action::RestoreTest => ctx.can(Permission::RunBackup),
             Action::Patients => ctx.can(Permission::ReadMasterData),
             Action::Settings | Action::Shortcuts | Action::Lock => true,

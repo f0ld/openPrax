@@ -197,6 +197,12 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "SELECT json_array(id, patient_id, until, reason, created_at, author_id) \
          FROM retention_extension WHERE id = ?1",
     ),
+    (
+        "practice_detail",
+        "key",
+        Mutability::Mutable,
+        "SELECT json_array(key, value, updated_at, author_id) FROM practice_detail WHERE key = ?1",
+    ),
 ];
 
 fn snapshot_spec(

@@ -16,6 +16,7 @@ mod config;
 mod consents_ui;
 #[cfg(feature = "demo")]
 mod demo;
+mod documents_ui;
 mod dx_ui;
 #[cfg(test)]
 mod e2e;
@@ -60,9 +61,9 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, CommandRow, Commands, ConsentRow,
-    Consents, Dx, DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn,
-    ImportPreviewRow, PatientForm, PatientRow, Patients, Records, ReviewRow, ShortcutRow,
-    SnippetRow, Snippets, UserRow, Users,
+    Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow,
+    Import, ImportColumn, ImportPreviewRow, PatientForm, PatientRow, Patients, Records, ReviewRow,
+    ShortcutRow, SnippetRow, Snippets, UserRow, Users,
 };
 
 /// Opens a file with the system's default program (PDF viewer for printing).
@@ -194,6 +195,7 @@ pub(crate) struct App {
     pub(crate) access_log: accesslog_ui::AccessLogState,
     pub(crate) import: import_ui::ImportState,
     pub(crate) users: users_ui::UsersState,
+    pub(crate) documents: documents_ui::DocumentsState,
     pub(crate) jobs: jobs::JobState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
@@ -289,6 +291,7 @@ fn start(
             access_log: accesslog_ui::AccessLogState::default(),
             import: import_ui::ImportState::default(),
             users: users_ui::UsersState::default(),
+            documents: documents_ui::DocumentsState::default(),
             jobs: jobs::JobState::default(),
             pending_recovery: None,
             recovery_pdf: None,
@@ -310,6 +313,7 @@ fn start(
     import_ui::wire(&ui);
     files_ui::wire(&ui);
     users_ui::wire(&ui);
+    documents_ui::wire(&ui);
     jobs::wire(&ui);
     let idle_timer = start_idle_timer(&ui);
     Ok((ui, idle_timer))
@@ -624,6 +628,17 @@ fn on_unlock(ui: &AppWindow) {
     );
 }
 
+/// Shows the practice name and keeps it for the unlock screen.
+pub(crate) fn practice_renamed(ui: &AppWindow, name: &str) {
+    with_app(|app| {
+        if app.config.practice_name != name {
+            name.clone_into(&mut app.config.practice_name);
+            let _ = app.config.save(&app.config_path);
+        }
+    });
+    ui.set_practice_name(name.into());
+}
+
 fn enter_main(ui: &AppWindow) {
     let info = with_app(|app| match &app.phase {
         Phase::Unlocked(s) => Some((
@@ -644,18 +659,13 @@ fn enter_main(ui: &AppWindow) {
             accesslog_ui::on_unlocked(ui, s, &mut app.access_log);
             import_ui::on_unlocked(ui, s);
             users_ui::on_unlocked(ui, s);
+            documents_ui::on_unlocked(ui, s);
         }
     });
     snippets_ui::refresh(ui);
     ui.set_user_name(name.into());
     ui.set_user_role(role.into());
-    with_app(|app| {
-        if app.config.practice_name != practice {
-            app.config.practice_name.clone_from(&practice);
-            let _ = app.config.save(&app.config_path);
-        }
-    });
-    ui.set_practice_name(practice.into());
+    practice_renamed(ui, &practice);
     ui.set_page("start".into());
     ui.set_error("".into());
     ui.set_backup(BackupInfo::default());
@@ -703,6 +713,7 @@ fn lock(ui: &AppWindow) {
         accesslog_ui::clear(ui);
         import_ui::clear(ui);
         users_ui::clear(ui);
+        documents_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());

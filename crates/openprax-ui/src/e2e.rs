@@ -23,7 +23,9 @@ use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
 
 use crate::config::Config;
-use crate::{AppWindow, Dx, Import, Patients, Phase, Records, Session, with_app};
+use crate::{
+    AppWindow, Consents, Documents, Dx, Import, Patients, Phase, Records, Session, with_app,
+};
 
 const PASSWORD: &str = "ein-langes-passwort";
 /// Longest wait for a background task or a timer.
@@ -192,7 +194,8 @@ fn workflows_of_spec_7_2() {
         KdfParams::insecure_for_tests(),
     )
     .unwrap();
-    ui.window().set_size(slint::LogicalSize::new(1280.0, 900.0));
+    ui.window()
+        .set_size(slint::LogicalSize::new(1280.0, 1200.0));
 
     let done = Rc::new(Cell::new(false));
     let finished = done.clone();
@@ -210,6 +213,7 @@ fn workflows_of_spec_7_2() {
         let attachment = attachments(&ui, &dir);
         closing_treatment(&ui);
         patient_access_request(&ui, &dir, &attachment);
+        documents(&ui, &dir);
         search_everything(&ui).await;
         import_from_access(&ui);
         automatic_backup(&ui, &dir).await;
@@ -561,10 +565,50 @@ fn closing_treatment(ui: &AppWindow) {
     assert!(r.get_info().contains(&year), "{}", r.get_info());
     assert!(events() > extended);
 
-    press(ui, "Behandlung wieder aufnehmen");
+    press(ui, "Wieder aufnehmen");
     assert!(!r.get_closed());
     assert_eq!(r.get_status(), "In Behandlung");
     assert!(events() > closed, "reopening is in the audit chain");
+}
+
+/// Answers → approval → patient information; the card notes the day it was
+/// handed out (P3-22, P3-23).
+fn documents(ui: &AppWindow, dir: &Path) {
+    let d = ui.global::<Documents>();
+    let c = ui.global::<Consents>();
+    assert!(c.get_notice_due() && !c.get_notice_printable());
+    // Buttons further down the page are out of the testing backend's reach,
+    // so the callbacks are called directly.
+    press(ui, "Datenschutz");
+    assert_eq!(ui.get_page(), "documents");
+    assert!(!d.get_notice_complete(), "{}", d.get_notice_status());
+    fill(ui, "Anschrift", "Lindenstraße 1, 12345 Musterstadt");
+    d.set_phone("0761 123456".into());
+    d.invoke_pick_state(2);
+    assert!(d.get_authority().starts_with("Bayerisches Landesamt"));
+    d.set_recipients("Labor Muster".into());
+    d.invoke_save_answers();
+    assert!(!d.get_status_is_error(), "{}", d.get_status());
+    assert!(d.get_notice_complete() && !d.get_notice_approved());
+    d.invoke_approve();
+    assert!(d.get_notice_approved(), "{}", d.get_notice_status());
+
+    for i in 0..5 {
+        d.invoke_prepare(i);
+        let file = dir.join(format!("unterlage-{i}.pdf"));
+        d.set_path(file.to_string_lossy().into_owned().into());
+        d.invoke_save_document();
+        assert!(!d.get_save_error(), "{}", d.get_save_status());
+        assert!(std::fs::read(&file).unwrap().starts_with(b"%PDF-"));
+    }
+
+    ui.set_page("card".into());
+    crate::consents_ui::refresh(ui);
+    assert!(c.get_notice_printable());
+    press(ui, "Heute ausgehändigt");
+    assert!(!c.get_notice_due(), "{}", c.get_error());
+    let row = slint::Model::row_data(&c.get_rows(), 0).unwrap();
+    assert!(row.info.starts_with("ausgehändigt am"), "{}", row.info);
 }
 
 /// Export → Art. 15: a ZIP with PDF, schema-valid JSON and the attachment.

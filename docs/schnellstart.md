@@ -118,6 +118,12 @@ openPrax das und löscht sie nicht.
 - **Akte löschen**: erst nach Fristablauf, nur durch die Praxisleitung.
 - **Datenauskunft** (Art. 15 DSGVO): Karteikarte → „Datenauskunft“ erzeugt
   eine ZIP-Datei mit allem, was gespeichert ist.
+- **Unterlagen** (Seitenleiste „Datenschutz“, nur Praxisinhaber): Angaben der
+  Praxis eintragen, dann Patienteninformation, Verarbeitungsverzeichnis,
+  Schutzmaßnahmen, Folgenabschätzung und Verfahrensdokumentation als PDF
+  speichern. Es sind Muster, keine Rechtsberatung: bitte prüfen und ergänzen.
+- **Patienteninformation aushändigen**: Text prüfen und freigeben, dann auf der
+  Karteikarte „Information drucken“ und „Heute ausgehändigt“.
 - **Zugriffsprotokoll**: wer wann welche Akte geöffnet hat.
 
 ## 6. Benutzer und Rollen

@@ -12,7 +12,8 @@ use std::time::Duration;
 use slint::{ComponentHandle, Model};
 
 use crate::{
-    AccessLog, AppWindow, Commands, Consents, Dx, Import, Patients, Records, Snippets, Users,
+    AccessLog, AppWindow, Commands, Consents, Documents, Dx, Import, Patients, Records, Snippets,
+    Users,
 };
 
 fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
@@ -566,22 +567,40 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 109 => {
                     snapshot(&ui, &dir, "54-benutzer-rolle-deaktivieren");
+                    let d = ui.global::<Documents>();
+                    d.invoke_load();
+                    d.set_phone("0761 123456".into());
+                    d.invoke_pick_state(1);
+                    d.set_recipients("Labor Muster GmbH\nSteuerberatung Beispiel".into());
+                    d.invoke_save_answers();
+                }
+                110 => {
+                    snapshot(&ui, &dir, "55-datenschutz-unterlagen");
+                    // Only the lower half, which does not fit on one screen.
+                    ui.window().set_size(slint::PhysicalSize::new(1100, 2100));
+                    ui.global::<Documents>().invoke_prepare(0);
+                }
+                111 => {
+                    snapshot(&ui, &dir, "56-datenschutz-unterlagen-ganz");
+                    ui.window().set_size(slint::PhysicalSize::new(1100, 720));
+                }
+                112 => {
                     // A drive that is missing, first noticed on closing (P3-32).
                     let usb = dir.join("usb");
                     std::fs::rename(&usb, dir.join("usb-abgezogen")).unwrap();
                     ui.window().dispatch_event(slint::platform::WindowEvent::CloseRequested);
-                    snapshot(&ui, &dir, "55-schliessen-sicherung");
+                    snapshot(&ui, &dir, "57-schliessen-sicherung");
                 }
-                111 => {
-                    snapshot(&ui, &dir, "56-schliessen-ziel-fehlt");
+                114 => {
+                    snapshot(&ui, &dir, "58-schliessen-ziel-fehlt");
                     ui.invoke_close_cancel();
                     ui.set_page("start".into());
                     let mut info = ui.get_backup();
                     info.problems = "• Datensatz entry/0197… wurde außerhalb von openPrax verändert (Nr. 4711)".into();
                     ui.set_backup(info);
                 }
-                112 => snapshot(&ui, &dir, "57-start-warnungen"),
-                113 => {
+                115 => snapshot(&ui, &dir, "59-start-warnungen"),
+                116 => {
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")

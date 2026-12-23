@@ -103,7 +103,7 @@ export component TreatmentPanel inherits VerticalLayout {
     }
     if Records.can-close && Records.closed && !Records.delete-confirm: HorizontalLayout {
         alignment: start;
-        Button { text: "Behandlung wieder aufnehmen"; clicked => { Records.reopen(); } }
+        Button { text: "Wieder aufnehmen"; clicked => { Records.reopen(); } }
     }
 
     // Longer retention
@@ -221,6 +221,7 @@ export component PrintPanel inherits VerticalLayout {
         extensions: Records.pdf-zip ? "zip" : "pdf";
         placeholder: "Zieldatei";
         label: "Zieldatei";
+        stacked: true;
     }
     // Direct children: wrapped text in nested blocks overlaps (Slint).
     if Records.pdf-open: ErrorText {
