@@ -664,8 +664,9 @@ fn payments_and_cancelling(ui: &AppWindow, dir: &Path) {
     assert!(b.get_state().starts_with("Offen bis"), "{}", b.get_state());
     assert_eq!(b.get_payments().row_count(), 2, "nothing is erased");
 
-    press(ui, "Zahlung erfassen");
-    press(ui, "Speichern");
+    bank_statement(ui, dir);
+    b.invoke_load("all".into());
+    b.invoke_open(0);
     assert_eq!(b.get_state(), "Bezahlt");
     let pdf = dir.join("rechnung.pdf");
     press(ui, "PDF speichern …");
@@ -686,6 +687,54 @@ fn payments_and_cancelling(ui: &AppWindow, dir: &Path) {
     assert_eq!(b.get_unbilled().row_count(), 1, "free for a new invoice");
     let patient = session(|s| s.search_patients("müller", 1).unwrap().hits[0].id);
     crate::patients_ui::open_patient(ui, patient);
+}
+
+/// The payment is found on a bank statement and booked after a look at it.
+fn bank_statement(ui: &AppWindow, dir: &Path) {
+    let b = ui.global::<Billing>();
+    let day = openprax_app::today();
+    let entry = |amount: &str, kind: &str, payer: &str, text: &str| {
+        format!(
+            "<Ntry><Amt Ccy=\"EUR\">{amount}</Amt><CdtDbtInd>{kind}</CdtDbtInd><Sts>BOOK</Sts>\
+             <BookgDt><Dt>{day}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>{payer}</Nm>\
+             </Dbtr></RltdPties><RmtInf><Ustrd>{text}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>"
+        )
+    };
+    let number = format!("{}-00001", day.year());
+    let xml = format!(
+        "<Document><BkToCstmrStmt><Stmt><Acct><Id><IBAN>DE89370400440532013000</IBAN></Id></Acct>\
+         {}{}{}</Stmt></BkToCstmrStmt></Document>",
+        entry("500.00", "CRDT", "Finanzamt", "Erstattung"),
+        entry("170.50", "CRDT", "Anna Mueller", &format!("RG {number}")),
+        entry("20.00", "DBIT", "Praxis", "Strom"),
+    );
+    let file = dir.join("auszug.xml");
+    std::fs::write(&file, xml).unwrap();
+
+    b.invoke_load("bank".into());
+    press(ui, "Einlesen");
+    assert!(b.get_message_is_error(), "a file is needed");
+    fill(ui, "Datei des Kontoauszugs", &file.to_string_lossy());
+    press(ui, "Einlesen");
+    assert!(!b.get_message_is_error(), "{}", b.get_message());
+    assert_eq!(b.get_bank_warning(), "");
+    assert_eq!(b.get_bank_rows().row_count(), 1, "the other one is hidden");
+    assert!(b.get_summary().contains("1 Abbuchung."));
+    press(ui, "Auch Eingänge ohne passende Rechnung zeigen (1)");
+    assert_eq!(b.get_bank_rows().row_count(), 2);
+
+    // Both by hand and beforehand: only what is ticked is booked.
+    let button = "Eine Zahlung buchen (170,50 €)";
+    assert_eq!(b.get_bank_button(), button);
+    press(ui, "Anna Mueller, 170,50 € buchen");
+    assert_eq!(b.get_bank_button(), "Nichts ausgewählt");
+    assert!(!b.get_bank_can_book());
+    press(ui, "Anna Mueller, 170,50 € buchen");
+    press(ui, button);
+    assert!(b.get_message().contains("gebucht"), "{}", b.get_message());
+    assert!(!b.get_message_is_error());
+    assert!(b.get_summary().contains("1 schon gebucht"), "not again");
+    assert_eq!(b.get_bank_rows().row_count(), 1);
 }
 
 /// A file attached through the path field is encrypted on disk, previewed,

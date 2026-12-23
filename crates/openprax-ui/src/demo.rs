@@ -723,8 +723,26 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 138 => {
                     snapshot(&ui, &dir, "78-nicht-abgerechnet");
+                    ui.global::<Billing>().invoke_load("bank".into());
                 }
                 139 => {
+                    snapshot(&ui, &dir, "79-kontoauszug-leer");
+                    let file = dir.join("auszug.xml");
+                    std::fs::write(&file, bank_statement()).unwrap();
+                    let b = ui.global::<Billing>();
+                    b.set_bank_path(file.to_string_lossy().into_owned().into());
+                    b.invoke_bank_read();
+                    b.set_bank_show_others(true);
+                    b.invoke_bank_filter();
+                }
+                140 => {
+                    snapshot(&ui, &dir, "80-kontoauszug");
+                    ui.global::<Billing>().invoke_bank_book();
+                }
+                141 => {
+                    snapshot(&ui, &dir, "81-kontoauszug-gebucht");
+                }
+                142 => {
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")
@@ -738,6 +756,55 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
         },
     );
     Some(timer)
+}
+
+/// Payments for the open invoices: one right, one without its number, one
+/// that has nothing to do with the practice.
+fn bank_statement() -> String {
+    let day = openprax_app::today();
+    let open = crate::with_app(|app| match &app.phase {
+        crate::Phase::Unlocked(s) => s
+            .invoices(&openprax_app::InvoiceFilter {
+                only_open: true,
+                ..Default::default()
+            })
+            .unwrap(),
+        _ => Vec::new(),
+    });
+    let mut rows = vec![(
+        "Finanzamt Musterstadt".to_owned(),
+        "500.00".to_owned(),
+        "Erstattung".to_owned(),
+    )];
+    for (n, i) in open.iter().enumerate() {
+        let text = if n == 0 {
+            format!("Rechnung {} Danke", i.number)
+        } else {
+            "Behandlung Oktober".to_owned()
+        };
+        let c = i.open().0;
+        rows.push((
+            i.recipient.clone(),
+            format!("{}.{:02}", c / 100, c % 100),
+            text,
+        ));
+    }
+    let entries = rows
+        .iter()
+        .map(|(payer, amount, text)| {
+            format!(
+                "<Ntry><Amt Ccy=\"EUR\">{amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts>\
+                 <BookgDt><Dt>{day}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties><Dbtr>\
+                 <Nm>{payer}</Nm></Dbtr></RltdPties><RmtInf><Ustrd>{text}</Ustrd></RmtInf>\
+                 </TxDtls></NtryDtls></Ntry>"
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    format!(
+        "<Document><BkToCstmrStmt><Stmt><Acct><Id><IBAN>DE89370400440532013000</IBAN></Id>\
+         </Acct>{entries}</Stmt></BkToCstmrStmt></Document>"
+    )
 }
 
 fn open_mueller(ui: &AppWindow) {

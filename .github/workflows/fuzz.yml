@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [csv, icd, access]
+        target: [csv, icd, access, camt]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

@@ -4,7 +4,9 @@
 
 mod access;
 pub mod access_db;
+mod bank_import;
 mod billing;
+pub mod camt;
 pub mod csv_import;
 mod documents;
 mod export;
@@ -15,6 +17,7 @@ mod session;
 pub mod update;
 
 pub use access::action_label;
+pub use bank_import::{BankEntry, BankImport, Fit, Part};
 pub use billing::{
     BillingSettings, FeeList, InvoiceDraft, InvoicePreview, InvoiceProposal, InvoiceView,
     ReminderProposal,

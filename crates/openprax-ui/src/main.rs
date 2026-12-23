@@ -63,9 +63,9 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, Billing, ChoiceRow, CommandRow,
-    Commands, ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, Files,
-    FulltextRow, HistoryRow, IcdRow, Import, ImportColumn, ImportPreviewRow, InvoiceRow,
+    AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, BankRow, Billing, ChoiceRow,
+    CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem, EntryRow,
+    Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn, ImportPreviewRow, InvoiceRow,
     PatientForm, PatientRow, Patients, PaymentRow, PriceRow, Records, ReviewRow, ServiceHit,
     ServiceItem, ServiceRow, ShortcutRow, SnippetRow, Snippets, SumLine, Svc, UnbilledRow, Updates,
     UserRow, Users,

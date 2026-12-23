@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented data. Structure after annex 3 of the DFÜ-Abkommen, part 4. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>053D2026122100001</MsgId><CreDtTm>2026-12-22T21:00:00.0+01:00</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>1</Id>
+      <CreDtTm>2026-12-22T21:00:00.0+01:00</CreDtTm>
+      <Acct>
+        <Id><IBAN>DE89370400440532013000</IBAN></Id>
+        <Ccy>EUR</Ccy>
+        <Ownr><Nm>Naturheilpraxis Sonnenblume</Nm></Ownr>
+      </Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>PRCD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-18</Dt></Dt>
+      </Bal>
+      <Ntry>
+        <Amt Ccy="EUR">89.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-12-21</Dt></BookgDt>
+        <ValDt><Dt>2026-12-21</Dt></ValDt>
+        <AcctSvcrRef>2026122100012345000</AcctSvcrRef>
+        <BkTxCd><Prtry><Cd>NTRF+166</Cd><Issr>DK</Issr></Prtry></BkTxCd>
+        <NtryDtls>
+          <TxDtls>
+            <Refs><EndToEndId>NOTPROVIDED</EndToEndId></Refs>
+            <AmtDtls><TxAmt><Amt Ccy="EUR">89.00</Amt></TxAmt></AmtDtls>
+            <BkTxCd><Prtry><Cd>NTRF+166</Cd><Issr>DK</Issr></Prtry></BkTxCd>
+            <RltdPties>
+              <Dbtr><Nm>Anna Maria Mueller</Nm></Dbtr>
+              <DbtrAcct><Id><IBAN>DE02120300000000202051</IBAN></Id></DbtrAcct>
+              <Cdtr><Nm>Naturheilpraxis Sonnenblume</Nm></Cdtr>
+              <CdtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></CdtrAcct>
+            </RltdPties>
+            <RmtInf><Ustrd>Rechnung 2026-00002</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+        <AddtlNtryInf>GUTSCHR. UEBERWEISUNG</AddtlNtryInf>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">62.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-12-21</Dt></BookgDt>
+        <NtryDtls>
+          <Btch><NbOfTxs>2</NbOfTxs></Btch>
+          <TxDtls>
+            <Refs><EndToEndId>RF-77</EndToEndId></Refs>
+            <AmtDtls><TxAmt><Amt Ccy="EUR">52.00</Amt></TxAmt></AmtDtls>
+            <RltdPties><Dbtr><Nm>Weiss &amp; Sohn</Nm></Dbtr></RltdPties>
+            <RmtInf><Ustrd>RG 2026-00</Ustrd><Ustrd>001 Danke</Ustrd></RmtInf>
+          </TxDtls>
+          <TxDtls>
+            <AmtDtls><TxAmt><Amt Ccy="EUR">10.00</Amt></TxAmt></AmtDtls>
+            <RltdPties><Dbtr><Nm>Tom Beispiel</Nm></Dbtr></RltdPties>
+            <RmtInf><Ustrd>Trinkgeld</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">300.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><DtTm>2026-12-22T06:00:00+01:00</DtTm></BookgDt>
+        <NtryDtls><Btch><NbOfTxs>7</NbOfTxs></Btch></NtryDtls>
+        <AddtlNtryInf>KARTENUMSAETZE 21.12.</AddtlNtryInf>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">650.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-12-22</Dt></BookgDt>
+        <NtryDtls><TxDtls>
+          <RltdPties><Cdtr><Nm>Hausverwaltung Muster</Nm></Cdtr></RltdPties>
+          <RmtInf><Ustrd>Miete Praxis Dezember</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">47.60</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-12-22</Dt></BookgDt>
+        <NtryDtls><TxDtls>
+          <AmtDtls>
+            <InstdAmt><Amt Ccy="EUR">40.00</Amt></InstdAmt>
+            <TxAmt><Amt Ccy="EUR">47.60</Amt></TxAmt>
+          </AmtDtls>
+          <RltdPties><Dbtr><Nm>Kein Guthaben</Nm></Dbtr></RltdPties>
+          <RtrInf><Rsn><Cd>AM04</Cd></Rsn></RtrInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">20.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-12-22</Dt></BookgDt>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

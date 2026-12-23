@@ -19,6 +19,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     unveränderlich; eine Stornorechnung hebt sie auf.
   - Zahlungen von Hand erfassen, zurücknehmen oder auf eine andere Rechnung
     übertragen; Liste der offenen und überfälligen Rechnungen.
+  - Kontoauszug aus dem Online-Banking einlesen (Format CAMT, XML oder ZIP):
+    openPrax ordnet Zahlungen nach Rechnungsnummer, Betrag und Namen zu.
+    Gebucht wird erst nach Prüfung, jede Zahlung nur einmal. Der Auszug
+    selbst wird nicht gespeichert.
   - Zahlungserinnerung und zwei Mahnstufen, auf Wunsch mit Verzugszinsen.
   - Barzahlungen erfasst openPrax bewusst nicht: Es wäre sonst eine
     elektronische Kasse.

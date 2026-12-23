@@ -5231,6 +5231,7 @@ dependencies = [
  "openprax-docs",
  "openprax-domain",
  "openprax-store",
+ "quick-xml 0.42.0",
  "semver",
  "serde",
  "serde_json",

@@ -1,4 +1,4 @@
-import { LineEdit, Palette } from "std-widgets.slint";
+import { CheckBox, LineEdit, Palette } from "std-widgets.slint";
 
 export component Heading inherits Text {
     font-size: 1.5rem;
@@ -77,5 +77,32 @@ export component Pressable inherits FocusScope {
         border-radius: 4px;
         border-width: root.has-focus ? 2px : 0px;
         border-color: Palette.accent-background;
+    }
+}
+
+/// A checkbox whose text may be long: it wraps, while the text of a `CheckBox`
+/// would push the page wider than the window.
+export component LongCheckBox inherits HorizontalLayout {
+    in property <string> text;
+    /// For the screen reader.
+    in property <string> label: root.text;
+    in-out property <bool> checked;
+    callback toggled();
+    spacing: 8px;
+    CheckBox {
+        horizontal-stretch: 0;
+        checked <=> root.checked;
+        accessible-label: root.label;
+        toggled => { root.toggled(); }
+    }
+    TouchArea {
+        horizontal-stretch: 1;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+        VerticalLayout {
+            Text { text: root.text; wrap: word-wrap; accessible-role: none; }
+        }
     }
 }

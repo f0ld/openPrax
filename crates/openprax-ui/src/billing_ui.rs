@@ -7,20 +7,20 @@ use std::time::Duration;
 
 use jiff::civil::Date;
 use openprax_app::{
-    AppError, BillingSettings, Closing, FeeList, Invoice, InvoiceDraft, InvoiceFilter, InvoiceKind,
-    InvoicePreview, InvoiceView, NewPayment, PerformedService, PracticeInfo, Service, ServiceData,
-    Session, Unbilled, preview, today,
+    AppError, BankImport, BillingSettings, Closing, FeeList, Fit, Invoice, InvoiceDraft,
+    InvoiceFilter, InvoiceKind, InvoicePreview, InvoiceView, NewPayment, Part, PerformedService,
+    PracticeInfo, Service, ServiceData, Session, Unbilled, preview, today,
 };
 use openprax_domain::billing::{FeeItem, InvoiceState, PaymentWay, VatKind};
 use openprax_domain::patient::search_key;
 use openprax_domain::search::parse_german_date;
 use openprax_domain::{Cents, PatientId, Permission};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 
 use crate::services_ui::{german, rank};
 use crate::{
-    AppWindow, Billing, ChoiceRow, InvoiceRow, PaymentRow, Phase, PriceRow, SumLine, UnbilledRow,
-    patients_ui, with_app,
+    AppWindow, BankRow, Billing, ChoiceRow, InvoiceRow, PaymentRow, Phase, PriceRow, SumLine,
+    UnbilledRow, patients_ui, with_app,
 };
 
 /// Longest side of a page image in pixels.
@@ -43,8 +43,21 @@ struct Writing {
     dirty: bool,
 }
 
+/// A bank statement that is being checked.
+#[derive(Default)]
+struct Statement {
+    import: BankImport,
+    /// For each entry: chosen or not, and which of the choices.
+    picks: Vec<(bool, usize)>,
+    /// For each entry: the invoices it can be booked on. The first is none.
+    choices: Vec<Vec<Vec<Part>>>,
+    /// The entries shown.
+    shown: Vec<usize>,
+}
+
 #[derive(Default)]
 pub struct BillingState {
+    statement: Option<Statement>,
     invoices: Vec<Invoice>,
     unbilled: Vec<Unbilled>,
     years: Vec<i16>,
@@ -160,6 +173,14 @@ pub fn wire(ui: &AppWindow) {
     on!(on_remind, remind);
     on!(on_save, save_pdf);
 
+    on!(on_bank_read, |ui: &AppWindow| {
+        message(ui, "", false);
+        read_statement(ui);
+    });
+    on!(on_bank_changed, bank_changed);
+    on!(on_bank_filter, show_statement);
+    on!(on_bank_book, book_statement);
+
     on!(on_price_start, price_start, i);
     on!(on_price_changed, price_hint);
     on!(on_price_save, price_save);
@@ -228,6 +249,9 @@ pub fn clear(ui: &AppWindow) {
         Billing::set_default_intro,
         Billing::set_default_closing,
         Billing::set_settings_status,
+        Billing::set_bank_path,
+        Billing::set_bank_warning,
+        Billing::set_bank_button,
     ] {
         set(&b, SharedString::new());
     }
@@ -235,6 +259,9 @@ pub fn clear(ui: &AppWindow) {
     b.set_confirm_issue(false);
     b.set_show_document(false);
     b.set_price_open(false);
+    b.set_bank_loaded(false);
+    b.set_bank_show_others(false);
+    b.set_bank_rows(ModelRc::default());
     b.set_rows(ModelRc::default());
     b.set_unbilled(ModelRc::default());
     b.set_services(ModelRc::default());
@@ -338,6 +365,7 @@ fn refresh(ui: &AppWindow) {
     let tab = b.get_tab();
     match tab.as_str() {
         "unbilled" => show_unbilled(ui),
+        "bank" => reload_statement(ui),
         "prices" => show_prices(ui),
         "settings" => load_settings(ui),
         _ => show_invoices(ui, tab == "open"),
@@ -465,6 +493,280 @@ fn write_row(ui: &AppWindow, i: i32) {
     });
     if let Some(patient) = patient {
         write_for(ui, patient);
+    }
+}
+
+// --- Bank statement ---------------------------------------------------------
+
+/// Reads the file and shows what fits.
+fn read_statement(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    let path = b.get_bank_path().trim().to_owned();
+    b.set_bank_loaded(false);
+    b.set_bank_warning("".into());
+    with_app(|app| app.billing.statement = None);
+    if path.is_empty() {
+        return message(ui, "Bitte die Datei des Kontoauszugs auswählen.", true);
+    }
+    let Some(result) = with_session(|s, _| s.read_bank_statement(Path::new(&path))) else {
+        return;
+    };
+    let mut import = match result {
+        Ok(import) => import,
+        Err(e) => return message(ui, e.to_string(), true),
+    };
+    // What needs no thought comes first, what is of no interest last.
+    import.entries.sort_by_key(|e| match e.fit {
+        Fit::Sure => 0,
+        Fit::Check => 1,
+        Fit::Nothing => 2,
+    });
+    if let Some(account) = &import.other_account {
+        b.set_bank_warning(
+            format!(
+                "Der Auszug gehört zum Konto {account}, auf Ihren Rechnungen steht ein anderes. \
+                 Bitte prüfen, ob es die richtige Datei ist."
+            )
+            .into(),
+        );
+    }
+    let choices: Vec<Vec<Vec<Part>>> = import
+        .entries
+        .iter()
+        .map(|e| {
+            let mut list = vec![Vec::new()];
+            if !e.parts.is_empty() {
+                list.push(e.parts.clone());
+            }
+            let (named, others): (Vec<_>, Vec<_>) = import
+                .invoices
+                .iter()
+                .partition(|i| e.named.contains(&i.id));
+            for i in named.into_iter().chain(others) {
+                let whole = vec![(i.id.clone(), e.credit.amount)];
+                if whole != e.parts {
+                    list.push(whole);
+                }
+            }
+            list
+        })
+        .collect();
+    let picks = import
+        .entries
+        .iter()
+        .map(|e| (e.fit == Fit::Sure, usize::from(!e.parts.is_empty())))
+        .collect();
+    let count_of = |fit| import.entries.iter().filter(|e| e.fit == fit).count();
+    b.set_bank_others(count(count_of(Fit::Nothing)));
+    b.set_summary(statement_summary(&import).into());
+    with_app(|app| {
+        app.billing.statement = Some(Statement {
+            import,
+            picks,
+            choices,
+            shown: Vec::new(),
+        });
+    });
+    b.set_bank_loaded(true);
+    show_statement(ui);
+}
+
+/// Back on the tab: invoices may have changed, so the file is read again.
+fn reload_statement(ui: &AppWindow) {
+    if with_app(|app| app.billing.statement.is_some()) {
+        read_statement(ui);
+    }
+}
+
+fn statement_summary(import: &BankImport) -> String {
+    let count_of = |fit| import.entries.iter().filter(|e| e.fit == fit).count();
+    let mut text = match import.entries.len() {
+        0 => "Keine neuen Zahlungseingänge.".to_owned(),
+        n => format!(
+            "{n} {}: {} zugeordnet, {} zu prüfen, {} ohne passende Rechnung.",
+            if n == 1 {
+                "Zahlungseingang"
+            } else {
+                "Zahlungseingänge"
+            },
+            count_of(Fit::Sure),
+            count_of(Fit::Check),
+            count_of(Fit::Nothing)
+        ),
+    };
+    let left_out: Vec<String> = [
+        (import.booked, "schon gebucht", "schon gebucht"),
+        (import.debits, "Abbuchung", "Abbuchungen"),
+        (import.returned, "Rückgabe der Bank", "Rückgaben der Bank"),
+        (import.foreign, "in fremder Währung", "in fremder Währung"),
+        (
+            import.later,
+            "mit Buchungstag in der Zukunft",
+            "mit Buchungstag in der Zukunft",
+        ),
+    ]
+    .into_iter()
+    .filter(|(n, ..)| *n > 0)
+    .map(|(n, one, many)| format!("{n} {}", if n == 1 { one } else { many }))
+    .collect();
+    if !left_out.is_empty() {
+        text = format!("{text} Ausgelassen: {}.", left_out.join(", "));
+    }
+    if import.returned > 0 {
+        text += " Bei einer Rückgabe nehmen Sie die Zahlung bitte auf der Rechnung zurück.";
+    }
+    text
+}
+
+fn choice_label(parts: &[Part], invoices: &[Invoice]) -> SharedString {
+    let find = |id: &str| invoices.iter().find(|i| i.id == id);
+    match parts {
+        [] => "– keine Rechnung –".into(),
+        [(id, _)] => find(id)
+            .map(|i| {
+                let open = i.open();
+                let state = if open > Cents::ZERO {
+                    format!("{open} offen")
+                } else {
+                    i.state(today()).label().to_owned()
+                };
+                format!("{} · {} · {state}", i.number, i.patient_name)
+            })
+            .unwrap_or_default()
+            .into(),
+        parts => parts
+            .iter()
+            .filter_map(|(id, amount)| find(id).map(|i| format!("{}: {amount}", i.number)))
+            .collect::<Vec<_>>()
+            .join(" + ")
+            .into(),
+    }
+}
+
+fn show_statement(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    let others = b.get_bank_show_others();
+    let rows = with_app(|app| {
+        let Some(st) = &mut app.billing.statement else {
+            return Vec::new();
+        };
+        let entries = &st.import.entries;
+        // One that was matched by hand stays visible.
+        st.shown = (0..entries.len())
+            .filter(|&n| others || entries[n].fit != Fit::Nothing || st.picks[n].1 > 0)
+            .collect();
+        st.shown
+            .iter()
+            .map(|&n| {
+                let e = &entries[n];
+                let c = &e.credit;
+                let info = if c.reference.is_empty() {
+                    german(c.day)
+                } else {
+                    format!("{} · {}", german(c.day), c.reference)
+                };
+                let payer = if c.payer.is_empty() {
+                    "Ohne Namen"
+                } else {
+                    &c.payer
+                };
+                let labels = st.choices[n]
+                    .iter()
+                    .map(|p| choice_label(p, &st.import.invoices))
+                    .collect();
+                BankRow {
+                    payer: payer.into(),
+                    amount: c.amount.to_string().into(),
+                    info: info.into(),
+                    note: e.note.clone().into(),
+                    check: e.fit == Fit::Check,
+                    chosen: st.picks[n].0,
+                    choices: model(labels),
+                    choice: count(st.picks[n].1),
+                }
+            })
+            .collect()
+    });
+    b.set_bank_rows(model(rows));
+    bank_changed(ui);
+}
+
+/// Takes over what was chosen on the screen.
+fn bank_changed(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    let rows: Vec<BankRow> = b.get_bank_rows().iter().collect();
+    let (n, sum) = with_app(|app| {
+        let Some(st) = &mut app.billing.statement else {
+            return (0, Cents::ZERO);
+        };
+        for (&entry, row) in st.shown.iter().zip(&rows) {
+            let choice = usize::try_from(row.choice).unwrap_or(0);
+            st.picks[entry] = (row.chosen && choice > 0, choice);
+        }
+        let chosen = st
+            .import
+            .entries
+            .iter()
+            .zip(&st.picks)
+            .filter(|(_, (chosen, _))| *chosen);
+        chosen.fold((0, Cents::ZERO), |(n, sum), (e, _)| {
+            (n + 1, sum + e.credit.amount)
+        })
+    });
+    b.set_bank_can_book(n > 0);
+    b.set_bank_button(
+        match n {
+            0 => "Nichts ausgewählt".to_owned(),
+            1 => format!("Eine Zahlung buchen ({sum})"),
+            _ => format!("{n} Zahlungen buchen ({sum})"),
+        }
+        .into(),
+    );
+}
+
+fn book_statement(ui: &AppWindow) {
+    bank_changed(ui);
+    let result = with_session(|s, state| {
+        let Some(st) = &state.statement else {
+            return Ok((0, Cents::ZERO));
+        };
+        let chosen: Vec<_> = st
+            .import
+            .entries
+            .iter()
+            .zip(&st.picks)
+            .zip(&st.choices)
+            .filter(|((_, (chosen, _)), _)| *chosen)
+            .map(|((e, (_, choice)), choices)| (e.credit.clone(), choices[*choice].clone()))
+            .collect();
+        s.book_bank_entries(&chosen)?;
+        let sum = chosen
+            .iter()
+            .fold(Cents::ZERO, |sum, (c, _)| sum + c.amount);
+        Ok::<_, AppError>((chosen.len(), sum))
+    });
+    match result {
+        Some(Ok((n, sum))) => {
+            read_statement(ui); // what is left
+            let text = if n == 1 {
+                format!("Eine Zahlung über {sum} gebucht.")
+            } else {
+                format!("{n} Zahlungen über zusammen {sum} gebucht.")
+            };
+            let b = ui.global::<Billing>();
+            // The payments are booked, even if the file is gone by now.
+            let text = if b.get_message_is_error() {
+                format!(
+                    "{text} Der Auszug ließ sich nicht noch einmal lesen: {}",
+                    b.get_message()
+                )
+            } else {
+                text
+            };
+            message(ui, text, false);
+        }
+        Some(Err(e)) => message(ui, e.to_string(), true),
+        None => {}
     }
 }
 

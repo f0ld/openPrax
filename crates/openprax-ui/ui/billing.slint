@@ -1,6 +1,6 @@
 import { Button, CheckBox, ComboBox, GroupBox, LineEdit, ListView, ScrollView, SpinBox, Switch, TextEdit, Palette } from "std-widgets.slint";
 import { PathInput, PathKind } from "files.slint";
-import { Heading, Hint, ErrorText, Field, Pressable, Screen } from "widgets.slint";
+import { Heading, Hint, ErrorText, Field, LongCheckBox, Pressable, Screen } from "widgets.slint";
 
 export struct InvoiceRow {
     patient: string,
@@ -31,6 +31,18 @@ export struct PriceRow {
     active: bool,
 }
 
+// Money that arrived according to a bank statement.
+export struct BankRow {
+    payer: string,
+    amount: string,
+    info: string,
+    note: string,
+    check: bool,
+    chosen: bool,
+    choices: [string], // the first is „none“
+    choice: int,
+}
+
 export struct SumLine {
     label: string,
     amount: string,
@@ -47,7 +59,7 @@ export struct PaymentRow {
 export global Billing {
     in-out property <bool> allowed;
     in-out property <bool> can-manage;
-    // "open", "all", "unbilled", "prices" or "settings"
+    // "open", "all", "unbilled", "bank", "prices" or "settings"
     in-out property <string> tab: "open";
     in-out property <string> summary;
     in-out property <string> filter;
@@ -147,6 +159,20 @@ export global Billing {
     in-out property <string> save-title;
     in-out property <string> save-path;
     callback save();
+
+    // Kontoauszug
+    in-out property <string> bank-path;
+    in-out property <bool> bank-loaded;
+    in-out property <string> bank-warning;
+    in-out property <[BankRow]> bank-rows;
+    in-out property <int> bank-others; // without a matching invoice
+    in-out property <bool> bank-show-others;
+    in-out property <string> bank-button;
+    in-out property <bool> bank-can-book;
+    callback bank-read();
+    callback bank-changed();
+    callback bank-filter();
+    callback bank-book();
 
     // Preisliste
     in-out property <[PriceRow]> prices;
@@ -331,6 +357,78 @@ component UnbilledList inherits VerticalLayout {
             }
         }
     }
+}
+
+/// Payments from a bank statement: read, check, book.
+component BankTab inherits VerticalLayout {
+    spacing: 10px;
+    if !Billing.bank-loaded: Hint { text: "Exportieren Sie den Kontoauszug im Online-Banking im Format CAMT (XML oder ZIP). openPrax sucht die passenden Rechnungen, gebucht wird erst nach Ihrer Prüfung. Der Auszug selbst wird nicht gespeichert."; }
+    if !Billing.bank-loaded: HorizontalLayout {
+        spacing: 8px;
+        PathInput {
+            kind: PathKind.open-file;
+            text <=> Billing.bank-path;
+            dialog-title: "Kontoauszug auswählen";
+            label: "Datei des Kontoauszugs";
+            horizontal-stretch: 1;
+            accepted => { Billing.bank-read(); }
+        }
+        VerticalLayout {
+            alignment: end;
+            horizontal-stretch: 0;
+            Button { text: "Einlesen"; clicked => { Billing.bank-read(); } }
+        }
+    }
+    if Billing.bank-warning != "": ErrorText { text: Billing.bank-warning; }
+    if Billing.bank-loaded: Hint { text: Billing.summary; }
+    if Billing.bank-loaded && Billing.bank-others > 0: Switch {
+        text: Screen.narrow ? "Auch ohne passende Rechnung (" + Billing.bank-others + ")" : "Auch Eingänge ohne passende Rechnung zeigen (" + Billing.bank-others + ")";
+        checked <=> Billing.bank-show-others;
+        toggled => { Billing.bank-filter(); }
+    }
+    if Billing.bank-loaded: ListView {
+        vertical-stretch: 1;
+        for r[i] in Billing.bank-rows: VerticalLayout {
+            padding: 8px;
+            padding-right: 18px;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 10px;
+                CheckBox {
+                    horizontal-stretch: 0;
+                    checked <=> r.chosen;
+                    enabled: r.choice > 0;
+                    accessible-label: r.payer + ", " + r.amount + " buchen";
+                    toggled => { Billing.bank-changed(); }
+                }
+                Text { text: r.payer; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                Text { text: r.amount; font-weight: 600; vertical-alignment: center; }
+            }
+            VerticalLayout {
+                padding-left: 28px; // below the name
+                spacing: 4px;
+                Hint { text: r.info; }
+                if r.note != "" && r.check: Text { text: "Bitte prüfen: " + r.note; wrap: word-wrap; }
+                if r.note != "" && !r.check: Hint { text: r.note; }
+                ComboBox {
+                    model: r.choices;
+                    current-index <=> r.choice;
+                    accessible-label: "Rechnung zu " + r.payer + ", " + r.amount;
+                    selected => {
+                        r.chosen = self.current-index > 0;
+                        Billing.bank-changed();
+                    }
+                }
+            }
+        }
+    }
+    if Billing.bank-loaded: HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        Button { text: "Anderer Auszug"; clicked => { Billing.bank-loaded = false; } }
+        Button { text: Billing.bank-button; primary: true; enabled: Billing.bank-can-book; clicked => { Billing.bank-book(); } }
+    }
+    if !Billing.bank-loaded: Rectangle { vertical-stretch: 1; }
 }
 
 component PriceForm inherits GroupBox {
@@ -544,12 +642,14 @@ export component BillingPage inherits VerticalLayout {
         Tab { name: "open"; text: "Offen"; }
         Tab { name: "all"; text: "Alle Rechnungen"; }
         Tab { name: "unbilled"; text: "Nicht abgerechnet"; }
+        Tab { name: "bank"; text: "Kontoauszug"; }
         Tab { name: "prices"; text: "Preisliste"; }
         if Billing.can-manage: Tab { name: "settings"; text: "Angaben"; }
     }
     if Billing.message != "": Message { }
     if Billing.tab == "open" || Billing.tab == "all": InvoiceList { }
     if Billing.tab == "unbilled": UnbilledList { }
+    if Billing.tab == "bank": BankTab { }
     if Billing.tab == "prices": PriceList { }
     if Billing.tab == "settings": ScrollView {
         VerticalLayout {
@@ -588,10 +688,10 @@ export component InvoiceEditPage inherits HorizontalLayout {
                 Text { text: "Leistungen"; font-weight: 700; }
                 if Billing.services.length == 0: Hint { text: "Es gibt keine Leistungen, die noch nicht auf einer Rechnung stehen."; }
                 for s[i] in Billing.services: VerticalLayout {
-                    CheckBox {
+                    LongCheckBox {
                         text: s.text;
                         checked: s.chosen;
-                        accessible-label: s.text + ", " + s.info;
+                        label: s.text + ", " + s.info;
                         toggled => { Billing.choose-service(i, self.checked); }
                     }
                     HorizontalLayout {
@@ -601,10 +701,10 @@ export component InvoiceEditPage inherits HorizontalLayout {
                 }
                 Text { text: "Diagnosen auf der Rechnung"; font-weight: 700; }
                 Hint { text: "Versicherungen und die Beihilfe brauchen eine Diagnose. Wer selbst zahlt, möchte sie oft nicht auf der Rechnung haben."; }
-                for d[i] in Billing.diagnoses: CheckBox {
+                for d[i] in Billing.diagnoses: LongCheckBox {
                     text: d.text;
                     checked: d.chosen;
-                    accessible-label: "Diagnose " + d.text;
+                    label: "Diagnose " + d.text;
                     toggled => { Billing.choose-diagnosis(i, self.checked); }
                 }
                 HorizontalLayout {

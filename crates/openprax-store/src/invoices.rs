@@ -772,20 +772,30 @@ impl Store {
         invoice_id: &str,
         p: &NewPayment,
     ) -> Result<String, StoreError> {
-        if p.amount == Cents::ZERO {
-            return Err(invalid("Bitte einen Betrag angeben."));
-        }
-        if p.day > today() {
-            return Err(invalid("Das Zahlungsdatum liegt in der Zukunft."));
-        }
+        self.write(Some(actor), |tx| add_payment(tx, actor, invoice_id, p))
+    }
+
+    /// Records the payments of a bank statement: all or none. An entry can be
+    /// divided among several invoices, but is not booked again later.
+    pub fn add_payments(
+        &mut self,
+        actor: UserId,
+        list: &[(String, NewPayment)],
+    ) -> Result<(), StoreError> {
         self.write(Some(actor), |tx| {
-            let i = real_invoice(tx, invoice_id)?;
-            if p.amount < Cents::ZERO && i.paid + p.amount < Cents::ZERO {
-                return Err(invalid(
-                    "Es kann nicht mehr zurückgezahlt werden, als eingegangen ist.",
-                ));
+            for (_, p) in list {
+                if bank_entry_booked(tx, &p.bank_key)? {
+                    return Err(invalid(format!(
+                        "Die Zahlung über {} vom {} ist schon gebucht.",
+                        p.amount,
+                        p.day.strftime("%d.%m.%Y")
+                    )));
+                }
             }
-            insert_payment(tx, actor, &i, p, None)
+            for (invoice_id, p) in list {
+                add_payment(tx, actor, invoice_id, p)?;
+            }
+            Ok(())
         })
     }
 
@@ -828,12 +838,7 @@ impl Store {
 
     /// Whether an entry of a bank statement has been booked and not undone.
     pub fn bank_entry_booked(&self, bank_key: &str) -> Result<bool, StoreError> {
-        Ok(self.conn().query_row(
-            "SELECT EXISTS (SELECT 1 FROM payment p WHERE p.bank_key = ?1 AND p.bank_key <> '' \
-             AND NOT EXISTS (SELECT 1 FROM payment r WHERE r.reverses_id = p.id))",
-            [bank_key],
-            |r| r.get(0),
-        )?)
+        bank_entry_booked(self.conn(), bank_key)
     }
 
     /// Stops waiting for the rest of an invoice (`Some`), or takes that back.
@@ -956,6 +961,36 @@ impl Store {
             })?
             .collect::<Result<_, _>>()?)
     }
+}
+
+fn bank_entry_booked(conn: &Connection, bank_key: &str) -> Result<bool, StoreError> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT EXISTS (SELECT 1 FROM payment p WHERE p.bank_key = ?1 AND p.bank_key <> '' \
+             AND NOT EXISTS (SELECT 1 FROM payment r WHERE r.reverses_id = p.id))",
+        )?
+        .query_row([bank_key], |r| r.get(0))?)
+}
+
+fn add_payment(
+    tx: &Transaction<'_>,
+    actor: UserId,
+    invoice_id: &str,
+    p: &NewPayment,
+) -> Result<String, StoreError> {
+    if p.amount == Cents::ZERO {
+        return Err(invalid("Bitte einen Betrag angeben."));
+    }
+    if p.day > today() {
+        return Err(invalid("Das Zahlungsdatum liegt in der Zukunft."));
+    }
+    let i = real_invoice(tx, invoice_id)?;
+    if p.amount < Cents::ZERO && i.paid + p.amount < Cents::ZERO {
+        return Err(invalid(
+            "Es kann nicht mehr zurückgezahlt werden, als eingegangen ist.",
+        ));
+    }
+    insert_payment(tx, actor, &i, p, None)
 }
 
 fn insert_payment(

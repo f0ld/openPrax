@@ -50,6 +50,8 @@ pub enum AppError {
     NotFound,
     #[error(transparent)]
     Document(#[from] openprax_docs::DocError),
+    #[error(transparent)]
+    Statement(#[from] crate::camt::CamtError),
 }
 
 /// What the setup wizard collects (spec 7.1, screen 1).

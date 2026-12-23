@@ -388,7 +388,8 @@ export component CardPage inherits FocusScope {
         }
         HorizontalLayout {
             // Left column: master data; a third of the card, at most 19rem (P3-09).
-            ScrollView {
+            // On a narrow screen there is no room for it while recording services.
+            if !(Screen.narrow && Svc.open): ScrollView {
                 horizontal-stretch: 1;
                 max-width: 19rem;
                 // Without the minimum, wide content next to it would squeeze it.
@@ -459,7 +460,7 @@ export component CardPage inherits FocusScope {
                     }
                 }
             }
-            Rectangle { width: 1px; background: Palette.border; }
+            if !(Screen.narrow && Svc.open): Rectangle { width: 1px; background: Palette.border; }
             // Centre: timeline + quick entry
             VerticalLayout {
                 horizontal-stretch: 2;
@@ -471,6 +472,9 @@ export component CardPage inherits FocusScope {
                 if Patients.more-entries: Button { text: "Ältere Einträge laden"; clicked => { Patients.load-older(); } }
                 timeline := ListView {
                     vertical-stretch: 1;
+                    // On a small screen the services need all of the height.
+                    max-height: Screen.narrow && Svc.open ? 0px : 100000px;
+                    min-height: Screen.narrow && Svc.open ? 0px : 3rem;
                     for e[i] in Patients.entries: entry := Pressable {
                         // Selecting an entry opens it for correction.
                         enabled: Patients.clinical-allowed && root.can-correct;

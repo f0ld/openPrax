@@ -541,24 +541,24 @@ Started on 23 Dec 2026, before the Phase 3 gate: the parts of Phase 3 still open
 **Foundations**
 
 - [x] **P4-01** Check the rules against primary sources, correct sections 3.4–3.6, ADR-011, this ticket list.
-- [ ] **P4-02** Domain: VAT kinds and rates, totals per rate, invoice numbers, states, reading amounts typed in German.
-- [ ] **P4-03** Fee schedules: ship the Beihilfe list, import a list of the practice's own (GebüH) as CSV.
-- [ ] **P4-04** Schema v12 with triggers, audit snapshots and the link to retention and deletion.
-- [ ] **P4-05** Price list of the practice: take over from a fee schedule, own services, fees, hints above the maximum amounts.
-- [ ] **P4-06** Record services on the card.
+- [x] **P4-02** Domain: VAT kinds and rates, totals per rate, invoice numbers, states, reading amounts typed in German.
+- [x] **P4-03** Fee schedules: ship the Beihilfe list, import a list of the practice's own (GebüH) as CSV.
+- [x] **P4-04** Schema v12 with triggers, audit snapshots and the link to retention and deletion.
+- [x] **P4-05** Price list of the practice: take over from a fee schedule, own services, fees, hints above the maximum amounts.
+- [x] **P4-06** Record services on the card.
 
 **Invoices**
 
-- [ ] **P4-07** Draft, preview and issue: number, frozen data and PDF in one transaction.
-- [ ] **P4-08** Invoice template (window envelope, insurers' fields, exemption texts, payment QR code).
-- [ ] **P4-09** Pages „Rechnungen“ and „Rechnung schreiben“.
-- [ ] **P4-10** Storno.
+- [x] **P4-07** Draft, preview and issue: number, frozen data and PDF in one transaction.
+- [x] **P4-08** Invoice template (window envelope, insurers' fields, exemption texts, payment QR code).
+- [x] **P4-09** Pages „Rechnungen“ and „Rechnung schreiben“.
+- [x] **P4-10** Storno.
 
 **Payments**
 
-- [ ] **P4-11** Payments by hand, open items, „Erledigt“.
-- [ ] **P4-12** Bank statement import (CAMT.053) with proposed matches.
-- [ ] **P4-13** Dunning letters in three levels, default interest from a table of base rates.
+- [x] **P4-11** Payments by hand, open items, „Erledigt“.
+- [x] **P4-12** Bank statement import (CAMT.053) with proposed matches.
+- [x] **P4-13** Dunning letters in three levels, default interest from a table of base rates.
 
 **Exports and compliance**
 

@@ -1302,7 +1302,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::{SetupRequest, setup_practice};
+    use crate::{Fit, SetupRequest, setup_practice};
 
     const KDF: KdfParams = KdfParams::insecure_for_tests();
     const IBAN: &str = "DE89370400440532013000";
@@ -1838,6 +1838,97 @@ mod tests {
     /// An invoice issued `days` ago and due after 14 days.
     fn old_invoice(s: &mut Session, patient: PatientId, days: i64, fee: i64) -> String {
         s.demo_invoice(patient, days, Cents(fee)).unwrap()
+    }
+
+    #[test]
+    fn a_bank_statement_is_booked_once() {
+        let (tmp, dir, mut s, patient) = setup();
+        let a = old_invoice(&mut s, patient, 20, 5200);
+        let b = old_invoice(&mut s, patient, 20, 8900);
+        let numbers: Vec<_> = [&a, &b]
+            .map(|id| s.invoice(id).unwrap().invoice.number.to_string())
+            .into();
+        let xml = include_str!("../tests/fixtures/camt/camt053-v02.xml")
+            .replace("2026-00002", &numbers[1])
+            .replace("2026-12-2", &format!("{}-0", today().strftime("%Y-%m")))
+            .replace(
+                "<Ustrd>RG 2026-00</Ustrd><Ustrd>001 Danke",
+                &format!("<Ustrd>{} Danke", numbers[0]),
+            );
+        let file = tmp.path().join("auszug.xml");
+        std::fs::write(&file, &xml).unwrap();
+
+        let import = s.read_bank_statement(&file).unwrap();
+        assert_eq!(import.other_account, None);
+        assert_eq!((import.debits, import.returned, import.booked), (1, 1, 0));
+        let sure: Vec<_> = import
+            .entries
+            .iter()
+            .filter(|e| e.fit == Fit::Sure)
+            .map(|e| (e.credit.clone(), e.parts.clone()))
+            .collect();
+        assert_eq!(
+            sure.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>(),
+            [
+                vec![(b.clone(), Cents(8900))],
+                vec![(a.clone(), Cents(5200))]
+            ]
+        );
+
+        // All or none
+        let mut wrong = sure.clone();
+        wrong[1].1[0].0 = "gibt-es-nicht".into();
+        assert!(s.book_bank_entries(&wrong).is_err());
+        assert!(s.invoice(&b).unwrap().payments.is_empty());
+
+        s.book_bank_entries(&sure).unwrap();
+        for id in [&a, &b] {
+            let v = s.invoice(id).unwrap();
+            assert_eq!(v.invoice.state(today()), InvoiceState::Paid);
+            assert_eq!(v.payments[0].way, PaymentWay::Transfer);
+        }
+        let paid = s.invoice(&b).unwrap().payments.remove(0);
+        assert_eq!(
+            paid.reference,
+            format!("Anna Maria Mueller: Rechnung {}", numbers[1])
+        );
+
+        // The same statement again: nothing is offered or booked twice.
+        let again = s.read_bank_statement(&file).unwrap();
+        assert_eq!((again.booked, again.entries.len()), (2, 2));
+        let e = s.book_bank_entries(&sure).unwrap_err();
+        assert!(e.to_string().contains("schon gebucht"), "{e}");
+        // Undone, it can be booked again.
+        s.reverse_payment(&paid.id).unwrap();
+        assert_eq!(s.read_bank_statement(&file).unwrap().booked, 1);
+
+        // Not before its day
+        let year = today().year() + 1;
+        let next = xml.replace(
+            &today().strftime("%Y-%m-0").to_string(),
+            &format!("{year}-01-0"),
+        );
+        std::fs::write(&file, next).unwrap();
+        let import = s.read_bank_statement(&file).unwrap();
+        assert_eq!((import.later, import.entries.len()), (4, 0));
+
+        // Another account is pointed out; other files are refused.
+        std::fs::write(&file, xml.replace("DE89370400440532013000", "DE00")).unwrap();
+        let other = s.read_bank_statement(&file).unwrap().other_account;
+        assert_eq!(other.as_deref(), Some("DE00"));
+        std::fs::write(&file, ":20:X\n:61:1").unwrap();
+        let e = s.read_bank_statement(&file).unwrap_err();
+        assert!(e.to_string().contains("MT940"), "{e}");
+        assert!(s.read_bank_statement(tmp.path()).is_err());
+
+        s.create_user("tom", "Tom", Role::Therapeut, "noch-ein-passwort")
+            .unwrap();
+        drop(s);
+        let s = Session::unlock_with_kdf(&dir, "tom", "noch-ein-passwort", KDF).unwrap();
+        assert!(matches!(
+            s.read_bank_statement(&file),
+            Err(AppError::Forbidden)
+        ));
     }
 
     #[test]

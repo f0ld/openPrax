@@ -58,9 +58,13 @@
 - **Noch nicht steuerlich geprüft.** Eine Steuerberatung hat die Rechnungen und
   Abläufe noch nicht angesehen (P4-22).
 - **Keine Kasse.** Barzahlungen lassen sich nicht erfassen.
-- **Kontoauszüge** werden noch nicht eingelesen (P4-12), Daten für die
-  Steuerberatung und für eine Betriebsprüfung noch nicht ausgegeben (P4-14 bis
-  P4-16).
+- **Daten für die Steuerberatung** und für eine Betriebsprüfung lassen sich noch
+  nicht ausgeben (P4-14 bis P4-16).
+- **Kontoauszüge** liest openPrax nur im Format CAMT, nicht MT940 oder CSV. Das
+  Einlesen ist mit nachgebauten Auszügen nach der Beschreibung der Deutschen
+  Kreditwirtschaft geprüft, noch nicht mit Dateien echter Banken.
+- **Rückgaben der Bank**, etwa eine geplatzte Lastschrift, zählt openPrax beim
+  Einlesen nur. Die Zahlung muss auf der Rechnung zurückgenommen werden.
 - **Das GebüH** liegt nicht bei. Die mitgelieferte Liste der Beihilfe weicht
   stellenweise davon ab.
 - **Rechnungen gehen nur auf Papier oder als PDF-Datei** hinaus, nicht per

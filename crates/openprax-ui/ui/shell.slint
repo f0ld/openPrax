@@ -3,7 +3,7 @@ import { PathInput, PathKind } from "files.slint";
 import { Users, UsersPage } from "users.slint";
 import { Documents, DocumentsPage } from "documents.slint";
 import { Updates, UpdateNotice, UpdateSettings } from "updates.slint";
-import { Heading, Hint, ErrorText, Pressable } from "widgets.slint";
+import { Heading, Hint, ErrorText, Pressable, Screen } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.slint";
 import { SnippetSettings } from "snippets.slint";
 import { Patients } from "patients.slint";
@@ -269,12 +269,11 @@ export component Shell inherits Rectangle {
             }
         }
         HorizontalLayout {
-            // At large font sizes the navigation must not eat the content (P3-09):
-            // it takes a fifth of the width, at most 13rem.
+            // The same width on every page. At large font sizes only as wide as
+            // „Zugriffsprotokoll“, so that it does not eat the content (P3-09).
             VerticalLayout {
-                horizontal-stretch: 0.25;
-                max-width: 13rem;
-                min-width: 9rem;
+                horizontal-stretch: 0;
+                width: Screen.narrow ? 8rem + 36px : 13rem;
                 padding: 8px;
                 spacing: 4px;
                 alignment: start;
