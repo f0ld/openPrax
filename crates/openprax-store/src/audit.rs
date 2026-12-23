@@ -65,6 +65,11 @@ enum Mutability {
 
 /// Canonical row snapshots: `(table, primary key column, mutability, query)`.
 /// The query takes the row id as `?1` and returns one JSON text value.
+///
+/// The text must stay the same byte for byte, or `verify` reports untouched
+/// rows as changed. JSON from a subquery goes through `json()`: without it,
+/// `SQLite` before 3.54 nests it as an array and later versions as a string.
+/// `tests/alpha_data.rs` checks this against data of the first release.
 const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
     (
         "practice",
@@ -133,8 +138,8 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "entry_id || ':' || version",
         Mutability::AppendOnly,
         "SELECT json_array(entry_id, version, body, structured_json, valid_from, author_id, reason, \
-         (SELECT json_group_array(json_array(position, icd_code, icd_version, text, certainty, laterality)) \
-          FROM (SELECT * FROM diagnosis d WHERE d.entry_id = v.entry_id AND d.version = v.version ORDER BY position))) \
+         json((SELECT json_group_array(json_array(position, icd_code, icd_version, text, certainty, laterality)) \
+          FROM (SELECT * FROM diagnosis d WHERE d.entry_id = v.entry_id AND d.version = v.version ORDER BY position)))) \
          FROM entry_version v \
          WHERE entry_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
     ),
