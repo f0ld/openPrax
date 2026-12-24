@@ -1102,7 +1102,7 @@ fn issued(
     {
         patients_ui::append_entry(ui, entry);
     }
-    let mut text = "Ausgestellt und in der Karteikarte vermerkt.".to_owned();
+    let mut text = "Ausgestellt.".to_owned();
     let printed = pdf.map(|pdf| {
         pdf.map_err(|e| e.to_string())
             .and_then(|pdf| crate::printing::print_pdf(&pdf))
@@ -1110,7 +1110,7 @@ fn issued(
     let failed = matches!(printed, Some(Err(_)));
     match printed {
         Some(Ok(())) => {
-            text = format!("{text} {ACTUAL_SIZE} {}", crate::printing::NOTE);
+            text = format!("{text} {PRINTING}");
         }
         Some(Err(e)) => {
             text = format!(
@@ -1124,7 +1124,9 @@ fn issued(
     show_card(ui, Some(patient));
 }
 
-pub const ACTUAL_SIZE: &str = "Wählen Sie im Druckdialog „Tatsächliche Größe“.";
+/// Shorter than [`crate::printing::NOTE`]: it stands in a narrow column.
+pub const PRINTING: &str = "Beim Drucken bitte „Tatsächliche Größe“ wählen und danach das \
+                            PDF-Programm schließen.";
 
 fn discard(ui: &AppWindow) {
     let patient = with_app(|app| app.rx.writing.take().map(|w| w.patient));

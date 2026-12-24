@@ -182,11 +182,7 @@ fn reprint(ui: &AppWindow, i: i32) {
         r.map_err(|e| e.to_string())
             .and_then(|pdf| printing::print_pdf(&pdf))
     }) {
-        Some(Ok(())) => status(
-            ui,
-            format!("{} {}", rx_ui::ACTUAL_SIZE, printing::NOTE),
-            false,
-        ),
+        Some(Ok(())) => status(ui, rx_ui::PRINTING, false),
         Some(Err(e)) => status(ui, e, true),
         None => {}
     }

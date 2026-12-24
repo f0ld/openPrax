@@ -485,9 +485,11 @@ export component CardPage inherits FocusScope {
                 if Patients.more-entries: Button { text: "Ältere Einträge laden"; clicked => { Patients.load-older(); } }
                 timeline := ListView {
                     vertical-stretch: 1;
-                    // On a small screen the services need all of the height.
-                    max-height: Screen.narrow && Svc.open ? 0px : 100000px;
-                    min-height: Screen.narrow && Svc.open ? 0px : 3rem;
+                    // On a small screen services and products need all of the height.
+                    property <bool> hidden: Screen.narrow && (Svc.open || Used.open != "");
+                    max-height: self.hidden ? 0px : 100000px;
+                    // A notice must not push the entry field out of a small window.
+                    min-height: self.hidden || (Screen.narrow && Sheets.notice != "") ? 0px : 3rem;
                     for e[i] in Patients.entries: entry := Pressable {
                         // Selecting an entry opens it for correction.
                         enabled: Patients.clinical-allowed && root.can-correct;
@@ -589,7 +591,7 @@ export component CardPage inherits FocusScope {
                 }
                 if Dx.open && !Patients.preview-open: DiagnosisPanel { vertical-stretch: 0; }
                 if Svc.open && !Dx.open && !Patients.preview-open: ServicesPanel { vertical-stretch: 4; }
-                if Used.open != "" && !Dx.open && !Svc.open && !Patients.preview-open: UsedPanel { vertical-stretch: 0; }
+                if Used.open != "" && !Dx.open && !Svc.open && !Patients.preview-open: UsedPanel { vertical-stretch: Screen.narrow ? 4 : 0; }
                 if Patients.selected-entry >= 0 && !Patients.show-history && !Dx.open && !Svc.open && Used.open == "": VerticalLayout {
                     spacing: 6px;
                     vertical-stretch: 0;

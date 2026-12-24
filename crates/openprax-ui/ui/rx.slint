@@ -474,12 +474,14 @@ export component SheetsOverview inherits VerticalLayout {
         alignment: start;
         Button { text: Sheets.show-all ? "Nur die letzten zeigen" : "Alle anzeigen"; accessible-label: Sheets.show-all ? "Nur die letzten Rezepte zeigen" : "Alle Rezepte anzeigen"; clicked => { Sheets.toggle-all(); } }
     }
-    if root.can-write && Rx.allowed: Button { text: Sheets.draft ? "Entwurf fortsetzen" : Screen.narrow ? "Rezept" : "Rezept schreiben"; accessible-label: Sheets.draft ? "Entwurf des Rezepts fortsetzen" : "Rezept schreiben"; clicked => { Rx.start(); } }
-    if root.can-write && Used.can-apply: Button { text: Screen.narrow ? "Mittel" : "Mittel angewendet"; accessible-label: "Angewendetes Mittel eintragen"; clicked => { Used.start("apply"); } }
+    if root.can-write && Rx.allowed: Button { text: Sheets.draft ? "Entwurf fortsetzen" : "Rezept schreiben"; accessible-label: Sheets.draft ? "Entwurf des Rezepts fortsetzen" : "Rezept schreiben"; clicked => { Rx.start(); } }
+    if root.can-write && Used.can-apply: Button { text: "Mittel angewendet"; accessible-label: "Angewendetes Mittel eintragen"; clicked => { Used.start("apply"); } }
 }
 
 /// What happened to the sheet just written, in the middle of the card.
 export component SheetNotice inherits VerticalLayout {
+    // A long line must not take the room of the column beside it.
+    preferred-width: 0px;
     if Sheets.notice != "" && Sheets.notice-is-error: ErrorText { text: Sheets.notice; }
     if Sheets.notice != "" && !Sheets.notice-is-error: Text { text: Sheets.notice; wrap: word-wrap; font-weight: 600; }
 }

@@ -10,7 +10,7 @@ use openprax_domain::product::{ProductData, SalePrice, Supply};
 use slint::ComponentHandle;
 
 use crate::demo::{open_mueller, snapshot};
-use crate::{AppWindow, Patients, Phase, Products, Rx, Sheets, Used, with_app};
+use crate::{AppWindow, Patients, Phase, Products, Rx, Sheets, Used, Users, with_app};
 
 fn session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
     with_app(|app| match &mut app.phase {
@@ -204,9 +204,9 @@ pub fn step(ui: &AppWindow, dir: &Path, step: u32) -> bool {
             shot("107-rezept-nachfrage");
             r.invoke_issue(true);
         }
+        17 => ui.window().set_size(slint::PhysicalSize::new(1100, 720)),
         18 => {
             shot("108-rezept-ausgestellt");
-            ui.window().set_size(slint::PhysicalSize::new(1100, 720));
             change_product();
             r.invoke_start();
         }
@@ -281,8 +281,15 @@ pub fn step(ui: &AppWindow, dir: &Path, step: u32) -> bool {
             p.set_batch("12 A-34".into());
             p.invoke_search_batch();
         }
-        31 => shot("119-charge"),
-        12 | 17 | 20 => {} // the preview is drawn on another thread
+        31 => {
+            shot("119-charge");
+            ui.set_page("users".into());
+            let u = ui.global::<Users>();
+            u.invoke_load();
+            u.invoke_edit(0);
+        }
+        32 => shot("120-benutzer-name-und-beruf"),
+        12 | 20 => {} // the preview is drawn on another thread
         _ => return false,
     }
     true

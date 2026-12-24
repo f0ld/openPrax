@@ -1,4 +1,4 @@
-import { Button, LineEdit, ListView, Palette } from "std-widgets.slint";
+import { Button, LineEdit, ListView, Palette, ScrollView } from "std-widgets.slint";
 import { ErrorText, Hint, LongCheckBox, Pressable, Screen } from "widgets.slint";
 
 export struct UseHit {
@@ -159,6 +159,16 @@ component SellFields inherits VerticalLayout {
 
 /// Below the timeline, instead of the quick entry.
 export component UsedPanel inherits VerticalLayout {
-    if Used.open == "apply": ApplyFields { }
-    if Used.open == "sell": SellFields { }
+    if !Screen.narrow && Used.open == "apply": ApplyFields { }
+    if !Screen.narrow && Used.open == "sell": SellFields { }
+    // At large font sizes the hits push the rest out of the window.
+    if Screen.narrow: ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding-right: 18px; // room for the scrollbar
+            alignment: start;
+            if Used.open == "apply": ApplyFields { }
+            if Used.open == "sell": SellFields { }
+        }
+    }
 }
