@@ -179,134 +179,11 @@ One migration, `v016_prescriptions.sql` (Phase 5 has v015).
 | `prescription_withdrawal` | Reason | One row per sheet, never changed |
 | `performed_product` | Which product and batch a performed service was | Never; withdraw the service and record it again |
 
-The sketch below ran on an in-memory SQLite 3.51 on top of v001–v013. It has not run with v014 and v015 yet. Checked there: refusal of another patient's entry or sheet, of a second sheet per entry, of update and delete, of prices for pharmacy-only items, of VAT `healing` and of short PZNs; deletion works under `purge_guard`.
-
-```sql
--- Schema v16 (P6-04): products, prescriptions and recommendations.
-
-CREATE TABLE product (
-    id         TEXT PRIMARY KEY,
-    created_at TEXT NOT NULL,
-    author_id  TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-
-CREATE TABLE product_version (
-    product_id   TEXT NOT NULL REFERENCES product (id),
-    version      INTEGER NOT NULL CHECK (version > 0),
-    name         TEXT NOT NULL CHECK (name <> ''),
-    pzn          TEXT NOT NULL CHECK (pzn = '' OR (length(pzn) = 8 AND pzn NOT GLOB '*[^0-9]*')),
-    maker        TEXT NOT NULL,
-    form         TEXT NOT NULL,          -- "Tropfen", with the strength
-    package      TEXT NOT NULL,          -- "50 ml"
-    -- Set by the practice, never derived. 'rx' includes narcotics and cannabis.
-    supply       TEXT NOT NULL CHECK (supply IN ('unknown', 'no_medicine', 'free', 'pharmacy', 'rx')),
-    instructions TEXT NOT NULL,          -- default intake text, copied unchanged
-    price        INTEGER CHECK (price >= 0),   -- cents, gross; NULL = not sold
-    vat          TEXT CHECK (vat IN ('standard', 'reduced')),
-    active       INTEGER NOT NULL CHECK (active IN (0, 1)),
-    valid_from   TEXT NOT NULL,
-    author_id    TEXT NOT NULL REFERENCES user (id),
-    PRIMARY KEY (product_id, version),
-    CHECK ((price IS NULL) = (vat IS NULL)),
-    CHECK (price IS NULL OR supply IN ('no_medicine', 'free'))   -- § 43 AMG
-) STRICT;
-CREATE INDEX product_version_pzn ON product_version (pzn) WHERE pzn <> '';
-
-CREATE TABLE prescription_draft (
-    patient_id TEXT PRIMARY KEY REFERENCES patient (id),
-    content    TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    author_id  TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-
-CREATE TABLE prescription (
-    id         TEXT PRIMARY KEY,
-    patient_id TEXT NOT NULL REFERENCES patient (id),
-    kind       TEXT NOT NULL CHECK (kind IN ('prescription', 'recommendation')),
-    issued_on  TEXT NOT NULL,
-    paper      TEXT NOT NULL CHECK (paper IN ('a6', 'a5', 'a4')),
-    entry_id   TEXT NOT NULL UNIQUE REFERENCES entry (id),
-    repeats_id TEXT REFERENCES prescription (id),
-    content    TEXT NOT NULL,            -- everything that was printed, as JSON
-    pdf_sha256 TEXT NOT NULL REFERENCES blob (sha256),
-    created_at TEXT NOT NULL,
-    author_id  TEXT NOT NULL REFERENCES user (id)   -- the person who signs
-) STRICT;
-CREATE INDEX prescription_patient ON prescription (patient_id, issued_on);
-CREATE INDEX prescription_pdf ON prescription (pdf_sha256);
-CREATE INDEX prescription_repeats ON prescription (repeats_id) WHERE repeats_id IS NOT NULL;
-
-CREATE TABLE prescription_item (
-    prescription_id TEXT NOT NULL REFERENCES prescription (id),
-    position        INTEGER NOT NULL CHECK (position > 0),
-    product_id      TEXT,                -- NULL for free text
-    product_version INTEGER,
-    name            TEXT NOT NULL CHECK (name <> ''),
-    pzn             TEXT NOT NULL,
-    maker           TEXT NOT NULL,
-    form            TEXT NOT NULL,
-    package         TEXT NOT NULL,
-    composition     TEXT NOT NULL,       -- Rezeptur only, else ''
-    quantity        INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 99),   -- packs
-    instructions    TEXT NOT NULL,
-    supply          TEXT NOT NULL CHECK (supply IN ('unknown', 'no_medicine', 'free', 'pharmacy', 'rx')),
-    PRIMARY KEY (prescription_id, position),
-    CHECK ((product_id IS NULL) = (product_version IS NULL)),
-    FOREIGN KEY (product_id, product_version) REFERENCES product_version (product_id, version)
-) STRICT;
-CREATE INDEX prescription_item_product ON prescription_item (product_id) WHERE product_id IS NOT NULL;
-
-CREATE TABLE prescription_withdrawal (
-    prescription_id TEXT PRIMARY KEY REFERENCES prescription (id),
-    reason          TEXT NOT NULL CHECK (reason <> ''),
-    created_at      TEXT NOT NULL,
-    author_id       TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-
-CREATE TABLE performed_product (
-    performed_id    TEXT PRIMARY KEY REFERENCES performed_service (id),
-    product_id      TEXT NOT NULL,
-    product_version INTEGER NOT NULL,
-    batch           TEXT NOT NULL,       -- '' when not noted
-    created_at      TEXT NOT NULL,
-    author_id       TEXT NOT NULL REFERENCES user (id),
-    FOREIGN KEY (product_id, product_version) REFERENCES product_version (product_id, version)
-) STRICT;
-CREATE INDEX performed_product_product ON performed_product (product_id);
-CREATE INDEX performed_product_batch ON performed_product (batch) WHERE batch <> '';
-
-CREATE TRIGGER prescription_same_patient BEFORE INSERT ON prescription
-WHEN NOT EXISTS (SELECT 1 FROM entry WHERE id = NEW.entry_id AND patient_id = NEW.patient_id)
-  OR (NEW.repeats_id IS NOT NULL AND NOT EXISTS
-      (SELECT 1 FROM prescription WHERE id = NEW.repeats_id AND patient_id = NEW.patient_id))
-BEGIN SELECT RAISE(ABORT, 'prescription belongs to another patient'); END;
-
--- <table>_no_update for all seven tables except prescription_draft.
--- product and product_version: <table>_no_delete without exception.
--- The patient-bound ones allow deletes only under purge_guard, for example:
-CREATE TRIGGER prescription_item_no_delete BEFORE DELETE ON prescription_item
-WHEN NOT EXISTS (SELECT 1 FROM purge_guard g JOIN prescription p ON p.patient_id = g.patient_id
-                 WHERE p.id = OLD.prescription_id)
-BEGIN SELECT RAISE(ABORT, 'prescription_item is append-only'); END;
--- prescription: by patient_id; prescription_withdrawal: via prescription;
--- performed_product: via performed_service.
-
-DROP TRIGGER blob_no_delete;
-DROP VIEW blob_use;
-CREATE VIEW blob_use AS
-SELECT sha256 FROM attachment
-UNION ALL SELECT pdf_sha256 FROM invoice
-UNION ALL SELECT pdf_sha256 FROM dunning
-UNION ALL SELECT pdf_sha256 FROM prescription;
-CREATE TRIGGER blob_no_delete BEFORE DELETE ON blob
-WHEN NOT EXISTS (SELECT 1 FROM purge_guard)
-  OR EXISTS (SELECT 1 FROM blob_use WHERE sha256 = OLD.sha256)
-BEGIN SELECT RAISE(ABORT, 'blob is append-only'); END;
-```
+The tables, checks and triggers are in the migration itself. What it refuses, whatever the program does: an entry or an earlier sheet of another patient; a second sheet for an entry; any change; deleting outside the deletion of the record; a price for what only pharmacies may sell, or with VAT `healing`; a PZN that has not 8 digits; a product without the version that was printed. An „Empfehlung“ may leave the number of packs open, so `quantity` can be empty.
 
 Notes:
 
-- **The Rx rule is not a trigger.** It lives in the domain crate and is enforced in `prescriptions::issue`. If the owner or a lawyer decides for "warn only", no migration is needed.
+- **The Rx rule is not a trigger.** It lives in the domain crate and is enforced when a sheet is issued (`Store::issue_sheet`). If the owner or a lawyer decides for "warn only", no migration is needed.
 - **No new columns in existing tables.** Audit snapshots of old rows must stay byte-identical, so the link to billing is a table of its own.
 - If Phase 5 also adds a file kind, whoever merges second must recreate `blob_use` with **all** members. A test lists every column named `*sha256` that references `blob` and checks that the view contains it.
 - Prescriber = the logged-in user (`display_name`) plus the practice's profession setting. Nobody can issue in another person's name.
@@ -315,7 +192,7 @@ Notes:
 
 - `audit.rs`: `product`, `product_version` (key `id:version`), `prescription` (snapshot includes its items, as `invoice` does its lines), `prescription_withdrawal`, `performed_product`; all `AppendOnly`. Drafts are not audited.
 - Access log: issue, reprint, withdraw, batch search, import get their own actions with German labels in `access.rs::action_label`.
-- **Retention** needs no change: `retention::refresh` counts entries, and each sheet has one; a sold product counts once it is on an invoice. A performed service that was never billed does not extend the period today; that stays as it is in Phase 4.
+- **Retention** needs no change: `retention::refresh` counts entries, and each sheet has one. A performed service counts from the day it is recorded, billed or not.
 - **Purge order:** draft → collect PDF hashes → withdrawals → items → sheets (repeats before originals, or one statement) → `performed_product` before performed services → then entries and blobs as today. Products stay; they hold no patient data. The field help says „Keine Patientennamen eintragen“.
 - Blocked records (Sperrung): sheets are hidden like entries.
 
@@ -488,7 +365,7 @@ Assumptions without a decision of the owner: A-40 to A-44 in `assumptions.md`. Q
 - [x] **P6-01** Owner's decisions 1–3 (open, see 9); replace section 8.3; ADR-013 „prescriptions without a medical device“; REQ-CAT-3; new A- and L-entries; glossary (Rezept, Empfehlung, Produkt, Charge). *Files:* specification, `docs/adr/`, `docs/legal-review.md`, `docs/assumptions.md`, `docs/glossary.md`. *Needs:* – .
 - [x] **P6-02** Domain, products: supply status, PZN with check digit (from the IFA specification), validation. *Files:* `openprax-domain/src/product.rs`, one line in `lib.rs`. *Needs:* – . ∥
 - [x] **P6-03** Domain, sheets: kinds, draft, items, hints from products only (REQ-RX-4, -5), missing fields, summary text for the entry. *Files:* `openprax-domain/src/prescription.rs`, one line in `lib.rs`. *Needs:* P6-02.
-- [ ] **P6-04** Migration, triggers, audit snapshots, `blob_use` with its completeness test, purge. *Files:* `openprax-store/src/migrations/v016_prescriptions.sql`, `migrate.rs`, `audit.rs`, `purge.rs`, `tests/prescriptions.rs`. *Needs:* P6-02, P6-03.
+- [x] **P6-04** Migration, triggers, audit snapshots, `blob_use` with its completeness test, purge. *Files:* `openprax-store/src/migrations/v016_prescriptions.sql`, `migrate.rs`, `audit.rs`, `purge.rs`, `tests/prescriptions.rs`. *Needs:* P6-02, P6-03.
 
 **Sheets**
 

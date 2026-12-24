@@ -418,8 +418,15 @@ mod tests {
         "invoice_series",
         "patient_current",    // the newest patient_version
         "patient_name_token", // search index of the names
+        "performed_product",  // these five follow with P6-16
+        "prescription",
+        "prescription_draft",
+        "prescription_item",
+        "prescription_withdrawal",
         "practice",
         "practice_detail",
+        "product", // the practice's own list; what a sheet took from it is on the sheet
+        "product_version",
         "purge_guard", // only while deleting
         "retention_rule",
         "service",
