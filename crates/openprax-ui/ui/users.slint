@@ -4,6 +4,8 @@ import { Heading, Hint, ErrorText, Field } from "widgets.slint";
 export struct UserRow {
     name: string,
     login: string,
+    // As printed on sheets; empty if it is the one of the practice.
+    profession: string,
     role-index: int,
     active: bool,
     is-me: bool,
@@ -28,6 +30,12 @@ export global Users {
     in-out property <int> pw-user: -1;
     in-out property <string> pw1;
     in-out property <string> pw2;
+    // Name and profession of row `edit-user`; -1 = closed.
+    in-out property <int> edit-user: -1;
+    in-out property <string> edit-name;
+    in-out property <string> edit-profession;
+    // Names the account had before.
+    in-out property <string> former-names;
     // Row whose deactivation awaits confirmation; -1 = none.
     in-out property <int> confirm-deactivate: -1;
 
@@ -36,11 +44,36 @@ export global Users {
     callback set-role(/* row */ int, /* role index */ int);
     callback set-password();
     callback deactivate(/* row */ int);
+    callback edit(/* row */ int);
+    callback save-edit();
+}
+
+component EditForm inherits VerticalLayout {
+    spacing: 8px;
+    padding-left: 12px;
+    Field {
+        label: "Name";
+        text <=> Users.edit-name;
+        init => { self.focus(); }
+        accepted => { Users.save-edit(); }
+    }
+    Field {
+        label: "Berufsbezeichnung auf Rezepten und Empfehlungen";
+        placeholder: "leer: die der Praxis";
+        text <=> Users.edit-profession;
+        accepted => { Users.save-edit(); }
+    }
+    Hint { text: "Ein neuer Name steht auch an früheren Einträgen dieser Person. Der alte bleibt vermerkt. Ausgestellte Blätter und Rechnungen bleiben, wie sie gedruckt wurden."; }
+    if Users.former-names != "": Hint { text: "Frühere Namen:\n" + Users.former-names; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button { text: "Speichern"; primary: true; accessible-label: "Name und Berufsbezeichnung speichern"; clicked => { Users.save-edit(); } }
+        Button { text: "Abbrechen"; clicked => { Users.edit-user = -1; } }
+    }
 }
 
 export component UsersPage inherits ScrollView {
-    // At large font sizes the actions go below the name instead of beside it (P3-09).
-    property <bool> narrow: root.visible-width < 48rem;
     VerticalLayout {
         padding: 24px;
         spacing: 12px;
@@ -54,20 +87,15 @@ export component UsersPage inherits ScrollView {
 
         for u[i] in Users.rows: VerticalLayout {
             spacing: 6px;
-            if root.narrow: VerticalLayout {
-                Text { text: u.name + (u.is-me ? " (Sie)" : ""); font-weight: 700; wrap: word-wrap; }
-                Hint { text: u.login + (u.active ? "" : " · deaktiviert"); }
-            }
-            HorizontalLayout {
-                spacing: 12px;
+            VerticalLayout {
                 accessible-role: list-item;
-                accessible-label: u.name + ", " + u.login + (u.active ? "" : ", deaktiviert");
-                if !root.narrow: VerticalLayout {
-                    width: 14rem;
-                    alignment: center;
-                    Text { text: u.name + (u.is-me ? " (Sie)" : ""); font-weight: 700; overflow: elide; }
-                    Hint { text: u.login + (u.active ? "" : " · deaktiviert"); overflow: elide; }
-                }
+                accessible-label: u.name + ", " + u.login + (u.profession == "" ? "" : ", " + u.profession) + (u.active ? "" : ", deaktiviert");
+                Text { text: u.name + (u.is-me ? " (Sie)" : ""); font-weight: 700; wrap: word-wrap; }
+                Hint { text: u.login + (u.profession == "" ? "" : " · " + u.profession) + (u.active ? "" : " · deaktiviert"); }
+            }
+            FlexboxLayout {
+                spacing: 8px;
+                cross-axis-alignment: start;
                 ComboBox {
                     width: 10rem;
                     model: Users.role-labels;
@@ -77,20 +105,26 @@ export component UsersPage inherits ScrollView {
                     selected => { Users.set-role(i, self.current-index); }
                 }
                 Button {
+                    text: "Name und Beruf …";
+                    accessible-label: "Name und Berufsbezeichnung von " + u.name + " ändern";
+                    clicked => { Users.edit(i); }
+                }
+                Button {
                     text: u.active ? "Passwort zurücksetzen …" : "Reaktivieren …";
                     clicked => {
                         Users.pw-user = i;
                         Users.pw1 = "";
                         Users.pw2 = "";
                         Users.confirm-deactivate = -1;
+                        Users.edit-user = -1;
                     }
                 }
                 if u.active && !u.is-me: Button {
                     text: "Deaktivieren …";
-                    clicked => { Users.confirm-deactivate = i; Users.pw-user = -1; }
+                    clicked => { Users.confirm-deactivate = i; Users.pw-user = -1; Users.edit-user = -1; }
                 }
-                Rectangle { }
             }
+            if Users.edit-user == i: EditForm { }
             if Users.confirm-deactivate == i: HorizontalLayout {
                 spacing: 8px;
                 ErrorText {
