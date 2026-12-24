@@ -20,10 +20,12 @@ pub mod patient;
 pub mod planning;
 pub mod prescription;
 pub mod product;
+pub mod quick_line;
 pub mod retention;
 pub mod role;
 pub mod search;
 pub mod snippet;
+pub mod typed;
 
 pub use ids::{EntryId, PatientId, UserId};
 pub use money::Cents;
