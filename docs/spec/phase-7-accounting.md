@@ -683,7 +683,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 - [x] **P7-01** Decisions and law: ADR-014, corrections in sections 2, 3.6 and 8.4, assumptions, legal review, question list for the tax adviser.
 - [x] **P7-02** Categories and lines 2025 and 2026 as data, with a test against the figures of the forms.
-- [ ] **P7-03** Depreciation as pure functions: linear, degressive with change, one year, electric car, Sammelposten, special depreciation, disposal.
+- [x] **P7-03** Depreciation as pure functions: linear, degressive with change, one year, electric car, Sammelposten, special depreciation, disposal.
 - [ ] **P7-04** Year rules as pure functions: ten days, private share, entertainment, gifts, home office, kilometres, meals.
 - [ ] **P7-05** Permissions `RecordExpenses`, `Accounting`, `Statistics`.
 - [ ] **P7-06** Schema v17 with triggers, audit snapshots, `blob_use`, purge guard and lock on payments.

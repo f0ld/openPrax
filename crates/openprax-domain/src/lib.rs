@@ -10,6 +10,7 @@ pub mod bank;
 pub mod billing;
 pub mod calendar;
 pub mod consent;
+pub mod depreciation;
 pub mod diagnosis;
 pub mod diff;
 pub mod entry;
