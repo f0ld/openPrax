@@ -15,6 +15,7 @@ take 50 years). What is fast here stays fast.
 | Unlock, search, open card, save, full-text, billing (fails on breach; runs in CI) | `cargo bench -p openprax-app --features demo --bench budgets` |
 | The same with a PDF of its own for each invoice (4 GB, for the check and the backup) | with `OPENPRAX_BUDGETS_PDFS=100000`; `TMPDIR` and `OPENPRAX_BUDGETS_DIR` on a disk with 15 GB free |
 | Calendar, with 20,000 appointments and 150,000 deleted ones (fails on breach; not in CI yet) | `cargo bench -p openprax-app --bench calendar` |
+| Accounting, with 50,000 bookings and 40,000 receipts (fails on breach; not in CI yet) | `cargo bench -p openprax-app --bench accounting` |
 | Store-level micro-benchmarks | `cargo bench -p openprax-store` |
 | Cold start to unlock screen | `OPENPRAX_STARTUP_PROBE=1 target/release/openprax` |
 | Idle memory on the reference dataset | `OPENPRAX_BUDGETS_DIR=/tmp/ref/praxis cargo bench -p openprax-app --features demo --bench budgets`, then a config in a folder of its own with `"data_dir": "/tmp/ref/praxis", "recovery_confirmed": true` (backups go beside the config) and `OPENPRAX_CONFIG=… OPENPRAX_STARTUP_PROBE=1 OPENPRAX_PROBE_LOGIN=bench OPENPRAX_PROBE_PASSWORD=referenz-passwort-123 target/release/openprax` |
@@ -78,6 +79,23 @@ the audit log also ten years of deleted ones (225,000 versions):
 This is without drawing: there is no page yet. The check of the audit log, in
 the background, takes 6 s on this dataset, where 450,000 events belong to
 deleted appointments.
+
+Accounting (phase 7), on a dataset of its own: 50,500 bookings, 5,000 of them in
+the year that is read, 40,200 small receipt files, 500 assets:
+
+| Metric | Budget | Measured |
+| --- | --- | --- |
+| Receipts not booked yet (200) | < 200 ms | 24 ms |
+| Journal of a year (5,000 bookings) | < 200 ms | 35 ms |
+| Save or undo a booking | < 30 ms | 0.3 ms |
+| 500 assets with their depreciation | < 200 ms | 14 ms |
+| Add a receipt of 5 MB | < 300 ms | 14 ms |
+| Read an e-invoice (small) | < 200 ms | below 0.1 ms |
+| Read a statement with 500 credits and 500 debits, with proposals | < 1.0 s | 26 ms |
+
+There is no page yet, so this is without drawing, and matching the 500 credits
+with invoices is not in the last figure (300 ms, see above). The budgets above
+hold with the new checks of the database: recording a payment takes 0.2 ms.
 
 Not budgeted, tracked for regressions: Karteikarte PDF with 2,000 entries and
 250 invoices 350 ms; Art. 15 export of that record 480 ms; audit data of ten

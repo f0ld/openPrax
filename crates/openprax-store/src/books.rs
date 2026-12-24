@@ -145,6 +145,20 @@ fn refuse_contradiction(conn: &Connection, year: i16, new: &YearAnswers) -> Resu
              Sammelpostens. Der Sammelposten gilt für alle oder für keine."
         )));
     }
+    // The key of the shipped category never changes.
+    if new.small_assets == Some(SmallAssets::Pool)
+        && exists(
+            "SELECT 1 FROM booking b JOIN booking_line l ON l.booking_id = b.id \
+             WHERE b.tax_year = ?1 AND l.category = 'low_value' \
+             AND l.gross - l.vat > 25000 * l.pieces AND +b.reverses_id IS NULL \
+             AND NOT EXISTS (SELECT 1 FROM booking r WHERE r.reverses_id = b.id)",
+        )?
+    {
+        return Err(invalid(format!(
+            "Für {year} sind schon geringwertige Wirtschaftsgüter über 250 € gebucht. Neben einem \
+             Sammelposten geht das nicht. Bitte diese Buchungen zuerst zurücknehmen."
+        )));
+    }
     Ok(())
 }
 

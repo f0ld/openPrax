@@ -44,6 +44,10 @@ openprax-crypto.workspace = true
 openprax-domain.workspace = true
 
 [[bench]]
+name = "accounting"
+harness = false
+
+[[bench]]
 name = "calendar"
 harness = false
 

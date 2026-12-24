@@ -462,7 +462,7 @@ Reference data on top of the 100,000 invoices: 50,000 bookings with 60,000 lines
 
 The year sheet and the statistics run in the background, with the page usable meanwhile. The existing budgets for payments must hold with the two new triggers.
 
-These budgets are proposals; nothing was measured. For comparison: exporting a year of invoices takes 125–185 ms today (`docs/performance.md`).
+Measured so far without pages: `cargo bench -p openprax-app --bench accounting`, results in `docs/performance.md`. The year sheet, statistics, closing and export are proposals. For comparison: exporting a year of invoices takes 125–185 ms today.
 
 ## 9. Threats
 

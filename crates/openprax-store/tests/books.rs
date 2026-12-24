@@ -1080,6 +1080,21 @@ fn the_pool_takes_only_what_belongs_there() {
         .unwrap();
 }
 
+/// § 6 Abs. 2a Satz 5 EStG: one choice for the whole year, also for what was
+/// deducted at once already.
+#[test]
+fn the_pool_does_not_go_with_larger_low_value_assets() {
+    let mut fx = setup();
+    let choose = |fx: &mut Fx, c| fx.answer(|a| a.small_assets = Some(c));
+    fx.book(&booking("low_value", 25_000)).unwrap();
+    choose(&mut fx, SmallAssets::Pool).unwrap();
+    choose(&mut fx, SmallAssets::AtOnce).unwrap();
+    let larger = fx.book(&booking("low_value", 25_001)).unwrap();
+    refused(choose(&mut fx, SmallAssets::Pool), "über 250 € gebucht");
+    fx.undo(&larger.id).unwrap();
+    choose(&mut fx, SmallAssets::Pool).unwrap();
+}
+
 /// REQ-ACC-18.
 #[test]
 fn a_locked_period_takes_no_booking() {
