@@ -7,7 +7,11 @@
 //! not used up. From then on nothing about the document changes. Where an
 //! invoice stands is derived from the documents that follow it.
 
+use std::fmt::Write as _;
+use std::path::Path;
+
 use jiff::civil::Date;
+use openprax_crypto::MasterKey;
 use openprax_domain::billing::{
     InvoiceNumber, InvoiceState, LineAmount, PaymentWay, Totals, VatKind, open_amount, totals,
 };
@@ -75,6 +79,16 @@ pub struct Rendered {
     /// Everything that was printed, as JSON.
     pub content: String,
     pub pdf: Vec<u8>,
+}
+
+/// For [`Store::issue_past_invoices`]. The services of the lines are recorded
+/// with it, so their `performed_id` stays empty.
+#[cfg(feature = "demo")]
+#[derive(Debug, Clone)]
+pub struct PastInvoice {
+    pub invoice: NewInvoice,
+    pub document: Rendered,
+    pub payment: Option<NewPayment>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -250,6 +264,19 @@ pub(crate) const INVOICE: &str = "SELECT i.id, i.patient_id, coalesce(pc.display
      LEFT JOIN invoice c ON c.cancels_id = i.id \
      LEFT JOIN patient_current pc ON pc.patient_id = i.patient_id";
 
+/// Invoices whose payments differ from their amount, and cancelled ones: the
+/// only ones that can be open. Read from indexes alone.
+const NOT_EVEN: &str = "SELECT n.id FROM invoice n WHERE n.kind = 'invoice' \
+     AND ((SELECT coalesce(sum(amount), 0) FROM payment WHERE invoice_id = n.id) <> n.gross \
+       OR EXISTS (SELECT 1 FROM invoice s WHERE s.cancels_id = n.id))";
+
+/// Services on no invoice, or on one that was cancelled: the only ones that
+/// can be left to bill. Read from indexes alone.
+const NEVER_OR_CANCELLED: &str = "SELECT f.id FROM performed_service f \
+     WHERE NOT EXISTS (SELECT 1 FROM invoice_line l WHERE l.performed_id = f.id) \
+     UNION SELECT l.performed_id FROM invoice s JOIN invoice_line l ON l.invoice_id = s.cancels_id \
+     WHERE s.cancels_id IS NOT NULL";
+
 fn number_at(r: &Row<'_>, column: usize) -> rusqlite::Result<Option<InvoiceNumber>> {
     Ok(
         match (
@@ -367,8 +394,12 @@ fn number_for(conn: &Connection, day: Date) -> Result<InvoiceNumber, StoreError>
     if day > today() {
         return Err(invalid("Das Rechnungsdatum liegt in der Zukunft."));
     }
-    let last: Option<String> =
-        conn.query_row("SELECT max(issued_on) FROM invoice", [], |r| r.get(0))?;
+    // The highest number has the latest date. Asking for the latest date would
+    // read all invoices.
+    let last: Option<String> = conn
+        .prepare_cached("SELECT issued_on FROM invoice ORDER BY year DESC, no DESC LIMIT 1")?
+        .query_row([], |r| r.get(0))
+        .optional()?;
     if let Some(last) = last.and_then(|d| d.parse::<Date>().ok())
         && day < last
     {
@@ -390,6 +421,52 @@ struct NewRow<'a> {
     recipient: &'a str,
     lines: &'a [InvoiceLine],
     totals: &'a Totals,
+}
+
+/// Checks and stores an invoice; `files` is the key and the folder for the PDF.
+fn issue(
+    tx: &Transaction<'_>,
+    actor: UserId,
+    files: (&MasterKey, &Path),
+    new: &NewInvoice,
+    render: impl FnOnce(InvoiceNumber, &Totals) -> Result<Rendered, StoreError>,
+) -> Result<String, StoreError> {
+    let recipient = new.recipient.trim();
+    if recipient.is_empty() {
+        return Err(invalid("Bitte den Empfänger der Rechnung angeben."));
+    }
+    if new.lines.is_empty() {
+        return Err(invalid("Die Rechnung enthält keine Leistung."));
+    }
+    if new.due_on < new.issued_on {
+        return Err(invalid("Das Zahlungsziel liegt vor dem Rechnungsdatum."));
+    }
+    let totals =
+        line_totals(&new.lines).ok_or_else(|| invalid("Der Rechnungsbetrag ist zu groß."))?;
+    for l in &new.lines {
+        check_line(tx, new.patient, l)?;
+    }
+    let number = number_for(tx, new.issued_on)?;
+    let doc = render(number, &totals)?;
+    let (key, root) = files;
+    let pdf = insert_blob(tx, Some(actor), key, root, &doc.pdf)?;
+    let row = NewRow {
+        patient: new.patient,
+        number,
+        cancels: None,
+        issued_on: new.issued_on,
+        due_on: new.due_on,
+        recipient,
+        lines: &new.lines,
+        totals: &totals,
+    };
+    let id = insert(tx, actor, &row, &doc.content, &pdf)?;
+    tx.execute(
+        "DELETE FROM invoice_draft WHERE patient_id = ?1",
+        [new.patient.to_string()],
+    )?;
+    refresh(tx, Some(actor), new.patient)?;
+    Ok(id)
 }
 
 fn insert(
@@ -574,16 +651,16 @@ impl Store {
     /// Patients with services that are not on an invoice yet, oldest first.
     /// Blocked and deleted records are left out.
     pub fn unbilled(&self) -> Result<Vec<Unbilled>, StoreError> {
-        let mut stmt = self.conn().prepare_cached(
+        let mut stmt = self.conn().prepare_cached(&format!(
             "SELECT p.patient_id, pc.display_name, count(*), sum(v.quantity * v.fee), min(v.day) \
              FROM performed_service p \
              JOIN performed_service_version v ON v.performed_id = p.id AND v.version = \
                (SELECT max(version) FROM performed_service_version WHERE performed_id = p.id) \
              JOIN patient_current pc ON pc.patient_id = p.patient_id \
-             WHERE NOT v.withdrawn AND NOT pc.hidden \
+             WHERE p.id IN ({NEVER_OR_CANCELLED}) AND NOT v.withdrawn AND NOT pc.hidden \
                AND NOT EXISTS (SELECT 1 FROM billed_service b WHERE b.performed_id = p.id) \
              GROUP BY p.patient_id ORDER BY min(v.day), pc.sort_key",
-        )?;
+        ))?;
         Ok(stmt
             .query_map([], |r| {
                 let id: String = r.get(0)?;
@@ -608,46 +685,51 @@ impl Store {
         new: &NewInvoice,
         render: impl FnOnce(InvoiceNumber, &Totals) -> Result<Rendered, StoreError>,
     ) -> Result<Invoice, StoreError> {
-        let recipient = new.recipient.trim();
-        if recipient.is_empty() {
-            return Err(invalid("Bitte den Empfänger der Rechnung angeben."));
-        }
-        if new.lines.is_empty() {
-            return Err(invalid("Die Rechnung enthält keine Leistung."));
-        }
-        if new.due_on < new.issued_on {
-            return Err(invalid("Das Zahlungsziel liegt vor dem Rechnungsdatum."));
-        }
-        let totals =
-            line_totals(&new.lines).ok_or_else(|| invalid("Der Rechnungsbetrag ist zu groß."))?;
         let key = self.master_key().clone();
         let root = self.data_dir().attachments();
         let id = self.write(Some(actor), |tx| {
-            for l in &new.lines {
-                check_line(tx, new.patient, l)?;
-            }
-            let number = number_for(tx, new.issued_on)?;
-            let doc = render(number, &totals)?;
-            let pdf = insert_blob(tx, Some(actor), &key, &root, &doc.pdf)?;
-            let row = NewRow {
-                patient: new.patient,
-                number,
-                cancels: None,
-                issued_on: new.issued_on,
-                due_on: new.due_on,
-                recipient,
-                lines: &new.lines,
-                totals: &totals,
-            };
-            let id = insert(tx, actor, &row, &doc.content, &pdf)?;
-            tx.execute(
-                "DELETE FROM invoice_draft WHERE patient_id = ?1",
-                [new.patient.to_string()],
-            )?;
-            refresh(tx, Some(actor), new.patient)?;
-            Ok(id)
+            issue(tx, actor, (&key, &root), new, render)
         })?;
         Ok(self.invoice(&id)?.expect("just issued"))
+    }
+
+    /// Issues invoices of the past with their services and payments in one
+    /// transaction, in the order of their dates: a large dataset for the
+    /// benchmarks. Same checks and rows as in daily use. Not in any release.
+    #[cfg(feature = "demo")]
+    pub fn issue_past_invoices(
+        &mut self,
+        actor: UserId,
+        list: &[PastInvoice],
+    ) -> Result<(), StoreError> {
+        let key = self.master_key().clone();
+        let root = self.data_dir().attachments();
+        self.write(Some(actor), |tx| {
+            for past in list {
+                let mut new = past.invoice.clone();
+                for l in &mut new.lines {
+                    let service = crate::services::PerformedData {
+                        day: l.day,
+                        service_id: None,
+                        number: l.number.clone(),
+                        title: l.title.clone(),
+                        by_analogy: l.by_analogy,
+                        quantity: l.quantity,
+                        fee: l.fee,
+                        vat: l.vat,
+                    };
+                    l.performed_id =
+                        crate::services::insert_performed(tx, actor, new.patient, &service)?;
+                }
+                let id = issue(tx, actor, (&key, &root), &new, |_, _| {
+                    Ok(past.document.clone())
+                })?;
+                if let Some(p) = &past.payment {
+                    add_payment(tx, actor, &id, p)?;
+                }
+            }
+            Ok(())
+        })
     }
 
     /// Cancels an invoice with a document of its own: the same lines with
@@ -733,8 +815,10 @@ impl Store {
     pub fn last_invoice(&self) -> Result<Option<(String, InvoiceNumber)>, StoreError> {
         Ok(self
             .conn()
+            // `+` keeps SQLite from the index `invoice_sum`, which would mean
+            // to read and sort all invoices.
             .prepare_cached(
-                "SELECT id, year, no FROM invoice WHERE kind = 'invoice' \
+                "SELECT id, year, no FROM invoice WHERE +kind = 'invoice' \
                  ORDER BY year DESC, no DESC LIMIT 1",
             )?
             .query_row([], |r| {
@@ -751,16 +835,28 @@ impl Store {
 
     /// Invoices and cancellations, newest number first.
     pub fn invoices(&self, filter: &InvoiceFilter) -> Result<Vec<Invoice>, StoreError> {
+        // Only the conditions that are asked for, so that each can use its
+        // index.
+        let mut some = String::from("TRUE");
+        if filter.patient.is_some() {
+            some.push_str(" AND i.patient_id = ?1");
+        }
+        if filter.year.is_some() {
+            some.push_str(" AND i.year = ?2");
+        }
         // Open: neither cancelled nor closed and not fully paid, or money has
         // to go back. The same rule as `Invoice::is_open` and `Invoice::open`.
-        let mut stmt = self.conn().prepare_cached(&format!(
-            "SELECT * FROM ({INVOICE} \
-             WHERE (?1 IS NULL OR i.patient_id = ?1) AND (?2 IS NULL OR i.year = ?2) \
-             AND (NOT ?3 OR i.kind = 'invoice')) \
-             WHERE NOT ?3 OR iif(cancelled_no IS NULL, \
+        let mut open = "TRUE";
+        if filter.only_open {
+            write!(some, " AND i.id IN ({NOT_EVEN})").expect("a string");
+            open = "iif(cancelled_no IS NULL, \
                 paid > gross + charges OR (paid < gross AND coalesce(closing, 'reopened') = 'reopened'), \
-                paid <> 0) \
-             ORDER BY 4 DESC, 5 DESC LIMIT ?4"
+                paid <> 0)";
+        }
+        let mut stmt = self.conn().prepare_cached(&format!(
+            "SELECT * FROM ({INVOICE} WHERE {some}) \
+             WHERE {open} \
+             ORDER BY 4 DESC, 5 DESC LIMIT ?3"
         ))?;
         let limit = if filter.limit == 0 {
             -1
@@ -769,12 +865,7 @@ impl Store {
         };
         Ok(stmt
             .query_map(
-                params![
-                    filter.patient.map(|p| p.to_string()),
-                    filter.year,
-                    filter.only_open,
-                    limit
-                ],
+                params![filter.patient.map(|p| p.to_string()), filter.year, limit],
                 invoice_from_row,
             )?
             .collect::<Result<_, _>>()?)

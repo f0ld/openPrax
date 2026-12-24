@@ -219,6 +219,24 @@ pub(crate) fn performed(
         .optional()?)
 }
 
+/// Records a service that was performed; `d` is checked already.
+pub(crate) fn insert_performed(
+    tx: &Transaction<'_>,
+    actor: UserId,
+    patient: PatientId,
+    d: &PerformedData,
+) -> Result<String, StoreError> {
+    let id = uuid::Uuid::now_v7().to_string();
+    tx.execute(
+        "INSERT INTO performed_service (id, patient_id, created_at, author_id) \
+         VALUES (?1, ?2, ?3, ?4)",
+        params![id, patient.to_string(), now(), actor.to_string()],
+    )?;
+    audit::record_row(tx, Some(actor), "performed_service", &id, Op::Insert)?;
+    write_performed(tx, actor, &id, 1, d, false)?;
+    Ok(id)
+}
+
 fn write_performed(
     tx: &Transaction<'_>,
     actor: UserId,
@@ -440,19 +458,10 @@ impl Store {
             .map(PerformedData::checked)
             .collect::<Result<Vec<_>, _>>()?;
         self.write(Some(actor), |tx| {
-            let mut ids = Vec::with_capacity(services.len());
-            for d in &services {
-                let id = uuid::Uuid::now_v7().to_string();
-                tx.execute(
-                    "INSERT INTO performed_service (id, patient_id, created_at, author_id) \
-                     VALUES (?1, ?2, ?3, ?4)",
-                    params![id, patient.to_string(), now(), actor.to_string()],
-                )?;
-                audit::record_row(tx, Some(actor), "performed_service", &id, Op::Insert)?;
-                write_performed(tx, actor, &id, 1, d, false)?;
-                ids.push(id);
-            }
-            Ok(ids)
+            services
+                .iter()
+                .map(|d| insert_performed(tx, actor, patient, d))
+                .collect()
         })
     }
 

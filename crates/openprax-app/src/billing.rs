@@ -891,6 +891,92 @@ impl Session {
         })?)
     }
 
+    /// `count` invoices over the last ten years, nearly all of them paid: the
+    /// large dataset of the benchmarks. Not in any release. The PDFs are
+    /// copies of one real invoice, `pdfs` different ones.
+    #[cfg(feature = "demo")]
+    pub fn demo_invoices(
+        &mut self,
+        patients: &[PatientId],
+        count: usize,
+        pdfs: usize,
+    ) -> Result<(), AppError> {
+        use openprax_domain::billing::{PaymentWay, VatKind};
+        use openprax_store::invoices::PastInvoice;
+
+        const DAYS: usize = 3_650;
+        const SERVICES: [(&str, &str, i64); 3] = [
+            ("21.1", "Akupunktur einschließlich Pulsdiagnose", 5_200),
+            ("5", "Beratung, auch mittels Fernsprecher", 2_050),
+            ("20.1", "Atemtherapeutische Behandlung", 3_800),
+        ];
+        let template = self.demo_invoice(patients[0], 3_651, Cents(5_200))?;
+        let template = self.store.invoice(&template)?.ok_or(AppError::NotFound)?;
+        let content = self.store.invoice_content(&template.id)?;
+        let pdf = self.store.get_blob(&template.pdf)?;
+        let names = patients
+            .iter()
+            .map(|p| self.patient_name(*p))
+            .collect::<Result<Vec<_>, _>>()?;
+        let ago = |days: usize| {
+            let days = i64::try_from(days).expect("a few years");
+            today().checked_sub(days.days()).expect("in range")
+        };
+        let me = self.me();
+        let mut batch = Vec::with_capacity(5_000);
+        for i in 0..count {
+            // The first patient comes every other week, the others now and then.
+            let p = if i % 400 == 0 { 0 } else { i % patients.len() };
+            let days = DAYS - i * DAYS / count;
+            let lines: Vec<_> = SERVICES
+                .iter()
+                .take(1 + i % SERVICES.len())
+                .map(|(number, title, fee)| InvoiceLine {
+                    performed_id: String::new(),
+                    day: ago(days),
+                    number: (*number).into(),
+                    title: (*title).into(),
+                    by_analogy: false,
+                    quantity: 1,
+                    fee: Cents(*fee),
+                    vat: VatKind::Healing,
+                    percent: 0,
+                })
+                .collect();
+            let gross = lines.iter().fold(Cents::ZERO, |sum, l| sum + l.fee);
+            let payment = (days > 45 && i % 997 != 0).then(|| NewPayment {
+                day: ago(days - 14),
+                amount: if i % 1_999 == 0 { Cents(1_000) } else { gross },
+                way: PaymentWay::Transfer,
+                reference: format!("Rechnung vom {}", german(ago(days))),
+                bank_key: format!("demo-{i}"),
+            });
+            let mut pdf = pdf.clone();
+            pdf.extend_from_slice(format!("\n% {}\n", i % pdfs).as_bytes());
+            batch.push(PastInvoice {
+                invoice: NewInvoice {
+                    patient: patients[p],
+                    issued_on: ago(days),
+                    due_on: ago(days)
+                        .checked_add(14.days())
+                        .map_err(|e| invalid(e.to_string()))?,
+                    recipient: names[p].clone(),
+                    lines,
+                },
+                document: Rendered {
+                    content: content.clone(),
+                    pdf,
+                },
+                payment,
+            });
+            if batch.len() == batch.capacity() || i + 1 == count {
+                self.store.issue_past_invoices(me, &batch)?;
+                batch.clear();
+            }
+        }
+        Ok(())
+    }
+
     /// An invoice from `days` ago with one service, for the tests and the
     /// demo. Not in any release: an invoice is always dated today.
     #[cfg(any(test, feature = "demo"))]

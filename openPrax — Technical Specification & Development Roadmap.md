@@ -119,7 +119,7 @@ Software qualifies as a medical device only through a diagnostic or therapeutic 
 
 ## 4. Non-functional requirements
 
-"Fast and intuitive" is defined as the hard budgets below. CI benchmarks fail the build when a budget is exceeded on the reference dataset: 20,000 patients, 400,000 record entries, 5 GB of attachments.
+"Fast and intuitive" is defined as the hard budgets below. CI benchmarks fail the build when a budget is exceeded on the reference dataset: 20,000 patients, 400,000 record entries, 5 GB of attachments, 100,000 invoices.
 
 | Metric | Budget | Measured on |
 | --- | --- | --- |
@@ -129,6 +129,11 @@ Software qualifies as a medical device only through a diagnostic or therapeutic 
 | Open a Karteikarte (latest 50 entries) | < 100 ms | 400,000 entries total |
 | Save an entry | < 30 ms | Same |
 | Full-text search across all records | < 300 ms | Same |
+| Open a list of invoices or of services not billed yet | < 200 ms | 100,000 invoices |
+| Open an invoice, propose one, billing on the Karteikarte | < 100 ms | Same |
+| Issue an invoice, with its PDF | < 300 ms | Same |
+| Record a payment | < 30 ms | Same |
+| Match a bank statement (500 payments), export a year | < 1.0 s | Same |
 | Input latency (keypress to glyph) | < 16 ms (one frame at 60 Hz) | Any screen |
 | Idle memory | < 150 MB | Same |
 | Installer size | < 40 MB | Per platform |
@@ -289,7 +294,7 @@ v0.5 is done when a practice can record services during the treatment, send a co
 
 **Terms.** A *service* is an item of the practice's own price list. A *performed service* is one service for one patient on one day. A *draft* can change at any time; an *invoice* never does.
 
-**Data (schema v12).** Money is in cents, quantities are whole numbers.
+**Data (schema v12, indexes in v13).** Money is in cents, quantities are whole numbers.
 
 | Table | Content | Changes |
 | --- | --- | --- |
@@ -572,7 +577,9 @@ Started on 23 Dec 2026, before the Phase 3 gate: the parts of Phase 3 still open
 **Gate**
 
 - [x] **P4-20** Threat model review for billing and bank data.
-- [ ] **P4-21** Performance budgets with 100,000 invoices on the reference dataset.
+- [x] **P4-21** Performance budgets with 100,000 invoices on the reference dataset.
+- [ ] **P4-25** Idle memory below 150 MB again (150 MB on 2026-12-24), and give back what a large backup needed (215 MB afterwards).
+- [ ] **P4-26** Random salt in the payload hashes of the audit log, deleted with the row (threat model T39). Before anything is deleted automatically (Phase 5).
 - [ ] **P4-22** Review by a tax adviser (L-15 to L-17, exports, Verfahrensdokumentation).
 - [ ] **P4-23** Usability test of the billing workflows.
 - [ ] **P4-24** Release v0.5.

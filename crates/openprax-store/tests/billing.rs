@@ -766,8 +766,17 @@ fn unbilled_services_are_listed_per_patient() {
             oldest: today(),
         }]
     );
-    fx.issue(&ids[..2]).unwrap();
+    let first = fx.issue(&ids[..2]).unwrap();
     assert_eq!(fx.store.unbilled().unwrap(), []);
+    // Cancelled: to bill again, together with what came later.
+    fx.cancel(&first.id).unwrap();
+    assert_eq!(fx.store.unbilled().unwrap(), list);
+    let later = fx.record(&[service("Injektion", 700, VatKind::Healing)]);
+    let again = fx.store.unbilled().unwrap();
+    assert_eq!((again[0].services, again[0].sum), (3, Cents(5300)));
+    fx.issue(&[ids[0].clone(), later[0].clone()]).unwrap();
+    let rest = fx.store.unbilled().unwrap();
+    assert_eq!((rest[0].services, rest[0].sum), (1, Cents(2000)));
 }
 
 #[test]

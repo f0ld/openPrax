@@ -57,7 +57,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T16 | T | Swapped or altered attachment files | SHA-256 bound as AEAD associated data; hash checked on read | Done |
 | T17 | I | Attachment file names reveal content | Names are keyed hashes (ADR-004) | Done |
 | T18 | I | Blocked record read by staff (Art. 18 DSGVO) | Hidden from lists and searches; readable only by the Inhaber after giving a reason, which goes to the access log; no changes while blocked | Done |
-| T19 | I | Deleted record survives somewhere (REQ-DS-4) | Purge removes every content row, its full-text index rows (FTS5 secure-delete) and unshared attachment files; `secure_delete` zeroes freed pages; WAL is checkpointed; backup `blobs/` is pruned once no backup lists a file. Residue: existing backups until rotated out (≤ about 12 months); free-text reasons in the access log | Done; residue documented |
+| T19 | I | Deleted record survives somewhere (REQ-DS-4) | Purge removes every content row, its full-text index rows (FTS5 secure-delete) and unshared attachment files; `secure_delete` zeroes freed pages; WAL is checkpointed; backup `blobs/` is pruned once no backup lists a file. Residue: existing backups until rotated out (≤ about 12 months); free-text reasons in the access log; hashes in the audit log (T39) | Done; residue documented |
 | T20 | I | Exported files leave the encryption | Export only after a confirmation that names the consequence; logged before the file appears, so there is no copy without an entry; file name has the patient number, not the name; never overwrites | Done |
 | T21 | I | Printable recovery sheet, or an invoice opened for printing, left on disk | Written to a private temp file (0600), deleted when the key is confirmed, with the next print, on lock and on exit. What could not be deleted (viewer still open on Windows, crash) is looked for at the next start, lock and exit | Done; until then the copy stays in the user's temporary folder |
 | T22 | T | Template injection through record text | Typst gets the data as JSON, never as source; the Typst world serves no files but that JSON; no packages, no system fonts | Done |
@@ -67,6 +67,8 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T26 | T | A harmful answer from the network attacks the parser | HTTPS only, 256 KiB limit, 20 s timeout, two redirects; the signature is checked over the raw bytes before the JSON is read | Done |
 | T27 | I | A printed or exported compliance document reveals the practice's weak points | The documents hold no patient data; the patient notice names no technical details; temp files are private and deleted on lock | Done; storing the PDFs safely is up to the practice |
 | T28 | E | A folder name with `&` runs a command when a PDF is opened on Windows | The path is always quoted for `cmd` (`start_command`) | Done, unit-tested; not tried on a real desktop |
+
+| T39 | I | After a record was deleted, the audit log still confirms a guess of its content | The log keeps the SHA-256 of each deleted row, not its content. To confirm a guess one needs the master key and every field of the row exactly, including times to the microsecond | Weak, but a residue (P4-26: add a random salt that is deleted with the row) |
 
 ### Billing and bank data (P4-20)
 
