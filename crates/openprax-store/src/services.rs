@@ -138,7 +138,8 @@ impl ServiceData {
 }
 
 impl PerformedData {
-    fn checked(&self) -> Result<Self, StoreError> {
+    /// Trimmed and within the limits.
+    pub fn checked(&self) -> Result<Self, StoreError> {
         let data = Self {
             number: self.number.trim().to_owned(),
             title: self.title.trim().to_owned(),

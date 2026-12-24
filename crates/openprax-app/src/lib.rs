@@ -8,6 +8,7 @@ mod bank_import;
 mod billing;
 mod bookkeeping;
 pub mod camt;
+mod costs;
 pub mod csv_import;
 mod documents;
 mod export;

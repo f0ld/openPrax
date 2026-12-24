@@ -98,6 +98,8 @@ Danach:
 | --- | --- |
 | Leistung erfassen | Karteikarte, Strg+G: Ziffer oder Text tippen, Enter übernimmt den ersten Treffer, Strg+Enter speichert |
 | Leistung ändern | Links auf der Karteikarte anklicken, solange sie nicht auf einer Rechnung steht |
+| Kosten vorher mitteilen | Karteikarte „Kosteninformation“: geplante Leistungen und Anzahl eintragen, „PDF erstellen“, dann „Drucken“ und unterschreiben lassen. Den unterschriebenen Bogen als Scan anhängen |
+| Preisliste aushängen | „Rechnungen“ → „Preisliste“ → „Preisliste drucken“ |
 | Rechnung schreiben | Karteikarte „Rechnung schreiben“ oder „Rechnungen“ → „Nicht abgerechnet“. Rechts steht die Vorschau; erst „Jetzt ausstellen“ vergibt die Nummer |
 | Fehler auf einer Rechnung | Rechnung öffnen, „Stornieren“. openPrax legt gleich einen neuen Entwurf an |
 | Zahlung eintragen | „Rechnungen“ → „Offen“, Rechnung öffnen, „Zahlung erfassen“ |

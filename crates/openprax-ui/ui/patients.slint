@@ -118,6 +118,7 @@ export global Patients {
     callback save-scan-dir();
     callback open-attachment(int);
     callback export-attachment(bool);
+    callback print-attachment();
     callback close-preview();
 
     // Full-text search (P2-16)
@@ -389,7 +390,7 @@ export component CardPage inherits FocusScope {
         HorizontalLayout {
             // Left column: master data; a third of the card, at most 19rem (P3-09).
             // On a narrow screen there is no room for it while recording services.
-            if !(Screen.narrow && Svc.open): ScrollView {
+            if !(Screen.narrow && (Svc.open || Patients.preview-open)): ScrollView {
                 horizontal-stretch: 1;
                 max-width: 19rem;
                 // Without the minimum, wide content next to it would squeeze it.
@@ -460,7 +461,7 @@ export component CardPage inherits FocusScope {
                     }
                 }
             }
-            if !(Screen.narrow && Svc.open): Rectangle { width: 1px; background: Palette.border; }
+            if !(Screen.narrow && (Svc.open || Patients.preview-open)): Rectangle { width: 1px; background: Palette.border; }
             // Centre: timeline + quick entry
             VerticalLayout {
                 horizontal-stretch: 2;
@@ -511,7 +512,8 @@ export component CardPage inherits FocusScope {
                     HorizontalLayout {
                         spacing: 8px;
                         Text { text: Patients.preview-title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
-                        Button { text: "Schließen (Esc)"; clicked => { Patients.close-preview(); } }
+                        if Patients.preview-pages > 0: Button { text: "Drucken"; horizontal-stretch: 0; clicked => { Patients.print-attachment(); } }
+                        Button { text: Screen.narrow ? "Schließen" : "Schließen (Esc)"; horizontal-stretch: 0; clicked => { Patients.close-preview(); } }
                     }
                     if Patients.preview-is-image: Image {
                         source: Patients.preview-image;
@@ -627,7 +629,7 @@ export component CardPage inherits FocusScope {
                         }
                     }
                 }
-                if Patients.clinical-allowed && root.can-correct && Patients.selected-entry < 0 && !Dx.open && !Svc.open: HorizontalLayout {
+                if Patients.clinical-allowed && root.can-correct && Patients.selected-entry < 0 && !Dx.open && !Svc.open && !(Screen.narrow && Patients.preview-open): HorizontalLayout {
                     spacing: 8px;
                     vertical-stretch: 0;
                     TextEdit {

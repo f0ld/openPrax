@@ -541,6 +541,21 @@ impl Session {
         Ok((a, data))
     }
 
+    /// Decrypts an attachment for the system's PDF viewer, to print it.
+    /// Access-logged.
+    pub fn print_attachment(&mut self, id: &str) -> Result<Vec<u8>, AppError> {
+        self.require(Permission::ExportRecords)?;
+        let (a, data) = self.store.attachment_data(id)?;
+        self.check_readable(a.patient_id)?;
+        let me = self.me();
+        self.store.log_access(
+            me,
+            Some(&a.patient_id.to_string()),
+            &format!("attachment_print: {}", a.id),
+        )?;
+        Ok(data)
+    }
+
     /// Writes an attachment *decrypted* to `dest` (the UI confirms first:
     /// the copy leaves openPrax's protection, REQ-SEC-1). Access-logged.
     pub fn export_attachment(&mut self, id: &str, dest: &Path) -> Result<(), AppError> {

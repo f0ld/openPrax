@@ -21,6 +21,7 @@ pub fn action_label(action: &str) -> String {
         "entry_history" => "Verlauf eines Eintrags angesehen",
         "attachment_open" => "Anhang geöffnet",
         "attachment_export" => "Anhang exportiert",
+        "attachment_print" => "Anhang zum Drucken geöffnet",
         "export_pdf" => "Karteikarte als PDF exportiert",
         "export_art15" => "Datenauskunft exportiert (Art. 15 DSGVO)",
         "fulltext_search" => "Volltextsuche",

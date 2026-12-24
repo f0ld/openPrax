@@ -155,6 +155,8 @@ pub fn wire(ui: &AppWindow) {
     let w = ui.as_weak();
     p.on_export_attachment(move |c| export_attachment(&w.unwrap(), c));
     let w = ui.as_weak();
+    p.on_print_attachment(move || print_attachment(&w.unwrap()));
+    let w = ui.as_weak();
     p.on_close_preview(move || close_preview(&w.unwrap()));
     let w = ui.as_weak();
     p.on_preview_goto(move |page| {
@@ -738,6 +740,31 @@ pub fn attach_file(ui: &AppWindow, path: &std::path::Path) -> bool {
         }
         None => false,
     }
+}
+
+/// openPrax has put a document into the open card itself: show it.
+pub fn show_new_attachment(ui: &AppWindow, a: Attachment) {
+    with_app(|app| app.patients.attachments.insert(0, a));
+    show_attachments(ui);
+    crate::consents_ui::refresh(ui);
+    crate::records_ui::refresh(ui);
+    open_attachment(ui, 0);
+}
+
+fn print_attachment(ui: &AppWindow) {
+    let result = with_session(|s, screens| {
+        let id = screens.preview_id.clone().ok_or(AppError::NotFound)?;
+        s.print_attachment(&id)
+    });
+    let status = match result {
+        Some(Ok(pdf)) => match crate::print_pdf(&pdf) {
+            Ok(()) => crate::PRINT_NOTE.to_owned(),
+            Err(e) => e,
+        },
+        Some(Err(e)) => e.to_string(),
+        None => return,
+    };
+    ui.global::<Patients>().set_export_status(status.into());
 }
 
 // --- Scan-Eingang (watched folder, P2-14) ---

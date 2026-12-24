@@ -28,6 +28,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     Zahlungsliste als CSV, Buchungsstapel für DATEV und die Daten für eine
     Betriebsprüfung (Z3), jeweils für ein Jahr, Quartal oder einen Monat.
     Diagnosen sind nie enthalten, Bezeichnungen von Leistungen nur auf Wunsch.
+  - Kosteninformation mit Honorarvereinbarung (§ 630c Abs. 3 BGB): geplante
+    Leistungen auswählen, openPrax legt das PDF in der Karteikarte ab und
+    vermerkt die Aushändigung.
+  - Preisliste für den Aushang in der Praxis drucken.
   - Barzahlungen erfasst openPrax bewusst nicht: Es wäre sonst eine
     elektronische Kasse.
   - Rechnungen, Zahlungen und Mahnungen stehen im Änderungsprotokoll und in
@@ -36,6 +40,7 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   Anhänge, Exporte, PDF und Datenauskunft, CSV- und ICD-Import, Scan-Ordner
   sowie Daten- und Sicherungsverzeichnis bei der Einrichtung. Pfade lassen
   sich weiterhin eintippen.
+- PDF-Anhänge lassen sich direkt aus der Vorschau drucken.
 - PDF-Anhänge werden in der Karteikarte angezeigt, Seite für Seite. Die
   Vorschau ist größer und lässt die Einträge darüber sichtbar.
 - Benutzerverwaltung (nur Praxisinhaber, Seitenleiste „Benutzer“): Benutzer

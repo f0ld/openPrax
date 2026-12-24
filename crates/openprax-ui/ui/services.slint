@@ -1,5 +1,5 @@
 import { Button, CheckBox, LineEdit, ListView, ScrollView, Palette } from "std-widgets.slint";
-import { Hint, ErrorText, Pressable, Screen } from "widgets.slint";
+import { Hint, ErrorText, LongCheckBox, Pressable, Screen } from "widgets.slint";
 
 export struct ServiceHit {
     number: string,
@@ -32,6 +32,10 @@ export global Svc {
     in-out property <bool> open;
     // One service recorded earlier is being changed.
     in-out property <bool> editing;
+    // Services are put together for a cost information, not recorded.
+    in-out property <bool> planning;
+    in-out property <bool> can-plan;
+    in-out property <bool> handed-out: true;
     in-out property <string> day;
     in-out property <string> query;
     in-out property <[ServiceHit]> hits;
@@ -44,6 +48,7 @@ export global Svc {
     in-out property <string> error;
     in-out property <string> info;
     callback start();
+    callback start-plan();
     callback search(string);
     callback add(int);
     callback add-other();
@@ -70,10 +75,12 @@ export global Svc {
 /// What was done, below the quick entry.
 export component ServicesPanel inherits VerticalLayout {
     spacing: 6px;
-    if Screen.narrow: Text { text: Svc.editing ? "Leistung ändern" : "Leistungen erfassen"; font-weight: 700; }
-    HorizontalLayout {
+    property <string> title: Svc.planning ? "Kosteninformation" : Svc.editing ? "Leistung ändern" : "Leistungen erfassen";
+    if Screen.narrow != Svc.planning: Text { text: root.title; font-weight: 700; }
+    if Svc.planning: Hint { text: Screen.narrow ? "Kosteninformation: wie oft voraussichtlich nötig?" : "Welche Leistungen sind geplant, und wie oft voraussichtlich? Daraus entsteht ein PDF mit Kosten und Honorarvereinbarung zum Unterschreiben."; }
+    if !Svc.planning: HorizontalLayout {
         spacing: 8px;
-        Text { text: Screen.narrow ? "" : Svc.editing ? "Leistung ändern" : "Leistungen erfassen"; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+        Text { text: Screen.narrow ? "" : root.title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
         Text { text: "Behandlungstag"; vertical-alignment: center; }
         LineEdit {
             width: 7.5rem;
@@ -182,6 +189,11 @@ export component ServicesPanel inherits VerticalLayout {
         }
         Button { text: Screen.narrow ? "+" : "Hinzufügen"; accessible-label: "Andere Leistung hinzufügen"; horizontal-stretch: 0; clicked => { Svc.add-other(); } }
     }
+    if Svc.planning: LongCheckBox {
+        text: Screen.narrow ? "Heute ausgehändigt" : "Heute ausgehändigt (wird auf der Karteikarte vermerkt)";
+        label: "Heute ausgehändigt";
+        checked <=> Svc.handed-out;
+    }
     if Svc.info != "": Hint { text: Svc.info; font-size: 0.85rem; }
     if Svc.error != "": ErrorText { text: Svc.error; }
     HorizontalLayout {
@@ -189,7 +201,7 @@ export component ServicesPanel inherits VerticalLayout {
         Text { text: Svc.items.length > 0 ? "Summe " + Svc.sum : ""; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
         if Svc.editing: Button { text: "Löschen"; horizontal-stretch: 0; clicked => { Svc.withdraw(); } }
         Button { text: Screen.narrow ? "Abbrechen" : "Abbrechen (Esc)"; horizontal-stretch: 0; clicked => { Svc.cancel(); } }
-        Button { text: Screen.narrow ? "Speichern" : "Speichern (Strg+Enter)"; horizontal-stretch: 0; primary: true; enabled: Svc.items.length > 0; clicked => { Svc.save(); } }
+        Button { text: Svc.planning ? (Screen.narrow ? "Erstellen" : "PDF erstellen (Strg+Enter)") : Screen.narrow ? "Speichern" : "Speichern (Strg+Enter)"; horizontal-stretch: 0; primary: true; enabled: Svc.items.length > 0; clicked => { Svc.save(); } }
     }
 }
 
@@ -222,5 +234,6 @@ export component ServicesOverview inherits VerticalLayout {
         Button { text: Svc.show-all ? "Nur die letzten zeigen" : "Alle zeigen"; clicked => { Svc.toggle-all(); } }
     }
     if root.can-record: Button { text: "Erfassen"; accessible-label: "Leistungen erfassen"; clicked => { Svc.start(); } }
+    if Svc.can-plan && root.can-record: Button { text: "Kosteninformation"; accessible-label: "Kosteninformation erstellen"; clicked => { Svc.start-plan(); } }
     if Svc.can-bill && root.can-record: Button { text: "Rechnung schreiben"; clicked => { Svc.write-invoice(); } }
 }

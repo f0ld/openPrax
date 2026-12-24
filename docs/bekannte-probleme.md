@@ -58,6 +58,8 @@
 - **Noch nicht steuerlich geprüft.** Eine Steuerberatung hat die Rechnungen und
   Abläufe noch nicht angesehen (P4-22).
 - **Keine Kasse.** Barzahlungen lassen sich nicht erfassen.
+- **Der Text der Kosteninformation** und der Honorarvereinbarung ist ein Muster,
+  keine Rechtsberatung, und noch nicht anwaltlich geprüft.
 - **Daten für die Steuerberatung und die Betriebsprüfung** hat noch niemand in
   DATEV oder in der Prüfsoftware IDEA eingelesen. Die vorgeschlagenen Konten
   sind nicht abgestimmt. Bitte die erste Datei gemeinsam mit der

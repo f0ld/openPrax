@@ -501,8 +501,8 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 - [x] **P3-14** Windows MSI via `cargo-wix` with Start-menu entry and icon. Built in the release workflow on 2026-12-23; not yet installed on a real PC.
 - [x] **P3-15** macOS .dmg with app bundle icon. Built in the release workflow on 2026-12-23; not yet opened on a real Mac.
 - [ ] **P3-16** Signing in the release workflow: SignPath for Windows, codesign + notarization for macOS, minisign signatures for all artifacts; publish the public key in `SECURITY.md`.
-- [ ] **P3-17** Supply chain: CycloneDX SBOM per release, Renovate weekly updates, reproducible-build check in CI (spec 9.3).
-- [ ] **P3-18** ARM64 builds for Linux and Windows (section 4).
+- [ ] **P3-17** Supply chain: CycloneDX SBOM per release, Renovate weekly updates, reproducible-build check in CI (spec 9.3). SBOM and reproducible build (linux-x86_64) work since 2026-12-24; Renovate needs the consent of the owner.
+- [x] **P3-18** ARM64 builds for Linux and Windows (section 4). Built in the release workflow on 2026-12-24; not yet run on such a device.
 - [x] **P3-19** Opt-in update check with signature verification (REQ-DS-3); ADR choosing Velopack or a minisign-verified download. Built as a signed notice without a download (ADR-010); inactive until the release key of P3-16 is in `RELEASE_KEYS`.
 
 **SoliPrax import** (needs P3-04)
@@ -565,7 +565,7 @@ Started on 23 Dec 2026, before the Phase 3 gate: the parts of Phase 3 still open
 - [x] **P4-14** Invoice journal as CSV.
 - [x] **P4-15** Data for tax audits (Z3: CSV with index.xml).
 - [x] **P4-16** Buchungsstapel for DATEV.
-- [ ] **P4-17** Cost information with fee agreement (§ 630c Abs. 3 BGB), printable price list (§ 12 PAngV).
+- [x] **P4-17** Cost information with fee agreement (§ 630c Abs. 3 BGB), printable price list (§ 12 PAngV).
 - [ ] **P4-18** Verfahrensdokumentation, patient notice, records of processing and DSFA extended for billing; statement on REQ-KASSE-3.
 - [ ] **P4-19** Invoices in the Art. 15 export (schema v2) and in the record PDF.
 

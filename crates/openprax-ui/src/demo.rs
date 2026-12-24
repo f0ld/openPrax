@@ -762,8 +762,29 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 145 => {
                     snapshot(&ui, &dir, "85-steuer-pruefung");
+                    open_mueller(&ui);
+                    let v = ui.global::<Svc>();
+                    v.invoke_start_plan();
+                    for query in ["1", "ak"] {
+                        v.invoke_search(query.into());
+                        v.invoke_add(0);
+                    }
+                    v.set_hits(slint::ModelRc::default());
+                    v.invoke_set_quantity(1, "6".into());
                 }
                 146 => {
+                    snapshot(&ui, &dir, "86-kosteninformation");
+                    ui.global::<Svc>().invoke_save();
+                }
+                149 => {
+                    snapshot(&ui, &dir, "87-kosteninformation-pdf");
+                    ui.global::<Patients>().invoke_close_preview();
+                    ui.global::<Billing>().invoke_load("prices".into());
+                }
+                150 => {
+                    snapshot(&ui, &dir, "88-preisliste");
+                }
+                151 => {
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")

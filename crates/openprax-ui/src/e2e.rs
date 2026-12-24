@@ -237,7 +237,7 @@ fn workflows_of_spec_7_2() {
     )
     .unwrap();
     ui.window()
-        .set_size(slint::LogicalSize::new(1280.0, 1200.0));
+        .set_size(slint::LogicalSize::new(1280.0, 1500.0));
 
     let done = Rc::new(Cell::new(false));
     let finished = done.clone();
@@ -254,6 +254,7 @@ fn workflows_of_spec_7_2() {
         diagnosis_with_icd(&ui);
         price_list(&ui);
         recording_services(&ui);
+        cost_information(&ui);
         writing_an_invoice(&ui).await;
         payments_and_cancelling(&ui, &dir);
         let attachment = attachments(&ui, &dir);
@@ -600,6 +601,38 @@ fn recording_services(ui: &AppWindow) {
     assert_eq!(ui.get_page(), "card");
 }
 
+/// Planned services become a PDF in the record, not recorded services.
+fn cost_information(ui: &AppWindow) {
+    let v = ui.global::<Svc>();
+    let p = ui.global::<Patients>();
+    v.invoke_start();
+    assert!(v.get_info().contains("Kosteninformation"), "a reminder");
+    let (recorded, files) = (v.get_rows().row_count(), p.get_attachments().row_count());
+    v.invoke_start_plan();
+    assert!(v.get_planning() && v.get_info().is_empty());
+    type_text(ui, "21.1");
+    shortcut(ui, &[], Key::Return);
+    v.invoke_set_quantity(0, "6".into());
+    assert_eq!(v.get_sum(), "156,00 €");
+    shortcut(ui, &[Key::Control], Key::Return);
+    assert!(!v.get_open(), "{}", v.get_error());
+    assert_eq!(v.get_rows().row_count(), recorded, "nothing was recorded");
+    assert_eq!(p.get_attachments().row_count(), files + 1);
+    assert!(p.get_preview_open());
+    assert!(p.get_preview_title().starts_with("Kosteninformation"));
+    let consents = ui.global::<Consents>().get_rows();
+    assert!(
+        consents
+            .iter()
+            .any(|c| c.label == "Kosteninformation erhalten"),
+        "noted as handed out"
+    );
+    p.invoke_close_preview();
+    v.invoke_start();
+    assert_eq!(v.get_info(), "", "no reminder any more");
+    v.invoke_cancel();
+}
+
 /// From the card to an issued invoice; the draft survives a lock.
 async fn writing_an_invoice(ui: &AppWindow) {
     let b = ui.global::<Billing>();
@@ -824,6 +857,7 @@ fn attachments(ui: &AppWindow, dir: &Path) -> PathBuf {
     .unwrap();
     let bytes = std::fs::read(&original).unwrap();
 
+    let before = p.get_attachments().row_count();
     fill(ui, "Datei", &original.to_string_lossy());
     press(ui, "Anhängen");
     assert!(
@@ -831,7 +865,7 @@ fn attachments(ui: &AppWindow, dir: &Path) -> PathBuf {
         "{}",
         p.get_attach_status()
     );
-    assert_eq!(p.get_attachments().row_count(), 1);
+    assert_eq!(p.get_attachments().row_count(), before + 1);
 
     // Nothing under the data directory holds the file in the clear.
     let stored = DataDir::new(dir.join("praxis")).attachments();
@@ -1039,7 +1073,7 @@ fn patient_access_request(ui: &AppWindow, dir: &Path, attachment: &Path) {
     };
     assert!(read("karteikarte.pdf").starts_with(b"%PDF-"));
     assert_eq!(
-        sha256(&read("anhaenge/01-Zungenbefund.png")),
+        sha256(&read("anhaenge/02-Zungenbefund.png")),
         sha256(&std::fs::read(attachment).unwrap())
     );
     let json: serde_json::Value = serde_json::from_slice(&read("patient.json")).unwrap();

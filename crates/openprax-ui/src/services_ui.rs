@@ -5,9 +5,10 @@ use std::rc::Rc;
 use jiff::civil::Date;
 use openprax_app::{AppError, PerformedData, PerformedService, Service, Session, today};
 use openprax_domain::billing::VatKind;
+use openprax_domain::consent::ConsentKind;
 use openprax_domain::patient::search_key;
 use openprax_domain::search::parse_german_date;
-use openprax_domain::{Cents, Permission};
+use openprax_domain::{Cents, PatientId, Permission};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::patients_ui;
@@ -117,7 +118,9 @@ pub(crate) fn rank(query: &str, number: &str, title: &str) -> Option<u8> {
 pub fn wire(ui: &AppWindow) {
     let v = ui.global::<Svc>();
     let w = ui.as_weak();
-    v.on_start(move || start(&w.unwrap()));
+    v.on_start(move || start(&w.unwrap(), false));
+    let w = ui.as_weak();
+    v.on_start_plan(move || start(&w.unwrap(), true));
     let w = ui.as_weak();
     v.on_search(move |q| search(&w.unwrap(), &q));
     let w = ui.as_weak();
@@ -196,6 +199,9 @@ pub fn on_unlocked(ui: &AppWindow, s: &Session) {
     let role = s.user().role;
     v.set_allowed(role.allows(Permission::RecordServices));
     v.set_can_bill(role.allows(Permission::Billing));
+    v.set_can_plan(
+        role.allows(Permission::RecordServices) && role.allows(Permission::WriteClinical),
+    );
 }
 
 /// Closes the panel without saving.
@@ -209,6 +215,8 @@ pub fn close(ui: &AppWindow) {
     let v = ui.global::<Svc>();
     v.set_open(false);
     v.set_editing(false);
+    v.set_planning(false);
+    v.set_handed_out(true);
     v.set_query("".into());
     v.set_hits(ModelRc::default());
     v.set_items(ModelRc::default());
@@ -227,6 +235,7 @@ pub fn clear(ui: &AppWindow) {
     let v = ui.global::<Svc>();
     v.set_allowed(false);
     v.set_can_bill(false);
+    v.set_can_plan(false);
     v.set_show_all(false);
     v.set_rows(ModelRc::default());
     v.set_rows_info("".into());
@@ -303,9 +312,11 @@ fn row(p: &PerformedService) -> ServiceRow {
     }
 }
 
-fn start(ui: &AppWindow) {
+/// Opens the panel, to record services or to plan them for a cost
+/// information.
+fn start(ui: &AppWindow, planning: bool) {
     let v = ui.global::<Svc>();
-    if v.get_open() && !v.get_editing() {
+    if v.get_open() && !v.get_editing() && v.get_planning() == planning {
         return;
     }
     let Some(patient) = patients_ui::current_patient() else {
@@ -322,12 +333,13 @@ fn start(ui: &AppWindow) {
             .map(|p| p.data.day)
             .filter(|d| *d < today())
             .max();
-        Ok::<_, AppError>((state.prices.is_empty(), last.len(), day))
+        let informed = s.has_consent(patient, ConsentKind::Kosteninformation)?;
+        Ok::<_, AppError>((state.prices.is_empty(), last.len(), day, informed))
     });
     v.set_day(german(today()).into());
     with_app(|app| v.set_items(app.services.model.clone().into()));
     match result {
-        Some(Ok((no_prices, count, day))) => {
+        Some(Ok((no_prices, count, day, informed))) => {
             if let Some(day) = day {
                 let services = if count == 1 { "Leistung" } else { "Leistungen" };
                 v.set_last_visit(format!("Wie am {} ({count} {services})", german(day)).into());
@@ -337,11 +349,18 @@ fn start(ui: &AppWindow) {
                     "Ihre Preisliste ist noch leer. Sie finden sie unter „Rechnungen“, „Preisliste“."
                         .into(),
                 );
+            } else if !informed && !planning && v.get_can_plan() {
+                v.set_info(
+                    "Noch ist keine Kosteninformation vermerkt. Sie gehört vor die Behandlung, wenn \
+                     nicht sicher ist, dass eine Versicherung alles zahlt (§ 630c Abs. 3 BGB)."
+                        .into(),
+                );
             }
         }
         Some(Err(e)) => v.set_error(e.to_string().into()),
         None => return,
     }
+    v.set_planning(planning);
     v.set_open(true);
 }
 
@@ -501,11 +520,37 @@ fn select(ui: &AppWindow, i: i32) {
     v.set_open(true);
 }
 
+/// Puts the cost information into the record and shows it.
+fn save_plan(ui: &AppWindow, patient: PatientId) {
+    let v = ui.global::<Svc>();
+    let handed_out = v.get_handed_out();
+    let result = with_session(|s, state| {
+        let items = state
+            .items
+            .iter()
+            .map(|i| i.data(today()))
+            .collect::<Result<Vec<_>, _>>()?;
+        s.create_cost_information(patient, &items, handed_out)
+            .map_err(|e| e.to_string())
+    });
+    match result {
+        Some(Ok(file)) => {
+            close(ui);
+            patients_ui::show_new_attachment(ui, file);
+        }
+        Some(Err(e)) => v.set_error(SharedString::from(e)),
+        None => {}
+    }
+}
+
 fn save(ui: &AppWindow, withdrawn: bool) {
     let v = ui.global::<Svc>();
     let Some(patient) = patients_ui::current_patient() else {
         return;
     };
+    if v.get_planning() {
+        return save_plan(ui, patient);
+    }
     let Some(day) = parse_german_date(v.get_day().trim()) else {
         v.set_error("Bitte den Behandlungstag als TT.MM.JJJJ angeben.".into());
         return;

@@ -83,6 +83,23 @@ pub(crate) fn keep_focus(ui: &AppWindow) {
     }
 }
 
+pub(crate) const PRINT_NOTE: &str =
+    "Das PDF wird im Standardprogramm geöffnet. Beim Sperren wird die Datei wieder gelöscht.";
+
+/// Shows a PDF in the system's viewer, to print it from there. The copy is
+/// readable only for the user of this computer.
+pub(crate) fn print_pdf(pdf: &[u8]) -> Result<(), String> {
+    let file = tempfile::Builder::new()
+        .prefix("openprax-")
+        .suffix(".pdf")
+        .tempfile()
+        .and_then(|file| std::fs::write(file.path(), pdf).map(|()| file))
+        .map_err(|e| e.to_string())?;
+    let path = file.path().to_owned();
+    with_app(|app| app.printed = Some(file));
+    open_with_system(&path)
+}
+
 /// Opens a file with the system's default program (PDF viewer for printing).
 pub(crate) fn open_with_system(path: &std::path::Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
@@ -238,6 +255,9 @@ pub(crate) struct App {
     /// The printable recovery sheet: a private temp file, deleted on drop
     /// (after confirmation, on lock and on exit).
     recovery_pdf: Option<tempfile::NamedTempFile>,
+    /// The document last given to the PDF viewer, deleted with the next one,
+    /// on lock and on exit.
+    printed: Option<tempfile::NamedTempFile>,
     /// Lock as soon as the running background task returns the session.
     lock_requested: bool,
     /// Last user input, monotonic and wall-clock. The wall clock also advances
@@ -334,6 +354,7 @@ fn start(
             jobs: jobs::JobState::default(),
             pending_recovery: None,
             recovery_pdf: None,
+            printed: None,
             lock_requested: false,
             last_input: Instant::now(),
             last_input_wall: SystemTime::now(),
@@ -743,6 +764,7 @@ fn lock(ui: &AppWindow) {
                 let _ = s.lock();
                 app.pending_recovery = None;
                 app.recovery_pdf = None;
+                app.printed = None;
                 true
             }
             Phase::Busy => {

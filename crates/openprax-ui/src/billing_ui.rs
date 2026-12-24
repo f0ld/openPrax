@@ -76,8 +76,6 @@ pub struct BillingState {
     shown_reminder: Option<u8>,
     page_gen: u64,
     timer: slint::Timer,
-    /// Opened for printing: a temp file, deleted on lock and on exit.
-    printed: Option<tempfile::NamedTempFile>,
 }
 
 pub fn with_session<R>(f: impl FnOnce(&mut Session, &mut BillingState) -> R) -> Option<R> {
@@ -187,6 +185,7 @@ pub fn wire(ui: &AppWindow) {
     on!(on_list_search, list_search);
     on!(on_list_take, list_take, i);
     on!(on_import_list, import_list);
+    on!(on_print_prices, print_prices);
 
     on!(on_save_settings, save_settings);
     on!(on_save_first_number, save_first_number);
@@ -1540,23 +1539,22 @@ fn print(ui: &AppWindow) {
     let Some(pdf) = with_app(|app| app.billing.page_pdf.clone()) else {
         return;
     };
-    let result = tempfile::Builder::new()
-        .prefix("openprax-")
-        .suffix(".pdf")
-        .tempfile()
-        .and_then(|file| std::fs::write(file.path(), pdf.as_slice()).map(|()| file))
-        .map_err(|e| e.to_string())
-        .and_then(|file| {
-            let path = file.path().to_owned();
-            with_app(|app| app.billing.printed = Some(file));
-            crate::open_with_system(&path)
-        });
+    let result = crate::print_pdf(&pdf);
     match result {
-        Ok(()) => message(
-            ui,
-            "Das PDF wird im Standardprogramm geöffnet. Beim Sperren wird die Datei wieder gelöscht.",
-            false,
-        ),
+        Ok(()) => message(ui, crate::PRINT_NOTE, false),
+        Err(e) => message(ui, e, true),
+    }
+}
+
+fn print_prices(ui: &AppWindow) {
+    let Some(pdf) = with_session(|s, _| s.price_list_pdf()) else {
+        return;
+    };
+    let result = pdf
+        .map_err(|e| e.to_string())
+        .and_then(|pdf| crate::print_pdf(&pdf));
+    match result {
+        Ok(()) => message(ui, crate::PRINT_NOTE, false),
         Err(e) => message(ui, e, true),
     }
 }

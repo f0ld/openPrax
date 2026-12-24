@@ -222,6 +222,7 @@ export global Billing {
     in-out property <string> import-path;
     in-out property <string> import-status;
     callback import-list();
+    callback print-prices();
 
     // Settings
     in-out property <string> address;
@@ -607,8 +608,10 @@ component PriceList inherits ScrollView {
             spacing: 12px;
             cross-axis-alignment: center;
             Button { text: "Neue Leistung"; primary: true; clicked => { Billing.price-start(-1); } }
+            if Billing.prices.length > 0: Button { text: "Preisliste drucken"; clicked => { Billing.print-prices(); } }
             CheckBox { text: "Auch nicht mehr angebotene zeigen"; checked <=> Billing.price-inactive; toggled => { Billing.refresh(); } }
         }
+        if !Billing.price-open && Billing.prices.length > 0: Hint { text: "Ein Preisverzeichnis Ihrer wesentlichen Leistungen gehört in die Praxisräume (§ 12 PAngV)."; }
         if Billing.prices.length == 0: Hint { text: "Noch leer. Übernehmen Sie unten Leistungen aus einem Verzeichnis oder legen Sie eigene an."; }
         for p[i] in Billing.prices: row := Pressable {
             height: price-text.preferred-height;

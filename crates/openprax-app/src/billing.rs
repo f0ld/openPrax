@@ -253,7 +253,7 @@ pub enum FeeList {
     Own,
 }
 
-fn recipient_lines(text: &str) -> Vec<String> {
+pub(crate) fn recipient_lines(text: &str) -> Vec<String> {
     text.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty())
@@ -261,7 +261,7 @@ fn recipient_lines(text: &str) -> Vec<String> {
         .collect()
 }
 
-fn address_of(d: &MasterData) -> String {
+pub(crate) fn address_of(d: &MasterData) -> String {
     let mut lines = vec![
         format!("{} {}", d.given_names, d.surname),
         d.street.clone(),
@@ -273,7 +273,17 @@ fn address_of(d: &MasterData) -> String {
     recipient_lines(&lines.join("\n")).join("\n")
 }
 
-fn is_minor(birth: Date, day: Date) -> bool {
+/// "Anna Müller, geboren am 12.03.1980"
+pub(crate) fn patient_line(d: &MasterData) -> String {
+    format!(
+        "{} {}, geboren am {}",
+        d.given_names,
+        d.surname,
+        german(d.birth_date)
+    )
+}
+
+pub(crate) fn is_minor(birth: Date, day: Date) -> bool {
     birth
         .checked_add(18.years())
         .is_ok_and(|grown_up| grown_up > day)
@@ -414,7 +424,7 @@ impl Session {
         Ok(self.store.set_first_invoice_number(me, first)?)
     }
 
-    fn letterhead(&self, s: &BillingSettings) -> Result<LetterHead, AppError> {
+    pub(crate) fn letterhead(&self, s: &BillingSettings) -> Result<LetterHead, AppError> {
         let p = self.store.practice()?;
         let d = self.store.practice_details()?;
         Ok(LetterHead {
@@ -777,12 +787,7 @@ impl Session {
             date: german(issued_on),
             period: period(&lines),
             recipient: recipient.clone(),
-            patient: format!(
-                "{} {}, geboren am {}",
-                data.given_names,
-                data.surname,
-                german(data.birth_date)
-            ),
+            patient: patient_line(&data),
             diagnoses: draft.diagnoses.clone(),
             intro: draft.intro.trim().to_owned(),
             lines: invoice_rows(&lines),

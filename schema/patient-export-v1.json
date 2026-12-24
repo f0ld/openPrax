@@ -309,6 +309,7 @@
           "kind": {
             "enum": [
               "privacy_notice",
+              "cost_information",
               "email",
               "reminder",
               "data_sharing",

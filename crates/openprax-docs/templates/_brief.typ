@@ -16,7 +16,7 @@
   paper: "a4",
   margin: (left: 2.5cm, right: 2cm, top: 2cm, bottom: 3.2cm),
   background: context {
-    if counter(page).get().first() == 1 {
+    if counter(page).get().first() == 1 and "recipient" in d {
       // Fold marks and the mark for the hole punch.
       for y in (105mm, 210mm) { place(top + left, dx: 4mm, dy: y, line(length: 4mm, stroke: 0.3pt + grey)) }
       place(top + left, dx: 4mm, dy: 148.5mm, line(length: 6mm, stroke: 0.3pt + grey))
@@ -48,23 +48,25 @@
   },
 )
 
+#let letterhead = box(width: 100%, height: 23mm, clip: true)[
+  #grid(
+    columns: (1fr, auto), column-gutter: 1em,
+    [
+      #text(size: 15pt, weight: "bold", p.name)
+      #if p.owner != "" and p.owner != p.name [\ #p.owner]
+      #if p.profession != "" [\ #text(size: 9.5pt, p.profession)]
+    ],
+    align(right, text(size: 9pt)[
+      #p.address.split(",").map(s => s.trim()).join(linebreak())
+      #if p.phone != "" [\ Telefon #p.phone]
+      #if p.email != "" [\ #p.email]
+    ]),
+  )
+]
+
 // Everything above the text: letterhead, address window, facts on the right.
 #let head(facts) = {
-  place(top + left, box(width: 100%, height: 23mm, clip: true)[
-    #grid(
-      columns: (1fr, auto), column-gutter: 1em,
-      [
-        #text(size: 15pt, weight: "bold", p.name)
-        #if p.owner != "" and p.owner != p.name [\ #p.owner]
-        #if p.profession != "" [\ #text(size: 9.5pt, p.profession)]
-      ],
-      align(right, text(size: 9pt)[
-        #p.address.split(",").map(s => s.trim()).join(linebreak())
-        #if p.phone != "" [\ Telefon #p.phone]
-        #if p.email != "" [\ #p.email]
-      ]),
-    )
-  ])
+  place(top + left, letterhead)
   // The window: 85 x 45 mm, 45 mm below the edge, text 5 mm inside.
   place(top + left, dy: 25mm, box(width: 80mm, height: 45mm, clip: true)[
     #set par(leading: 0.5em)
