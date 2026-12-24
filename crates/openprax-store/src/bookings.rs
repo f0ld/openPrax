@@ -291,7 +291,10 @@ fn link_receipts(
     booking: &str,
     receipts: &[String],
 ) -> Result<(), StoreError> {
-    for receipt in receipts {
+    for (i, receipt) in receipts.iter().enumerate() {
+        if receipts[..i].contains(receipt) {
+            continue;
+        }
         let r = known_receipt(tx, receipt)?;
         if matches!(r.state, ReceiptState::Discarded { .. }) {
             return Err(invalid(format!(

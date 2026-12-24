@@ -938,7 +938,9 @@ fn receipts_follow_their_bookings() {
     fx.store.discard_receipt(fx.user, &id, "doppelt").unwrap();
     refused(fx.book_with(&data, ids, &[]), "aussortiert");
     fx.store.restore_receipt(fx.user, &id).unwrap();
-    let b = fx.book_with(&data, ids, &[]).unwrap();
+    // Named twice by mistake, it still belongs to the booking once.
+    let b = fx.book_with(&data, &[id.clone(), id.clone()], &[]).unwrap();
+    assert_eq!(b.receipts.len(), 1);
     let state = |fx: &Fx| fx.store.receipt(&id).unwrap().unwrap().state;
     assert_eq!(state(&fx), ReceiptState::Booked);
     assert_eq!(fx.store.receipts(ReceiptFilter::Open).unwrap(), []);
