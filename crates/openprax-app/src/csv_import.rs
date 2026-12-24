@@ -105,6 +105,9 @@ impl Target {
 pub struct CsvTable {
     pub headers: Vec<String>,
     pub rows: Vec<Vec<String>>,
+    /// Where each row stands in the file, for messages. Empty rows are left
+    /// out of `rows`, but people count them.
+    pub lines: Vec<usize>,
     /// "UTF-8" or "Windows-1252", for the user to check.
     pub encoding: &'static str,
     pub delimiter: char,
@@ -166,17 +169,19 @@ pub fn read_table(bytes: &[u8]) -> Result<CsvTable, String> {
     if headers.iter().all(String::is_empty) {
         return Err("Die Datei ist leer oder hat keine Kopfzeile.".into());
     }
-    let mut rows = Vec::new();
+    let (mut rows, mut lines) = (Vec::new(), Vec::new());
     for (i, record) in reader.records().enumerate() {
         let record = record.map_err(|e| format!("Zeile {}: {e}", i + 2))?;
         let row: Vec<String> = record.iter().map(|v| v.trim().to_owned()).collect();
         if row.iter().any(|v| !v.is_empty()) {
             rows.push(row);
+            lines.push(i + 2);
         }
     }
     Ok(CsvTable {
         headers,
         rows,
+        lines,
         encoding,
         delimiter,
     })
@@ -264,9 +269,9 @@ pub fn map_rows(table: &CsvTable, mapping: &[Target], today: Date) -> Vec<Mapped
     table
         .rows
         .iter()
-        .enumerate()
-        .map(|(i, row)| MappedRow {
-            line: i + 2,
+        .zip(&table.lines)
+        .map(|(row, line)| MappedRow {
+            line: *line,
             data: map_row(row, mapping, today),
         })
         .collect()

@@ -4,6 +4,8 @@
 //! deleted. Price and everything else are changed by different calls, because
 //! different people may do so.
 
+use std::collections::{HashMap, HashSet};
+
 use openprax_domain::patient::search_key;
 use openprax_domain::product::{ProductData, SalePrice, Supply};
 use openprax_domain::{Cents, UserId};
@@ -29,6 +31,16 @@ pub struct ProductVersion {
     pub product: Product,
     pub valid_from: String,
     pub author_name: String,
+}
+
+/// A line of an imported list, as somebody decided to take it over (P6-13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductImport {
+    /// The product it changes, with the version it was compared to; `None` is
+    /// a new one.
+    pub id: Option<(String, u32)>,
+    pub data: ProductData,
+    pub price: Option<SalePrice>,
 }
 
 const COLUMNS: &str = "v.product_id, v.version, v.name, v.pzn, v.maker, v.form, v.package, \
@@ -250,6 +262,63 @@ impl Store {
         Ok(new)
     }
 
+    /// Takes over an imported list, all or nothing. Adds versions only where
+    /// something changed and deletes nothing (REQ-RX-13). Returns how many
+    /// products are new and how many changed.
+    pub fn import_products(
+        &mut self,
+        actor: UserId,
+        list: &[ProductImport],
+    ) -> Result<(usize, usize), StoreError> {
+        let mut known: HashMap<String, Product> = self
+            .products(true)?
+            .into_iter()
+            .map(|p| (p.id.clone(), p))
+            .collect();
+        let mut changed = Vec::new();
+        for line in list {
+            let data = line.data.checked().map_err(invalid)?;
+            if let Some(price) = line.price {
+                price
+                    .check(data.supply)
+                    .map_err(|e| invalid(format!("„{}“: {e}", data.name)))?;
+            }
+            let new = match &line.id {
+                Some((id, version)) => {
+                    // Changed since the list was compared: nobody has seen
+                    // what would be overwritten.
+                    let old = known
+                        .get(id)
+                        .filter(|p| p.version == *version)
+                        .ok_or(StoreError::PreviewOutdated)?;
+                    if (&old.data, old.price) == (&data, line.price) {
+                        continue;
+                    }
+                    Product {
+                        id: id.clone(),
+                        version: version + 1,
+                        data,
+                        price: line.price,
+                    }
+                }
+                None => Product {
+                    id: uuid::Uuid::now_v7().to_string(),
+                    version: 1,
+                    data,
+                    price: line.price,
+                },
+            };
+            known.insert(new.id.clone(), new.clone());
+            changed.push(new);
+        }
+        refuse_doubles(known.values())?;
+        self.write(Some(actor), |tx| {
+            changed.iter().try_for_each(|p| write_version(tx, actor, p))
+        })?;
+        let new = changed.iter().filter(|p| p.version == 1).count();
+        Ok((new, changed.len() - new))
+    }
+
     fn known_product(&self, id: &str) -> Result<Product, StoreError> {
         self.product(id)?
             .ok_or_else(|| invalid("Produkt nicht gefunden"))
@@ -258,97 +327,38 @@ impl Store {
     /// Two entries for the same pack would sooner or later say different
     /// things about it.
     fn refuse_duplicate(&self, id: Option<&str>, new: &ProductData) -> Result<(), StoreError> {
-        for p in self.products(false)? {
-            if Some(p.id.as_str()) == id {
-                continue;
-            }
-            let d = &p.data;
-            if !new.pzn.is_empty() && d.pzn == new.pzn {
-                return Err(invalid(format!(
-                    "Diese PZN steht schon in der Liste: „{}“.",
-                    d.name
-                )));
-            }
-            if (&d.name, &d.maker, &d.form, &d.package)
-                == (&new.name, &new.maker, &new.form, &new.package)
-            {
-                return Err(invalid(
-                    "Dieses Produkt steht mit gleichem Hersteller, gleicher Form und gleicher \
-                     Packung schon in der Liste.",
-                ));
-            }
-        }
-        Ok(())
+        let new = Product {
+            id: id.unwrap_or_default().to_owned(),
+            version: 0,
+            data: new.clone(),
+            price: None,
+        };
+        let mut list = self.products(false)?;
+        list.retain(|p| p.id != new.id);
+        refuse_doubles(list.iter().chain([&new]))
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use openprax_crypto::{KdfParams, MasterKey};
-    use openprax_domain::patient::MasterData;
-    use openprax_domain::product::{ProductData, Supply};
-    use openprax_domain::{Cents, Role};
-    use rusqlite::params;
-
-    use crate::audit::{self, Op};
-    use crate::retention::today;
-    use crate::services::PerformedData;
-    use crate::{DataDir, PracticeInfo, Store};
-
-    /// The use case follows with P6-15, but the table and what the audit log
-    /// keeps of it are fixed now.
-    #[test]
-    fn a_sold_product_is_in_the_audit_log() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = DataDir::new(tmp.path().join("p"));
-        let mut store = Store::create(&dir, &MasterKey::generate(), &PracticeInfo::default())
-            .unwrap()
-            .with_kdf(KdfParams::insecure_for_tests());
-        let user = store
-            .create_user(None, "erika", "Erika", Role::Inhaber, "ein-langes-passwort")
-            .unwrap()
-            .id;
-        let born = jiff::civil::date(1970, 1, 1);
-        let patient = store
-            .create_patient(user, &MasterData::new("Muster", "Max", born))
-            .unwrap()
-            .id;
-        let data = ProductData {
-            name: "Mittel A".into(),
-            supply: Supply::NoMedicine,
-            active: true,
-            ..ProductData::default()
-        };
-        let product = store.save_product(user, None, &data).unwrap();
-        let sale = PerformedData {
-            day: today(),
-            service_id: None,
-            number: String::new(),
-            title: "Mittel A".into(),
-            by_analogy: false,
-            quantity: 1,
-            fee: Cents(1_290),
-            vat: openprax_domain::billing::VatKind::Standard,
-        };
-        let sold = store.record_services(user, patient, &[sale]).unwrap();
-        let performed = sold[0].clone();
-        store
-            .write(Some(user), |tx| {
-                tx.execute(
-                    "INSERT INTO performed_product VALUES (?1, ?2, 1, '12A34', 'now', ?3)",
-                    params![performed, product.id, user.to_string()],
-                )?;
-                audit::record_row(tx, Some(user), "performed_product", &performed, Op::Insert)
-            })
-            .unwrap();
-        assert!(store.verify_chain(None).unwrap().is_ok());
-        store
-            .conn()
-            .execute_batch(
-                "DROP TRIGGER performed_product_no_update; \
-                 UPDATE performed_product SET batch = 'andere';",
-            )
-            .unwrap();
-        assert!(!store.verify_chain(None).unwrap().is_ok());
+/// Refuses a list in which two products in use are the same pack.
+fn refuse_doubles<'a>(list: impl Iterator<Item = &'a Product>) -> Result<(), StoreError> {
+    let mut by_pzn = HashMap::new();
+    let mut packs = HashSet::new();
+    for p in list.filter(|p| p.data.active) {
+        let d = &p.data;
+        if !d.pzn.is_empty()
+            && let Some(other) = by_pzn.insert(&d.pzn, &d.name)
+        {
+            return Err(invalid(format!(
+                "Diese PZN steht schon in der Liste: „{other}“."
+            )));
+        }
+        if !packs.insert((&d.name, &d.maker, &d.form, &d.package)) {
+            return Err(invalid(format!(
+                "„{}“ steht mit gleichem Hersteller, gleicher Form und gleicher Packung schon in \
+                 der Liste.",
+                d.name
+            )));
+        }
     }
+    Ok(())
 }

@@ -643,7 +643,9 @@ impl Session {
         patient: PatientId,
         day: Date,
     ) -> Result<Vec<PerformedData>, AppError> {
-        let recorded = self.performed_services(patient)?;
+        // A sale has a batch, which nobody can repeat without looking.
+        let mut recorded = self.performed_services(patient)?;
+        recorded.retain(|p| p.sold_batch.is_none());
         let Some(visit) = recorded
             .iter()
             .map(|p| p.data.day)

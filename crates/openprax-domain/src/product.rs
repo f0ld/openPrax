@@ -207,8 +207,12 @@ pub fn pzn_is_plausible(pzn: &str) -> bool {
 
 /// One line without control characters and doubled spaces.
 pub(crate) fn line(s: &str, max: usize, what: &str) -> Result<String, String> {
+    // Line breaks count as white space and separate words.
+    let s: String = s
+        .chars()
+        .filter(|c| c.is_whitespace() || !c.is_control())
+        .collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let s: String = s.chars().filter(|c| !c.is_control()).collect();
     limit(s, max, what)
 }
 
@@ -286,6 +290,17 @@ mod tests {
             assert_eq!(Supply::from_code(s.code()), Some(s));
         }
         assert_eq!(Supply::from_code("free "), None);
+    }
+
+    /// Found by the fuzzer: white space left behind by what stood between it
+    /// was a name.
+    #[test]
+    fn a_name_of_control_characters_is_no_name() {
+        let p = ProductData {
+            name: "\u{1}\u{b}\u{1} \u{1}".into(),
+            ..drops()
+        };
+        assert!(p.checked().is_err());
     }
 
     #[test]

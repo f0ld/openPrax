@@ -17,6 +17,7 @@ on:
       - crates/openprax-app/src/access_db.rs
       - crates/openprax-app/src/camt.rs
       - crates/openprax-app/src/fee_csv.rs
+      - crates/openprax-app/src/product_csv.rs
       - crates/openprax-app/src/rtf.rs
       - crates/openprax-catalogs/src/icd.rs
       - fuzz/**
