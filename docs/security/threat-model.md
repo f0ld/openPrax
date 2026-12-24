@@ -1,9 +1,9 @@
 # Threat model v3 (draft)
 
-STRIDE analysis of the single-workstation setup (Phases 1–4). First version
+STRIDE analysis of the single-workstation setup (Phases 1–4 and 6). First version
 P0-08; reviewed for the Phase 3 changes (installers, update search, importers,
-background jobs) on 2026-12-23 (P3-25) and for billing and bank data on
-2026-12-24 (P4-20). Review each phase.
+background jobs) on 2026-12-23 (P3-25), for billing and bank data (P4-20) and
+for prescriptions and products (P6-19) on 2026-12-24. Review each phase.
 
 ## Assets
 
@@ -49,7 +49,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T8 | R | User denies having opened a record | Access log, append-only and audited: opening a card, history, attachments (open/export), searches; viewer for the Inhaber, whose viewing is logged too | Done |
 | T9 | D | Deleted or corrupted key slot file | Recovery key; backups include `keyslots.json`; verified backups and restore tests | Done |
 | T10 | D | Two instances writing at once | Exclusive lock file | Done |
-| T11 | I | Patient data in logs or crash reports | No PII in `tracing` fields; logs stay in the 0700 data dir; a test runs setup, treatment, billing, a bank statement and the exports at TRACE and checks for names, logins, passwords, diagnoses, bank accounts, recovery key | Done |
+| T11 | I | Patient data in logs or crash reports | No PII in `tracing` fields; logs stay in the 0700 data dir; a test runs setup, treatment, prescriptions, sales, billing, a bank statement and the exports at TRACE and checks for names, logins, passwords, diagnoses, products, batches, bank accounts, recovery key | Done |
 | T12 | I | Data leaving by email or network | No network calls except the opt-in search for new versions, which sends nothing about the practice (one place in the code: `updates_ui.rs`); encrypted PDFs only after confirmation (REQ-SEC-1/2) | By design; email in Phase 4 |
 | T13 | I | Key material in swap or core dumps | Keys are zeroized on drop; background jobs hold a second copy, which locking cancels (ADR-008); no mlock yet | Open |
 | T14 | T | A dependency or build tool is replaced by a harmful one | `Cargo.lock`, `cargo deny`, `cargo audit`, pinned toolchain; build actions pinned to commits; downloaded build tools checked by hash; updates wait seven days (Renovate); a second build on a fresh machine must be identical (Linux); bill of materials per release (ADR-009) | Done in the workflow; Renovate not installed yet; Windows and macOS builds are not compared |
@@ -87,23 +87,23 @@ Trust boundary 3: the machine (backups and exports leave it).
 
 ### Prescriptions and products (P6-01)
 
-Reviewed again with P6-19. Items marked *planned* belong to later tickets.
+Reviewed with the finished pages on 2026-12-24 (P6-19).
 
 | # | STRIDE | Threat | Mitigation | Status |
 | --- | --- | --- | --- | --- |
 | T50 | T/R | Someone forges or alters a printed sheet | Items are numbered, on every page the space below the last one is struck through and patient, day and page number are repeated; no scanned signature; the stored PDF and its hash in the audit chain show what was issued | Done; paper can be forged. Without prescription-only medicines there is little to gain |
-| T51 | T | A product has the wrong or no supply status | Default *unbekannt* with a hint on every sheet; never derived; status visible on the item; an import cannot lower „verschreibungspflichtig“ silently (*planned*, P6-13) | Done; a wrong status is the practice's mistake, the pharmacy checks too |
-| T52 | T | A manipulated list or CSV changes intake texts | Versions with author; every change is audited; old and new text are shown and ticked in an import (*planned*, P6-13) | Someone with the Inhaber's login can do it, and it shows |
+| T51 | T | A product has the wrong or no supply status | Default *unbekannt* with a hint on every sheet; never derived; status visible on the item; an import asks before it changes a status, and „Alle ankreuzen“ leaves out what was prescription-only before | Done; a wrong status is the practice's mistake, the pharmacy checks too |
+| T52 | T | A manipulated list or CSV changes intake texts | Versions with author; every change is audited; an import shows old and new text and changes nothing without a tick, compares again before it writes and names what it left out | Someone with the Inhaber's login can do it, and it shows |
 | T53 | T | A product changes between preview and issue | Compared inside the transaction; the user sees the new preview first | Done |
-| T54 | I | A sheet goes to the wrong patient | Name and birth date on every page and in the preview; draft bound to the patient; a trigger refuses an entry or an earlier sheet of someone else | Done; two open cards can still be mixed up |
+| T54 | I | A sheet goes to the wrong patient | Name and birth date on every page and in the preview; draft bound to the patient; a trigger refuses an entry or an earlier sheet of someone else. Opening another card, leaving the page and locking forget the sheet, its preview and what could be printed, also a preview that is still being drawn (`e2e_rx.rs`). Hits whose name begins with the typed words come first, as Enter takes the first one | Done; whether the right card is open is up to the user |
 | T55 | T | An earlier sheet is repeated without thinking | Nothing is issued without its preview; changed products are named; what was switched off is left out | Done; whether the text still fits is the practitioner's decision, openPrax does not judge (REQ-RX-5) |
 | T56 | I | Health data in temporary files for printing | Handled like invoices (T21) | Done; the print queue of the system is outside openPrax |
 | T57 | I | The role Abrechnung infers illnesses from sold products | It sees what is on invoices, not the sheets | Accepted; needed for the invoice |
-| T58 | I | The batch list shows many patients at once | Needs `ReadClinical`, written to the access log, no automatic letters | *planned*, P6-14 |
-| T59 | T/D | A CSV as an attack (size, control characters, formulas) | Limits, cleaning, guard against formulas, fuzz target | *planned*, P6-13 |
+| T58 | I | The batch list shows many patients at once | Needs `ReadClinical`; the access log notes the search with the number of people, not the batch and not the names; blocked records are only counted; the list is dropped on leaving and on lock; no automatic letters | Done |
+| T59 | T/D | A CSV as an attack (size, control characters, formulas) | At most 5,000 lines and the limits of the list of fees; control characters are removed; names that begin like a formula are escaped on export; fuzz target `products` | Done |
 | T60 | R/T | The sale of products turns into a cash register | No cash anywhere; no field „bar bezahlt“; the database repeats it (REQ-KASSE-1) | Done by design |
 | T61 | – | Slow drift into a medical device | A test for REQ-RX-5, ADR-013, the table of what is allowed in the specification of phase 6 | Done; feature requests get a no |
-| T62 | I | Names of patients in the product list survive a deletion | The help of the field says so; products are outside the record on purpose | Up to the practice; free text cannot be checked |
+| T62 | I | Names of patients in the product list survive a deletion | The help of the field and the Verfahrensdokumentation say so; products are outside the record on purpose. For the same reason an unsaved product form may wait in memory over a lock, for the same account only | Up to the practice; free text cannot be checked |
 
 ## Open points
 
