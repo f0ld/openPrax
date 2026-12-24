@@ -1148,7 +1148,11 @@ impl Session {
                 .count(),
         };
         drop(by_id);
-        write_new(dest, &data)?;
+        if dest.exists() {
+            return Err(invalid(format!("{} existiert bereits", dest.display())));
+        }
+        // Logged before the file exists: better an entry too many than a copy
+        // without one.
         let me = self.me();
         let action = format!(
             "ledger_export: {} {}–{}",
@@ -1157,6 +1161,7 @@ impl Session {
             german(to)
         );
         self.store.log_access(me, None, &action)?;
+        write_new(dest, &data)?;
         if let LedgerExport::Datev(s) = what {
             let json = serde_json::to_string(s).expect("numbers only");
             self.store.set_details(me, &[(DATEV_KEY, &json)])?;
@@ -1195,6 +1200,38 @@ mod tests {
 
     fn sum(s: &Shares) -> i64 {
         s.kinds.iter().map(|(_, c)| c.0).sum::<i64>() + s.excess.0
+    }
+
+    /// Threat model T20: there is no unencrypted copy without an entry in the
+    /// log, so the entry comes first, even if the file then cannot be written.
+    #[test]
+    fn exports_are_logged_before_the_file_exists() {
+        let (tmp, _dir, mut s, patient) = setup();
+        old_invoice(&mut s, patient, 5, 5200);
+        let id = s.add_attachment(patient, "Befund.txt", b"x").unwrap().id;
+        let logged = |s: &mut Session, action: &str| {
+            let log = s.access_log(None, None, 100).unwrap();
+            log.iter().filter(|r| r.action.starts_with(action)).count()
+        };
+        let list = LedgerExport::Invoices { names: false };
+        let from = today().checked_sub(10.days()).unwrap();
+
+        let missing = tmp.path().join("gibt-es-nicht/datei");
+        assert!(s.export_ledger(from, today(), &list, &missing).is_err());
+        assert_eq!(logged(&mut s, "ledger_export"), 1);
+        assert!(s.export_attachment(&id, &missing).is_err());
+        assert_eq!(logged(&mut s, "attachment_export"), 1);
+
+        // Nothing happens to a file that is there already.
+        let there = tmp.path().join("da.csv");
+        std::fs::write(&there, "alt").unwrap();
+        assert!(s.export_ledger(from, today(), &list, &there).is_err());
+        assert!(s.export_attachment(&id, &there).is_err());
+        assert!(s.export_patient(patient, &there).is_err());
+        assert_eq!(std::fs::read(&there).unwrap(), b"alt");
+        assert_eq!(logged(&mut s, "ledger_export"), 1);
+        assert_eq!(logged(&mut s, "attachment_export"), 1);
+        assert_eq!(logged(&mut s, "export_art15"), 0);
     }
 
     #[test]

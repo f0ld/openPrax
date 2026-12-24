@@ -571,7 +571,7 @@ Started on 23 Dec 2026, before the Phase 3 gate: the parts of Phase 3 still open
 
 **Gate**
 
-- [ ] **P4-20** Threat model review for billing and bank data.
+- [x] **P4-20** Threat model review for billing and bank data.
 - [ ] **P4-21** Performance budgets with 100,000 invoices on the reference dataset.
 - [ ] **P4-22** Review by a tax adviser (L-15 to L-17, exports, Verfahrensdokumentation).
 - [ ] **P4-23** Usability test of the billing workflows.

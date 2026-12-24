@@ -56,6 +56,19 @@ impl Store {
             .collect()
     }
 
+    /// When and by whom a value was last changed; `None` if never set.
+    pub fn detail_changed(&self, key: &str) -> Result<Option<(String, String)>, StoreError> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT d.updated_at, u.display_name FROM practice_detail d \
+                 JOIN user u ON u.id = d.author_id WHERE d.key = ?1",
+                [key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
+    }
+
     /// Saves the values that changed, each with an audit event.
     pub fn set_details(
         &mut self,

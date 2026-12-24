@@ -558,7 +558,8 @@ impl Session {
     }
 
     /// Writes an attachment *decrypted* to `dest` (the UI confirms first:
-    /// the copy leaves openPrax's protection, REQ-SEC-1). Access-logged.
+    /// the copy leaves openPrax's protection, REQ-SEC-1). Access-logged, and
+    /// before the file exists: better an entry too many than a copy without one.
     pub fn export_attachment(&mut self, id: &str, dest: &Path) -> Result<(), AppError> {
         self.require(Permission::ExportRecords)?;
         let (a, data) = self.store.attachment_data(id)?;
@@ -569,15 +570,13 @@ impl Session {
                 dest.display()
             ))));
         }
-        std::fs::write(dest, &data)
-            .map_err(|e| AppError::Store(StoreError::Invalid(e.to_string())))?;
         let me = self.me();
         self.store.log_access(
             me,
             Some(&a.patient_id.to_string()),
             &format!("attachment_export: {}", a.id),
         )?;
-        Ok(())
+        crate::billing::write_new(dest, &data)
     }
 
     // --- Consents (P2-15) ---
@@ -861,18 +860,20 @@ impl Session {
         // Write next to the target, then rename: no half-written exports.
         let part = dest.with_extension("zip.part");
         let file = std::fs::File::create(&part).map_err(io)?;
+        // Logged before it gets its name: no copy without an entry.
+        let me = self.me();
         let written =
             crate::export::write_zip(std::io::BufWriter::new(file), &export, &pdf, &files)
                 .map_err(|e| io(std::io::Error::other(e)))
+                .and_then(|()| {
+                    let id = patient.to_string();
+                    Ok(self.store.log_access(me, Some(&id), "export_art15")?)
+                })
                 .and_then(|()| std::fs::rename(&part, dest).map_err(io));
         if written.is_err() {
             let _ = std::fs::remove_file(&part);
         }
-        written?;
-        let me = self.me();
-        self.store
-            .log_access(me, Some(&patient.to_string()), "export_art15")?;
-        Ok(())
+        written
     }
 
     // --- CSV import (P2-23) ---

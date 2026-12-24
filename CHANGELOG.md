@@ -46,6 +46,8 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - Datenauskunft (Art. 15 DSGVO): enthält jetzt auch Leistungen, Rechnungen,
   Zahlungen, Mahnungen, unfertige Entwürfe und die Zeitpunkte der Zugriffe
   (ohne Namen). Neuer Aufbau: `schema/patient-export-v2.json`.
+- Rechnungen und Mahnungen: Weicht die Bankverbindung von der letzten Rechnung
+  ab, zeigt openPrax beide IBAN und wer sie wann geändert hat.
 - Akte löschen: openPrax weist auf enthaltene Rechnungen hin und darauf, dass
   die Steuer für diese Jahre abgeschlossen sein muss.
 - Karteikarte als PDF: auf Wunsch mit Leistungen und Rechnungen.

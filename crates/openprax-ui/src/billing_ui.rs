@@ -221,6 +221,7 @@ pub fn clear(ui: &AppWindow) {
         Billing::set_intro,
         Billing::set_closing,
         Billing::set_hints,
+        Billing::set_iban_warning,
         Billing::set_total,
         Billing::set_draft_info,
         Billing::set_error,
@@ -901,6 +902,7 @@ pub fn write_for(ui: &AppWindow, patient: PatientId) {
         );
     }
     b.set_hints(hints.join("\n").into());
+    b.set_iban_warning(p.iban_warning.into());
     b.set_draft_info(
         if p.resumed {
             "Fortsetzung eines gespeicherten Entwurfs."
@@ -1329,6 +1331,7 @@ fn start(ui: &AppWindow, action: &str) {
                 b.set_remind_title(format!("{} erstellen", reminder_name(p.level)).into());
                 b.set_remind_due(german(p.due_on).into());
                 b.set_remind_has_fee(p.level > 1);
+                b.set_iban_warning(p.iban_warning.into());
                 b.set_remind_fee(p.fee.plain().into());
                 b.set_remind_interest(false);
                 b.set_remind_interest_text(

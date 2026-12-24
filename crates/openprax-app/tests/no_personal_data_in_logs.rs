@@ -7,9 +7,14 @@
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
-use openprax_app::{DataDir, PracticeInfo, Session, SetupRequest, setup_practice};
+use openprax_app::{
+    BillingSettings, DataDir, LedgerExport, PerformedData, PracticeInfo, Session, SetupRequest,
+    setup_practice, today,
+};
 use openprax_crypto::KdfParams;
-use openprax_domain::Role;
+use openprax_domain::billing::VatKind;
+use openprax_domain::patient::MasterData;
+use openprax_domain::{Cents, Role};
 use tempfile::TempDir;
 
 #[derive(Clone, Default)]
@@ -26,6 +31,58 @@ impl Write for Capture {
     }
 }
 
+/// A patient from the first entry to the export, with an invoice and a bank
+/// statement; also what goes wrong on the way.
+fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
+    s.set_billing_settings(&BillingSettings {
+        iban: "DE89370400440532013000".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    let mut data = MasterData::new("Patientin", "Paula", jiff::civil::date(1980, 3, 12));
+    data.street = "Rosenweg 12".into();
+    let patient = s.create_patient(&data).unwrap().id;
+    s.add_quick_entry(patient, "A: Migräne seit Montag")
+        .unwrap();
+    s.add_attachment(patient, "Kernspin.txt", b"Befund")
+        .unwrap();
+    s.fulltext_search("migräne", 10).unwrap();
+    s.record_services(
+        patient,
+        &[PerformedData {
+            day: today(),
+            service_id: None,
+            number: "21.1".into(),
+            title: "Eigenblut".into(),
+            by_analogy: false,
+            quantity: 1,
+            fee: Cents(5_200),
+            vat: VatKind::Healing,
+        }],
+    )
+    .unwrap();
+    let draft = s.invoice_proposal(patient).unwrap().draft;
+    let invoice = s.issue_invoice(patient, &draft).unwrap();
+    s.invoice_document(&invoice.id).unwrap();
+    assert!(s.reminder_proposal(&invoice.id).is_err(), "not due yet");
+
+    let xml = include_str!("fixtures/camt/camt053-v02.xml");
+    let statement = dir.join("auszug.xml");
+    std::fs::write(&statement, xml).unwrap();
+    s.read_bank_statement(&statement).unwrap();
+    std::fs::write(&statement, &xml[..xml.len() / 2]).unwrap();
+    assert!(s.read_bank_statement(&statement).is_err(), "damaged");
+
+    let everything = LedgerExport::Audit {
+        names: true,
+        services: true,
+    };
+    s.export_ledger(today(), today(), &everything, &dir.join("pruefung.zip"))
+        .unwrap();
+    s.export_patient(patient, &dir.join("auskunft.zip"))
+        .unwrap();
+}
+
 #[test]
 fn no_personal_data_in_logs() {
     const SECRETS: &[&str] = &[
@@ -37,6 +94,21 @@ fn no_personal_data_in_logs() {
         "geheimes-passwort-1",
         "anderes-passwort-2",
         "Laborbefund",
+        "Patientin",
+        "Paula",
+        "Rosenweg",
+        "Migräne",
+        "Kernspin",
+        "Eigenblut",
+        // Bank accounts and who paid, from the statement
+        "DE89370400440532013000",
+        "DE89 3704",
+        "DE02120300000000202051",
+        "06123/45678",
+        "Gartenweg",
+        "Mueller",
+        "Weiss & Sohn",
+        "Hausverwaltung",
     ];
     let capture = Capture::default();
     let writer = capture.clone();
@@ -55,6 +127,8 @@ fn no_personal_data_in_logs() {
             practice: PracticeInfo {
                 name: "Naturheilpraxis Sonnenblume".into(),
                 owner: "Erika Mustermann".into(),
+                address: "Gartenweg 5\n79098 Freiburg".into(),
+                tax_number: "06123/45678".into(),
                 ..Default::default()
             },
             owner_login: "erika".into(),
@@ -70,6 +144,7 @@ fn no_personal_data_in_logs() {
             "anderes-passwort-2",
         )
         .unwrap();
+        treat_and_bill(&mut s, tmp.path());
         let report = s.backup(&tmp.path().join("usb")).unwrap();
         s.test_restore(&report.path).unwrap();
         let _ = s.lock();

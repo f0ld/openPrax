@@ -213,7 +213,7 @@ export component PrintPanel inherits VerticalLayout {
         Button { text: "Datenauskunft (Art. 15) …"; clicked => { Records.pdf-prepare(true); } }
     }
     if Records.pdf-open && Records.pdf-zip: Hint {
-        text: "Eine ZIP-Datei mit Karteikarte (PDF), allen gespeicherten Daten einschließlich früherer Fassungen (JSON), allen Anhängen, Rechnungen und Mahnungen. Zeitpunkte der Zugriffe sind ohne Namen enthalten.";
+        text: "Eine ZIP-Datei mit Karteikarte (PDF), allen gespeicherten Daten einschließlich früherer Fassungen (JSON), allen Anhängen, Rechnungen und Mahnungen. Zeitpunkte der Zugriffe sind ohne Namen enthalten. Bitte vor der Weitergabe prüfen, ob darin andere Personen genannt sind.";
         font-size: 0.85rem;
     }
     // Short: a switch does not wrap, a longer text would widen the column.

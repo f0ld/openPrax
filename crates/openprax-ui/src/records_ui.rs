@@ -2,12 +2,12 @@
 //! with the yearly review, blocked records and the deletion log (P2-18, P2-19).
 
 use openprax_app::{
-    AppError, BlockedItem, DeletionLogEntry, RetentionInfo, ReviewItem, Session, today,
+    AppError, BlockedItem, DeletionLogEntry, InvoiceFilter, RetentionInfo, ReviewItem, Session,
+    today,
 };
 use openprax_domain::retention::RetentionState;
 use openprax_domain::search::parse_german_date;
 use openprax_domain::{PatientId, Permission};
-use openprax_store::invoices::InvoiceFilter;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::{AppWindow, Phase, Records, ReviewRow, patients_ui, with_app};

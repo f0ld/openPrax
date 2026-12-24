@@ -113,6 +113,7 @@ export global Billing {
     in-out property <string> intro;
     in-out property <string> closing;
     in-out property <string> hints;
+    in-out property <string> iban-warning; // for the invoice or reminder in preparation
     in-out property <string> total;
     in-out property <string> draft-info;
     in-out property <string> error;
@@ -808,6 +809,7 @@ export component InvoiceEditPage inherits HorizontalLayout {
                 Heading { text: "Rechnung schreiben"; }
                 Text { text: Billing.patient; font-weight: 600; wrap: word-wrap; }
                 if Billing.draft-info != "": Hint { text: Billing.draft-info; }
+                if Billing.iban-warning != "": ErrorText { text: Billing.iban-warning; }
                 if Billing.hints != "": Hint { text: Billing.hints; }
                 Text { text: "Empfänger"; }
                 TextEdit {
@@ -956,6 +958,7 @@ component RemindForm inherits GroupBox {
     title: Billing.remind-title;
     VerticalLayout {
         spacing: 8px;
+        if Billing.iban-warning != "": ErrorText { text: Billing.iban-warning; }
         Field { label: "Neues Zahlungsziel"; text <=> Billing.remind-due; }
         if Billing.remind-has-fee: Field { label: "Mahnkosten (€), nur Papier und Porto"; text <=> Billing.remind-fee; }
         if Billing.remind-interest-text != "": CheckBox { text: Billing.remind-interest-text; checked <=> Billing.remind-interest; }

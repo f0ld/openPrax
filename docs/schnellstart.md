@@ -103,7 +103,7 @@ Danach:
 | Rechnung schreiben | Karteikarte „Rechnung schreiben“ oder „Rechnungen“ → „Nicht abgerechnet“. Rechts steht die Vorschau; erst „Jetzt ausstellen“ vergibt die Nummer |
 | Fehler auf einer Rechnung | Rechnung öffnen, „Stornieren“. openPrax legt gleich einen neuen Entwurf an |
 | Zahlung eintragen | „Rechnungen“ → „Offen“, Rechnung öffnen, „Zahlung erfassen“ |
-| Zahlungen vom Kontoauszug | Im Online-Banking die Umsätze im Format „CAMT“ (XML oder ZIP) herunterladen, dann „Rechnungen“ → „Kontoauszug“. Vorschläge ansehen, „Zahlungen buchen“, danach die heruntergeladene Datei löschen |
+| Zahlungen vom Kontoauszug | Im Online-Banking die Umsätze im Format „CAMT“ (XML oder ZIP) herunterladen, dann „Rechnungen“ → „Kontoauszug“. Vorschläge ansehen, „Zahlungen buchen“. Die heruntergeladene Datei gehört zu den Buchungsbelegen: geschützt aufbewahren, nicht im Download-Ordner lassen |
 | Bar bezahlt | Ins eigene Kassenbuch eintragen und die Rechnung als „Erledigt“ markieren. openPrax ist keine Kasse |
 | Daten für die Steuerberatung | „Rechnungen“ → „Für die Steuer“: Liste, Buchungsstapel für DATEV oder Daten für die Betriebsprüfung wählen, Zeitraum einstellen, „Speichern“. Die Datei ist nicht verschlüsselt: nur auf sicherem Weg weitergeben und danach löschen |
 | Erinnern und mahnen | Überfällige Rechnung öffnen, „Zahlungserinnerung oder Mahnung“ |

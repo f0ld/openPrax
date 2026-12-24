@@ -209,6 +209,8 @@ pub struct InvoiceProposal {
     pub diagnoses: Vec<String>,
     /// What to look at before issuing.
     pub hints: Vec<String>,
+    /// The bank account is not the one of the last invoice; or empty.
+    pub iban_warning: String,
 }
 
 /// An invoice as it will look, marked as a draft and without a number.
@@ -242,6 +244,8 @@ pub struct ReminderProposal {
     pub fee: Cents,
     /// Default interest so far, if it can be claimed and the rate is known.
     pub interest: Option<Cents>,
+    /// The bank account is not the one on the invoice; or empty.
+    pub iban_warning: String,
 }
 
 /// Which list to look up fees in.
@@ -681,13 +685,54 @@ impl Session {
                     .into(),
             );
         }
+        let iban_warning = match self.store.last_invoice()? {
+            Some((id, number)) => self.iban_warning(&settings, &id, number)?,
+            None => String::new(),
+        };
         Ok(InvoiceProposal {
             draft,
             resumed,
             services,
             diagnoses,
             hints,
+            iban_warning,
         })
+    }
+
+    /// Whoever changes the bank account unnoticed gets the money of every
+    /// invoice from then on (threat model T30). So the first document with
+    /// another account than before says so, with the name and the time.
+    fn iban_warning(
+        &self,
+        settings: &BillingSettings,
+        invoice: &str,
+        number: InvoiceNumber,
+    ) -> Result<String, AppError> {
+        let old: InvoiceDoc = serde_json::from_str(&self.store.invoice_content(invoice)?)
+            .map_err(|e| invalid(format!("Rechnung {number}: {e}")))?;
+        let old = old.practice.iban;
+        if old.is_empty() || old == settings.iban {
+            return Ok(String::new());
+        }
+        let changed = self
+            .store
+            .detail_changed("iban")?
+            .map(|(at, name)| {
+                format!(
+                    ", geändert am {} von {name}",
+                    crate::export::local(&at, "%d.%m.%Y um %H:%M Uhr")
+                )
+            })
+            .unwrap_or_default();
+        let new = if settings.iban.is_empty() {
+            "keine"
+        } else {
+            &settings.iban
+        };
+        Ok(format!(
+            "Achtung, andere Bankverbindung als auf Rechnung {number}: jetzt {new}, vorher \
+             {old}{changed}. Bitte prüfen, ob das stimmt."
+        ))
     }
 
     pub fn save_invoice_draft(
@@ -1125,6 +1170,7 @@ impl Session {
                 settings.reminder_fee
             },
             interest: default_interest(since, day, owed),
+            iban_warning: self.iban_warning(&settings, &i.id, i.number)?,
         })
     }
 
@@ -1417,6 +1463,36 @@ pub(crate) mod tests {
             assert!(s.set_billing_settings(&wrong).is_err(), "{wrong:?}");
         }
         assert_eq!(s.billing_settings().unwrap(), again, "nothing half saved");
+    }
+
+    /// Threat model T30: a bank account changed behind the practice's back
+    /// shows on the next document, not when the money is missing.
+    #[test]
+    fn another_bank_account_is_pointed_out_once() {
+        let (_tmp, _dir, mut s, patient) = setup();
+        let warning = |s: &Session| s.invoice_proposal(patient).unwrap().iban_warning;
+        assert_eq!(warning(&s), "", "nothing to compare with");
+        let old = old_invoice(&mut s, patient, 60, 5200);
+        assert_eq!(warning(&s), "", "still the same");
+
+        let mut settings = s.billing_settings().unwrap();
+        settings.iban = "GB82 WEST 1234 5698 7654 32".into();
+        s.set_billing_settings(&settings).unwrap();
+        let text = warning(&s);
+        assert!(text.contains("jetzt GB82 WEST"), "{text}");
+        assert!(text.contains("vorher DE89 3704"), "{text}");
+        assert!(text.contains("von Erika"), "{text}");
+        assert_eq!(s.reminder_proposal(&old).unwrap().iban_warning, text);
+
+        // After the first invoice with the new account it is the usual one.
+        s.record_services(patient, &[service("Beratung", 2_600, VatKind::Healing)])
+            .unwrap();
+        let new = issue(&mut s, patient);
+        assert_eq!(warning(&s), "");
+        // A cancellation repeats the old account and changes nothing.
+        s.cancel_invoice(&old, false).unwrap();
+        assert_eq!(warning(&s), "");
+        assert!(doc(&s, &new.id).practice.iban.starts_with("GB82"));
     }
 
     /// REQ-INV-1, REQ-INV-2: everything the law and insurers ask for.

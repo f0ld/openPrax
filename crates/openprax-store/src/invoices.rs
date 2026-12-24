@@ -729,6 +729,26 @@ impl Store {
             })?)
     }
 
+    /// The newest invoice that is not a cancellation: its ID and number.
+    pub fn last_invoice(&self) -> Result<Option<(String, InvoiceNumber)>, StoreError> {
+        Ok(self
+            .conn()
+            .prepare_cached(
+                "SELECT id, year, no FROM invoice WHERE kind = 'invoice' \
+                 ORDER BY year DESC, no DESC LIMIT 1",
+            )?
+            .query_row([], |r| {
+                Ok((
+                    r.get(0)?,
+                    InvoiceNumber {
+                        year: r.get(1)?,
+                        no: r.get(2)?,
+                    },
+                ))
+            })
+            .optional()?)
+    }
+
     /// Invoices and cancellations, newest number first.
     pub fn invoices(&self, filter: &InvoiceFilter) -> Result<Vec<Invoice>, StoreError> {
         // Open: neither cancelled nor closed and not fully paid, or money has

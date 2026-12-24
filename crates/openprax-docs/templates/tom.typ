@@ -31,7 +31,8 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
   [Der Notfallschlüssel liegt getrennt vom Rechner an einem sicheren Ort: #gap("", width: 5.5cm)],
   [Mitarbeitende sind schriftlich zur Verschwiegenheit verpflichtet, am: #gap("", width: 4cm)],
   [Konten ausgeschiedener Personen werden am letzten Arbeitstag deaktiviert.],
-  [Unverschlüsselte Ausdrucke und Exporte (PDF, ZIP, CSV) sowie heruntergeladene Kontoauszüge werden danach gelöscht oder vernichtet.],
+  [Unverschlüsselte Ausdrucke und Exporte (PDF, ZIP, CSV) werden danach gelöscht oder vernichtet.],
+  [Heruntergeladene Kontoauszüge sind aufzubewahren (§ 147 AO) und liegen an einem geschützten Ort, nicht im Download-Ordner.],
   [Daten für die Steuerberatung gehen auf einem sicheren Weg dorthin, und zwar: #gap("", width: 5.5cm)],
   [Betreuung der Rechner durch: #gap(d.it_support, width: 7cm). Ein Vertrag nach Art. 28 DSGVO liegt vor, sofern Zugriff auf Patientendaten möglich ist.],
 ))
@@ -105,6 +106,8 @@ ist im Einzelfall zu prüfen und festzuhalten.
 
 #rows([Aufsichtsbehörde], gap(d.authority), [Zuständig in der Praxis], gap(""))
 
+// Together, so that the signature is never alone on a page.
+#block(breakable: false)[
 Diese Maßnahmen werden mindestens einmal im Jahr überprüft (Art. 32 Abs. 1 lit. d DSGVO):
 
 #table(
@@ -113,3 +116,4 @@ Diese Maßnahmen werden mindestens einmal im Jahr überprüft (Art. 32 Abs. 1 li
   ..range(3).map(_ => ([#v(0.9em)], [], [])).flatten(),
 )
 #signature
+]

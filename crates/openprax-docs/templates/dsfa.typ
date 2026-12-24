@@ -76,7 +76,7 @@ Bewerten Sie das verbleibende Risiko mit *gering*, *mittel* oder *hoch*.
   [Ausdrucke oder Exporte geraten in falsche Hände], [Warnung vor dem Export, Protokoll, Dateinamen ohne Patientennamen], [Übergabe nur an Berechtigte; Dateien danach löschen], [],
   [Daten für Steuerberatung oder Finanzverwaltung verraten Gesundheitsdaten], [Keine Diagnosen in den Ausgaben; Bezeichnungen der Leistungen nur auf Wunsch; Buchungsstapel für DATEV ohne Namen; Warnung und Protokoll], [Sicheren Weg für die Übergabe vereinbaren; Diagnosen auf Rechnungs-PDF bei Bedarf schwärzen], [],
   [Zahlung wird falsch zugeordnet, jemand wird zu Unrecht gemahnt], [Zuordnungen sind Vorschläge und werden erst nach Bestätigung gebucht; Zahlungen lassen sich übertragen; jede Mahnung wird einzeln ausgelöst], [Unsichere Vorschläge prüfen; vor dem Mahnen den Kontoauszug einlesen], [],
-  [Kontoauszüge enthalten Daten Unbeteiligter], [Die Datei wird nur gelesen, nicht gespeichert; Eingänge ohne passende Rechnung sind ausgeblendet], [Heruntergeladene Datei nach dem Einlesen löschen oder sicher ablegen], [],
+  [Kontoauszüge enthalten Daten Unbeteiligter], [Die Datei wird nur gelesen, nicht gespeichert; Eingänge ohne passende Rechnung sind ausgeblendet], [Heruntergeladene Datei geschützt aufbewahren, nicht im Download-Ordner lassen], [],
   [Daten werden zu lange gespeichert], [Fristen je Akte, jährliche Erinnerung, Löschung mit Protokoll], [Jährliche Prüfung durchführen; alte Datenträger vernichten], [],
   [Fehler im Programm], [Offener Quelltext, automatische Tests; Vorabversionen sind nicht für echte Patientendaten bestimmt], [Aktualisierungen einspielen; Sicherungen testen], [],
 )

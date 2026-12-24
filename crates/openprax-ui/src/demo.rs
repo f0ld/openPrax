@@ -797,8 +797,15 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     snapshot(&ui, &dir, "89-karteikarte-pdf");
                     ui.window().set_size(slint::PhysicalSize::new(1100, 720));
                     ui.global::<Records>().invoke_pdf_save();
+                    crate::billing_ui::with_session(|s, _| {
+                        let mut settings = s.billing_settings().unwrap();
+                        settings.iban = "GB82 WEST 1234 5698 7654 32".into();
+                        s.set_billing_settings(&settings).unwrap();
+                    });
+                    ui.global::<Svc>().invoke_write_invoice();
                 }
-                152 => {
+                153 => {
+                    snapshot(&ui, &dir, "90-andere-bankverbindung");
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")
