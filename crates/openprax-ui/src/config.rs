@@ -1,6 +1,8 @@
 //! Per-machine settings. Contains no patient data: paths and display
 //! preferences only. Stored as JSON in the OS config directory, or at
-//! `OPENPRAX_CONFIG` if set (used by tests and portable installs).
+//! `OPENPRAX_CONFIG` if set (used by tests and portable installs). Then the
+//! practice and its backups lie beside that file unless it says otherwise, so
+//! that a test never ends up in the folders of a real practice.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -64,21 +66,47 @@ impl Default for Config {
 
 impl Config {
     pub fn path() -> PathBuf {
-        if let Some(p) = std::env::var_os("OPENPRAX_CONFIG") {
-            return PathBuf::from(p);
-        }
+        std::env::var_os("OPENPRAX_CONFIG").map_or_else(Self::usual_path, PathBuf::from)
+    }
+
+    fn usual_path() -> PathBuf {
         directories::ProjectDirs::from("org", "openprax", "openPrax").map_or_else(
             || PathBuf::from("openprax.json"),
             |d| d.config_dir().join("config.json"),
         )
     }
 
-    /// Loads the config; a missing file gives the defaults.
+    /// The defaults for a config file at `path`.
+    fn defaults(path: &Path) -> Self {
+        let mut c = Self::default();
+        if path != Self::usual_path() {
+            let folder = path.parent().unwrap_or(Path::new(""));
+            c.data_dir = folder.join("praxis");
+            c.backup_dir = folder.join("sicherungen");
+        }
+        c
+    }
+
+    /// Loads the config; what is missing, or the whole file, gets the defaults.
     pub fn load(path: &Path) -> Result<Self> {
+        let defaults = Self::defaults(path);
         match fs::read(path) {
-            Ok(data) => serde_json::from_slice(&data)
-                .with_context(|| format!("{} ist ungültig", path.display())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Ok(data) => {
+                let mut given: serde_json::Map<String, serde_json::Value> =
+                    serde_json::from_slice(&data)
+                        .with_context(|| format!("{} ist ungültig", path.display()))?;
+                for (key, folder) in [
+                    ("data_dir", &defaults.data_dir),
+                    ("backup_dir", &defaults.backup_dir),
+                ] {
+                    if !given.contains_key(key) {
+                        given.insert(key.into(), serde_json::to_value(folder)?);
+                    }
+                }
+                serde_json::from_value(given.into())
+                    .with_context(|| format!("{} ist ungültig", path.display()))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(defaults),
             Err(e) => Err(e).with_context(|| format!("{} nicht lesbar", path.display())),
         }
     }
@@ -112,11 +140,28 @@ mod tests {
         let tmp = tempfile::TempDir::new().unwrap();
         let path = tmp.path().join("sub/config.json");
         let mut c = Config::load(&path).unwrap();
-        assert_eq!(c, Config::default());
+        assert_eq!(c.idle_minutes, Config::default().idle_minutes);
         c.dark = true;
         c.font_scale = 1.5;
         c.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap(), c);
+    }
+
+    /// A config of its own never leads to the folders of the real practice.
+    #[test]
+    fn another_config_file_has_folders_of_its_own() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("c.json");
+        let c = Config::load(&path).unwrap();
+        assert_eq!(c.data_dir, tmp.path().join("praxis"));
+        assert_eq!(c.backup_dir, tmp.path().join("sicherungen"));
+        // Also if the file names only one of them.
+        fs::write(&path, br#"{"data_dir": "/anderswo"}"#).unwrap();
+        let c = Config::load(&path).unwrap();
+        assert_eq!(c.data_dir, Path::new("/anderswo"));
+        assert_eq!(c.backup_dir, tmp.path().join("sicherungen"));
+        let usual = Config::defaults(&Config::usual_path());
+        assert_eq!(usual, Config::default());
     }
 
     #[test]
