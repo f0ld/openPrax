@@ -299,7 +299,9 @@ fn foreign_and_damaged_backups_are_unreadable_not_mismatched() {
     fs::copy(elsewhere.path, &foreign).unwrap();
     let damaged = target.join("openprax-20250105T120000Z.opbak");
     let bytes = fs::read(own).unwrap();
-    fs::write(&damaged, &bytes[..bytes.len() / 8]).unwrap();
+    // Within the first 64 KiB that are encrypted together: they hold the
+    // manifest, and a longer rest would still show the chain head.
+    fs::write(&damaged, &bytes[..32 * 1024]).unwrap();
     let report = fx.store.check_anchors(&target).unwrap();
     assert_eq!(report.unreadable, vec![foreign, damaged]);
     assert_eq!((report.matching, report.is_ok()), (1, true));

@@ -183,6 +183,7 @@ fn remove_content(
     actor: UserId,
     id: PatientId,
 ) -> Result<(usize, usize, Vec<String>), StoreError> {
+    crate::appointments::purge_of_patient(tx, actor, id)?;
     tx.execute("DELETE FROM draft WHERE patient_id = ?1", [id.to_string()])?;
     let consents = ids(tx, "SELECT id FROM consent WHERE patient_id = ?1", id)?;
     purge_rows(
@@ -287,7 +288,8 @@ fn remove_content(
 
 impl Store {
     /// Deletes a record whose retention ended before `today` (state
-    /// *Löschbar*). Refuses every other record (REQ-DOC-3).
+    /// *Löschbar*). Refuses every other record (REQ-DOC-3), and one with
+    /// appointments that are still ahead or kept for a claim.
     pub fn purge_patient(
         &mut self,
         actor: UserId,
@@ -306,6 +308,9 @@ impl Store {
             return Err(StoreError::Invalid(
                 "Die Akte kann erst nach Ablauf der Aufbewahrungsfrist gelöscht werden.".into(),
             ));
+        }
+        if let Some(why) = crate::appointments::keeps_record(self.conn(), id, today)? {
+            return Err(StoreError::Invalid(why.into()));
         }
         let retain_until = info.retain_until.expect("Löschbar has a deadline");
         let attachments_dir = self.data_dir().attachments();

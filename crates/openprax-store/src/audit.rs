@@ -206,6 +206,55 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         Mutability::Mutable,
         "SELECT json_array(key, value, updated_at, author_id) FROM practice_detail WHERE key = ?1",
     ),
+    // --- Calendar (P5-04) ---
+    (
+        "calendar_resource",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, kind, user_id, name, colour, position, active, updated_at, author_id) \
+         FROM calendar_resource WHERE id = ?1",
+    ),
+    (
+        "appointment_type",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, title, duration_min, colour, active, updated_at, author_id, \
+         json((SELECT json_group_array(json_array(position, service_id, quantity)) \
+          FROM (SELECT * FROM appointment_type_service s WHERE s.type_id = t.id ORDER BY position)))) \
+         FROM appointment_type t WHERE id = ?1",
+    ),
+    (
+        "work_schedule",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, resource_id, valid_from, created_at, author_id, \
+         json((SELECT json_group_array(json_array(weekday, start_min, end_min)) \
+          FROM (SELECT * FROM work_slot s WHERE s.schedule_id = w.id ORDER BY weekday, start_min)))) \
+         FROM work_schedule w WHERE id = ?1",
+    ),
+    (
+        "absence",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, resource_id, from_day, to_day, start_min, end_min, updated_at, author_id) \
+         FROM absence WHERE id = ?1",
+    ),
+    (
+        "appointment_contact",
+        "id",
+        Mutability::Mutable,
+        "SELECT json_array(id, name, phone, updated_at, author_id) \
+         FROM appointment_contact WHERE id = ?1",
+    ),
+    (
+        "appointment_version",
+        "appointment_id || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(appointment_id, version, series_id, patient_id, contact_id, person_id, \
+         room_id, day, start_min, duration_min, type_id, title, note, status, notice_at, hold, \
+         valid_from, author_id) FROM appointment_version \
+         WHERE appointment_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    ),
     (
         "service",
         "id",
@@ -467,6 +516,9 @@ pub fn record_purge(
 pub(crate) const BACKUP: &str = "backup";
 pub(crate) const RESTORE_TEST: &str = "restore_test";
 pub(crate) const START_CHECK: &str = "start_check";
+/// The daily deletion of old appointments, with its day as the row. What it
+/// deletes has events of its own, and those do count as a change.
+pub(crate) const CALENDAR_CLEAN_UP: &str = "calendar_clean_up";
 /// The practice was restored from a backup. Changes no data either, but the
 /// practice goes on from here, so [`changed_since`] counts it.
 pub(crate) const RESTORED: &str = "restored";
@@ -481,8 +533,8 @@ pub(crate) fn changed_since(conn: &Connection, hash: Hash) -> Result<Option<bool
         .optional()?;
     let Some(seq) = seq else { return Ok(None) };
     Ok(Some(conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM audit_event WHERE seq > ?1 AND NOT (op = 'system' AND tbl IN (?2, ?3, ?4)))",
-        rusqlite::params![seq, BACKUP, RESTORE_TEST, START_CHECK],
+        "SELECT EXISTS (SELECT 1 FROM audit_event WHERE seq > ?1 AND NOT (op = 'system' AND tbl IN (?2, ?3, ?4, ?5)))",
+        rusqlite::params![seq, BACKUP, RESTORE_TEST, START_CHECK, CALENDAR_CLEAN_UP],
         |r| r.get(0),
     )?))
 }

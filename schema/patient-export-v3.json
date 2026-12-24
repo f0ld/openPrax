@@ -999,6 +999,133 @@
         }
       }
     },
+    "appointments": {
+      "type": "array",
+      "description": "Appointments that are not deleted yet, by day. Absent if there are none.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "versions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "series": {
+            "type": "string",
+            "description": "Common to appointments that were booked together."
+          },
+          "versions": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Every state of the appointment, oldest first; the last one counts.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "valid_from",
+                "author",
+                "day",
+                "start",
+                "minutes",
+                "practitioner",
+                "room",
+                "title",
+                "note",
+                "state",
+                "cancelled_at",
+                "kept_for_claim"
+              ],
+              "properties": {
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "valid_from": {
+                  "type": "string",
+                  "description": "RFC 3339 timestamp, UTC (e.g. 2026-11-06T10:14:03.123Z)."
+                },
+                "author": {
+                  "type": "string"
+                },
+                "day": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "start": {
+                  "type": "string",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "description": "Time on the clock of the practice."
+                },
+                "minutes": {
+                  "type": "integer",
+                  "minimum": 5
+                },
+                "practitioner": {
+                  "type": "string"
+                },
+                "room": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Kind of appointment."
+                },
+                "note": {
+                  "type": "string"
+                },
+                "state": {
+                  "enum": [
+                    "planned",
+                    "arrived",
+                    "done",
+                    "missed",
+                    "cancelled_patient",
+                    "cancelled_practice",
+                    "withdrawn"
+                  ],
+                  "description": "\"withdrawn\": booked by mistake."
+                },
+                "cancelled_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When the patient cancelled, as the practice noted it. RFC 3339 timestamp, UTC."
+                },
+                "kept_for_claim": {
+                  "type": "boolean",
+                  "description": "Kept longer because of a claim of the practice."
+                },
+                "contact": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "phone"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "Name and phone number noted before there was a record."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "drafts": {
       "type": "array",
       "description": "Unfinished work that is not part of the record yet. Absent if there is none.",

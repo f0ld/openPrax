@@ -120,7 +120,7 @@ Source for the rules so far is only the overview in [Wikipedia](https://de.wikip
 | --- | --- | --- | --- |
 | `calendar_resource` | Practitioners (with or without a user) and rooms | In place; switched off, not deleted | Yes |
 | `appointment_type`, `appointment_type_service` | „Erstgespräch 90 min“, colour, proposed services | In place | Yes, services within the type's snapshot |
-| `work_schedule`, `work_slot` | Opening hours of the practice, working hours per resource | New set from a day on; old sets are deleted when no visible day needs them | Yes, slots within the snapshot |
+| `work_schedule`, `work_slot` | Opening hours of the practice, working hours per resource | Never; a new set from a day on, or in place of the one with the same day. Old sets are deleted when no day that is kept needs them | Yes, slots within the snapshot |
 | `absence` | Closed or absent from – to | In place; deleted after the deletion period | Yes |
 | `appointment_contact` | Name and phone of someone without a record | In place; deleted with the last appointment | Yes |
 | `appointment_version` | Everything about an appointment | **Never; a new version** | Yes |
@@ -128,139 +128,18 @@ Source for the rules so far is only the overview in [Wikipedia](https://de.wikip
 
 The path of the calendar file belongs to the computer, not to the database.
 
-### 4.3 SQL sketch
+### 4.3 Schema
 
-Loaded into SQLite and tried with 20,640 appointments (30,992 versions): all rules below refuse what they should, one week with the newest versions is read by index in under 1 ms (in memory, without encryption).
-
-```sql
--- Schema v15 (P5-04): calendar. Times are wall-clock times of the practice:
--- a day and minutes since midnight, never UTC (ADR-012).
-CREATE TABLE calendar_resource (
-    id         TEXT PRIMARY KEY,
-    kind       TEXT NOT NULL CHECK (kind IN ('person', 'room')),
-    user_id    TEXT UNIQUE REFERENCES user (id),
-    name       TEXT NOT NULL CHECK (name <> ''),
-    colour     INTEGER NOT NULL CHECK (colour BETWEEN 0 AND 7),
-    position   INTEGER NOT NULL,
-    active     INTEGER NOT NULL CHECK (active IN (0, 1)),
-    updated_at TEXT NOT NULL,
-    author_id  TEXT NOT NULL REFERENCES user (id),
-    CHECK (kind = 'person' OR user_id IS NULL)
-) STRICT;
-
-CREATE TABLE appointment_type (
-    id           TEXT PRIMARY KEY,
-    title        TEXT NOT NULL CHECK (title <> ''),
-    duration_min INTEGER NOT NULL CHECK (duration_min BETWEEN 5 AND 1440),
-    colour       INTEGER NOT NULL CHECK (colour BETWEEN 0 AND 7),
-    active       INTEGER NOT NULL CHECK (active IN (0, 1)),
-    updated_at   TEXT NOT NULL,
-    author_id    TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-
--- Services proposed when such an appointment is done; part of its snapshot.
-CREATE TABLE appointment_type_service (
-    type_id    TEXT NOT NULL REFERENCES appointment_type (id),
-    position   INTEGER NOT NULL CHECK (position > 0),
-    service_id TEXT NOT NULL REFERENCES service (id),
-    quantity   INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 999),
-    PRIMARY KEY (type_id, position)
-) STRICT;
-
--- One set of hours per resource and start day; NULL = the practice itself.
-CREATE TABLE work_schedule (
-    id          TEXT PRIMARY KEY,
-    resource_id TEXT REFERENCES calendar_resource (id),
-    valid_from  TEXT NOT NULL,
-    created_at  TEXT NOT NULL,
-    author_id   TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-CREATE TABLE work_slot (
-    schedule_id TEXT NOT NULL REFERENCES work_schedule (id),
-    weekday     INTEGER NOT NULL CHECK (weekday BETWEEN 1 AND 7), -- 1 = Monday
-    start_min   INTEGER NOT NULL CHECK (start_min BETWEEN 0 AND 1439),
-    end_min     INTEGER NOT NULL CHECK (end_min > start_min AND end_min <= 1440),
-    PRIMARY KEY (schedule_id, weekday, start_min)
-) STRICT;
-
--- NULL = the whole practice is closed. No reason: it could be an illness.
-CREATE TABLE absence (
-    id          TEXT PRIMARY KEY,
-    resource_id TEXT REFERENCES calendar_resource (id),
-    from_day    TEXT NOT NULL,
-    to_day      TEXT NOT NULL CHECK (to_day >= from_day),
-    start_min   INTEGER CHECK (start_min BETWEEN 0 AND 1439),
-    end_min     INTEGER CHECK (end_min > start_min AND end_min <= 1440),
-    updated_at  TEXT NOT NULL,
-    author_id   TEXT NOT NULL REFERENCES user (id),
-    CHECK ((start_min IS NULL) = (end_min IS NULL))
-) STRICT;
-
--- Someone with an appointment but without a record.
-CREATE TABLE appointment_contact (
-    id         TEXT PRIMARY KEY,
-    name       TEXT NOT NULL CHECK (name <> ''),
-    phone      TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    author_id  TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-
--- The newest version counts. No parent table: nothing refers to an appointment.
-CREATE TABLE appointment_version (
-    appointment_id TEXT NOT NULL,
-    version        INTEGER NOT NULL CHECK (version > 0),
-    series_id      TEXT,
-    patient_id     TEXT REFERENCES patient (id),
-    contact_id     TEXT REFERENCES appointment_contact (id),
-    person_id      TEXT NOT NULL REFERENCES calendar_resource (id),
-    room_id        TEXT REFERENCES calendar_resource (id),
-    day            TEXT NOT NULL,
-    start_min      INTEGER NOT NULL CHECK (start_min BETWEEN 0 AND 1439),
-    duration_min   INTEGER NOT NULL CHECK (duration_min >= 5 AND start_min + duration_min <= 1440),
-    type_id        TEXT REFERENCES appointment_type (id),
-    title          TEXT NOT NULL,
-    note           TEXT NOT NULL,
-    status         TEXT NOT NULL CHECK (status IN ('planned', 'arrived', 'done', 'missed',
-        'cancelled_patient', 'cancelled_practice', 'withdrawn')),
-    -- When the patient cancelled (UTC); decides whether it was in time.
-    notice_at      TEXT CHECK (notice_at IS NULL OR status = 'cancelled_patient'),
-    -- 1 = needed for a claim, not deleted with the others.
-    hold           INTEGER NOT NULL CHECK (hold IN (0, 1)),
-    valid_from     TEXT NOT NULL,
-    author_id      TEXT NOT NULL REFERENCES user (id),
-    PRIMARY KEY (appointment_id, version),
-    CHECK (patient_id IS NULL OR contact_id IS NULL),
-    CHECK (hold = 0 OR status IN ('missed', 'cancelled_patient'))
-) STRICT;
-CREATE INDEX appointment_day ON appointment_version (day, person_id);
-CREATE INDEX appointment_patient ON appointment_version (patient_id, day) WHERE patient_id IS NOT NULL;
-CREATE INDEX appointment_contact_ref ON appointment_version (contact_id) WHERE contact_id IS NOT NULL;
-CREATE INDEX appointment_series ON appointment_version (series_id, day) WHERE series_id IS NOT NULL;
-
-CREATE TRIGGER appointment_version_order BEFORE INSERT ON appointment_version
-WHEN NEW.version <> 1 + (SELECT coalesce(max(version), 0) FROM appointment_version
-                         WHERE appointment_id = NEW.appointment_id)
-BEGIN SELECT RAISE(ABORT, 'appointment versions must follow each other'); END;
--- A contact may become a patient; a patient never becomes another one.
-CREATE TRIGGER appointment_version_patient BEFORE INSERT ON appointment_version
-WHEN EXISTS (SELECT 1 FROM appointment_version WHERE appointment_id = NEW.appointment_id
-             AND patient_id IS NOT NULL AND patient_id IS NOT NEW.patient_id)
-BEGIN SELECT RAISE(ABORT, 'appointment belongs to another patient'); END;
-CREATE TRIGGER appointment_version_no_update BEFORE UPDATE ON appointment_version
-BEGIN SELECT RAISE(ABORT, 'appointment_version is append-only'); END;
-CREATE TRIGGER appointment_version_no_delete BEFORE DELETE ON appointment_version
-WHEN NOT EXISTS (SELECT 1 FROM purge_guard WHERE patient_id = OLD.appointment_id)
-BEGIN SELECT RAISE(ABORT, 'appointment_version is append-only'); END;
-```
+The schema is in `crates/openprax-store/src/migrations/v015_calendar.sql`. Next to what 4.2 says, the database refuses: a gap in the versions, an appointment with a room as practitioner or the other way round, a change of the person (only somebody without a record may become a patient), a state other than „Geplant“ and „Fehleingabe“ for a blocked time, a time past midnight, overlapping hours in one set, and two sets for the same resource and day.
 
 **State** is stored, because it is a statement by a person: „Geplant“ → „Angekommen“ → „Erledigt“; „Nicht erschienen“; „Abgesagt (Patient)“, „Abgesagt (Praxis)“; „Fehleingabe“. Every step can be corrected by a new version. *Derived*: „Offen“ (planned, but over), „Kurzfristig abgesagt“ (`notice_at` later than start minus notice period), „ohne Eintrag“, „ohne Leistung“, conflicts, lanes.
 
 ### 4.4 Audit chain, deletion, start check
 
 - **What stays after deletion.** A deleted appointment has few unknown fields: without a salt, somebody with the key could try all days and times until the hash in the audit chain fits. Since schema v14 every event has a random salt that is deleted with the row (P4-26, T39).
-- **Deletion** runs in the background check after unlocking, at most once a day, in one transaction: put the appointment's id into `purge_guard` (it has no foreign key), delete all versions, one `record_purge` per version, then contacts without appointments, old absences and old schedules. The user column stays empty (done by the program). Decisive is the day of the newest version.
+- **Deletion** runs in the background check after unlocking, at most once a day, in one transaction: put the appointment's id into `purge_guard` (it has no foreign key), delete all versions, one `record_purge` per version, then contacts without appointments, old absences and old schedules. The user column stays empty (done by the program). Decisive is the day of the newest version. Every run leaves an event `calendar_clean_up` with its day; what the next run may do follows from the days in between (table in ADR-012).
 - **The start check** no longer keeps purged rows in memory (P4-26). With 15,000 appointments a year there will be more than 200,000 after ten years.
-- **Deleting or blocking a record.** Purge removes remaining appointments first (new step in `remove_content`). A record with upcoming appointments cannot be deleted. Blocking with upcoming appointments asks whether to cancel them.
+- **Deleting or blocking a record.** Purge removes remaining appointments first (new step in `remove_content`). A record with upcoming appointments, or with one kept for a claim, cannot be deleted. Blocking with upcoming appointments asks whether to cancel them.
 - **Treatment ended:** booking for such a patient shows „Behandlung ist beendet“ and offers to reopen it.
 
 ### 4.5 Export
@@ -356,7 +235,7 @@ Idle memory is the tightest one. If unloading the page does not suffice, memory 
 | T45 | I | The calendar shows blocked or deleted patients | Name resolved in one place in the app layer, by right and state (REQ-CAL-10) |
 | T46 | I | Reasons for the absence of employees become known | No reason stored; colleagues see „Abwesend“ |
 | T47 | R/T | The history of an appointment is changed to claim a fee, or a claim is denied | Versions, audit chain, `notice_at` is a statement by the user and shown as such, together with when it was entered |
-| T48 | T/D | Wrong time zone or clock: appointments move, or are deleted too early | Practice time instead of system zone; no deletion when the clock is before the last audit event or more than 40 days after it: then ask first |
+| T48 | T/D | Wrong time zone or clock: appointments move, or are deleted too early | Practice time instead of system zone; no deletion when the clock is before the last run of the deletion or more than 40 days after it: then ask first; after a break of more than a week one day later (ADR-012) |
 | T49 | T | Text in names or notes acts as code | Typst gets data only (T22); the .ics holds no free text at all |
 
 Existing entries touched: T3 (the calendar is the page most often left open; its models are dropped on lock), T18 (blocked records), T35 (role Abrechnung).

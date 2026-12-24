@@ -12,7 +12,8 @@
 //! shortens what the law requires.
 //!
 //! Invoices, payments and reminders have a period of their own (REQ-GOBD-3).
-//! A record is kept until that of the last one has ended too.
+//! A record is kept until that of the last one has ended too. Appointments are
+//! not part of the record and move nothing (`appointments.rs`).
 
 use jiff::Timestamp;
 use jiff::civil::Date;

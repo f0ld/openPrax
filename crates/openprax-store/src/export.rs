@@ -3,7 +3,7 @@
 //! The structure is `schema/patient-export-v3.json`. It holds every stored
 //! version, not only the current one: all master-data versions, every entry
 //! version with its diagnoses, consents, attachment metadata, the retention
-//! state, services, invoices, accesses and drafts. Codes are the stored codes (e.g. `insurance_kind:
+//! state, services, invoices, accesses, appointments and drafts. Codes are the stored codes (e.g. `insurance_kind:
 //! "privat"`), names of authors are resolved.
 
 use std::collections::HashMap;
@@ -15,6 +15,7 @@ use serde::Serialize;
 use crate::export_billing::{
     self as billing, ExportAccess, ExportDraft, ExportInvoice, ExportService,
 };
+use crate::export_calendar::{self as calendar, ExportAppointment};
 use crate::{Store, StoreError};
 
 /// Identifies the format in the exported JSON.
@@ -37,6 +38,8 @@ pub struct PatientExport {
     pub invoices: Vec<ExportInvoice>,
     pub attachments: Vec<ExportAttachment>,
     pub access: Vec<ExportAccess>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub appointments: Vec<ExportAppointment>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub drafts: Vec<ExportDraft>,
 }
@@ -421,6 +424,7 @@ impl Store {
             invoices: billing::invoices(conn, &id)?,
             attachments,
             access: billing::access(conn, &id)?,
+            appointments: calendar::appointments(conn, &id)?,
             drafts: billing::drafts(conn, &id)?,
         }))
     }

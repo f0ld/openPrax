@@ -384,6 +384,7 @@ mod tests {
     /// Tables whose rows about a patient are in the export.
     const EXPORTED: &[&str] = &[
         "access_log",
+        "appointment_version",
         "attachment",
         "blob", // the files themselves
         "consent",
@@ -410,9 +411,14 @@ mod tests {
     /// Tables that say nothing about a patient, or only repeat what is
     /// exported anyway.
     const NOT_EXPORTED: &[&str] = &[
-        "audit_event",  // hashes and IDs of the rows above
-        "deletion_log", // only records that are gone
-        "entry_fts",    // search index of the entries
+        "absence",             // of employees, without a reason
+        "appointment_contact", // nobody with a record; has a sheet of its own
+        "appointment_type",    // its name is in each appointment
+        "appointment_type_service",
+        "audit_event",       // hashes and IDs of the rows above
+        "calendar_resource", // names are in each appointment
+        "deletion_log",      // only records that are gone
+        "entry_fts",         // search index of the entries
         "fee_item",
         "icd_code",
         "invoice_series",
@@ -427,6 +433,8 @@ mod tests {
         "snippet",
         "treatment_case", // not used by any version so far
         "user",
+        "work_schedule",
+        "work_slot",
     ];
 
     /// The answer to a request under Art. 15 is complete: a new table must be
