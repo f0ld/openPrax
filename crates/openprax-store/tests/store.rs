@@ -254,6 +254,11 @@ fn req_doc_2_audit_log_rejects_update_and_delete() {
             .is_err()
     );
     assert!(conn.execute("DELETE FROM audit_event", []).is_err());
+    // The salt goes only with the row it belongs to.
+    assert!(
+        conn.execute("UPDATE audit_event SET salt = NULL", [])
+            .is_err()
+    );
     assert!(conn.execute("DELETE FROM retention_rule", []).is_err());
 }
 

@@ -139,6 +139,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - Eine Diagnose nach dem Behandlungsende verlängert jetzt wie jeder andere
   Eintrag die Aufbewahrungsfrist. Vor dem Löschen einer Akte wird die Frist
   außerdem neu berechnet, damit auch ältere Daten geschützt sind.
+- Prüfung beim Start: Kein falscher Alarm mehr, wenn eine Datei mit einer Akte
+  gelöscht und später bei einer anderen Person wieder angehängt wurde.
+- Von gelöschten Akten bleibt im Änderungsprotokoll nichts mehr zurück, womit
+  sich ein vermuteter Inhalt bestätigen ließe.
 
 ## [0.1.0-alpha.1] – 2026-11-06
 

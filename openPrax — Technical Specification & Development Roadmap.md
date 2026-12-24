@@ -227,7 +227,7 @@ Money is stored as integer cents. All timestamps are UTC with a separate local-t
 
 ### 6.2 Audit hash chain
 
-Each `audit_event.hash` = SHA-256(`prev_hash` ‖ `seq` ‖ `at` ‖ `user_id` ‖ `table` ‖ `row_id` ‖ `op` ‖ `payload_hash`). The newest hash (the *chain head*) is stored in every backup and printed on every Karteikarte PDF, so copies exist outside the database (ADR-006). Verification walks the chain and recomputes each `payload_hash` from the stored rows. This gives tamper evidence for REQ-DOC-2 and REQ-GOBD-1; it does not stop someone with the key from rewriting everything, which is why the external copy of the chain head matters.
+Each `audit_event.hash` = SHA-256(`prev_hash` ‖ `seq` ‖ `at` ‖ `user_id` ‖ `table` ‖ `row_id` ‖ `op` ‖ `payload_hash`). The newest hash (the *chain head*) is stored in every backup and printed on every Karteikarte PDF, so copies exist outside the database (ADR-006). Verification walks the chain and recomputes each `payload_hash` from the stored rows. `payload_hash` = SHA-256(`salt` ‖ the row as JSON), with a random `salt` per event (schema v14) that is deleted together with the row. It is not part of `hash`, so the chain stays whole, and what remains of a deleted row confirms no guess about it. This gives tamper evidence for REQ-DOC-2 and REQ-GOBD-1; it does not stop someone with the key from rewriting everything, which is why the external copy of the chain head matters.
 
 Database triggers reject `UPDATE` and `DELETE` on version tables and on `audit_event`. The only exception is the retention purge (6.3), which runs in a dedicated, logged transaction.
 
@@ -579,7 +579,7 @@ Started on 23 Dec 2026, before the Phase 3 gate: the parts of Phase 3 still open
 - [x] **P4-20** Threat model review for billing and bank data.
 - [x] **P4-21** Performance budgets with 100,000 invoices on the reference dataset.
 - [ ] **P4-25** Idle memory below 150 MB again (150 MB on 2026-12-24), and give back what a large backup needed (215 MB afterwards).
-- [ ] **P4-26** Random salt in the payload hashes of the audit log, deleted with the row (threat model T39). Before anything is deleted automatically (Phase 5).
+- [x] **P4-26** Random salt in the payload hashes of the audit log, deleted with the row (threat model T39, schema v14). The check no longer keeps deleted rows in memory, and a file that comes back with another patient after a deletion is no false alarm any more.
 - [ ] **P4-22** Review by a tax adviser (L-15 to L-17, exports, Verfahrensdokumentation).
 - [ ] **P4-23** Usability test of the billing workflows.
 - [ ] **P4-24** Release v0.5.

@@ -6,10 +6,13 @@
 //! The first event links to 32 zero bytes.
 //!
 //! Every audited table has a canonical snapshot query ([`SNAPSHOTS`]); the
-//! payload hash of an event is the SHA-256 of the row's snapshot after the
-//! change. [`verify`] recomputes these from the live rows, so editing a row or
-//! inserting one behind the application's back is detected, as is any break in
-//! the chain. Someone holding the key can still rewrite everything, which is
+//! payload hash of an event is the SHA-256 of a random salt followed by the
+//! row's snapshot after the change. [`verify`] recomputes these from the live
+//! rows, so editing a row or inserting one behind the application's back is
+//! detected, as is any break in the chain. The salt goes when the row is
+//! deleted: then the hash no longer confirms a guess of the content. It is not
+//! part of the event's hash, so the chain stays whole. Events before schema v14
+//! have no salt. Someone holding the key can still rewrite everything, which is
 //! why the chain head should also be kept outside the database.
 
 use std::collections::{HashMap, HashSet};
@@ -288,6 +291,14 @@ fn table_exists(conn: &Connection, table: &str) -> Result<bool, StoreError> {
     )?)
 }
 
+fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+        [table, column],
+        |r| r.get(0),
+    )?)
+}
+
 /// The canonical snapshot of a row, or `None` if the row does not exist. A
 /// table that is not there has no rows, so events about them stand out.
 fn snapshot(conn: &Connection, table: &str, row_id: &str) -> Result<Option<String>, StoreError> {
@@ -301,6 +312,17 @@ fn snapshot(conn: &Connection, table: &str, row_id: &str) -> Result<Option<Strin
 
 fn sha256(data: &[u8]) -> Hash {
     Sha256::digest(data).into()
+}
+
+type Salt = [u8; 32];
+
+fn row_hash(salt: Option<&Salt>, snapshot: &str) -> Hash {
+    let mut h = Sha256::new();
+    if let Some(salt) = salt {
+        h.update(salt);
+    }
+    h.update(snapshot.as_bytes());
+    h.finalize().into()
 }
 
 /// One link of the chain.
@@ -380,6 +402,7 @@ fn append_raw(
     row_id: &str,
     op: Op,
     payload_hash: Hash,
+    salt: Option<Salt>,
 ) -> Result<AuditEvent, StoreError> {
     let (seq, prev_hash) = head(conn)?.map_or((1, GENESIS), |(s, h)| (s + 1, h));
     let mut ev = AuditEvent {
@@ -395,11 +418,11 @@ fn append_raw(
     };
     ev.hash = ev.compute_hash();
     conn.execute(
-        "INSERT INTO audit_event (seq, at, user_id, tbl, row_id, op, payload_hash, prev_hash, hash) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO audit_event (seq, at, user_id, tbl, row_id, op, payload_hash, prev_hash, hash, \
+         salt) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             ev.seq, ev.at, ev.user_id, ev.table, ev.row_id, ev.op.as_str(),
-            ev.payload_hash, ev.prev_hash, ev.hash
+            ev.payload_hash, ev.prev_hash, ev.hash, salt
         ],
     )?;
     Ok(ev)
@@ -417,19 +440,26 @@ pub fn record_row(
     debug_assert!(matches!(op, Op::Insert | Op::Update));
     let snap = snapshot(conn, table, row_id)?
         .ok_or_else(|| StoreError::Invalid(format!("Zeile {table}/{row_id} fehlt")))?;
-    append_raw(conn, user, table, row_id, op, sha256(snap.as_bytes()))
+    let salt: Salt = openprax_crypto::random();
+    let hash = row_hash(Some(&salt), &snap);
+    append_raw(conn, user, table, row_id, op, hash, Some(salt))
 }
 
 /// Records that a row was removed (retention purge, deleted snippet). The
 /// payload is the hash of an empty snapshot; [`verify`] then expects the row
-/// to be absent.
+/// to be absent. The salts of the row's earlier events go with it.
 pub fn record_purge(
     conn: &Connection,
     user: Option<UserId>,
     table: &str,
     row_id: &str,
 ) -> Result<AuditEvent, StoreError> {
-    append_raw(conn, user, table, row_id, Op::Purge, sha256(b""))
+    let ev = append_raw(conn, user, table, row_id, Op::Purge, sha256(b""), None)?;
+    conn.execute(
+        "UPDATE audit_event SET salt = NULL WHERE tbl = ?1 AND row_id = ?2 AND salt IS NOT NULL",
+        [table, row_id],
+    )?;
+    Ok(ev)
 }
 
 /// Subjects of [`record_system`] that do not change the practice's data.
@@ -462,7 +492,15 @@ pub fn record_system(
     row_id: &str,
     payload: &[u8],
 ) -> Result<AuditEvent, StoreError> {
-    append_raw(conn, user, subject, row_id, Op::System, sha256(payload))
+    append_raw(
+        conn,
+        user,
+        subject,
+        row_id,
+        Op::System,
+        sha256(payload),
+        None,
+    )
 }
 
 /// A finding of [`verify`].
@@ -563,14 +601,21 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
     let mut running = GENESIS;
     let mut events = 0u64;
     let mut seen_expected = expected_head.is_none();
-    // Rows of append-only tables are checked on the way and kept here only if
-    // purged: there are hundreds of thousands, and this runs next to the user.
+    // Only rows that can change are kept here. The others and deleted ones are
+    // checked on the way: there are hundreds of thousands, and this runs next
+    // to the user.
     let mut latest = Latest::new();
 
-    let mut stmt = conn.prepare(
-        "SELECT seq, at, user_id, tbl, row_id, op, payload_hash, prev_hash, hash \
-         FROM audit_event ORDER BY seq",
-    )?;
+    // Backups of earlier versions are checked as they are.
+    let salt = if column_exists(conn, "audit_event", "salt")? {
+        "salt"
+    } else {
+        "NULL"
+    };
+    let mut stmt = conn.prepare(&format!(
+        "SELECT seq, at, user_id, tbl, row_id, op, payload_hash, prev_hash, hash, {salt} \
+         FROM audit_event ORDER BY seq"
+    ))?;
     let mut rows = stmt.query([])?;
     while let Some(r) = rows.next()? {
         events += 1;
@@ -609,37 +654,42 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
         expected_seq = ev.seq + 1;
         running = ev.hash;
 
-        if let Some((_, _, mutability, _)) = snapshot_spec(&ev.table) {
-            let append_only = *mutability == Mutability::AppendOnly;
-            if append_only && op == Op::Insert {
-                check_row(
-                    conn,
-                    &ev.table,
-                    &ev.row_id,
-                    ev.seq,
-                    ev.payload_hash,
-                    &mut problems,
-                )?;
-            }
-            let key = (ev.table, ev.row_id);
-            if append_only && op != Op::Purge {
+        let Some((_, _, mutability, _)) = snapshot_spec(&ev.table) else {
+            continue;
+        };
+        let recorded = Recorded {
+            seq: ev.seq,
+            hash: ev.payload_hash,
+            salt: r.get(9)?,
+        };
+        let key = (ev.table, ev.row_id);
+        match (op, mutability) {
+            (Op::Purge, _) => {
                 latest.remove(&key);
-            } else {
-                latest.insert(key, (ev.seq, op, ev.payload_hash));
+                // The same file may come back with another patient.
+                if snapshot(conn, &key.0, &key.1)?.is_some()
+                    && !happened_later(conn, &key, seq, Op::Insert)?
+                {
+                    let (table, row_id) = key;
+                    problems.push(Problem::RowChanged { seq, table, row_id });
+                }
             }
+            (_, Mutability::Mutable) => {
+                latest.insert(key, recorded);
+            }
+            (Op::Insert, Mutability::AppendOnly) => {
+                if let Some(p) = check_row(conn, &key, &recorded)?
+                    && !happened_later(conn, &key, seq, Op::Purge)?
+                {
+                    problems.push(p);
+                }
+            }
+            _ => {}
         }
     }
-
-    // A row inserted and later purged is missing on purpose.
-    problems.retain(|p| match p {
-        Problem::RowMissing { table, row_id, .. } => !matches!(
-            latest.get(&(table.clone(), row_id.clone())),
-            Some((_, Op::Purge, _))
-        ),
-        _ => true,
-    });
-
-    check_latest(conn, &latest, &mut problems)?;
+    for (key, recorded) in &latest {
+        problems.extend(check_row(conn, key, recorded)?);
+    }
     check_unaudited_rows(conn, &mut problems)?;
 
     if let (Some(expected), false) = (expected_head, seen_expected) {
@@ -654,34 +704,27 @@ pub fn verify(conn: &Connection, expected_head: Option<Hash>) -> Result<VerifyRe
     })
 }
 
-/// `(table, row_id) -> (seq, op, payload_hash)` of the latest event.
-type Latest = HashMap<(String, String), (i64, Op, Hash)>;
+/// `(table, row_id)`.
+type Key = (String, String);
 
-/// Purged rows must be gone; mutable ones must match their latest event.
-fn check_latest(
-    conn: &Connection,
-    latest: &Latest,
-    problems: &mut Vec<Problem>,
-) -> Result<(), StoreError> {
-    for ((table, row_id), (seq, op, payload_hash)) in latest {
-        let mutability = snapshot_spec(table).map(|s| s.2);
-        match op {
-            Op::Purge => {
-                if snapshot(conn, table, row_id)?.is_some() {
-                    problems.push(Problem::RowChanged {
-                        seq: *seq,
-                        table: table.clone(),
-                        row_id: row_id.clone(),
-                    });
-                }
-            }
-            _ if mutability == Some(Mutability::Mutable) => {
-                check_row(conn, table, row_id, *seq, *payload_hash, problems)?;
-            }
-            _ => {}
-        }
-    }
-    Ok(())
+/// What an event says about its row.
+struct Recorded {
+    seq: i64,
+    hash: Hash,
+    salt: Option<Salt>,
+}
+
+/// The latest event of each row that can change.
+type Latest = HashMap<Key, Recorded>;
+
+/// Whether the log has an `op` for this row after event `seq`.
+fn happened_later(conn: &Connection, key: &Key, seq: i64, op: Op) -> Result<bool, StoreError> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT EXISTS (SELECT 1 FROM audit_event \
+             WHERE tbl = ?1 AND row_id = ?2 AND seq > ?3 AND op = ?4)",
+        )?
+        .query_row(params![key.0, key.1, seq, op.as_str()], |r| r.get(0))?)
 }
 
 /// Reports rows of audited tables that have no audit event at all, i.e. rows
@@ -705,28 +748,19 @@ fn check_unaudited_rows(conn: &Connection, problems: &mut Vec<Problem>) -> Resul
     Ok(())
 }
 
+/// Compares the live row with what an event recorded.
 fn check_row(
     conn: &Connection,
-    table: &str,
-    row_id: &str,
-    seq: i64,
-    payload_hash: Hash,
-    problems: &mut Vec<Problem>,
-) -> Result<(), StoreError> {
-    match snapshot(conn, table, row_id)? {
-        None => problems.push(Problem::RowMissing {
-            seq,
-            table: table.to_owned(),
-            row_id: row_id.to_owned(),
-        }),
-        Some(s) if sha256(s.as_bytes()) != payload_hash => {
-            problems.push(Problem::RowChanged {
-                seq,
-                table: table.to_owned(),
-                row_id: row_id.to_owned(),
-            });
+    key: &Key,
+    recorded: &Recorded,
+) -> Result<Option<Problem>, StoreError> {
+    let (table, row_id) = key.clone();
+    let seq = recorded.seq;
+    Ok(match snapshot(conn, &table, &row_id)? {
+        None => Some(Problem::RowMissing { seq, table, row_id }),
+        Some(s) if row_hash(recorded.salt.as_ref(), &s) != recorded.hash => {
+            Some(Problem::RowChanged { seq, table, row_id })
         }
-        Some(_) => {}
-    }
-    Ok(())
+        Some(_) => None,
+    })
 }
