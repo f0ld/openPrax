@@ -1177,7 +1177,12 @@ impl Store {
     }
 }
 
-fn booked_of_bank_entry(conn: &Connection, bank_key: &str) -> Result<Cents, StoreError> {
+/// Money received of an entry that is booked already, as payments of invoices
+/// or in the accounting. Negative if the practice paid.
+pub(crate) fn booked_of_bank_entry(conn: &Connection, bank_key: &str) -> Result<Cents, StoreError> {
+    if let Some(amount) = booked_elsewhere(conn, bank_key)? {
+        return Ok(amount);
+    }
     // `+` as in `hand_payments`.
     Ok(Cents(
         conn.prepare_cached(

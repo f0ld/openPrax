@@ -169,6 +169,7 @@ CREATE TABLE asset_booking (
     booking_id TEXT NOT NULL,
     line       INTEGER NOT NULL,
     asset_id   TEXT NOT NULL REFERENCES asset (id),
+    kind       TEXT NOT NULL CHECK (kind IN ('purchase', 'sale')),
     created_at TEXT NOT NULL,
     author_id  TEXT NOT NULL REFERENCES user (id),
     PRIMARY KEY (booking_id, line),

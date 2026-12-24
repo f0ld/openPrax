@@ -324,7 +324,11 @@ Notes:
 - One entry of a bank statement may pay several invoices, so the check for payments looks only at bookings.
 - One entry in `SNAPSHOTS` per audited table; lines nested in the booking as with invoices; versions with the key `"<id>:<version>"`. Drafts and guards are not audited.
 - Locking and deleting do not collide: the lock only refuses inserts.
-- An asset counts from its delivery, whoever paid when. Reversing the booking of a purchase therefore leaves the asset; the year page lists assets without a payment.
+- An asset counts from its delivery, whoever paid when. Reversing the booking of a purchase therefore leaves the asset, unless the user says that it was never bought: then it is marked as entered by mistake in the same step. The year page lists assets without a payment.
+- A line for an asset or the Sammelposten must name its asset, because the money would count nowhere otherwise. An asset with a booking cannot be marked as a mistake before that booking is reversed. One asset can be paid by several bookings.
+- A booking from the bank statement must take the whole amount of the entry.
+- The VAT of a line may differ from the computed one by 5 cents or 0.01 % of the amount, whichever is more, because bills round item by item.
+- Refunds of VAT, withdrawals and deposits are refused in the wrong direction; they would be subtracted in the wrong line of the form.
 
 ### 4.4 Income from existing payments
 
@@ -524,7 +528,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 **Receipts and bookings**
 
 - [x] **P7-07** Store and session: receipts, numbers, putting aside, own receipts.
-- [ ] **P7-08** Store and session: bookings with lines, drafts, reversal, bank entry only once.
+- [x] **P7-08** Store and session: bookings with lines, drafts, reversal, bank entry only once.
 - [ ] **P7-09** Page shell „Buchhaltung“ with empty tabs, navigation, commands, shortcuts.
 - [ ] **P7-10** Tab „Belege“ with preview, drop, watched folder and booking form.
 - [ ] **P7-11** Tab „Buchungen“ with search, reversal and other income.

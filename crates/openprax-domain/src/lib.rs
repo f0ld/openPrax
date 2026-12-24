@@ -9,6 +9,7 @@ pub mod assets;
 pub mod authority;
 pub mod bank;
 pub mod billing;
+pub mod booking;
 pub mod calendar;
 pub mod consent;
 pub mod depreciation;

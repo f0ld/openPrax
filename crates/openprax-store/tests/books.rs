@@ -4,14 +4,18 @@ use std::fs;
 
 use jiff::civil::date;
 use openprax_crypto::{KdfParams, MasterKey};
-use openprax_domain::accounting::{AssetKind, ReceiptKind, VatRegime};
+use openprax_domain::accounting::{AssetKind, Category, ReceiptKind, Rule, Side, VatRegime};
 use openprax_domain::assets::{AssetData, DisposalKind};
+use openprax_domain::booking::{
+    BankEntryRef, BookingData, BookingWay, Entertainment, LineData, Recurrence,
+};
 use openprax_domain::depreciation::{Method, Opening};
 use openprax_domain::patient::MasterData;
 use openprax_domain::tax_year::{SmallAssets, YearAnswers};
 use openprax_domain::{Cents, Role, UserId};
-use openprax_store::assets::StoredAsset;
+use openprax_store::assets::{AssetLink, StoredAsset};
 use openprax_store::audit::{self, Op};
+use openprax_store::bookings::{BookedAsset, NewBooking, StoredBooking};
 use openprax_store::receipts::{Added, NewReceipt, Receipt, ReceiptFilter, ReceiptState};
 use openprax_store::retention::today;
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
@@ -700,4 +704,534 @@ fn a_failure_leaves_no_half_asset() {
         fx.answer(|a| a.input_tax = Some(false))
     });
     fx.assert_chain();
+}
+
+// --- Bookings (P7-08) --------------------------------------------------------
+
+/// The shipped categories are not known here.
+fn category(key: &str) -> Option<&'static Category> {
+    static ALL: std::sync::OnceLock<Vec<Category>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        [
+            ("rent", Side::Expense, Rule::Plain),
+            ("low_value", Side::Expense, Rule::LowValue),
+            ("asset", Side::Expense, Rule::Asset),
+            ("pool", Side::Expense, Rule::Pool),
+            ("entertainment", Side::Expense, Rule::Entertainment),
+            ("asset_sale", Side::Income, Rule::AssetSale),
+        ]
+        .map(|(key, side, rule)| Category {
+            key: key.into(),
+            label: key.into(),
+            hint: String::new(),
+            side,
+            rule,
+            vat: true,
+            owner_only: false,
+        })
+        .into()
+    })
+    .iter()
+    .find(|c| c.key == key)
+}
+
+fn line(key: &str, cents: i64) -> LineData {
+    let answers = YearAnswers::default();
+    LineData::new(category(key).unwrap(), Cents(cents), 0, 0, &answers)
+}
+
+fn booking(key: &str, cents: i64) -> BookingData {
+    BookingData {
+        day: date(2026, 5, 4),
+        recurrence: None,
+        party: "Vermieter GmbH".into(),
+        text: "Mai".into(),
+        way: BookingWay::Transfer,
+        bank: None,
+        lines: vec![line(key, cents)],
+    }
+}
+
+fn bank(cents: i64) -> BankEntryRef {
+    BankEntryRef {
+        key: "konto/1".into(),
+        amount: Cents(cents),
+        name: "VERMIETER GMBH".into(),
+        reference: "Miete 05/26".into(),
+    }
+}
+
+impl Fx {
+    fn book(&mut self, data: &BookingData) -> Result<StoredBooking, StoreError> {
+        self.book_with(data, &[], &[])
+    }
+
+    fn book_with(
+        &mut self,
+        data: &BookingData,
+        receipts: &[String],
+        assets: &[(usize, BookedAsset)],
+    ) -> Result<StoredBooking, StoreError> {
+        let new = NewBooking {
+            data,
+            receipts,
+            assets,
+            draft: None,
+        };
+        self.store.add_booking(self.user, &new, category)
+    }
+
+    fn undo(&mut self, id: &str) -> Result<StoredBooking, StoreError> {
+        self.store
+            .reverse_booking(self.user, id, "Tippfehler", false)
+    }
+}
+
+/// REQ-ACC-5.
+#[test]
+fn req_acc_5_a_mistake_is_undone_by_a_second_booking() {
+    let mut fx = setup();
+    let mut data = booking("rent", 50_000);
+    data.lines.push(LineData::new(
+        category("rent").unwrap(),
+        Cents(11_900),
+        19,
+        30,
+        &YearAnswers::default(),
+    ));
+    let a = fx.book(&data).unwrap();
+    assert_eq!(
+        (a.number.to_string(), a.gross),
+        ("2026/0001".into(), Cents(61_900))
+    );
+    assert_eq!(
+        (a.data.clone(), a.author_name.as_str()),
+        (data.clone(), "Erika")
+    );
+    refused(
+        fx.store.reverse_booking(fx.user, &a.id, " ", false),
+        "Grund",
+    );
+    let undo = fx.undo(&a.id).unwrap();
+    assert_eq!((undo.number.no, undo.reverses), (2, Some(a.number)));
+    assert_eq!(
+        (undo.data.day, undo.data.text.as_str()),
+        (a.data.day, "Tippfehler")
+    );
+    refused(fx.undo(&a.id), "schon zurückgenommen");
+    refused(fx.undo(&undo.id), "schon zurückgenommen");
+    refused(fx.undo("x"), "nicht gefunden");
+
+    let all = fx.store.year_bookings(2026).unwrap();
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].reversed_by, Some(undo.number));
+    let sum = |of: fn(&LineData) -> Cents| {
+        let lines = all.iter().flat_map(|b| &b.data.lines);
+        lines.fold(Cents::ZERO, |s, l| s + of(l))
+    };
+    for of in [
+        (|l| l.gross) as fn(&LineData) -> Cents,
+        |l| l.vat,
+        |l| l.vat_apart,
+        |l| l.private,
+    ] {
+        assert_eq!(sum(of), Cents::ZERO);
+    }
+    assert_eq!(fx.store.booking_years().unwrap(), [2026]);
+    assert_eq!(fx.store.year_bookings(2025).unwrap(), []);
+    fx.assert_chain();
+}
+
+#[test]
+fn a_booking_is_stored_completely() {
+    let mut fx = setup();
+    fx.answer(|a| {
+        a.vat_regime = Some(VatRegime::Regular);
+        a.input_tax = Some(true);
+    })
+    .unwrap();
+    let answers = fx.store.year_answers(2026).unwrap();
+    let receipt = fx.receipt("essen.pdf", BILL);
+    let mut meal = LineData::new(
+        category("entertainment").unwrap(),
+        Cents(11_900),
+        19,
+        0,
+        &answers,
+    );
+    meal.text = "Abendessen".into();
+    meal.details.entertainment = Some(Entertainment {
+        participants: "A. Beispiel".into(),
+        occasion: "Vertretung".into(),
+        restaurant: true,
+        place: String::new(),
+        day: Some(date(2026, 5, 2)),
+    });
+    let data = BookingData {
+        way: BookingWay::DirectDebit,
+        bank: Some(bank(11_900)),
+        lines: vec![meal],
+        ..booking("rent", 1)
+    };
+    let b = fx
+        .book_with(&data, std::slice::from_ref(&receipt.id), &[])
+        .unwrap();
+    assert_eq!(b.data, data);
+    assert_eq!(b.receipts, [(receipt.id, receipt.number)]);
+    assert_eq!(fx.store.booking(&b.id).unwrap(), b);
+    assert_eq!(fx.store.year_bookings(2026).unwrap(), [b]);
+    fx.assert_chain();
+}
+
+/// REQ-ACC-9: the number belongs to the year it counts in.
+#[test]
+fn req_acc_9_a_recurring_payment_counts_in_its_year() {
+    let mut fx = setup();
+    let rent = |day, due_on, belongs_to| BookingData {
+        day,
+        recurrence: Some(Recurrence { due_on, belongs_to }),
+        ..booking("rent", 100)
+    };
+    let early = rent(date(2025, 12, 30), date(2026, 1, 1), 2026);
+    let b = fx.book(&early).unwrap();
+    assert_eq!(b.number.to_string(), "2026/0001");
+    assert_eq!(b.data, early);
+    let in_time = rent(date(2026, 1, 11), date(2026, 1, 5), 2025);
+    let b = fx.book(&in_time).unwrap();
+    assert_eq!(b.number.to_string(), "2026/0002");
+    // What was entered is not kept, but gives the same year again.
+    assert_eq!(b.data.recurrence.unwrap().belongs_to, 2026);
+    let undo = fx.undo(&b.id).unwrap();
+    assert_eq!(undo.data.recurrence, b.data.recurrence);
+    fx.assert_chain();
+}
+
+/// REQ-ACC-6.
+#[test]
+fn an_entry_of_a_statement_is_booked_once() {
+    let mut fx = setup();
+    let data = BookingData {
+        bank: Some(bank(50_000)),
+        ..booking("rent", 50_000)
+    };
+    let a = fx.book(&data).unwrap();
+    assert_eq!(
+        fx.store.booked_of_bank_entry("konto/1").unwrap(),
+        Cents(-50_000)
+    );
+    refused(fx.book(&data), "schon gebucht");
+    fx.undo(&a.id).unwrap();
+    assert_eq!(
+        fx.store.booked_of_bank_entry("konto/1").unwrap(),
+        Cents::ZERO
+    );
+    fx.book(&data).unwrap();
+    fx.assert_chain();
+}
+
+#[test]
+fn receipts_follow_their_bookings() {
+    let mut fx = setup();
+    let id = fx.receipt("miete.pdf", BILL).id;
+    let data = booking("rent", 50_000);
+    let ids = std::slice::from_ref(&id);
+    fx.store.discard_receipt(fx.user, &id, "doppelt").unwrap();
+    refused(fx.book_with(&data, ids, &[]), "aussortiert");
+    fx.store.restore_receipt(fx.user, &id).unwrap();
+    let b = fx.book_with(&data, ids, &[]).unwrap();
+    let state = |fx: &Fx| fx.store.receipt(&id).unwrap().unwrap().state;
+    assert_eq!(state(&fx), ReceiptState::Booked);
+    assert_eq!(fx.store.receipts(ReceiptFilter::Open).unwrap(), []);
+    refused(
+        fx.store.discard_receipt(fx.user, &id, "x"),
+        "zu einer Buchung",
+    );
+    fx.undo(&b.id).unwrap();
+    assert_eq!(state(&fx), ReceiptState::New);
+    refused(
+        fx.book_with(&data, &["x".into()], &[]),
+        "Beleg nicht gefunden",
+    );
+    // Without a receipt a restaurant bill cannot be booked, with one it can.
+    let mut meal = booking("entertainment", 5_000);
+    meal.lines[0].details.entertainment = Some(Entertainment {
+        participants: "A".into(),
+        occasion: "B".into(),
+        restaurant: true,
+        ..Entertainment::default()
+    });
+    refused(fx.book(&meal), "Zeile 1: Zu einer Bewirtung");
+    fx.book_with(&meal, ids, &[]).unwrap();
+    fx.assert_chain();
+}
+
+#[test]
+fn a_purchase_belongs_to_its_asset() {
+    let mut fx = setup();
+    let buy = booking("asset", 120_000);
+    let new = |data: AssetData| [(0, BookedAsset::New(data))];
+    refused(fx.book(&buy), "Bitte die Anlage angeben");
+    let twice = [new(couch(LINEAR)), new(couch(LINEAR))].concat();
+    refused(fx.book_with(&buy, &[], &twice), "Bitte die Anlage angeben");
+    let cheap = AssetData {
+        cost: Cents(119_999),
+        net: Cents(100_000),
+        ..couch(LINEAR)
+    };
+    refused(fx.book_with(&buy, &[], &new(cheap)), "niedriger");
+    refused(
+        fx.book_with(&booking("rent", 100), &[], &new(couch(LINEAR))),
+        "keine Anlage",
+    );
+    refused(
+        fx.book_with(&buy, &[], &[(1, BookedAsset::New(couch(LINEAR)))]),
+        "zu keiner Zeile",
+    );
+    refused(
+        fx.book_with(&booking("asset", -120_000), &[], &new(couch(LINEAR))),
+        "schon gibt",
+    );
+    let short = couch(Method::Linear { months: 6 });
+    refused(fx.book_with(&buy, &[], &new(short)), "Nutzungsdauer");
+    assert_eq!((fx.count("booking"), fx.count("asset")), (0, 0));
+
+    // Paid in two parts.
+    let half = booking("asset", 60_000);
+    let a = fx.book_with(&half, &[], &new(couch(LINEAR))).unwrap();
+    let id = a.assets[0].1.clone();
+    let known = [(0, BookedAsset::Known(id.clone()))];
+    let b = fx.book_with(&half, &[], &known).unwrap();
+    assert_eq!(fx.store.asset(&id).unwrap().paid, Cents(120_000));
+    fx.store
+        .dispose_asset(fx.user, &id, today(), DisposalKind::Sold, "")
+        .unwrap();
+    let c = fx
+        .book_with(&booking("asset_sale", -30_000), &[], &known)
+        .unwrap();
+    // Something written off at once has no asset to name.
+    fx.book(&booking("asset_sale", -1_000)).unwrap();
+    let payments = fx.store.asset_payments(&id).unwrap();
+    let seen: Vec<_> = payments
+        .iter()
+        .map(|p| (p.number, p.link, p.amount.0))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (a.number, AssetLink::Purchase, 60_000),
+            (b.number, AssetLink::Purchase, 60_000),
+            (c.number, AssetLink::Sale, -30_000)
+        ]
+    );
+    refused(fx.store.void_asset(fx.user, &id, "x"), "zuerst die Buchung");
+    fx.undo(&b.id).unwrap();
+    assert_eq!(fx.store.asset(&id).unwrap().paid, Cents(60_000));
+    fx.assert_chain();
+}
+
+#[test]
+fn undoing_a_purchase_keeps_or_voids_the_asset() {
+    let mut fx = setup();
+    let buy = booking("asset", 120_000);
+    let book = |fx: &mut Fx, asset| fx.book_with(&buy, &[], &[(0, asset)]).unwrap();
+    let a = book(&mut fx, BookedAsset::New(couch(LINEAR)));
+    let id = a.assets[0].1.clone();
+    assert!(!fx.store.asset_awaits_booking(&id).unwrap());
+    fx.undo(&a.id).unwrap();
+    assert!(fx.store.asset_awaits_booking(&id).unwrap());
+    let b = book(&mut fx, BookedAsset::Known(id.clone()));
+    fx.store
+        .reverse_booking(fx.user, &b.id, "Kauf rückgängig", true)
+        .unwrap();
+    let gone = fx.store.asset(&id).unwrap();
+    assert_eq!(gone.void.as_deref(), Some("Kauf rückgängig"));
+    refused(
+        fx.book_with(&buy, &[], &[(0, BookedAsset::Known(id))]),
+        "als Irrtum gekennzeichnet",
+    );
+    // Never booked is something else than booked and undone.
+    let loose = fx.store.add_asset(fx.user, &couch(LINEAR)).unwrap().id;
+    assert!(!fx.store.asset_awaits_booking(&loose).unwrap());
+    fx.assert_chain();
+}
+
+#[test]
+fn the_pool_takes_only_what_belongs_there() {
+    let mut fx = setup();
+    fx.answer(|a| a.small_assets = Some(SmallAssets::Pool))
+        .unwrap();
+    let pool = AssetData {
+        kind: AssetKind::Pool,
+        method: Method::Pool,
+        cost: Cents(50_000),
+        net: Cents(50_000),
+        ..couch(LINEAR)
+    };
+    let of = |data: &AssetData| [(0, BookedAsset::New(data.clone()))];
+    refused(
+        fx.book_with(&booking("asset", 50_000), &[], &of(&pool)),
+        "Sammelposten",
+    );
+    refused(
+        fx.book_with(&booking("pool", 50_000), &[], &of(&couch(LINEAR))),
+        "Sammelposten",
+    );
+    fx.book_with(&booking("pool", 50_000), &[], &of(&pool))
+        .unwrap();
+}
+
+/// REQ-ACC-18.
+#[test]
+fn a_locked_period_takes_no_booking() {
+    let mut fx = setup();
+    let a = fx.book(&booking("rent", 100)).unwrap();
+    let rent = BookingData {
+        day: date(2025, 12, 30),
+        recurrence: Some(Recurrence {
+            due_on: date(2026, 1, 1),
+            belongs_to: 2026,
+        }),
+        ..booking("rent", 100)
+    };
+    fx.lock(1, "2025-12-31");
+    refused(fx.book(&rent), "31.12.2025 festgeschrieben");
+    fx.book(&booking("rent", 100)).unwrap();
+    fx.lock(2, "2026-05-04");
+    refused(fx.book(&booking("rent", 100)), "04.05.2026 festgeschrieben");
+    refused(fx.undo(&a.id), "04.05.2026 festgeschrieben");
+    fx.assert_chain();
+}
+
+#[test]
+fn drafts_belong_to_their_author() {
+    let mut fx = setup();
+    let other = fx
+        .store
+        .create_user(
+            Some(fx.user),
+            "ben",
+            "Ben",
+            Role::Abrechnung,
+            "ein-langes-passwort",
+        )
+        .unwrap()
+        .id;
+    let receipt = fx.receipt("miete.pdf", BILL).id;
+    let user = fx.user;
+    let id = fx
+        .store
+        .save_booking_draft(user, None, Some(&receipt), "{1}")
+        .unwrap();
+    let same = fx
+        .store
+        .save_booking_draft(user, Some(&id), None, "{2}")
+        .unwrap();
+    assert_eq!(same, id);
+    let drafts = fx.store.booking_drafts(user).unwrap();
+    assert_eq!((drafts.len(), drafts[0].content.as_str()), (1, "{2}"));
+    assert_eq!(fx.store.booking_drafts(other).unwrap(), []);
+    // Somebody else neither changes nor deletes it.
+    let theirs = fx
+        .store
+        .save_booking_draft(other, Some(&id), None, "{3}")
+        .unwrap();
+    assert_ne!(theirs, id);
+    fx.store.delete_booking_draft(other, &id).unwrap();
+    assert_eq!(fx.store.booking_drafts(user).unwrap(), drafts);
+    refused(
+        fx.store.save_booking_draft(user, None, Some("x"), ""),
+        "Beleg nicht gefunden",
+    );
+    // Booking uses it up.
+    let new = NewBooking {
+        data: &booking("rent", 100),
+        receipts: &[],
+        assets: &[],
+        draft: Some(&id),
+    };
+    fx.store.add_booking(user, &new, category).unwrap();
+    assert_eq!(fx.store.booking_drafts(user).unwrap(), []);
+    assert_eq!(fx.store.booking_drafts(other).unwrap().len(), 1);
+}
+
+#[test]
+fn proposals_come_from_the_last_booking() {
+    let mut fx = setup();
+    assert_eq!(fx.store.last_booking_with("Vermieter GmbH").unwrap(), None);
+    let data = BookingData {
+        bank: Some(bank(50_000)),
+        party: "Hausverwaltung".into(),
+        ..booking("rent", 50_000)
+    };
+    let a = fx.book(&data).unwrap();
+    let b = fx.book(&booking("low_value", 200)).unwrap();
+    let last = |fx: &Fx, name| fx.store.last_booking_with(name).unwrap().map(|b| b.id);
+    assert_eq!(last(&fx, " VERMIETER GMBH "), Some(a.id));
+    assert_eq!(last(&fx, "vermieter gmbh"), Some(b.id.clone()));
+    assert_eq!(last(&fx, ""), None);
+    fx.undo(&b.id).unwrap();
+    assert_eq!(last(&fx, "vermieter gmbh"), None, "a mistake is no example");
+}
+
+#[test]
+fn a_failure_leaves_no_half_booking() {
+    let mut fx = setup();
+    let receipt = [fx.receipt("liege.pdf", BILL).id];
+    let asset = [(0, BookedAsset::New(couch(LINEAR)))];
+    let buy = booking("asset", 120_000);
+    let tables = ["booking", "booking_line", "audit_event"];
+    let links = ["booking_receipt", "asset", "asset_version", "asset_booking"];
+    fx.fails_at_every_step(&[&tables[..], &links[..]].concat(), |fx| {
+        fx.book_with(&buy, &receipt, &asset)
+    });
+    let id = fx.book_with(&buy, &receipt, &asset).unwrap().id;
+    let user = fx.user;
+    fx.fails_at_every_step(&[&tables[..], &["asset_version"]].concat(), |fx| {
+        fx.store.reverse_booking(user, &id, "x", true)
+    });
+    fx.assert_chain();
+}
+
+/// Reading a year looks everything up and walks through nothing.
+#[test]
+fn bookings_are_read_by_index() {
+    let fx = setup();
+    for sql in [
+        "SELECT o.no, r.no FROM booking b JOIN user u ON u.id = b.author_id \
+         LEFT JOIN booking o ON o.id = b.reverses_id \
+         LEFT JOIN booking r ON r.reverses_id = b.id WHERE b.tax_year = ?1 ORDER BY b.day, b.no",
+        "SELECT l.gross FROM booking b JOIN booking_line l ON l.booking_id = b.id \
+         WHERE b.tax_year = ?1 ORDER BY b.id, l.line",
+        "SELECT l.receipt_id FROM booking b JOIN booking_receipt l ON l.booking_id = b.id \
+         JOIN receipt r ON r.id = l.receipt_id WHERE b.tax_year = ?1 ORDER BY r.year, r.no",
+        "SELECT a.asset_id FROM booking b JOIN asset_booking a ON a.booking_id = b.id \
+         WHERE b.tax_year = ?1 ORDER BY a.line",
+        "SELECT b.id FROM booking b WHERE b.bank_name = ?1 AND b.bank_name <> '' \
+         AND +b.reverses_id IS NULL \
+         AND NOT EXISTS (SELECT 1 FROM booking r WHERE r.reverses_id = b.id) \
+         ORDER BY b.rowid DESC LIMIT 1",
+        "SELECT b.id FROM booking b WHERE b.party = ?1 COLLATE NOCASE AND +b.reverses_id IS NULL \
+         AND NOT EXISTS (SELECT 1 FROM booking r WHERE r.reverses_id = b.id) \
+         ORDER BY b.rowid DESC LIMIT 1",
+        "SELECT l.gross FROM asset_booking a JOIN booking b ON b.id = a.booking_id \
+         JOIN booking_line l ON l.booking_id = a.booking_id AND l.line = a.line \
+         WHERE a.asset_id = ?1 \
+         AND NOT EXISTS (SELECT 1 FROM booking r WHERE r.reverses_id = b.id)",
+        "SELECT id FROM booking_draft WHERE author_id = ?1 ORDER BY id",
+    ] {
+        let mut stmt = fx
+            .store
+            .conn()
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap();
+        let plan: Vec<String> = stmt
+            .query_map(["x"], |r| r.get(3))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(
+            plan.iter().all(|p| !p.starts_with("SCAN")),
+            "{sql}: {plan:?}"
+        );
+    }
 }

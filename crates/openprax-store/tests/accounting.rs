@@ -164,7 +164,7 @@ impl Fx {
             "INSERT INTO receipt_closing VALUES ('c2', 'r1', 'restored', '', 'now', $USER)".into(),
             "INSERT INTO booking_receipt VALUES ('b1', 'r1', 'now', $USER)".into(),
             "INSERT INTO asset VALUES ('a1', 'now', $USER)".into(),
-            "INSERT INTO asset_booking VALUES ('b1', 1, 'a1', 'now', $USER)".into(),
+            "INSERT INTO asset_booking VALUES ('b1', 1, 'a1', 'purchase', 'now', $USER)".into(),
             "INSERT INTO asset_extra VALUES ('e1', 'a1', 2026, 'special', 100, NULL, 'now', $USER)".into(),
             "INSERT INTO asset_disposal VALUES ('d1', 'a1', '2026-08-01', 'sold', NULL, '', NULL, 'now', $USER)".into(),
             "INSERT INTO tax_year_version VALUES (2026, 1, 'regular', 1, 'at_once', '{}', 'now', $USER)".into(),

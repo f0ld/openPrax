@@ -7,6 +7,7 @@
 use jiff::civil::Date;
 use openprax_domain::accounting::AssetKind;
 use openprax_domain::assets::{AssetData, DisposalKind};
+use openprax_domain::booking::BookingNumber;
 use openprax_domain::depreciation::{Asset, Method, Opening, Schedule};
 use openprax_domain::{Cents, UserId};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
@@ -43,6 +44,35 @@ pub struct StoredAsset {
     pub void: Option<String>,
     pub specials: Vec<Special>,
     pub disposal: Option<Disposal>,
+    /// By bookings that were not undone, without input tax that is deducted.
+    pub paid: Cents,
+}
+
+/// What a booked line has to do with an asset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssetLink {
+    Purchase,
+    Sale,
+}
+
+impl AssetLink {
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::Purchase => "purchase",
+            Self::Sale => "sale",
+        }
+    }
+}
+
+/// A booking for an asset that was not undone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssetPayment {
+    pub booking_id: String,
+    pub number: BookingNumber,
+    pub day: Date,
+    pub link: AssetLink,
+    /// Positive if the practice paid; without VAT that has its own line.
+    pub amount: Cents,
 }
 
 impl StoredAsset {
@@ -177,13 +207,46 @@ fn disposal(conn: &Connection, asset: &str) -> Result<Option<Disposal>, StoreErr
     Ok(found.optional()?)
 }
 
+pub(crate) fn payments(conn: &Connection, asset: &str) -> Result<Vec<AssetPayment>, StoreError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT b.id, b.tax_year, b.no, b.day, a.kind = 'sale', l.gross - l.vat_apart \
+         FROM asset_booking a JOIN booking b ON b.id = a.booking_id \
+         JOIN booking_line l ON l.booking_id = a.booking_id AND l.line = a.line \
+         WHERE a.asset_id = ?1 \
+         AND NOT EXISTS (SELECT 1 FROM booking r WHERE r.reverses_id = b.id) \
+         ORDER BY b.day, b.rowid, l.line",
+    )?;
+    Ok(stmt
+        .query_map([asset], |r| {
+            Ok(AssetPayment {
+                booking_id: r.get(0)?,
+                number: BookingNumber {
+                    year: r.get(1)?,
+                    no: r.get(2)?,
+                },
+                day: date_at(r, 3)?,
+                link: if r.get(4)? {
+                    AssetLink::Sale
+                } else {
+                    AssetLink::Purchase
+                },
+                amount: Cents(r.get(5)?),
+            })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
 /// Adds what happened to an asset.
 fn complete(
     conn: &Connection,
     id: String,
     (version, data, void): (u32, AssetData, Option<String>),
 ) -> Result<StoredAsset, StoreError> {
+    let purchases = payments(conn, &id)?
+        .into_iter()
+        .filter(|p| p.link == AssetLink::Purchase);
     Ok(StoredAsset {
+        paid: purchases.fold(Cents::ZERO, |sum, p| sum + p.amount),
         specials: specials(conn, &id)?,
         disposal: disposal(conn, &id)?,
         id,
@@ -206,7 +269,7 @@ pub(crate) fn known_asset(conn: &Connection, id: &str) -> Result<StoredAsset, St
 }
 
 /// An asset that counts.
-fn valid_asset(conn: &Connection, id: &str) -> Result<StoredAsset, StoreError> {
+pub(crate) fn valid_asset(conn: &Connection, id: &str) -> Result<StoredAsset, StoreError> {
     let asset = known_asset(conn, id)?;
     if asset.void.is_some() {
         return Err(invalid(
@@ -313,6 +376,7 @@ pub(crate) fn insert_asset(
         void: None,
         specials: Vec::new(),
         disposal: None,
+        paid: Cents::ZERO,
     };
     keep_locked_years(tx, None, Some(&asset))?;
     tx.execute(
@@ -376,6 +440,30 @@ fn insert_disposal(
     Ok(())
 }
 
+/// Marks an asset as entered by mistake.
+pub(crate) fn void(
+    tx: &Transaction<'_>,
+    actor: UserId,
+    id: &str,
+    reason: &str,
+) -> Result<(), StoreError> {
+    let old = valid_asset(tx, id)?;
+    // Otherwise the money would count nowhere.
+    if let Some(p) = payments(tx, id)?.first() {
+        return Err(invalid(format!(
+            "Zu dieser Anlage gehört die Buchung {}. Bitte zuerst die Buchung zurücknehmen.",
+            p.number
+        )));
+    }
+    let new = StoredAsset {
+        version: old.version + 1,
+        void: Some(reason.to_owned()),
+        ..old.clone()
+    };
+    keep_locked_years(tx, Some(&old), Some(&new))?;
+    write_version(tx, actor, &new)
+}
+
 impl Store {
     /// All assets in the order of purchase, also those that are gone. `true`
     /// adds those entered by mistake.
@@ -394,6 +482,21 @@ impl Store {
 
     pub fn asset(&self, id: &str) -> Result<StoredAsset, StoreError> {
         known_asset(self.conn(), id)
+    }
+
+    /// The bookings that paid for an asset or its sale.
+    pub fn asset_payments(&self, id: &str) -> Result<Vec<AssetPayment>, StoreError> {
+        payments(self.conn(), id)
+    }
+
+    /// Whether every booking of an asset was undone, so that it waits for the
+    /// corrected one.
+    pub fn asset_awaits_booking(&self, id: &str) -> Result<bool, StoreError> {
+        let booked: bool = self
+            .conn()
+            .prepare_cached("SELECT EXISTS (SELECT 1 FROM asset_booking WHERE asset_id = ?1)")?
+            .query_row([id], |r| r.get(0))?;
+        Ok(booked && payments(self.conn(), id)?.is_empty())
     }
 
     /// Every version of an asset, newest first.
@@ -461,16 +564,7 @@ impl Store {
         if reason.is_empty() {
             return Err(invalid("Bitte den Grund angeben."));
         }
-        self.write(Some(actor), |tx| {
-            let old = valid_asset(tx, id)?;
-            let new = StoredAsset {
-                version: old.version + 1,
-                void: Some(reason.to_owned()),
-                ..old.clone()
-            };
-            keep_locked_years(tx, Some(&old), Some(&new))?;
-            write_version(tx, actor, &new)
-        })
+        self.write(Some(actor), |tx| void(tx, actor, id, reason))
     }
 
     /// Records a special depreciation. Whether the practice may use it (profit

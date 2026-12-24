@@ -4,7 +4,7 @@
 use jiff::civil::Date;
 use openprax_domain::assets::{AssetData, DisposalKind};
 use openprax_domain::{Cents, Permission};
-use openprax_store::assets::{AssetVersion, StoredAsset};
+use openprax_store::assets::{AssetPayment, AssetVersion, StoredAsset};
 
 use crate::{AppError, Session};
 
@@ -20,6 +20,12 @@ impl Session {
     pub fn asset(&self, id: &str) -> Result<StoredAsset, AppError> {
         self.require(Permission::Accounting)?;
         Ok(self.store.asset(id)?)
+    }
+
+    /// The bookings that paid for an asset or its sale.
+    pub fn asset_payments(&self, id: &str) -> Result<Vec<AssetPayment>, AppError> {
+        self.require(Permission::Accounting)?;
+        Ok(self.store.asset_payments(id)?)
     }
 
     /// Every version, newest first.
@@ -134,6 +140,7 @@ mod tests {
             check("list", s.assets(true).map(drop));
             check("one", s.asset(&id).map(drop));
             check("history", s.asset_history(&id).map(drop));
+            check("payments", s.asset_payments(&id).map(drop));
             check("add", s.add_asset(&couch).map(drop));
             check("change", s.change_asset(&id, &couch).map(drop));
             check("special", s.add_special_depreciation(&id, 2026, Cents(1)));

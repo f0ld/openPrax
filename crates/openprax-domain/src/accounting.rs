@@ -97,6 +97,8 @@ pub enum Rule {
     Asset,
     /// Goes into the Sammelposten of its year (§ 6 Abs. 2a EStG).
     Pool,
+    /// Money for an asset that was sold.
+    AssetSale,
     /// Up to 50 € per person and year (§ 4 Abs. 5 Satz 1 Nr. 1 EStG).
     Gift,
     /// 70 % deductible, with a record of who and why (Nr. 2).
@@ -104,6 +106,12 @@ pub enum Rule {
     /// Paid to the tax office. The only one that may use the exception for
     /// direct debits at the turn of the year.
     VatPaid,
+    /// Received from the tax office; a line of its own in the form.
+    VatRefund,
+    /// From the account of the practice to its owner.
+    Withdrawal,
+    /// From the owner to the account of the practice.
+    Deposit,
     /// Interest that is not for assets: above 2,050 € a year the Anlage SZ is
     /// needed, which openPrax does not fill in (§ 4 Abs. 4a EStG).
     OtherInterest,

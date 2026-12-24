@@ -28,7 +28,7 @@ entertainment	expense	entertainment	vat		25	175	165	Bewirtung	Geschäftsessen. 7
 vat_paid	expense	vat_paid			25	186		Umsatzsteuer an das Finanzamt	Voranmeldung und Jahreserklärung, ohne Zinsen und Zuschläge
 income_exempt	income	plain			20	103		Sonstige Einnahmen ohne Umsatzsteuer	Zum Beispiel Zuschüsse. Zahlungen auf Rechnungen zählen schon
 income_taxed	income	plain	vat		20	112		Sonstige Einnahmen mit Umsatzsteuer	Einnahmen, für die openPrax keine Rechnung geschrieben hat
-asset_sale	income	plain	vat		20	102		Verkauf einer Anlage	Auch von geringwertigen Wirtschaftsgütern
-vat_refund	income	plain			20	141		Umsatzsteuer vom Finanzamt	Erstattung aus Voranmeldung oder Jahreserklärung
-withdrawal	neutral	plain		owner	29	122		Privatentnahme	Vom Praxiskonto für private Zwecke. Keine Ausgabe
-deposit	neutral	plain		owner	29	123		Privateinlage	Privates Geld auf das Praxiskonto. Keine Einnahme
+asset_sale	income	asset_sale	vat		20	102		Verkauf einer Anlage	Auch von geringwertigen Wirtschaftsgütern
+vat_refund	income	vat_refund			20	141		Umsatzsteuer vom Finanzamt	Erstattung aus Voranmeldung oder Jahreserklärung
+withdrawal	neutral	withdrawal		owner	29	122		Privatentnahme	Vom Praxiskonto für private Zwecke. Keine Ausgabe
+deposit	neutral	deposit		owner	29	123		Privateinlage	Privates Geld auf das Praxiskonto. Keine Einnahme

@@ -417,7 +417,7 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "asset_booking",
         "booking_id || ':' || line",
         Mutability::AppendOnly,
-        "SELECT json_array(booking_id, line, asset_id, created_at, author_id) FROM asset_booking \
+        "SELECT json_array(booking_id, line, asset_id, kind, created_at, author_id) FROM asset_booking \
          WHERE booking_id = substr(?1, 1, 36) AND line = CAST(substr(?1, 38) AS INTEGER)",
     ),
     (

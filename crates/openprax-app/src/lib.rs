@@ -26,6 +26,7 @@ mod session;
 pub mod update;
 
 pub use access::action_label;
+pub use accounting::BookingView;
 pub use appointments::{AppointmentRef, AppointmentView, CalendarView, Hints, Who};
 pub use bank_import::{BankEntry, BankImport, Fit, Part};
 pub use billing::{
@@ -43,8 +44,11 @@ pub use openprax_store::access::AccessRecord;
 pub use openprax_store::appointments::{
     AppointmentData, AppointmentPatient, CleanUpReport, Contact, ContactData, NewAttendee,
 };
-pub use openprax_store::assets::{AssetVersion, Disposal, Special, StoredAsset};
+pub use openprax_store::assets::{
+    AssetLink, AssetPayment, AssetVersion, Disposal, Special, StoredAsset,
+};
 pub use openprax_store::backup::{AnchorReport, BackupReport};
+pub use openprax_store::bookings::{BookedAsset, BookingDraft, NewBooking, StoredBooking};
 pub use openprax_store::calendar::{
     AbsenceEntry, AppointmentType, AppointmentTypeData, COLOURS, Resource, ResourceData,
     ResourceKind, TypeService,
