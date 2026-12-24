@@ -85,6 +85,26 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T37 | R/T | openPrax is used to hide cash income | No way to record cash at all; an invoice closed as „Erledigt“ stays visible with date and name, and the documents point to the cash book | Done by design (REQ-KASSE-1) |
 | T38 | I | An answer under Art. 15 names other people, for example who paid | The export dialog, the quick-start guide and the record of processing ask to check it before handing it out | Up to the practice (assumption A-26) |
 
+### Prescriptions and products (P6-01)
+
+Reviewed again with P6-19. Items marked *planned* belong to later tickets.
+
+| # | STRIDE | Threat | Mitigation | Status |
+| --- | --- | --- | --- | --- |
+| T50 | T/R | Someone forges or alters a printed sheet | Items are numbered, the space below the last one is struck through, no scanned signature; the stored PDF and its hash in the audit chain show what was issued | Done; paper can be forged. Without prescription-only medicines there is little to gain |
+| T51 | T | A product has the wrong or no supply status | Default *unbekannt* with a hint on every sheet; never derived; status visible on the item; an import cannot lower „verschreibungspflichtig“ silently (*planned*, P6-13) | Done; a wrong status is the practice's mistake, the pharmacy checks too |
+| T52 | T | A manipulated list or CSV changes intake texts | Versions with author; every change is audited; old and new text are shown and ticked in an import (*planned*, P6-13) | Someone with the Inhaber's login can do it, and it shows |
+| T53 | T | A product changes between preview and issue | Compared inside the transaction; the user sees the new preview first | Done |
+| T54 | I | A sheet goes to the wrong patient | Name and birth date on every page and in the preview; draft bound to the patient; a trigger refuses an entry or an earlier sheet of someone else | Done; two open cards can still be mixed up |
+| T55 | T | An earlier sheet is repeated without thinking | Nothing is issued without its preview; changed products are named; what was switched off is left out | Done; whether the text still fits is the practitioner's decision, openPrax does not judge (REQ-RX-5) |
+| T56 | I | Health data in temporary files for printing | Handled like invoices (T21) | Done; the print queue of the system is outside openPrax |
+| T57 | I | The role Abrechnung infers illnesses from sold products | It sees what is on invoices, not the sheets | Accepted; needed for the invoice |
+| T58 | I | The batch list shows many patients at once | Needs `ReadClinical`, written to the access log, no automatic letters | *planned*, P6-14 |
+| T59 | T/D | A CSV as an attack (size, control characters, formulas) | Limits, cleaning, guard against formulas, fuzz target | *planned*, P6-13 |
+| T60 | R/T | The sale of products turns into a cash register | No cash anywhere; no field „bar bezahlt“; the database repeats it (REQ-KASSE-1) | Done by design |
+| T61 | – | Slow drift into a medical device | A test for REQ-RX-5, ADR-013, the table of what is allowed in the specification of phase 6 | Done; feature requests get a no |
+| T62 | I | Names of patients in the product list survive a deletion | The help of the field says so; products are outside the record on purpose | Up to the practice; free text cannot be checked |
+
 ## Open points
 
 - Shortcuts depend on the keyboard focus. When the focused element disappears,

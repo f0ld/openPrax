@@ -1,6 +1,6 @@
 # Phase 6: Prescriptions, recommendations, products
 
-Details for section 8.3 of the specification. Law was read on 24 December 2026. Not legal or tax advice. Nothing of it is built yet.
+Details for section 8.3 of the specification. Law was read on 24 December 2026. Not legal or tax advice. What is built is ticked in 10.1.
 
 How to read it: **high / medium / low** is the confidence in a legal statement. "Lawyer", "DPO" (data-protection officer) and "tax adviser" mark who has to confirm it. Numbers for the registers are in `docs/spec/README.md`.
 
@@ -47,9 +47,9 @@ Each gets one test that names the ID.
 | **REQ-RX-4** | An item flagged *verschreibungspflichtig* cannot go on a „Privatrezept“. On an „Empfehlung“ it is allowed only with a fixed printed sentence that a doctor has to prescribe it. *Unbekannt* and free text show a neutral hint in the form. (Stricter than REQ-CAT-3, see decision 1.) | Issuing is refused in the store, not only in the form. The sentence is in the PDF text and cannot be edited. |
 | **REQ-RX-5** | No calculation and no comparison with patient data. The rule check takes products only. | A test calls the check for two very different patients with the same products and gets the same hints. The function's signature has no patient, entry or diagnosis type. Product search returns the same order for every diagnosis. |
 | **REQ-RX-6** | A sheet carries the fields of section 3.3. If the practice's name, profession, address or phone or the patient's birth date is missing, the form names the missing field and does not issue. | One test per mandatory field: remove it, issuing fails, no row, blob or entry is written. |
-| **REQ-RX-7** | Issuing is one transaction: products unchanged since the preview, PDF, blob, rows, card entry, audit, draft removed. | An error injected at each step leaves the database unchanged. If a product changed after the preview, the user sees the new preview first. |
+| **REQ-RX-7** | Issuing is one transaction: products unchanged since the preview, PDF, blob, rows, card entry, audit, draft removed. The sheet is dated on the day it is issued; the day cannot be chosen (A-49). | An error injected at each step leaves the database unchanged. If a product, the patient, the practice or the day changed after the preview, the user sees the new preview first. |
 | **REQ-RX-8** | The preview is the later PDF. „Erneut drucken“ opens the stored file. | Preview and issued PDF have the same SHA-256 for the same day. Reprinting after a change of patient, practice or product gives the same hash. |
-| **REQ-RX-9** | An earlier sheet of the same patient can be repeated. Texts are copied and stay editable. Items that were changed, switched off or newly flagged since are marked. Nothing is issued without the user seeing the preview. | Card → repeat → issue in under 10 s, keyboard only. A repeat of a product flagged Rx since then is refused on a Privatrezept. |
+| **REQ-RX-9** | An earlier sheet of the same patient can be repeated. Quantity and intake text are copied and stay editable. What the product is (name, PZN, maker, form, package, „Abgabe“) comes from the present list, and every difference is named. Products switched off since are left out and named. Nothing is issued without the user seeing the preview. | Card → repeat → issue in under 10 s, keyboard only. A repeat of a product flagged Rx since then is refused on a Privatrezept. |
 | **REQ-RX-10** | The intake text is the practitioner's own text. A product's default text is copied unchanged. | The text on the sheet equals the text in the field, character for character, after `#kürzel` expansion. |
 | **REQ-RX-11** | Each issued sheet writes one entry of kind `Medikation` with kind, date, items, quantities and intake texts. A sheet can be withdrawn with a reason; it stays readable and is marked „Zurückgezogen“. | The entry is found by full-text search for the product name. After withdrawal the entry has a new version that says so, and version 1 is unchanged. |
 | **REQ-RX-12** | A6, A5 and A4. Text that does not fit goes to a second page that repeats sender, patient, date and „Seite 2 von 2“. Nothing is cut off. | 12 items with 300 characters each on A6: every word is in the PDF text, every page has patient and date. |
@@ -71,7 +71,7 @@ Each gets one test that names the ID.
 | --- | --- | --- | --- |
 | Prescription-only medicines may be supplied only on a prescription by a doctor, dentist or vet. A Heilpraktiker (HP) cannot prescribe them. | [§ 48 Abs. 1 AMG](https://www.gesetze-im-internet.de/amg_1976/__48.html) | high | – |
 | The same holds for narcotics and for medical cannabis. | [§ 13 Abs. 1 BtMG](https://www.gesetze-im-internet.de/btmg_1981/__13.html), [§ 3 MedCanG](https://www.gesetze-im-internet.de/medcang/__3.html) | high | – |
-| Whether a substance is Rx depends on strength and use. Homeopathic preparations from D4 dilution up are exempt (§ 5 AMVV); Anlage 1 exempts procaine and lidocaine up to 2 % for certain injections into healthy skin. So a name or PZN alone does not settle it, and the app must not guess. | [AMVV](https://www.gesetze-im-internet.de/amvv/) | high for § 5; medium for the Anlage 1 detail, read in extracts only | Lawyer |
+| Whether a substance is Rx depends on strength and use. Homeopathic preparations from D4 dilution up are exempt (§ 5 AMVV); Anlage 1 exempts procaine and lidocaine up to 2 % without other active ingredients for injections into healthy skin in „Neuraltherapie“. So a name or PZN alone does not settle it, and the app must not guess. | [§ 5](https://www.gesetze-im-internet.de/amvv/__5.html), [Anlage 1 AMVV](https://www.gesetze-im-internet.de/amvv/anlage_1.html) | high; both entries read in the original | – |
 | Pharmacies may act on an HP's sheet for non-Rx medicines: they carry out prescriptions of persons „die zur Ausübung der Heilkunde … berechtigt sind“, and must clarify unclear ones first. A Rezeptur follows such a prescription too. | [§ 17 Abs. 4 and 5](https://www.gesetze-im-internet.de/apobetro_1987/__17.html), [§ 7 Abs. 1 ApBetrO](https://www.gesetze-im-internet.de/apobetro_1987/__7.html) | high | – |
 | Tax law treats an HP's sheet as a „Verordnung“ for medical expenses. | [§ 64 Abs. 1 Nr. 1 EStDV](https://www.gesetze-im-internet.de/estdv_1955/__64.html) | high | – |
 | Private insurers' model terms require medicines to be „verordnet“ by a doctor or, unless the tariff says otherwise, an HP, and bought in a pharmacy. | [MB/KK 2009 § 4 Abs. 2 and 3](https://www.pkv.de/fileadmin/user_upload/PKV/3_PDFs/ABV_und_MB/MB-KK.pdf) | high for the model terms; tariffs differ | – |
@@ -93,17 +93,17 @@ Each gets one test that names the ID.
 
 ### 3.3 What is on the sheet
 
-No rule was found that prescribes the content of an HP's sheet. [§ 2 AMVV](https://www.gesetze-im-internet.de/amvv/__2.html) formally covers Rx prescriptions of doctors; pharmacies are used to it, so it is the benchmark.
+No rule was found that prescribes the content of an HP's sheet. [§ 2 AMVV](https://www.gesetze-im-internet.de/amvv/__2.html) formally covers Rx prescriptions of doctors; pharmacies are used to it, so it is the benchmark. Read in full: beyond the table it asks for a period of validity, but three months apply if none is given (Abs. 5), so none is printed.
 
 | Field | „Privatrezept“ | „Empfehlung“ |
 | --- | --- | --- |
 | Practice, name of the person who signs, profession („Heilpraktiker/in“), address, phone | yes | yes |
-| Day of issue | yes | yes |
+| Day of issue, always the present day | yes | yes |
 | Patient: first and last name, birth date | yes | yes |
 | Patient address | optional, off | no |
 | Item: name, strength and form, package, PZN if known, maker, number of packs | yes | yes, number optional |
-| Rezeptur: composition by kind and amount, directions | yes | no |
-| Intake text | yes; if empty a hint | yes |
+| Rezeptur: composition by kind and amount | yes | no |
+| Intake text | yes; if empty a hint. For a Rezeptur mandatory: § 2 Abs. 1 Nr. 4a AMVV asks for directions for use, and the pharmacy has to print them on the container (§ 14 Abs. 1 Nr. 4 ApBetrO) | yes; if empty a hint |
 | Signature line and space for a stamp | yes | yes |
 | Fixed sentence for Rx items | not applicable (refused) | yes |
 | Diagnosis | no | no |
@@ -344,7 +344,7 @@ Opened from the card with **Strg+R** (free today; Phase 5 must not take it), fro
 
 ```
 Rezept für Erika Muster, geb. 01.02.1970        [Warnhinweise der Karte, unverändert]
-(•) Privatrezept  ( ) Empfehlung      Datum [24.12.2026]   Papier [A6 v]
+(•) Privatrezept  ( ) Empfehlung      Datum 24.12.2026     Papier [A6 v]
 Wie am …  [12.11.2026  Mittel A, Mittel B                 ]  Enter übernimmt
 ------------------------------------------------------------------------------
 Mittel suchen: [aco…            ]   + Freitext   + Rezeptur
@@ -451,6 +451,8 @@ No new permission and no change to `role.rs`.
 
 ## 9. Decisions for the owner
 
+Not made yet. Built as recommended; the assumptions A-45 to A-49 hold them until the owner decides.
+
 | # | Question | Recommendation | Build with meanwhile |
 | --- | --- | --- | --- |
 | 1 | Rx items: refuse or only warn? REQ-CAT-3 says "warns". | Refuse on „Privatrezept“, fixed sentence on „Empfehlung“. A sheet the law does not allow has no use. Change REQ-CAT-3. | As recommended; the rule is one domain function |
@@ -464,9 +466,7 @@ No new permission and no change to `role.rs`.
 | 9 | Association logo or stamp on the sheet? | Only empty space. Logos are trademarks | Empty space |
 | 10 | Patient's „Warnhinweise“ visible while prescribing? | Yes, unchanged display only (3.4) | Yes |
 
-**Assumptions to add to `assumptions.md`** (A-40 to A-44): § 2 AMVV as benchmark for the fields is enough; the Rx hint and the batch list are not medical-device functions; users may type PZNs from packs; no batch duty for HP beyond TFG and IfSG; the birth date may stand on an „Empfehlung“.
-
-**For `legal-review.md`** (L-31 to L-35): prescribing rights and wording (lawyer); sale, trade registration, VAT, Abfärbung (tax adviser); own preparations (authority); product data (lawyer, IFA, BfArM); sheet content and patient notice (DPO).
+Assumptions without a decision of the owner: A-40 to A-44 in `assumptions.md`. Questions for the lawyer, the tax adviser, the authority and the DPO: L-31 to L-35 in `legal-review.md`.
 
 ---
 
@@ -485,7 +485,7 @@ No new permission and no change to `role.rs`.
 
 **Foundations**
 
-- [ ] **P6-01** Owner's decisions 1–3; replace section 8.3; ADR-013 „prescriptions without a medical device“; REQ-CAT-3; new A- and L-entries; glossary (Rezept, Empfehlung, Produkt, Charge). *Files:* specification, `docs/adr/`, `docs/legal-review.md`, `docs/assumptions.md`, `docs/glossary.md`. *Needs:* – .
+- [x] **P6-01** Owner's decisions 1–3 (open, see 9); replace section 8.3; ADR-013 „prescriptions without a medical device“; REQ-CAT-3; new A- and L-entries; glossary (Rezept, Empfehlung, Produkt, Charge). *Files:* specification, `docs/adr/`, `docs/legal-review.md`, `docs/assumptions.md`, `docs/glossary.md`. *Needs:* – .
 - [ ] **P6-02** Domain, products: supply status, PZN with check digit (from the IFA specification), validation. *Files:* `openprax-domain/src/product.rs`, one line in `lib.rs`. *Needs:* – . ∥
 - [ ] **P6-03** Domain, sheets: kinds, draft, items, hints from products only (REQ-RX-4, -5), missing fields, summary text for the entry. *Files:* `openprax-domain/src/prescription.rs`, one line in `lib.rs`. *Needs:* P6-02.
 - [ ] **P6-04** Migration, triggers, audit snapshots, `blob_use` with its completeness test, purge. *Files:* `openprax-store/src/migrations/v016_prescriptions.sql`, `migrate.rs`, `audit.rs`, `purge.rs`, `tests/prescriptions.rs`. *Needs:* P6-02, P6-03.
@@ -496,7 +496,7 @@ No new permission and no change to `role.rs`.
 - [ ] **P6-06** Store, sheets: draft, issue in one transaction, history, repeat, withdraw; failure tests for each step. *Files:* `openprax-store/src/prescriptions.rs`, `lib.rs`; calls `entries::insert_entry`. *Needs:* P6-04. ∥
 - [ ] **P6-07** Template in A6, A5, A4 and „auf A4 mit Schnittmarken“; second page; tests on the PDF text. *Files:* `openprax-docs/src/prescription.rs`, `templates/rezept.typ`, `lib.rs`. *Needs:* P6-03. ∥
 - [ ] **P6-08** App layer: products, preview, issue, reprint, labels for the access log. *Files:* `openprax-app/src/products.rs`, `prescriptions.rs`, `lib.rs`, `access.rs`. *Needs:* P6-05 to P6-07.
-- [ ] **P6-09** Wiring with empty pages: navigation „Produkte“, page „Rezept schreiben“, Strg+R, palette, lock and unlock hooks. *Files:* `openprax-ui/ui/main.slint`, `ui/shell.slint`, `ui/patients.slint`, `src/main.rs`, `src/commands.rs`; stubs `ui/rx.slint`, `ui/products.slint`, `src/rx_ui.rs`, `src/products_ui.rs`. *Needs:* – . Agree on the merge order with Phase 5.
+- [x] **P6-09** Wiring with empty pages: navigation „Produkte“, page „Rezept schreiben“, Strg+R, palette, lock and unlock hooks. *Files:* `openprax-ui/ui/main.slint`, `ui/shell.slint`, `ui/patients.slint`, `src/main.rs`, `src/commands.rs`; stubs `ui/rx.slint`, `ui/products.slint`, `src/rx_ui.rs`, `src/products_ui.rs`. *Needs:* – . Agree on the merge order with Phase 5.
 - [ ] **P6-10** Page „Produkte“. *Files:* `ui/products.slint`, `src/products_ui.rs`. *Needs:* P6-08, P6-09. ∥
 - [ ] **P6-11** Page „Rezept schreiben“ with preview and printing. *Files:* `ui/rx.slint`, `src/rx_ui.rs`. *Needs:* P6-08, P6-09. ∥
 - [ ] **P6-12** Block „Rezepte“ on the card; repeat, reprint, withdraw. *Files:* `ui/rx.slint`, `src/rx_ui.rs`, `ui/patients.slint` (one component). *Needs:* P6-11.
@@ -550,9 +550,9 @@ No new permission and no change to `role.rs`.
 ## 11. Not verified
 
 - Whether HP limited to one field may write a Privatrezept; whether „Privatrezept“ is safe as a heading for HP (sources contradict each other).
-- Judgment C-427/24 in the original; the full text of AMVV Anlage 1.
+- Judgment C-427/24 in the original.
 - IFA's position on third parties typing PZNs; licence and fees of the BfArM reference database and AMIce; trademark status of „Grünes Rezept“.
-- § 10 HWG (advertising Rx medicines) for an „Empfehlung“ that names one; PAngV unit prices; duties of a seller under the new product liability law and food law.
+- Whether an „Empfehlung“ that names an Rx medicine for one patient can count as advertising (§ 10 HWG, read; it forbids advertising outside the professions, and § 1 Abs. 5 exempts only answers to a concrete question); PAngV unit prices; duties of a seller under the new product liability law and food law.
 - Income tax treatment of a sole practitioner's sales from a primary source.
 - Whether the Typst PDF output can ask viewers to print without scaling; how common printers handle A6.
 - All budgets in section 7: targets, not measurements.
