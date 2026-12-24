@@ -487,7 +487,7 @@ Assumptions without a decision of the owner: A-40 to A-44 in `assumptions.md`. Q
 
 - [x] **P6-01** Owner's decisions 1–3 (open, see 9); replace section 8.3; ADR-013 „prescriptions without a medical device“; REQ-CAT-3; new A- and L-entries; glossary (Rezept, Empfehlung, Produkt, Charge). *Files:* specification, `docs/adr/`, `docs/legal-review.md`, `docs/assumptions.md`, `docs/glossary.md`. *Needs:* – .
 - [x] **P6-02** Domain, products: supply status, PZN with check digit (from the IFA specification), validation. *Files:* `openprax-domain/src/product.rs`, one line in `lib.rs`. *Needs:* – . ∥
-- [ ] **P6-03** Domain, sheets: kinds, draft, items, hints from products only (REQ-RX-4, -5), missing fields, summary text for the entry. *Files:* `openprax-domain/src/prescription.rs`, one line in `lib.rs`. *Needs:* P6-02.
+- [x] **P6-03** Domain, sheets: kinds, draft, items, hints from products only (REQ-RX-4, -5), missing fields, summary text for the entry. *Files:* `openprax-domain/src/prescription.rs`, one line in `lib.rs`. *Needs:* P6-02.
 - [ ] **P6-04** Migration, triggers, audit snapshots, `blob_use` with its completeness test, purge. *Files:* `openprax-store/src/migrations/v016_prescriptions.sql`, `migrate.rs`, `audit.rs`, `purge.rs`, `tests/prescriptions.rs`. *Needs:* P6-02, P6-03.
 
 **Sheets**
