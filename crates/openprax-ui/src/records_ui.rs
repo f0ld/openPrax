@@ -2,7 +2,8 @@
 //! with the yearly review, blocked records and the deletion log (P2-18, P2-19).
 
 use openprax_app::{
-    AppError, BlockedItem, DeletionLogEntry, RetentionInfo, ReviewItem, Session, today,
+    AppError, BlockedItem, DeletionLogEntry, InvoiceFilter, RetentionInfo, ReviewItem, Session,
+    today,
 };
 use openprax_domain::retention::RetentionState;
 use openprax_domain::search::parse_german_date;
@@ -138,6 +139,39 @@ pub fn describe(info: &RetentionInfo, today: jiff::civil::Date) -> (String, Stri
     }
 }
 
+/// Every invoice and Stornorechnung of the patient.
+fn invoice_count(patient: PatientId) -> usize {
+    let filter = InvoiceFilter {
+        patient: Some(patient),
+        ..InvoiceFilter::default()
+    };
+    with_session(|s, _| s.invoices(&filter).map_or(0, |i| i.len())).unwrap_or(0)
+}
+
+/// What the Inhaber confirms before a record is deleted for good.
+fn delete_text(person: &str, invoices: usize) -> String {
+    let billing = match invoices {
+        0 => String::new(),
+        n => format!(
+            " Gelöscht {} mit allen Zahlungen und Mahnungen. Bitte klären Sie vorher, etwa mit der \
+             Steuerberatung, dass das Finanzamt die Steuer für diese Jahre nicht mehr ändern kann \
+             (Festsetzungsfrist). Solange es das kann, müssen Sie Rechnungen länger aufbewahren \
+             (§ 147 Abs. 3 AO).",
+            if n == 1 {
+                "wird auch 1 Rechnung".to_owned()
+            } else {
+                format!("werden auch {n} Rechnungen")
+            }
+        ),
+    };
+    format!(
+        "{person} wird mit allen Einträgen, Diagnosen, Anhängen und Einwilligungen endgültig \
+         gelöscht. Übrig bleiben nur Patientennummer, Löschdatum und Ihr Name im Löschprotokoll. \
+         In vorhandenen Datensicherungen bleibt die Akte enthalten, bis diese turnusgemäß ersetzt \
+         werden (spätestens nach etwa einem Jahr).{billing}"
+    )
+}
+
 /// Loads the panel for the open card.
 pub fn refresh(ui: &AppWindow) {
     let Some(patient) = patients_ui::current_patient() else {
@@ -168,21 +202,17 @@ pub fn refresh(ui: &AppWindow) {
             r.set_can_block(can_block);
             r.set_can_extend(can_delete);
             r.set_extended(info.extension.is_some());
-            r.set_deletable(can_delete && info.state(day).may_delete());
+            let deletable = can_delete && info.state(day).may_delete();
+            r.set_deletable(deletable);
             r.set_can_print(can_print);
             let p = ui.global::<crate::Patients>();
-            r.set_delete_text(
-                format!(
-                    "{} ({}) wird mit allen Einträgen, Diagnosen, Anhängen und Einwilligungen \
-                     endgültig gelöscht. Übrig bleiben nur Patientennummer, Löschdatum und Ihr \
-                     Name im Löschprotokoll. In vorhandenen Datensicherungen bleibt die Akte \
-                     enthalten, bis diese turnusgemäß ersetzt werden (spätestens nach etwa \
-                     einem Jahr).",
-                    p.get_card_name(),
-                    p.get_card_facts()
-                )
-                .into(),
-            );
+            // Asked only when it can be needed.
+            r.set_delete_text(if deletable {
+                let person = format!("{} ({})", p.get_card_name(), p.get_card_facts());
+                delete_text(&person, invoice_count(patient)).into()
+            } else {
+                "".into()
+            });
         }
         Some(Err(e)) => r.set_error(e.to_string().into()),
         None => {}
@@ -303,7 +333,22 @@ fn pdf_prepare(ui: &AppWindow, zip: bool) {
     r.set_pdf_status("".into());
     r.set_pdf_saved("".into());
     r.set_pdf_zip(zip);
+    r.set_pdf_billing(false);
+    r.set_pdf_can_billing(!zip && has_billing());
     r.set_pdf_open(true);
+}
+
+/// Whether there is anything of the billing to print, for this user.
+fn has_billing() -> bool {
+    let Some(patient) = patients_ui::current_patient() else {
+        return false;
+    };
+    with_session(|s, _| {
+        s.user().role.allows(Permission::Billing)
+            && s.performed_services(patient)
+                .is_ok_and(|done| !done.is_empty())
+    })
+    .unwrap_or(false)
 }
 
 fn pdf_save(ui: &AppWindow) {
@@ -316,12 +361,13 @@ fn pdf_save(ui: &AppWindow) {
         return r.set_pdf_status("Bitte eine Zieldatei angeben.".into());
     }
     let zip = r.get_pdf_zip();
+    let with_billing = r.get_pdf_can_billing() && r.get_pdf_billing();
     let result = with_session(|s, _| {
         let path = std::path::Path::new(&dest);
         if zip {
             s.export_patient(patient, path)
         } else {
-            s.save_card_pdf(patient, path)
+            s.save_card_pdf(patient, with_billing, path)
         }
     });
     match result {
@@ -538,6 +584,18 @@ mod tests {
     use jiff::civil::date;
 
     use super::*;
+
+    /// REQ-GOBD-3: the period does not end while the tax can still change,
+    /// which only the practice knows.
+    #[test]
+    fn req_gobd_3_deleting_invoices_asks_about_taxes() {
+        assert!(!delete_text("Müller, Anna", 0).contains("Steuer"));
+        let one = delete_text("Müller, Anna", 1);
+        assert!(one.contains("wird auch 1 Rechnung mit"), "{one}");
+        let some = delete_text("Müller, Anna", 3);
+        assert!(some.contains("werden auch 3 Rechnungen mit"), "{some}");
+        assert!(some.contains("§ 147 Abs. 3 AO"));
+    }
 
     #[test]
     fn status_texts() {

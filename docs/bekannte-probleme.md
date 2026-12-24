@@ -8,8 +8,7 @@
   wird gesichert), eine Garantie dafür gibt es vor 1.0 nicht.
 - **Unsignierte Programme.** Windows und macOS warnen beim ersten Start
   (siehe Schnellstart).
-- **Kein Abrechnungs- und Terminmodul.** Rechnungen (GebüH), Termine,
-  E-Mail und Mahnwesen folgen in späteren Phasen.
+- **Kein Terminmodul.** Termine und E-Mail folgen in späteren Phasen.
 - **Ein Arbeitsplatz.** Die Daten können nicht von mehreren Rechnern
   gleichzeitig benutzt werden.
 - **Keine automatischen Updates.** Neue Versionen manuell herunterladen. Eine
@@ -39,9 +38,12 @@
   gerade ein Dateiauswahl-Dialog offen oder läuft ein Wiederherstellungstest,
   wird erst nach dem Aufwachen gesperrt. Unter Linux braucht das systemd-logind (bei
   allen gängigen Distributionen vorhanden).
-- **Notfallschlüssel-PDF unter Windows:** Hält das PDF-Programm die Datei
-  noch geöffnet, kann openPrax sie nach der Bestätigung nicht sofort
-  löschen. Die Datei liegt im temporären Ordner des Benutzers.
+- **Drucken:** Zum Drucken öffnet openPrax eine unverschlüsselte Kopie im
+  PDF-Programm; sie liegt im temporären Ordner des Benutzers. Hält das
+  PDF-Programm sie unter Windows noch geöffnet, kann openPrax sie nicht sofort
+  löschen und versucht es beim nächsten Sperren, Beenden oder Start erneut.
+  Schließen Sie das PDF-Programm nach dem Drucken, vor allem beim Bogen mit
+  dem Notfallschlüssel.
 - **Exporte** (PDF, Datenauskunft, Anhänge) sind bewusst unverschlüsselt;
   openPrax fragt vorher nach und protokolliert sie.
 - **Löschen nach Fristablauf:** In vorhandenen Datensicherungen bleibt eine
@@ -53,6 +55,44 @@
   wird sie nachgeholt.
 - **Sicherungsziel:** Voreingestellt ist ein Ordner auf demselben Rechner. Bitte
   auf ein USB- oder Netzlaufwerk umstellen.
+
+## Abrechnung
+
+- **Noch nicht steuerlich geprüft.** Eine Steuerberatung hat die Rechnungen und
+  Abläufe noch nicht angesehen (P4-22).
+- **Keine Kasse.** Barzahlungen lassen sich nicht erfassen.
+- **Der Text der Kosteninformation** und der Honorarvereinbarung ist ein Muster,
+  keine Rechtsberatung, und noch nicht anwaltlich geprüft.
+- **Daten für die Steuerberatung und die Betriebsprüfung** hat noch niemand in
+  DATEV oder in der Prüfsoftware IDEA eingelesen. Die vorgeschlagenen Konten
+  sind nicht abgestimmt. Bitte die erste Datei gemeinsam mit der
+  Steuerberatung prüfen.
+- **Bar bezahlte Rechnungen** stehen in diesen Dateien ohne Zahlung, denn das
+  Geld steht im eigenen Kassenbuch.
+- **Kontoauszüge** liest openPrax nur im Format CAMT, nicht MT940 oder CSV. Das
+  Einlesen ist mit nachgebauten Auszügen nach der Beschreibung der Deutschen
+  Kreditwirtschaft geprüft, noch nicht mit Dateien echter Banken.
+- **Zwei gleiche Zahlungen am selben Tag** (gleicher Name, Betrag und Text)
+  erkennt openPrax nur, wenn beide in derselben Datei stehen. Stehen sie in
+  verschiedenen Dateien, gilt die zweite als Wiederholung und wird ausgelassen.
+  Die Zusammenfassung nennt solche Fälle; bitte die zweite von Hand erfassen.
+- **Rückgaben der Bank**, etwa eine geplatzte Lastschrift, zählt openPrax beim
+  Einlesen nur. Die Zahlung muss auf der Rechnung zurückgenommen werden.
+- **Nach dem Wiederherstellen einer älteren Sicherung** fehlen Rechnungen, die
+  danach verschickt wurden. openPrax weist darauf hin; die nächste Nummer muss
+  die Praxisleitung unter „Rechnungen“, „Angaben“ selbst höher setzen.
+- **Korrekturen nach dem Export:** Wird eine Zahlung zurückgenommen, deren
+  Zeitraum schon an die Steuerberatung ging, zeigt openPrax das unter „Für die
+  Steuer“ an. Eine eigene Korrekturdatei für DATEV gibt es noch nicht.
+- **Kleinunternehmer:** openPrax überwacht die Umsatzgrenzen nicht. Beginn und
+  Ende der Regelung trägt die Praxis ein.
+- **Das GebüH** liegt nicht bei. Die mitgelieferte Liste der Beihilfe weicht
+  stellenweise davon ab.
+- **Rechnungen gehen nur auf Papier oder als PDF-Datei** hinaus, nicht per
+  E-Mail und nicht als E-Rechnung. Für Rechnungen an Privatpersonen ist keine
+  E-Rechnung vorgeschrieben.
+- **Rechnungen aus dem vorigen Programm** werden nicht übernommen. Sie müssen
+  dort oder als PDF weiter aufbewahrt werden.
 
 ## Übernahme aus anderen Programmen
 

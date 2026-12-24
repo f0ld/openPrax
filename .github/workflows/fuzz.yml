@@ -15,6 +15,8 @@ on:
     paths:
       - crates/openprax-app/src/csv_import.rs
       - crates/openprax-app/src/access_db.rs
+      - crates/openprax-app/src/camt.rs
+      - crates/openprax-app/src/fee_csv.rs
       - crates/openprax-app/src/rtf.rs
       - crates/openprax-catalogs/src/icd.rs
       - fuzz/**
@@ -32,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [csv, icd, access]
+        target: [csv, icd, access, camt]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

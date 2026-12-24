@@ -1,16 +1,22 @@
 //! Karteikarte as PDF (P2-21) and the complete patient export as ZIP
-//! (P2-22, Art. 15/20 DSGVO).
+//! (P2-22, P4-19, Art. 15/20 DSGVO).
 
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use openprax_docs::{CardDoc, EntryLine, Field, PracticeHeader};
+use openprax_docs::{CardDoc, EntryLine, Field, InvoiceLine, PracticeHeader, ServiceLine};
+use openprax_domain::Cents;
 use openprax_domain::patient::Sex;
 use openprax_domain::retention::RetentionState;
 use openprax_store::PracticeInfo;
 use openprax_store::consents::Consent;
 use openprax_store::entries::TimelineEntry;
+use openprax_store::export::PatientExport;
+use openprax_store::invoices::Invoice;
 use openprax_store::patients::PatientRecord;
 use openprax_store::retention::RetentionInfo;
+use openprax_store::services::PerformedService;
+
+use crate::access::action_label;
 
 fn date(d: Date) -> String {
     d.strftime("%d.%m.%Y").to_string()
@@ -90,6 +96,9 @@ pub(crate) struct CardParts<'a> {
     pub retention: &'a RetentionInfo,
     pub consents: &'a [Consent],
     pub entries: &'a [TimelineEntry],
+    /// Newest first, like the invoices; empty if they are not wanted.
+    pub services: &'a [PerformedService],
+    pub invoices: &'a [Invoice],
     pub printed_by: &'a str,
     pub now: jiff::Zoned,
     /// Newest audit hash at the time of printing.
@@ -141,6 +150,48 @@ fn master_fields(p: &CardParts<'_>) -> Vec<Field> {
     .collect()
 }
 
+/// Services and invoices, oldest first like the entries.
+fn billing_lines(p: &CardParts<'_>) -> (Vec<ServiceLine>, Vec<InvoiceLine>) {
+    let mut done: Vec<_> = p.services.iter().filter(|s| !s.withdrawn).collect();
+    done.sort_by_key(|s| s.data.day);
+    let services = done
+        .into_iter()
+        .map(|s| ServiceLine {
+            day: date(s.data.day),
+            number: s.data.number.clone(),
+            title: if s.data.by_analogy {
+                format!("{} (analog berechnet)", s.data.title)
+            } else {
+                s.data.title.clone()
+            },
+            quantity: s.data.quantity,
+            amount: s.data.amount().to_string(),
+            invoice: s.invoice.map(|n| n.to_string()).unwrap_or_default(),
+        })
+        .collect();
+    let invoices = p
+        .invoices
+        .iter()
+        .rev()
+        .map(|i| InvoiceLine {
+            number: i.number.to_string(),
+            date: date(i.issued_on),
+            recipient: i.recipient.clone(),
+            amount: i.gross.to_string(),
+            paid: if i.cancels.is_some() && i.paid == Cents::ZERO {
+                String::new()
+            } else {
+                i.paid.to_string()
+            },
+            state: i.cancels.map_or_else(
+                || i.state(p.now.date()).label().to_owned(),
+                |n| format!("Storno zu {n}"),
+            ),
+        })
+        .collect();
+    (services, invoices)
+}
+
 pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
     let d = &p.record.data;
     let today = p.now.date();
@@ -180,6 +231,7 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
             note: entry_note(e),
         })
         .collect();
+    let (services, invoices) = billing_lines(p);
     CardDoc {
         practice: PracticeHeader {
             name: p.practice.name.clone(),
@@ -193,6 +245,8 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
         status: retention_status(p.retention, today),
         consents,
         entries,
+        services,
+        invoices,
         printed: format!(
             "Gedruckt am {} von {}",
             p.now.strftime("%d.%m.%Y, %H:%M Uhr"),
@@ -204,7 +258,7 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
 }
 
 /// The published schema of `patient.json`, also put into every export.
-pub const EXPORT_SCHEMA: &str = include_str!("../../../schema/patient-export-v1.json");
+pub const EXPORT_SCHEMA: &str = include_str!("../../../schema/patient-export-v2.json");
 
 const README: &str = "Datenauskunft aus openPrax (Art. 15 DSGVO)
 
@@ -212,12 +266,19 @@ Diese Datei enthält alle Daten, die in der Praxis zu dieser Person
 gespeichert sind:
 
 - karteikarte.pdf: die Karteikarte zum Lesen und Ausdrucken, jeweils in der
-  aktuellen Fassung der Einträge.
-- patient.json: alle gespeicherten Daten maschinenlesbar, einschließlich
-  aller früheren Fassungen von Stammdaten und Einträgen (Änderungen werden in
-  openPrax nie überschrieben, sondern als neue Fassung gespeichert). Der
-  Aufbau ist in schema/patient-export-v1.json beschrieben (JSON Schema).
+  aktuellen Fassung der Einträge, mit Leistungen und Rechnungen.
 - anhaenge/: alle Dateien (Befunde, Scans, Dokumente) im Original.
+- rechnungen/: alle Rechnungen, Stornorechnungen und Mahnungen, so wie sie
+  ausgestellt wurden.
+- patient.json: alle gespeicherten Daten maschinenlesbar, einschließlich
+  aller früheren Fassungen von Stammdaten, Einträgen und Leistungen
+  (Änderungen werden in openPrax nie überschrieben, sondern als neue Fassung
+  gespeichert), der Zahlungen und unfertiger Entwürfe. Unter \"access\" steht,
+  wann die Akte geöffnet oder exportiert wurde. Der Aufbau ist in
+  schema/patient-export-v2.json beschrieben (JSON Schema).
+
+Nicht jede Datei kommt immer vor: Ohne Rechnungen fehlt zum Beispiel der
+Ordner rechnungen/.
 
 Diese Datei ist NICHT verschlüsselt. Bitte nur auf sicherem Weg weitergeben.
 ";
@@ -242,13 +303,41 @@ fn zip_name(name: &str) -> String {
     }
 }
 
-/// Writes the export archive. `attachments` are the decrypted files in the
-/// order of `export.attachments`; their paths are filled in here.
+/// Gives every file its path in the archive and the accesses a readable
+/// label.
+pub(crate) fn complete(export: &mut PatientExport) {
+    let width = export.attachments.len().to_string().len().max(2);
+    for (i, a) in export.attachments.iter_mut().enumerate() {
+        a.file = format!("anhaenge/{:0width$}-{}", i + 1, zip_name(&a.filename));
+    }
+    for i in &mut export.invoices {
+        let kind = if i.cancels.is_some() {
+            "Stornorechnung"
+        } else {
+            "Rechnung"
+        };
+        i.file = format!("rechnungen/{}-{kind}.pdf", i.number);
+        for r in &mut i.reminders {
+            let kind = match r.level {
+                1 => "Zahlungserinnerung",
+                2 => "Mahnung",
+                _ => "Letzte-Mahnung",
+            };
+            r.file = format!("rechnungen/{}-{kind}.pdf", i.number);
+        }
+    }
+    for a in &mut export.access {
+        a.action = action_label(&a.action);
+    }
+}
+
+/// Writes the export archive. `files` are the decrypted attachments, invoices
+/// and reminders with their paths.
 pub(crate) fn write_zip(
     out: impl std::io::Write + std::io::Seek,
-    export: &mut openprax_store::export::PatientExport,
+    export: &PatientExport,
     pdf: &[u8],
-    attachments: &[Vec<u8>],
+    files: &[(String, Vec<u8>)],
 ) -> zip::result::ZipResult<()> {
     use std::io::Write as _;
     let now = jiff::Zoned::now();
@@ -264,23 +353,263 @@ pub(crate) fn write_zip(
     let opts = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
         .last_modified_time(stamp);
-    let width = attachments.len().to_string().len().max(2);
-    for (i, a) in export.attachments.iter_mut().enumerate() {
-        a.file = format!("anhaenge/{:0width$}-{}", i + 1, zip_name(&a.filename));
-    }
     let mut z = zip::ZipWriter::new(out);
     z.start_file("LIESMICH.txt", opts)?;
     z.write_all(README.as_bytes())?;
     z.start_file("karteikarte.pdf", opts)?;
     z.write_all(pdf)?;
     z.start_file("patient.json", opts)?;
-    z.write_all(&serde_json::to_vec_pretty(&*export).map_err(std::io::Error::other)?)?;
-    z.start_file("schema/patient-export-v1.json", opts)?;
+    z.write_all(&serde_json::to_vec_pretty(export).map_err(std::io::Error::other)?)?;
+    z.start_file("schema/patient-export-v2.json", opts)?;
     z.write_all(EXPORT_SCHEMA.as_bytes())?;
-    for (meta, data) in export.attachments.iter().zip(attachments) {
-        z.start_file(meta.file.as_str(), opts)?;
+    for (path, data) in files {
+        z.start_file(path.as_str(), opts)?;
         z.write_all(data)?;
     }
     z.finish()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use openprax_domain::Role;
+    use openprax_domain::billing::{PaymentWay, VatKind};
+    use openprax_store::invoices::{Closing, NewPayment};
+    use openprax_store::retention::today;
+    use serde_json::Value;
+
+    use super::*;
+    use crate::billing::tests::{KDF, issue, old_invoice, service, setup};
+    use crate::{AppError, Session};
+
+    struct Archive(zip::ZipArchive<std::fs::File>);
+
+    impl Archive {
+        fn names(&self) -> BTreeSet<String> {
+            self.0
+                .file_names()
+                .map(|n| n.unwrap().into_owned())
+                .collect()
+        }
+
+        fn read(&mut self, name: &str) -> Vec<u8> {
+            let mut buf = Vec::new();
+            std::io::Read::read_to_end(&mut self.0.by_name(name).unwrap(), &mut buf).unwrap();
+            buf
+        }
+
+        /// `patient.json`, checked against the published schema.
+        fn json(&mut self) -> Value {
+            let json = serde_json::from_slice(&self.read("patient.json")).unwrap();
+            let schema = serde_json::from_str(EXPORT_SCHEMA).unwrap();
+            let errors: Vec<String> = jsonschema::validator_for(&schema)
+                .unwrap()
+                .iter_errors(&json)
+                .map(|e| format!("{}: {e}", e.instance_path()))
+                .collect();
+            assert!(errors.is_empty(), "{errors:#?}");
+            json
+        }
+    }
+
+    fn export(s: &mut Session, p: openprax_domain::PatientId, dest: &std::path::Path) -> Archive {
+        s.export_patient(p, dest).unwrap();
+        Archive(zip::ZipArchive::new(std::fs::File::open(dest).unwrap()).unwrap())
+    }
+
+    /// P4-19: everything billing knows about a patient is in the answer to a
+    /// request under Art. 15, with every version and every document.
+    #[test]
+    fn art15_export_contains_services_invoices_payments_and_drafts() {
+        let (tmp, _dir, mut s, patient) = setup();
+        let treatment = service("Neuraltherapie", 4_000, VatKind::Healing);
+        s.record_services(
+            patient,
+            &[treatment.clone(), service("Irrtum", 100, VatKind::Healing)],
+        )
+        .unwrap();
+        let recorded = s.performed_services(patient).unwrap();
+        let mut changed = treatment;
+        changed.fee = Cents(4_500);
+        changed.by_analogy = true;
+        s.change_service(&recorded[0].id, &changed, false).unwrap();
+        s.change_service(&recorded[1].id, &recorded[1].data, true)
+            .unwrap();
+
+        // Dates of invoices never go back, so the overdue one comes first.
+        let overdue = old_invoice(&mut s, patient, 60, 2_600);
+        // One is paid by someone else and then cancelled …
+        let first = issue(&mut s, patient);
+        let paid = NewPayment {
+            day: today(),
+            amount: first.gross,
+            way: PaymentWay::Transfer,
+            reference: "Bernd Müller, Rechnung".into(),
+            bank_key: "geheim".into(),
+        };
+        s.add_payment(&first.id, &paid).unwrap();
+        let payment = s.invoice(&first.id).unwrap().payments[0].id.clone();
+        s.reverse_payment(&payment).unwrap();
+        let storno = s.cancel_invoice(&first.id, false).unwrap();
+        // … the overdue one reminded of and given up.
+        let due = today() + jiff::Span::new().days(14);
+        s.remind(&overdue, due, Cents::ZERO, Cents::ZERO).unwrap();
+        s.set_closing(&overdue, Some(&Closing::Waived("Härtefall".into())))
+            .unwrap();
+        // Unfinished work.
+        s.record_services(patient, &[service("Beratung", 2_600, VatKind::Healing)])
+            .unwrap();
+        let draft = s.invoice_proposal(patient).unwrap().draft;
+        s.save_invoice_draft(patient, &draft).unwrap();
+        s.save_draft(patient, "B: noch nicht").unwrap();
+
+        let numbers = [
+            first.number,
+            storno.number,
+            s.invoice(&overdue).unwrap().invoice.number,
+        ];
+        let mut zip = export(&mut s, patient, &tmp.path().join("auskunft.zip"));
+        let documents: BTreeSet<String> = zip
+            .names()
+            .into_iter()
+            .filter(|n| n.starts_with("rechnungen/"))
+            .collect();
+        let expected = [
+            format!("rechnungen/{}-Rechnung.pdf", numbers[0]),
+            format!("rechnungen/{}-Stornorechnung.pdf", numbers[1]),
+            format!("rechnungen/{}-Rechnung.pdf", numbers[2]),
+            format!("rechnungen/{}-Zahlungserinnerung.pdf", numbers[2]),
+        ];
+        assert_eq!(documents, expected.iter().cloned().collect());
+        assert_eq!(
+            zip.read(&expected[0]),
+            s.invoice_document(&first.id).unwrap(),
+            "the file that was issued"
+        );
+        assert!(zip.read("karteikarte.pdf").starts_with(b"%PDF-"));
+
+        let json = zip.json();
+        let services = json["services"].as_array().unwrap();
+        assert_eq!(services.len(), 4);
+        assert_eq!(services[0]["versions"][0]["fee_cents"], 4_000);
+        assert_eq!(services[0]["versions"][1]["fee_cents"], 4_500);
+        assert_eq!(services[1]["versions"][1]["withdrawn"], true);
+
+        let invoices = json["invoices"].as_array().unwrap();
+        assert_eq!(invoices.len(), 3);
+        // By number: early in January the older one is from the year before.
+        let by_number = |n: openprax_domain::billing::InvoiceNumber| {
+            let n = n.to_string();
+            invoices.iter().find(|i| i["number"] == n.as_str()).unwrap()
+        };
+        let [first, storno, overdue] = numbers.map(by_number);
+        assert_eq!(
+            first["recipient"],
+            serde_json::json!(["Anna Müller", "Rosenweg 12", "12345 Musterstadt"])
+        );
+        assert_eq!(first["lines"][0]["service_id"], services[0]["id"]);
+        let payments = first["payments"].as_array().unwrap();
+        assert_eq!(payments[0]["reference"], "Bernd Müller, Rechnung");
+        assert_eq!(payments[1]["reverses"], payments[0]["id"]);
+        assert_eq!(payments[1]["amount_cents"], -4_500);
+        assert_eq!(storno["cancels"], first["number"]);
+        assert_eq!(storno["gross_cents"], -4_500);
+        assert_eq!(overdue["notes"][0]["reason"], "Härtefall");
+        assert_eq!(overdue["reminders"][0]["file"], expected[3].as_str());
+
+        let drafts = json["drafts"].as_array().unwrap();
+        assert_eq!(drafts[0]["content"], "B: noch nicht");
+        assert_eq!(
+            drafts[1]["content"]["services"].as_array().unwrap().len(),
+            2
+        );
+
+        // The hash for the bank statement is only of technical use.
+        assert!(!json.to_string().contains("geheim"));
+    }
+
+    /// A role without billing hands out the same, but cannot print invoices
+    /// with the card.
+    #[test]
+    fn every_role_exports_the_whole_record() {
+        let (tmp, dir, mut s, patient) = setup();
+        old_invoice(&mut s, patient, 60, 2_600);
+        s.create_user("tom", "Tom", Role::Therapeut, "noch-ein-passwort")
+            .unwrap();
+        let _ = s.lock();
+        let mut tom = Session::unlock_with_kdf(&dir, "tom", "noch-ein-passwort", KDF).unwrap();
+        let mut zip = export(&mut tom, patient, &tmp.path().join("tom.zip"));
+        assert_eq!(zip.json()["invoices"].as_array().unwrap().len(), 1);
+        assert!(matches!(
+            tom.card_pdf(patient, true),
+            Err(AppError::Forbidden)
+        ));
+        assert!(tom.card_pdf(patient, false).is_ok());
+    }
+
+    /// CJEU C-579/21: when and what for, but not who.
+    #[test]
+    fn art15_export_lists_accesses_without_names() {
+        let (tmp, _dir, mut s, patient) = setup();
+        s.set_blocked(patient, true, "Widerspruch").unwrap();
+        s.open_patient(patient, Some("Anfrage der Patientin"))
+            .unwrap();
+        s.set_blocked(patient, false, "").unwrap();
+        s.card_pdf(patient, false).unwrap();
+        let mut zip = export(&mut s, patient, &tmp.path().join("a.zip"));
+        let json = zip.json();
+        let access = json["access"].as_array().unwrap();
+        let actions: Vec<_> = access
+            .iter()
+            .map(|a| a["action"].as_str().unwrap())
+            .collect();
+        assert!(
+            actions.contains(&"Gesperrte Akte geöffnet – Grund: Anfrage der Patientin"),
+            "{actions:?}"
+        );
+        assert!(actions.contains(&"Karteikarte als PDF exportiert"));
+        assert!(access.iter().all(|a| a.as_object().unwrap().len() == 2));
+        assert!(json.get("drafts").is_none(), "absent if there are none");
+    }
+
+    #[test]
+    fn the_card_shows_what_was_charged() {
+        let (_tmp, _dir, mut s, patient) = setup();
+        let mut older = service("Beratung", 2_600, VatKind::Healing);
+        older.day = today().yesterday().unwrap();
+        older.by_analogy = true;
+        s.record_services(
+            patient,
+            &[service("Akupunktur", 4_000, VatKind::Healing), older],
+        )
+        .unwrap();
+        let first = issue(&mut s, patient);
+        s.cancel_invoice(&first.id, false).unwrap();
+        let record = s.store.patient(patient).unwrap().unwrap();
+        let retention = s.store.retention(patient).unwrap().unwrap();
+        let filter = openprax_store::invoices::InvoiceFilter {
+            patient: Some(patient),
+            ..Default::default()
+        };
+        let doc = card_doc(&CardParts {
+            practice: &s.store.practice().unwrap(),
+            record: &record,
+            retention: &retention,
+            consents: &[],
+            entries: &[],
+            services: &s.store.performed_services(patient).unwrap(),
+            invoices: &s.store.invoices(&filter).unwrap(),
+            printed_by: "Erika",
+            now: jiff::Zoned::now(),
+            chain_head: None,
+        });
+        assert_eq!(doc.services[0].title, "Beratung (analog berechnet)");
+        assert_eq!(doc.services[1].title, "Akupunktur");
+        assert_eq!(doc.services[1].invoice, "", "free again");
+        assert_eq!(doc.invoices[0].state, "Storniert");
+        assert_eq!(doc.invoices[1].state, format!("Storno zu {}", first.number));
+        assert_eq!(doc.invoices[1].paid, "");
+    }
 }

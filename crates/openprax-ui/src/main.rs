@@ -10,6 +10,7 @@
 #[cfg(test)]
 mod a11y_check;
 mod accesslog_ui;
+mod billing_ui;
 mod commands;
 mod commands_ui;
 mod config;
@@ -20,13 +21,16 @@ mod documents_ui;
 mod dx_ui;
 #[cfg(test)]
 mod e2e;
+mod export_ui;
 mod files_ui;
 mod import_ui;
 mod jobs;
 mod patients_ui;
 mod power;
+mod printing;
 mod records_ui;
 mod scan_inbox;
+mod services_ui;
 mod snippets_ui;
 mod updates_ui;
 mod users_ui;
@@ -61,10 +65,12 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, CommandRow, Commands, ConsentRow,
-    Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow,
-    Import, ImportColumn, ImportPreviewRow, PatientForm, PatientRow, Patients, Records, ReviewRow,
-    ShortcutRow, SnippetRow, Snippets, Updates, UserRow, Users,
+    AccessLog, AccessRow, AccountRow, AppWindow, AttachmentRow, BackupInfo, BankRow, Billing,
+    ChoiceRow, CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem,
+    EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn, ImportPreviewRow,
+    InvoiceRow, PatientForm, PatientRow, Patients, PaymentRow, PriceRow, Records, ReviewRow,
+    ServiceHit, ServiceItem, ServiceRow, ShortcutRow, SnippetRow, Snippets, SumLine, Svc,
+    UnbilledRow, Updates, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -224,6 +230,8 @@ pub(crate) struct App {
     pub(crate) import: import_ui::ImportState,
     pub(crate) users: users_ui::UsersState,
     pub(crate) documents: documents_ui::DocumentsState,
+    pub(crate) services: services_ui::ServicesState,
+    pub(crate) billing: billing_ui::BillingState,
     pub(crate) updates: updates_ui::UpdatesState,
     pub(crate) jobs: jobs::JobState,
     /// Shown recovery key, until the user has re-typed it.
@@ -231,6 +239,9 @@ pub(crate) struct App {
     /// The printable recovery sheet: a private temp file, deleted on drop
     /// (after confirmation, on lock and on exit).
     recovery_pdf: Option<tempfile::NamedTempFile>,
+    /// The document last given to the PDF viewer, deleted with the next one,
+    /// on lock and on exit.
+    printed: Option<tempfile::NamedTempFile>,
     /// Lock as soon as the running background task returns the session.
     lock_requested: bool,
     /// Last user input, monotonic and wall-clock. The wall clock also advances
@@ -321,10 +332,13 @@ fn start(
             import: import_ui::ImportState::default(),
             users: users_ui::UsersState::default(),
             documents: documents_ui::DocumentsState::default(),
+            services: services_ui::ServicesState::default(),
+            billing: billing_ui::BillingState::default(),
             updates: updates_ui::UpdatesState::default(),
             jobs: jobs::JobState::default(),
             pending_recovery: None,
             recovery_pdf: None,
+            printed: None,
             lock_requested: false,
             last_input: Instant::now(),
             last_input_wall: SystemTime::now(),
@@ -344,6 +358,9 @@ fn start(
     files_ui::wire(&ui);
     users_ui::wire(&ui);
     documents_ui::wire(&ui);
+    services_ui::wire(&ui);
+    billing_ui::wire(&ui);
+    export_ui::setup(&ui);
     updates_ui::wire(&ui);
     jobs::wire(&ui);
     let idle_timer = start_idle_timer(&ui);
@@ -354,6 +371,7 @@ fn main() -> Result<()> {
     let started = Instant::now();
     let config_path = Config::path();
     let config = Config::load(&config_path)?;
+    printing::sweep();
     let (ui, _idle_timer) = start(config, config_path, KdfParams::default())?;
     // Matches the window to the desktop entry and its icon (P3-13).
     slint::set_xdg_app_id("org.openprax.openPrax")?;
@@ -403,6 +421,7 @@ fn main() -> Result<()> {
     // Closing the window locks: the session (and its key) is dropped here.
     with_app(|app| app.jobs.shut_down());
     APP.with(|a| a.borrow_mut().take());
+    printing::sweep();
     Ok(())
 }
 
@@ -559,12 +578,7 @@ fn print_recovery(ui: &AppWindow) {
             .ok_or("Kein Notfallschlüssel angezeigt.")?;
         let pdf = openprax_app::recovery_sheet_pdf(&ui.get_practice_name(), key)
             .map_err(|e| e.to_string())?;
-        let mut file = tempfile::Builder::new()
-            .prefix("openprax-notfallschluessel-")
-            .suffix(".pdf")
-            .tempfile()
-            .map_err(|e| e.to_string())?;
-        std::io::Write::write_all(&mut file, &pdf).map_err(|e| e.to_string())?;
+        let file = printing::recovery_file(&pdf)?;
         let path = file.path().to_owned();
         app.recovery_pdf = Some(file);
         Ok::<_, String>(path)
@@ -697,6 +711,8 @@ fn enter_main(ui: &AppWindow) {
             import_ui::on_unlocked(ui, s);
             users_ui::on_unlocked(ui, s);
             documents_ui::on_unlocked(ui, s);
+            services_ui::on_unlocked(ui, s);
+            billing_ui::on_unlocked(ui, s);
             updates_ui::on_unlocked(ui, s, app.config.update_check);
         }
     });
@@ -719,6 +735,7 @@ fn enter_main(ui: &AppWindow) {
 fn lock(ui: &AppWindow) {
     // Never lose input: save the unsaved entry text before the key is dropped.
     patients_ui::flush_draft(ui);
+    billing_ui::flush(ui);
     // Jobs hold a copy of the key.
     with_app(|app| app.jobs.cancel());
     jobs::stop_closing(ui);
@@ -728,6 +745,8 @@ fn lock(ui: &AppWindow) {
                 let _ = s.lock();
                 app.pending_recovery = None;
                 app.recovery_pdf = None;
+                app.printed = None;
+                printing::sweep();
                 true
             }
             Phase::Busy => {
@@ -752,6 +771,9 @@ fn lock(ui: &AppWindow) {
         import_ui::clear(ui);
         users_ui::clear(ui);
         documents_ui::clear(ui);
+        services_ui::clear(ui);
+        billing_ui::clear(ui);
+        export_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());

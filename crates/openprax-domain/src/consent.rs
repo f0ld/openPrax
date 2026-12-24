@@ -15,11 +15,14 @@ pub enum ConsentKind {
     Fotodokumentation,
     /// Receipt of the data-protection notice (Art. 13 DSGVO).
     Datenschutzhinweis,
+    /// Receipt of the information on the expected costs (§ 630c Abs. 3 BGB).
+    Kosteninformation,
 }
 
 impl ConsentKind {
-    pub const ALL: [ConsentKind; 5] = [
+    pub const ALL: [ConsentKind; 6] = [
         ConsentKind::Datenschutzhinweis,
+        ConsentKind::Kosteninformation,
         ConsentKind::EmailKontakt,
         ConsentKind::Terminerinnerung,
         ConsentKind::Datenweitergabe,
@@ -34,6 +37,7 @@ impl ConsentKind {
             ConsentKind::Datenweitergabe => "data_sharing",
             ConsentKind::Fotodokumentation => "photos",
             ConsentKind::Datenschutzhinweis => "privacy_notice",
+            ConsentKind::Kosteninformation => "cost_information",
         }
     }
 
@@ -45,6 +49,7 @@ impl ConsentKind {
             ConsentKind::Datenweitergabe => "Datenweitergabe an Mitbehandelnde",
             ConsentKind::Fotodokumentation => "Fotodokumentation",
             ConsentKind::Datenschutzhinweis => "Datenschutzhinweis erhalten",
+            ConsentKind::Kosteninformation => "Kosteninformation erhalten",
         }
     }
 
@@ -52,7 +57,7 @@ impl ConsentKind {
     #[must_use]
     pub const fn date_label(self) -> &'static str {
         match self {
-            ConsentKind::Datenschutzhinweis => "ausgehändigt am",
+            ConsentKind::Datenschutzhinweis | ConsentKind::Kosteninformation => "ausgehändigt am",
             _ => "erteilt am",
         }
     }
@@ -73,6 +78,9 @@ impl ConsentKind {
             }
             ConsentKind::Datenschutzhinweis => {
                 "Der Erhalt des Datenschutzhinweises gilt als nicht mehr dokumentiert."
+            }
+            ConsentKind::Kosteninformation => {
+                "Der Erhalt der Kosteninformation gilt als nicht mehr dokumentiert."
             }
         }
     }

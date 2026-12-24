@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented data. Structure of the version valid since 2021, with a prefix. -->
+<ns:Document xmlns:ns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.08">
+  <ns:BkToCstmrAcctRpt>
+    <ns:GrpHdr><ns:MsgId>052D2026122100001</ns:MsgId></ns:GrpHdr>
+    <ns:Rpt>
+      <ns:Id>1</ns:Id>
+      <ns:Acct><ns:Id><ns:IBAN>DE89370400440532013000</ns:IBAN></ns:Id></ns:Acct>
+      <Ntry>
+        <Amt Ccy="EUR">89.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-12-21</Dt></BookgDt>
+        <NtryDtls>
+          <TxDtls>
+            <Refs><EndToEndId>NOTPROVIDED</EndToEndId></Refs>
+            <Amt Ccy="EUR">89.00</Amt>
+            <CdtDbtInd>CRDT</CdtDbtInd>
+            <RltdPties>
+              <Dbtr><Pty><Nm>Anna Maria Mueller</Nm></Pty></Dbtr>
+              <UltmtDbtr><Pty><Nm>Jemand anders</Nm></Pty></UltmtDbtr>
+            </RltdPties>
+            <RmtInf><Ustrd>Rechnung 2026-</Ustrd><Ustrd>00002</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">15.5</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <ValDt><Dt>2026-12-21+01:00</Dt></ValDt>
+        <NtryDtls>
+          <TxDtls>
+            <RltdPties><Dbtr><Pty><Nm>Clara von Weizsaecker</Nm></Pty></Dbtr></RltdPties>
+            <RmtInf><Strd><CdtrRefInf><Ref>RF18539007547034</Ref></CdtrRefInf></Strd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">99.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>PDNG</Cd></Sts>
+        <NtryDtls>
+          <TxDtls><RmtInf><Ustrd>Offen</Ustrd></RmtInf></TxDtls>
+        </NtryDtls>
+      </Ntry>
+    </ns:Rpt>
+  </ns:BkToCstmrAcctRpt>
+</ns:Document>

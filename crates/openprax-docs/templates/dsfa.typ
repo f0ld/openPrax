@@ -45,15 +45,17 @@ Begründung: #gaps(2)
 = Teil B: Folgenabschätzung für openPrax
 
 == 1 Beschreibung der Verarbeitung
-openPrax ist ein Programm zur Patientenverwaltung und Behandlungsdokumentation. Es läuft auf einem
+openPrax ist ein Programm zur Patientenverwaltung, Behandlungsdokumentation und Abrechnung. Es läuft auf einem
 Rechner der Praxis und speichert alle Daten dort verschlüsselt; es überträgt keine
-Patientendaten über das Internet. Verarbeitet werden Stammdaten und Gesundheitsdaten der Patientinnen und Patienten sowie
-Zugriffsdaten der Benutzer. Einzelheiten: Verzeichnis von Verarbeitungstätigkeiten, Teil A. Das
+Patientendaten über das Internet. Verarbeitet werden Stammdaten, Gesundheitsdaten, Rechnungen und Zahlungen der Patientinnen
+und Patienten sowie Zugriffsdaten der Benutzer. Einzelheiten: Verzeichnis von Verarbeitungstätigkeiten, Teil A. Das
 Programm berechnet und schlägt keine Diagnosen oder Therapien vor.
 
 == 2 Notwendigkeit und Verhältnismäßigkeit
 - Die Dokumentation ist gesetzlich vorgeschrieben (§ 630f BGB), auch elektronisch zulässig.
 - Pflichtangaben sind nur Name und Geburtsdatum.
+- Diagnosen schlägt openPrax für die Rechnung nur bei versicherten Personen vor; die Praxis kann sie weglassen. In Daten für Steuerberatung und Finanzverwaltung sind sie nicht enthalten.
+- Aus Kontoauszügen wird nur gespeichert, was die Praxis einer Rechnung zuordnet.
 - Die Speicherdauer folgt der gesetzlichen Frist; längere Aufbewahrung nur im Einzelfall mit Grund.
 - Rechte der Betroffenen: Auskunft, Berichtigung, Sperrung und Löschung sind Funktionen des Programms.
 - Information der Betroffenen: Informationen zum Datenschutz, Aushändigung auf der Karteikarte vermerkt.
@@ -65,13 +67,16 @@ Bewerten Sie das verbleibende Risiko mit *gering*, *mittel* oder *hoch*.
 #table(
   columns: (3.4cm, 1fr, 1fr, 1.9cm), stroke: 0.4pt + luma(150), inset: 5pt,
   table.header([*Risiko*], [*Maßnahmen in openPrax*], [*Aufgabe der Praxis*], [*Restrisiko*]),
-  [Diebstahl oder Verlust von Rechner oder Datenträger], [Verschlüsselung von Datenbank, Anhängen und Sicherungen; keine Klartextkopien], [Starke Passwörter; Notfallschlüssel getrennt aufbewahren], [],
+  [Diebstahl oder Verlust von Rechner oder Datenträger], [Verschlüsselung von Datenbank, Anhängen und Sicherungen. Unverschlüsselte Kopien entstehen nur beim Drucken (danach gelöscht) und beim Export], [Starke Passwörter; Notfallschlüssel getrennt aufbewahren], [],
   [Unbefugte sehen Daten am Bildschirm], [Automatische Sperre nach #d.idle_minutes Minuten und vor dem Ruhezustand; Rollen], [Bildschirm abwenden, beim Verlassen sperren (Strg+L)], [],
   [Mitarbeitende öffnen Akten ohne Anlass], [Rollen, Zugriffsprotokoll, gesperrte Akten nur mit Grund], [Verpflichtung zur Verschwiegenheit; Protokoll stichprobenweise ansehen], [],
   [Einträge werden unbemerkt verändert], [Alle Fassungen bleiben erhalten; verkettetes Protokoll, tägliche Prüfung, Prüfwerte in Sicherungen und Ausdrucken], [Sicherungen und Ausdrucke aufbewahren; Meldungen nachgehen], [],
   [Datenverlust durch Defekt, Brand oder Schadprogramme], [Tägliche geprüfte Sicherungen, 7/4/12 Stände, Erinnerung an Wiederherstellungstests], [Sicherungsziel auf anderem Gerät, eine Kopie außer Haus; Virenschutz], [],
   [Passwort und Notfallschlüssel gehen beide verloren], [Mehrere Konten möglich; Notfallschlüssel wird bei der Einrichtung geprüft], [Notfallschlüssel ausdrucken und sicher verwahren. Ohne beides sind die Daten endgültig verloren.], [],
   [Ausdrucke oder Exporte geraten in falsche Hände], [Warnung vor dem Export, Protokoll, Dateinamen ohne Patientennamen], [Übergabe nur an Berechtigte; Dateien danach löschen], [],
+  [Daten für Steuerberatung oder Finanzverwaltung verraten Gesundheitsdaten], [Keine Diagnosen in den Ausgaben; Bezeichnungen der Leistungen nur auf Wunsch; Buchungsstapel für DATEV ohne Namen; Warnung und Protokoll], [Sicheren Weg für die Übergabe vereinbaren; Diagnosen auf Rechnungs-PDF bei Bedarf schwärzen], [],
+  [Zahlung wird falsch zugeordnet, jemand wird zu Unrecht gemahnt], [Zuordnungen sind Vorschläge und werden erst nach Bestätigung gebucht; Zahlungen lassen sich übertragen; jede Mahnung wird einzeln ausgelöst], [Unsichere Vorschläge prüfen; vor dem Mahnen den Kontoauszug einlesen], [],
+  [Kontoauszüge enthalten Daten Unbeteiligter], [Die Datei wird nur gelesen, nicht gespeichert; Eingänge ohne passende Rechnung sind ausgeblendet], [Heruntergeladene Datei geschützt aufbewahren, nicht im Download-Ordner lassen], [],
   [Daten werden zu lange gespeichert], [Fristen je Akte, jährliche Erinnerung, Löschung mit Protokoll], [Jährliche Prüfung durchführen; alte Datenträger vernichten], [],
   [Fehler im Programm], [Offener Quelltext, automatische Tests; Vorabversionen sind nicht für echte Patientendaten bestimmt], [Aktualisierungen einspielen; Sicherungen testen], [],
 )

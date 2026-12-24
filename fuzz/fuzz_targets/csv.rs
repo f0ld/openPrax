@@ -1,4 +1,5 @@
-//! CSV import of patient master data must never panic on arbitrary input
+//! CSV import of patient master data and lists of fees must never panic on
+//! arbitrary input
 //! (spec 9.4: 1 h without panics).
 #![no_main]
 
@@ -17,6 +18,7 @@ fuzz_target!(|data: &[u8]| {
         .iter()
         .map(|&b| Target::ALL[usize::from(b) % Target::ALL.len()])
         .collect();
+    let _ = openprax_app::fee_csv::parse_fee_list(data);
     let today = Date::constant(2026, 11, 14);
     // The whole input as a file, too, so seeds without the prefix byte work.
     for bytes in [data, file] {

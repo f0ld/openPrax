@@ -12,8 +12,8 @@ use std::time::Duration;
 use slint::{ComponentHandle, Model};
 
 use crate::{
-    AccessLog, AppWindow, Commands, Consents, Documents, Dx, Import, Patients, Records, Snippets,
-    Users,
+    AccessLog, AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Records,
+    Snippets, Svc, Users,
 };
 
 fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
@@ -599,8 +599,238 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     info.problems = "• Datensatz entry/0197… wurde außerhalb von openPrax verändert (Nr. 4711)".into();
                     ui.set_backup(info);
                 }
-                115 => snapshot(&ui, &dir, "59-start-warnungen"),
+                115 => {
+                    snapshot(&ui, &dir, "59-start-warnungen");
+                    let b = ui.global::<Billing>();
+                    b.invoke_load("prices".into());
+                    for (number, fee) in [("1", "15,00"), ("4", "18,50"), ("21.1", "26,00"), ("5", "9,00")] {
+                        b.set_list_query(number.into());
+                        b.invoke_list_search();
+                        b.invoke_list_take(0);
+                        b.set_price_fee(fee.into());
+                        b.invoke_price_save();
+                    }
+                    b.set_list_query("massage".into());
+                    b.invoke_list_search();
+                }
                 116 => {
+                    snapshot(&ui, &dir, "60-preisliste");
+                    ui.global::<Billing>().invoke_price_start(1);
+                    ui.global::<Billing>().set_price_fee("30,00".into());
+                    ui.global::<Billing>().invoke_price_changed();
+                }
+                117 => {
+                    snapshot(&ui, &dir, "61-preis-aendern");
+                    let b = ui.global::<Billing>();
+                    b.invoke_load("settings".into());
+                    b.set_tax_number("06/123/45678".into());
+                    b.set_profession("Heilpraktikerin".into());
+                    b.set_iban("DE89370400440532013000".into());
+                    b.set_bank("Musterbank".into());
+                    b.set_default_closing("Vielen Dank für Ihr Vertrauen.\nErika Musterfrau".into());
+                    b.set_reminder_fee("1,10".into());
+                    b.invoke_save_settings();
+                }
+                118 => {
+                    snapshot(&ui, &dir, "62-rechnungsangaben");
+                    println!("demo: settings={}", ui.global::<Billing>().get_settings_status());
+                    crate::with_app(|app| {
+                        if let crate::Phase::Unlocked(s) = &mut app.phase {
+                            let p = s.search_patients("weiß", 1).unwrap().hits[0].id;
+                            s.demo_invoice(p, 50, openprax_domain::Cents(5200)).unwrap();
+                        }
+                    });
+                    open_mueller(&ui);
+                    let v = ui.global::<Svc>();
+                    v.invoke_start();
+                    v.invoke_search("1".into());
+                    v.invoke_add(0);
+                    v.set_query("ak".into());
+                    v.invoke_search("ak".into());
+                }
+                119 => {
+                    snapshot(&ui, &dir, "63-leistung-suchen");
+                    let v = ui.global::<Svc>();
+                    v.invoke_add(0);
+                    v.set_other_title("Schröpfen mit Schröpfkopfmassage".into());
+                    v.set_other_fee("22,00".into());
+                    v.invoke_add_other();
+                    v.invoke_set_analogy(1, true);
+                    v.invoke_set_quantity(1, "2".into());
+                }
+                120 => {
+                    snapshot(&ui, &dir, "64-leistungen-erfassen");
+                    ui.global::<Svc>().invoke_save();
+                }
+                121 => {
+                    snapshot(&ui, &dir, "65-karteikarte-leistungen");
+                    ui.global::<Svc>().invoke_write_invoice();
+                }
+                123 => {
+                    snapshot(&ui, &dir, "66-rechnung-schreiben");
+                    ui.global::<Billing>().set_confirm_issue(true);
+                }
+                124 => {
+                    snapshot(&ui, &dir, "67-rechnung-bestaetigen");
+                    ui.global::<Billing>().invoke_issue();
+                }
+                126 => {
+                    snapshot(&ui, &dir, "68-rechnung");
+                    ui.global::<Billing>().invoke_start("pay".into());
+                }
+                127 => {
+                    snapshot(&ui, &dir, "69-zahlung");
+                    let b = ui.global::<Billing>();
+                    b.set_pay_amount("20".into());
+                    b.set_pay_reference("Kontoauszug 12".into());
+                    b.invoke_pay();
+                }
+                128 => {
+                    snapshot(&ui, &dir, "70-teilzahlung");
+                    ui.global::<Billing>().invoke_start("cancel".into());
+                }
+                129 => {
+                    snapshot(&ui, &dir, "71-stornieren");
+                    ui.global::<Billing>().invoke_start("undo".into());
+                    ui.global::<Billing>().invoke_start_undo(0);
+                }
+                130 => {
+                    snapshot(&ui, &dir, "72-zahlung-zuruecknehmen");
+                    ui.global::<Billing>().invoke_start("close".into());
+                    ui.global::<Billing>().set_waive(true);
+                }
+                131 => {
+                    snapshot(&ui, &dir, "73-erledigt");
+                    ui.global::<Billing>().invoke_start("".into());
+                    ui.global::<Billing>().invoke_load("open".into());
+                }
+                132 => {
+                    snapshot(&ui, &dir, "74-offene-rechnungen");
+                    ui.global::<Billing>().invoke_open(0);
+                    ui.global::<Billing>().invoke_start("remind".into());
+                }
+                134 => {
+                    snapshot(&ui, &dir, "75-erinnern");
+                    ui.global::<Billing>().invoke_remind();
+                }
+                136 => {
+                    snapshot(&ui, &dir, "76-erinnerung-erstellt");
+                    ui.global::<Billing>().invoke_load("all".into());
+                }
+                137 => {
+                    snapshot(&ui, &dir, "77-alle-rechnungen");
+                    ui.global::<Billing>().invoke_load("unbilled".into());
+                }
+                138 => {
+                    snapshot(&ui, &dir, "78-nicht-abgerechnet");
+                    ui.global::<Billing>().invoke_load("bank".into());
+                }
+                139 => {
+                    snapshot(&ui, &dir, "79-kontoauszug-leer");
+                    let file = dir.join("auszug.xml");
+                    std::fs::write(&file, bank_statement()).unwrap();
+                    let b = ui.global::<Billing>();
+                    b.set_bank_path(file.to_string_lossy().into_owned().into());
+                    b.invoke_bank_read();
+                    b.set_bank_show_others(true);
+                    b.invoke_bank_filter();
+                }
+                140 => {
+                    snapshot(&ui, &dir, "80-kontoauszug");
+                    ui.global::<Billing>().invoke_bank_book();
+                }
+                141 => {
+                    snapshot(&ui, &dir, "81-kontoauszug-gebucht");
+                    ui.global::<Billing>().invoke_load("export".into());
+                }
+                142 => {
+                    snapshot(&ui, &dir, "82-steuer-rechnungsliste");
+                    export(&ui, &dir, 0);
+                    export(&ui, &dir, 1);
+                }
+                143 => {
+                    snapshot(&ui, &dir, "83-steuer-zahlungsliste");
+                    let b = ui.global::<Billing>();
+                    b.set_datev_consultant("1001".into());
+                    b.set_datev_client("1".into());
+                    export(&ui, &dir, 2);
+                }
+                144 => {
+                    snapshot(&ui, &dir, "84-steuer-datev");
+                    ui.global::<Billing>().set_export_services(true);
+                    export(&ui, &dir, 3);
+                }
+                145 => {
+                    snapshot(&ui, &dir, "85-steuer-pruefung");
+                    open_mueller(&ui);
+                    let v = ui.global::<Svc>();
+                    v.invoke_start_plan();
+                    for query in ["1", "ak"] {
+                        v.invoke_search(query.into());
+                        v.invoke_add(0);
+                    }
+                    v.set_hits(slint::ModelRc::default());
+                    v.invoke_set_quantity(1, "6".into());
+                }
+                146 => {
+                    snapshot(&ui, &dir, "86-kosteninformation");
+                    ui.global::<Svc>().invoke_save();
+                }
+                149 => {
+                    snapshot(&ui, &dir, "87-kosteninformation-pdf");
+                    ui.global::<Patients>().invoke_close_preview();
+                    ui.global::<Billing>().invoke_load("prices".into());
+                }
+                150 => {
+                    snapshot(&ui, &dir, "88-preisliste");
+                    open_mueller(&ui);
+                    let r = ui.global::<Records>();
+                    r.invoke_pdf_prepare(false);
+                    r.set_pdf_billing(true);
+                    let _ = std::fs::remove_file(dir.join("karteikarte-rechnungen.pdf"));
+                    let dest = dir.join("karteikarte-rechnungen.pdf");
+                    r.set_pdf_path(dest.to_string_lossy().into_owned().into());
+                    // The dialog is far down in the left column.
+                    ui.window().set_size(slint::PhysicalSize::new(1100, 2100));
+                }
+                151 => {
+                    snapshot(&ui, &dir, "89-karteikarte-pdf");
+                    ui.window().set_size(slint::PhysicalSize::new(1100, 720));
+                    ui.global::<Records>().invoke_pdf_save();
+                    crate::billing_ui::with_session(|s, _| {
+                        let mut settings = s.billing_settings().unwrap();
+                        settings.iban = "GB82 WEST 1234 5698 7654 32".into();
+                        s.set_billing_settings(&settings).unwrap();
+                    });
+                    ui.global::<Svc>().invoke_write_invoice();
+                }
+                153 => {
+                    snapshot(&ui, &dir, "90-andere-bankverbindung");
+                    // A payment taken back after its period was exported.
+                    crate::billing_ui::with_session(|s, _| {
+                        let paid = s.invoices(&openprax_app::InvoiceFilter::default()).unwrap();
+                        let undo = paid.iter().find_map(|i| {
+                            let all = s.invoice(&i.id).unwrap().payments;
+                            all.into_iter().find(|p| p.reverses.is_none() && !p.reversed)
+                        });
+                        s.reverse_payment(&undo.unwrap().id).unwrap();
+                    });
+                    ui.window().set_size(slint::PhysicalSize::new(1100, 1300));
+                    let b = ui.global::<Billing>();
+                    b.set_export_kind(2);
+                    b.invoke_load("export".into());
+                }
+                154 => {
+                    snapshot(&ui, &dir, "91-steuer-korrektur");
+                    let b = ui.global::<Billing>();
+                    b.invoke_load("settings".into());
+                    b.set_small_business(true);
+                    b.set_small_business_until("31.12.2026".into());
+                    b.set_new_number("118".into());
+                    b.set_number_reason("Wechsel des Programms".into());
+                }
+                155 => {
+                    snapshot(&ui, &dir, "92-angaben-ganz");
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")
@@ -614,6 +844,75 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
         },
     );
     Some(timer)
+}
+
+/// Saves one of the files for the tax adviser next to the screenshots.
+fn export(ui: &AppWindow, dir: &std::path::Path, kind: i32) {
+    let b = ui.global::<Billing>();
+    b.set_export_kind(kind);
+    b.invoke_export_changed();
+    let name = b.get_export_path();
+    let name = std::path::Path::new(name.as_str()).file_name().unwrap();
+    b.set_export_path(dir.join(name).to_string_lossy().into_owned().into());
+    b.invoke_export_save();
+    println!("demo: {}", b.get_message());
+}
+
+/// Payments for the open invoices: one right, one without its number, one
+/// that has nothing to do with the practice.
+fn bank_statement() -> String {
+    let day = openprax_app::today();
+    let open = crate::with_app(|app| match &app.phase {
+        crate::Phase::Unlocked(s) => s
+            .invoices(&openprax_app::InvoiceFilter {
+                only_open: true,
+                ..Default::default()
+            })
+            .unwrap(),
+        _ => Vec::new(),
+    });
+    let mut rows = vec![(
+        "Finanzamt Musterstadt".to_owned(),
+        "500.00".to_owned(),
+        "Erstattung".to_owned(),
+    )];
+    for (n, i) in open.iter().enumerate() {
+        let text = if n == 0 {
+            format!("Rechnung {} Danke", i.number)
+        } else {
+            "Behandlung Oktober".to_owned()
+        };
+        let c = i.open().0;
+        rows.push((
+            i.recipient.clone(),
+            format!("{}.{:02}", c / 100, c % 100),
+            text,
+        ));
+    }
+    let entries = rows
+        .iter()
+        .map(|(payer, amount, text)| {
+            format!(
+                "<Ntry><Amt Ccy=\"EUR\">{amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts>\
+                 <BookgDt><Dt>{day}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties><Dbtr>\
+                 <Nm>{payer}</Nm></Dbtr></RltdPties><RmtInf><Ustrd>{text}</Ustrd></RmtInf>\
+                 </TxDtls></NtryDtls></Ntry>"
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    format!(
+        "<Document><BkToCstmrStmt><Stmt><Acct><Id><IBAN>DE89370400440532013000</IBAN></Id>\
+         </Acct>{entries}</Stmt></BkToCstmrStmt></Document>"
+    )
+}
+
+fn open_mueller(ui: &AppWindow) {
+    ui.invoke_show_patients();
+    let p = ui.global::<Patients>();
+    p.set_query("müller".into());
+    p.invoke_search("müller".into());
+    p.invoke_open(0);
 }
 
 /// A synthetic two-page lab report in the PDF standard font Helvetica.

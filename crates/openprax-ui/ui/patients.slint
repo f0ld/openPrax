@@ -1,9 +1,10 @@
 import { Button, LineEdit, ListView, ComboBox, TextEdit, ScrollView, Palette } from "std-widgets.slint";
 import { PathInput, PathKind } from "files.slint";
-import { Field, Heading, Hint, ErrorText, Pressable } from "widgets.slint";
+import { Field, Heading, Hint, ErrorText, Pressable, Screen } from "widgets.slint";
 import { Dx, DiagnosisPanel } from "diagnosis.slint";
 import { ConsentPanel } from "consents.slint";
 import { TreatmentPanel, PrintPanel, Records } from "records.slint";
+import { Svc, ServicesPanel, ServicesOverview } from "services.slint";
 
 export struct PatientRow {
     id: string,
@@ -117,6 +118,7 @@ export global Patients {
     callback save-scan-dir();
     callback open-attachment(int);
     callback export-attachment(bool);
+    callback print-attachment();
     callback close-preview();
 
     // Full-text search (P2-16)
@@ -299,12 +301,14 @@ export component PatientFormPage inherits ScrollView {
 /// Shortcuts of the record card. Also called by the main window when nothing
 /// on the card has the focus any more.
 export global CardKeys {
-    public function handle(event: KeyEvent, can-correct: bool) -> bool {
+    public function handle(event: KeyEvent, can-correct: bool, can-record: bool) -> bool {
         if (event.text == Key.Escape) {
             if (Patients.preview-open) {
                 Patients.close-preview();
             } else if (Dx.open) {
                 Dx.cancel();
+            } else if (Svc.open) {
+                Svc.cancel();
             } else if (Patients.show-history) {
                 Patients.show-history = false;
             } else if (Patients.selected-entry >= 0) {
@@ -315,12 +319,19 @@ export global CardKeys {
             return true;
         }
         if (event.modifiers.control && (event.text == "d" || event.text == "D") && can-correct && Patients.clinical-allowed) {
+            Svc.cancel();
             Dx.open = true;
+            return true;
+        }
+        if (event.modifiers.control && (event.text == "g" || event.text == "G") && can-record) {
+            Svc.start();
             return true;
         }
         if (event.modifiers.control && event.text == Key.Return) {
             if (Dx.open) {
                 Dx.save();
+            } else if (Svc.open) {
+                Svc.save();
             } else if (Patients.selected-entry >= 0) {
                 Patients.save-correction();
             } else {
@@ -335,8 +346,9 @@ export global CardKeys {
 export component CardPage inherits FocusScope {
     in property <bool> can-edit;
     in property <bool> can-correct;
+    in property <bool> can-record;
     capture-key-pressed(event) => {
-        return CardKeys.handle(event, root.can-correct) ? accept : reject;
+        return CardKeys.handle(event, root.can-correct, root.can-record) ? accept : reject;
     }
     function scroll-to-end() {
         timeline.content-y = min(0px, timeline.visible-height - timeline.content-height);
@@ -377,10 +389,12 @@ export component CardPage inherits FocusScope {
         }
         HorizontalLayout {
             // Left column: master data; a third of the card, at most 19rem (P3-09).
-            ScrollView {
+            // On a narrow screen there is no room for it while recording services.
+            if !(Screen.narrow && (Svc.open || Patients.preview-open)): ScrollView {
                 horizontal-stretch: 1;
                 max-width: 19rem;
-                min-width: 12rem;
+                // Without the minimum, wide content next to it would squeeze it.
+                min-width: Screen.narrow ? 12rem : 19rem;
                 VerticalLayout {
                     padding: 12px;
                     padding-right: 18px; // room for the scrollbar
@@ -407,6 +421,7 @@ export component CardPage inherits FocusScope {
                     Text { text: "Stammdaten"; font-weight: 700; }
                     for line in Patients.card-master: Text { text: line; wrap: word-wrap; }
                     if root.can-edit: Button { text: "Bearbeiten"; clicked => { Patients.edit(); } }
+                    if Svc.allowed: ServicesOverview { can-record: root.can-record; }
                     TreatmentPanel { }
                     if Records.can-print && Patients.clinical-allowed: PrintPanel { }
                     ConsentPanel { }
@@ -446,7 +461,7 @@ export component CardPage inherits FocusScope {
                     }
                 }
             }
-            Rectangle { width: 1px; background: Palette.border; }
+            if !(Screen.narrow && (Svc.open || Patients.preview-open)): Rectangle { width: 1px; background: Palette.border; }
             // Centre: timeline + quick entry
             VerticalLayout {
                 horizontal-stretch: 2;
@@ -458,6 +473,9 @@ export component CardPage inherits FocusScope {
                 if Patients.more-entries: Button { text: "Ältere Einträge laden"; clicked => { Patients.load-older(); } }
                 timeline := ListView {
                     vertical-stretch: 1;
+                    // On a small screen the services need all of the height.
+                    max-height: Screen.narrow && Svc.open ? 0px : 100000px;
+                    min-height: Screen.narrow && Svc.open ? 0px : 3rem;
                     for e[i] in Patients.entries: entry := Pressable {
                         // Selecting an entry opens it for correction.
                         enabled: Patients.clinical-allowed && root.can-correct;
@@ -494,7 +512,8 @@ export component CardPage inherits FocusScope {
                     HorizontalLayout {
                         spacing: 8px;
                         Text { text: Patients.preview-title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
-                        Button { text: "Schließen (Esc)"; clicked => { Patients.close-preview(); } }
+                        if Patients.preview-pages > 0: Button { text: "Drucken"; horizontal-stretch: 0; clicked => { Patients.print-attachment(); } }
+                        Button { text: Screen.narrow ? "Schließen" : "Schließen (Esc)"; horizontal-stretch: 0; clicked => { Patients.close-preview(); } }
                     }
                     if Patients.preview-is-image: Image {
                         source: Patients.preview-image;
@@ -556,7 +575,8 @@ export component CardPage inherits FocusScope {
                     if Patients.export-status != "": Hint { text: Patients.export-status; }
                 }
                 if Dx.open && !Patients.preview-open: DiagnosisPanel { vertical-stretch: 0; }
-                if Patients.selected-entry >= 0 && !Patients.show-history && !Dx.open: VerticalLayout {
+                if Svc.open && !Dx.open && !Patients.preview-open: ServicesPanel { vertical-stretch: 4; }
+                if Patients.selected-entry >= 0 && !Patients.show-history && !Dx.open && !Svc.open: VerticalLayout {
                     spacing: 6px;
                     vertical-stretch: 0;
                     Text { text: "Eintrag korrigieren – das Original bleibt erhalten und ist im Verlauf sichtbar."; font-weight: 700; wrap: word-wrap; }
@@ -609,11 +629,11 @@ export component CardPage inherits FocusScope {
                         }
                     }
                 }
-                if Patients.clinical-allowed && root.can-correct && Patients.selected-entry < 0 && !Dx.open: HorizontalLayout {
+                if Patients.clinical-allowed && root.can-correct && Patients.selected-entry < 0 && !Dx.open && !Svc.open && !(Screen.narrow && Patients.preview-open): HorizontalLayout {
                     spacing: 8px;
                     vertical-stretch: 0;
                     TextEdit {
-                        height: 5.5rem;
+                        min-height: 5.5rem;
                         text <=> Patients.quick-text;
                         placeholder-text: "Neuer Eintrag – A: Anamnese, B: Befund, D: Diagnose, T: Therapie; ohne Präfix: Verlauf. #kürzel für Textbausteine. Strg+Enter speichert.";
                         edited(text) => { Patients.quick-edited(text); }
@@ -626,6 +646,8 @@ export component CardPage inherits FocusScope {
                         alignment: end;
                         spacing: 6px;
                         Button { text: "Diagnose\n(Strg+D)"; clicked => { Dx.open = true; } }
+                        // The left column has a button for it, too.
+                        if root.can-record && !Screen.narrow: Button { text: "Leistungen\n(Strg+G)"; clicked => { Svc.start(); } }
                         Button { text: "Speichern\n(Strg+Enter)"; primary: true; clicked => { Patients.save-quick-entry(); } }
                     }
                 }

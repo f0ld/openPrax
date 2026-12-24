@@ -6,10 +6,65 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- **Abrechnung** (Seitenleiste „Rechnungen“, für Praxisinhaber und die Rolle
+  Abrechnung):
+  - Leistungen auf der Karteikarte erfassen (Strg+G): aus der eigenen
+    Preisliste, mit freiem Text oder „wie beim letzten Mal“. Solange keine
+    Rechnung geschrieben ist, lassen sie sich ändern und löschen.
+  - Preisliste mit Übernahme aus den Höchstbeträgen der Beihilfe des Bundes
+    oder aus einem eigenen Verzeichnis (CSV), zum Beispiel dem GebüH. openPrax
+    weist darauf hin, wenn ein Preis über dem Höchstbetrag liegt.
+  - Rechnungen mit Vorschau, Briefkopf, Diagnosen, Steuerbefreiung und
+    QR-Code für die Banking-App. Nach dem Ausstellen ist eine Rechnung
+    unveränderlich; eine Stornorechnung hebt sie auf.
+  - Zahlungen von Hand erfassen, zurücknehmen oder auf eine andere Rechnung
+    übertragen; Liste der offenen und überfälligen Rechnungen.
+  - Kontoauszug aus dem Online-Banking einlesen (Format CAMT, XML oder ZIP):
+    openPrax ordnet Zahlungen nach Rechnungsnummer, Betrag und Namen zu.
+    Gebucht wird erst nach Prüfung, jede Zahlung nur einmal. Der Auszug
+    selbst wird nicht gespeichert.
+    Was schon von Hand erfasst sein könnte, wird nicht vorausgewählt.
+  - Zahlungserinnerung und zwei Mahnstufen, auf Wunsch mit Verzugszinsen.
+  - Für die Steuer (Seite „Rechnungen“, „Für die Steuer“): Rechnungsliste und
+    Zahlungsliste als CSV, Buchungsstapel für DATEV und die Daten für eine
+    Betriebsprüfung (Z3), jeweils für ein Jahr, Quartal oder einen Monat.
+    Diagnosen sind nie enthalten, Bezeichnungen von Leistungen nur auf Wunsch.
+    Buchungen, die nach dem Speichern in einen schon gespeicherten Zeitraum
+    fallen, nennt openPrax einzeln.
+  - Kleinunternehmer (§ 19 UStG) mit Beginn und Ende; es zählt der Tag der
+    Leistung.
+  - Die Rechnungsnummern lassen sich mit Begründung höher fortsetzen (nur
+    Praxisinhaber), zum Beispiel nach einem Programmwechsel. Nach dem
+    Wiederherstellen einer Sicherung und bei einem auffälligen Datum fragt
+    openPrax nach, bevor eine Nummer vergeben wird.
+  - Kosteninformation mit Honorarvereinbarung (§ 630c Abs. 3 BGB): geplante
+    Leistungen auswählen, openPrax legt das PDF in der Karteikarte ab und
+    vermerkt die Aushändigung.
+  - Preisliste für den Aushang in der Praxis drucken.
+  - Verfahrensdokumentation, Patienteninformation, Verarbeitungsverzeichnis,
+    Folgenabschätzung und Maßnahmen beschreiben jetzt auch die Abrechnung. Eine
+    schon freigegebene Patienteninformation muss neu freigegeben werden.
+  - Barzahlungen erfasst openPrax bewusst nicht: Es wäre sonst eine
+    elektronische Kasse.
+  - Rechnungen, Zahlungen und Mahnungen stehen im Änderungsprotokoll und in
+    der Datensicherung und zählen für die Aufbewahrungsfrist.
 - Dateiauswahl über den Dialog des Betriebssystems („Durchsuchen …“) für
   Anhänge, Exporte, PDF und Datenauskunft, CSV- und ICD-Import, Scan-Ordner
   sowie Daten- und Sicherungsverzeichnis bei der Einrichtung. Pfade lassen
   sich weiterhin eintippen.
+- Datenauskunft (Art. 15 DSGVO): enthält jetzt auch Leistungen, Rechnungen,
+  Zahlungen, Mahnungen, unfertige Entwürfe und die Zeitpunkte der Zugriffe
+  (ohne Namen). Neuer Aufbau: `schema/patient-export-v2.json`.
+- Rechnungen und Mahnungen: Weicht die Bankverbindung von der letzten Rechnung
+  ab, zeigt openPrax beide IBAN und wer sie wann geändert hat.
+- Akte löschen: openPrax weist auf enthaltene Rechnungen hin und darauf, dass
+  die Steuer für diese Jahre abgeschlossen sein muss.
+- Karteikarte als PDF: auf Wunsch mit Leistungen und Rechnungen.
+- PDF-Anhänge lassen sich direkt aus der Vorschau drucken.
+- Karteikarte: Umbrochene Zeilen bei den Einwilligungen überdecken die Anhänge
+  nicht mehr.
+- Zum Drucken geöffnete Kopien, die nicht gelöscht werden konnten, entfernt
+  openPrax beim nächsten Sperren, Beenden oder Start.
 - PDF-Anhänge werden in der Karteikarte angezeigt, Seite für Seite. Die
   Vorschau ist größer und lässt die Einträge darüber sichtbar.
 - Benutzerverwaltung (nur Praxisinhaber, Seitenleiste „Benutzer“): Benutzer
@@ -93,6 +148,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - Eine Diagnose nach dem Behandlungsende verlängert jetzt wie jeder andere
   Eintrag die Aufbewahrungsfrist. Vor dem Löschen einer Akte wird die Frist
   außerdem neu berechnet, damit auch ältere Daten geschützt sind.
+- Prüfung beim Start: Kein falscher Alarm mehr, wenn eine Datei mit einer Akte
+  gelöscht und später bei einer anderen Person wieder angehängt wurde.
+- Von gelöschten Akten bleibt im Änderungsprotokoll nichts mehr zurück, womit
+  sich ein vermuteter Inhalt bestätigen ließe. Das gilt für alles, was ab dieser
+  Version gespeichert wird.
 
 ## [0.1.0-alpha.1] – 2026-11-06
 

@@ -21,9 +21,33 @@ pub fn action_label(action: &str) -> String {
         "entry_history" => "Verlauf eines Eintrags angesehen",
         "attachment_open" => "Anhang geöffnet",
         "attachment_export" => "Anhang exportiert",
+        "attachment_print" => "Anhang zum Drucken geöffnet",
         "export_pdf" => "Karteikarte als PDF exportiert",
         "export_art15" => "Datenauskunft exportiert (Art. 15 DSGVO)",
         "fulltext_search" => "Volltextsuche",
+        "invoice_write" => "Rechnung geschrieben (Leistungen angesehen)",
+        "invoice_open" => return format!("Rechnung {} geöffnet", detail.unwrap_or_default()),
+        "invoice_export" => {
+            return format!(
+                "Rechnung {} als PDF gespeichert",
+                detail.unwrap_or_default()
+            );
+        }
+        "reminder_open" => {
+            return format!(
+                "Mahnung zur Rechnung {} geöffnet",
+                detail.unwrap_or_default()
+            );
+        }
+        "reminder_export" => {
+            return format!(
+                "Mahnung zur Rechnung {} als PDF gespeichert",
+                detail.unwrap_or_default()
+            );
+        }
+        "ledger_export" => {
+            return format!("Buchungsdaten exportiert: {}", detail.unwrap_or_default());
+        }
         "csv_import" => {
             return format!("Patienten importiert: {}", detail.unwrap_or_default());
         }

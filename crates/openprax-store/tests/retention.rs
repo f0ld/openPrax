@@ -6,6 +6,7 @@ use openprax_domain::Role;
 use openprax_domain::entry::EntryKind;
 use openprax_domain::patient::MasterData;
 use openprax_domain::retention::RetentionState;
+use openprax_store::audit::Problem;
 use openprax_store::retention::today;
 use openprax_store::{DataDir, PracticeInfo, Store};
 use tempfile::TempDir;
@@ -152,6 +153,41 @@ fn req_doc_3_a_later_diagnosis_extends_retention() {
     assert!(fx.store.patient(p.id).unwrap().is_some());
     let r = fx.store.retention(p.id).unwrap().unwrap();
     assert_eq!(r.retain_until, Some(ten_years));
+}
+
+/// So do services: they document the treatment like an entry (§ 630f BGB).
+#[test]
+fn req_doc_3_a_later_service_extends_retention() {
+    let mut fx = setup();
+    let p = fx
+        .store
+        .create_patient(fx.user, &MasterData::new("Muster", "Max", date(1970, 1, 1)))
+        .unwrap();
+    let ended = Some(date(2012, 5, 31));
+    fx.store.set_treatment_end(fx.user, p.id, ended).unwrap();
+    let service = openprax_store::services::PerformedData {
+        day: date(2012, 5, 30),
+        service_id: None,
+        number: "21.1".into(),
+        title: "Akupunktur".into(),
+        by_analogy: false,
+        quantity: 1,
+        fee: openprax_domain::Cents(2600),
+        vat: openprax_domain::billing::VatKind::Healing,
+    };
+    let ids = fx
+        .store
+        .record_services(fx.user, p.id, std::slice::from_ref(&service))
+        .unwrap();
+    let ten_years = today().checked_add(jiff::Span::new().years(10)).unwrap();
+    let until = |fx: &Fx| fx.store.retention(p.id).unwrap().unwrap().retain_until;
+    assert_eq!(until(&fx), Some(ten_years));
+    // Taking it back is documentation, too.
+    fx.store
+        .change_performed_service(fx.user, &ids[0], &service, true)
+        .unwrap();
+    assert_eq!(until(&fx), Some(ten_years));
+    assert!(fx.store.verify_chain(None).unwrap().is_ok());
 }
 
 #[test]
@@ -462,6 +498,29 @@ fn req_ds_4_deletion_leaves_only_a_tombstone() {
     fx.store
         .add_attachment(fx.user, gone, None, "befund.txt", b"nur hier")
         .unwrap();
+    // Salted, so that what stays in the log confirms no guess (T39).
+    let salts = |s: &Store| -> (i64, i64) {
+        s.conn()
+            .query_row(
+                "SELECT count(salt), count(*) FROM audit_event WHERE op <> 'system' AND op <> 'purge' \
+                 AND tbl IN ('patient_version', 'entry', 'entry_version', 'diagnosis') \
+                 AND EXISTS (SELECT 1 FROM audit_event p WHERE p.op = 'purge' \
+                             AND p.tbl = audit_event.tbl AND p.row_id = audit_event.row_id)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+    };
+    let unsalted: i64 = fx
+        .store
+        .conn()
+        .query_row(
+            "SELECT count(*) FROM audit_event WHERE salt IS NULL AND op <> 'system'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(unsalted, 0);
     let files = |s: &Store| walk(&s.data_dir().attachments());
     let files_before = files(&fx.store);
     assert!(!occurrences(&fx.store, NEEDLE).is_empty());
@@ -476,6 +535,9 @@ fn req_ds_4_deletion_leaves_only_a_tombstone() {
         (1, 2, 2)
     );
 
+    let (left, events) = salts(&fx.store);
+    assert_eq!(left, 0);
+    assert!(events >= 7, "{events}");
     assert_eq!(occurrences(&fx.store, NEEDLE), Vec::<String>::new());
     assert!(fx.store.patient(gone).unwrap().is_none());
     assert!(fx.store.timeline(gone, 10, None).unwrap().is_empty());
@@ -522,6 +584,46 @@ fn req_ds_4_deletion_leaves_only_a_tombstone() {
             .purge_patient(fx.user, gone, after_retention())
             .is_err(),
         "already deleted"
+    );
+}
+
+/// A file that left with one record and comes back with another is not
+/// tampering, but a deleted row that comes back by itself is.
+#[test]
+fn a_deleted_file_may_come_back_with_another_patient() {
+    let mut fx = setup();
+    let gone = full_record(&mut fx, "Weg");
+    let kept = full_record(&mut fx, "Bleibtreu");
+    fx.store
+        .add_attachment(fx.user, gone, None, "merkblatt.txt", b"Merkblatt")
+        .unwrap();
+    fx.store
+        .purge_patient(fx.user, gone, after_retention())
+        .unwrap();
+    fx.store
+        .add_attachment(fx.user, kept, None, "merkblatt.txt", b"Merkblatt")
+        .unwrap();
+    let report = fx.store.verify_chain(None).unwrap();
+    assert!(report.is_ok(), "{:?}", report.problems);
+
+    let conn = fx.store.conn();
+    let old: String = conn
+        .query_row(
+            "SELECT row_id FROM audit_event WHERE tbl = 'entry' AND op = 'purge' LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    conn.execute(
+        "INSERT INTO entry SELECT ?1, patient_id, case_id, kind, created_at, author_id FROM entry LIMIT 1",
+        [&old],
+    )
+    .unwrap();
+    let report = fx.store.verify_chain(None).unwrap();
+    assert!(
+        matches!(&report.problems[..], [Problem::RowChanged { row_id, .. }] if *row_id == old),
+        "{:?}",
+        report.problems
     );
 }
 

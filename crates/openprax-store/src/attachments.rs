@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use openprax_crypto::{DataKey, MasterKey, open, seal};
 use openprax_domain::UserId;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use sha2::{Digest, Sha256};
 
 use crate::audit::{self, Op};
@@ -86,6 +86,43 @@ pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<(), StoreError> {
     fs::rename(&tmp, path).map_err(StoreError::io(path))
 }
 
+/// Seals `data` into the blob folder `root` and registers it inside the
+/// caller's transaction. If that is rolled back, an encrypted file without a
+/// key is left behind, which nobody can read any more.
+pub(crate) fn insert_blob(
+    tx: &Transaction<'_>,
+    actor: Option<UserId>,
+    key: &MasterKey,
+    root: &Path,
+    data: &[u8],
+) -> Result<ContentHash, StoreError> {
+    let sha = ContentHash::of(data);
+    let known: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM blob WHERE sha256 = ?1)",
+        [sha.as_str()],
+        |r| r.get(0),
+    )?;
+    if known {
+        return Ok(sha);
+    }
+    let dk = DataKey::generate();
+    let sealed = seal(dk.as_bytes(), data, sha.as_str().as_bytes());
+    let mut aad = KEY_AAD.to_vec();
+    aad.extend_from_slice(sha.as_str().as_bytes());
+    let wrapped_key = seal(key.as_bytes(), dk.as_bytes(), &aad);
+    let name = file_name(key, &sha);
+    // File first: a crash leaves at most an orphaned file, never a row
+    // pointing at a missing file.
+    write_atomic(&blob_path(root, &name), &sealed)?;
+    let size = i64::try_from(data.len()).expect("blob smaller than 8 EiB");
+    tx.execute(
+        "INSERT INTO blob (sha256, file_name, size, wrapped_key, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![sha.as_str(), name, size, wrapped_key, now()],
+    )?;
+    audit::record_row(tx, actor, "blob", sha.as_str(), Op::Insert)?;
+    Ok(sha)
+}
+
 /// Decrypts a sealed blob file and checks its content hash.
 pub(crate) fn open_blob(
     key: &MasterKey,
@@ -130,29 +167,9 @@ impl Store {
         actor: Option<UserId>,
         data: &[u8],
     ) -> Result<ContentHash, StoreError> {
-        let sha = ContentHash::of(data);
-        if self.blob_info(&sha)?.is_some() {
-            return Ok(sha);
-        }
-        let dk = DataKey::generate();
-        let sealed = seal(dk.as_bytes(), data, sha.as_str().as_bytes());
-        let mut aad = KEY_AAD.to_vec();
-        aad.extend_from_slice(sha.as_str().as_bytes());
-        let wrapped_key = seal(self.master_key().as_bytes(), dk.as_bytes(), &aad);
-        let name = file_name(self.master_key(), &sha);
-        // File first: a crash leaves at most an orphaned file, never a row
-        // pointing at a missing file.
-        write_atomic(&blob_path(&self.data_dir().attachments(), &name), &sealed)?;
-        let size = i64::try_from(data.len()).expect("blob smaller than 8 EiB");
-        self.write(actor, |tx| {
-            tx.execute(
-                "INSERT INTO blob (sha256, file_name, size, wrapped_key, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![sha.as_str(), name, size, wrapped_key, now()],
-            )?;
-            audit::record_row(tx, actor, "blob", sha.as_str(), Op::Insert)?;
-            Ok(())
-        })?;
-        Ok(sha)
+        let key = self.master_key().clone();
+        let root = self.data_dir().attachments();
+        self.write(actor, |tx| insert_blob(tx, actor, &key, &root, data))
     }
 
     pub fn blob_info(&self, sha: &ContentHash) -> Result<Option<BlobInfo>, StoreError> {

@@ -2,7 +2,7 @@
 //! authority, recipients of data and so on. Every change is audited.
 
 use openprax_domain::UserId;
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 
 use crate::audit::{self, Op};
 use crate::{Store, StoreError, now};
@@ -43,35 +43,44 @@ impl PracticeDetails {
 }
 
 impl Store {
-    pub fn practice_details(&self) -> Result<PracticeDetails, StoreError> {
-        let mut details = PracticeDetails::default();
+    /// The stored values of these keys; empty if never set.
+    pub fn details(&self, keys: &[&str]) -> Result<Vec<String>, StoreError> {
         let mut stmt = self
             .conn()
-            .prepare_cached("SELECT key, value FROM practice_detail")?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-        for row in rows {
-            let (key, value) = row?;
-            for (name, field) in details.fields() {
-                if name == key {
-                    field.clone_from(&value);
-                }
-            }
-        }
-        Ok(details)
+            .prepare_cached("SELECT value FROM practice_detail WHERE key = ?1")?;
+        keys.iter()
+            .map(|key| {
+                let value = stmt.query_row([key], |r| r.get(0)).optional()?;
+                Ok(value.unwrap_or_default())
+            })
+            .collect()
     }
 
-    /// Saves the answers that changed.
-    pub fn set_practice_details(
+    /// When and by whom a value was last changed; `None` if never set.
+    pub fn detail_changed(&self, key: &str) -> Result<Option<(String, String)>, StoreError> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT d.updated_at, u.display_name FROM practice_detail d \
+                 JOIN user u ON u.id = d.author_id WHERE d.key = ?1",
+                [key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
+    }
+
+    /// Saves the values that changed, each with an audit event.
+    pub fn set_details(
         &mut self,
         actor: UserId,
-        details: &PracticeDetails,
+        values: &[(&str, &str)],
     ) -> Result<(), StoreError> {
-        let mut old = self.practice_details()?;
-        let mut new = details.clone();
+        let keys: Vec<&str> = values.iter().map(|(key, _)| *key).collect();
+        let old = self.details(&keys)?;
         self.write(Some(actor), |tx| {
-            for ((key, new), (_, old)) in new.fields().into_iter().zip(old.fields()) {
-                let value = new.trim();
-                if value == old.as_str() {
+            for ((key, value), old) in values.iter().zip(&old) {
+                let value = value.trim();
+                if value == old {
                     continue;
                 }
                 let changed = tx.execute(
@@ -93,5 +102,26 @@ impl Store {
             }
             Ok(())
         })
+    }
+
+    pub fn practice_details(&self) -> Result<PracticeDetails, StoreError> {
+        let mut details = PracticeDetails::default();
+        let keys = details.fields().map(|(key, _)| key);
+        for ((_, field), value) in details.fields().into_iter().zip(self.details(&keys)?) {
+            *field = value;
+        }
+        Ok(details)
+    }
+
+    /// Saves the answers that changed.
+    pub fn set_practice_details(
+        &mut self,
+        actor: UserId,
+        details: &PracticeDetails,
+    ) -> Result<(), StoreError> {
+        let mut details = details.clone();
+        let fields = details.fields();
+        let values: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        self.set_details(actor, &values)
     }
 }

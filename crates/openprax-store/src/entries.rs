@@ -309,6 +309,31 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 
+    /// The current Diagnose entries of a patient with their structured
+    /// diagnoses, newest first. Entries typed as text have none.
+    pub fn diagnosis_entries(
+        &self,
+        patient: PatientId,
+    ) -> Result<Vec<(TimelineEntry, Vec<Diagnosis>)>, StoreError> {
+        let mut stmt = self.conn().prepare_cached(&format!(
+            "{TIMELINE_SELECT} WHERE e.patient_id = ?1 AND e.kind = ?2 \
+             ORDER BY e.created_at DESC, e.id DESC"
+        ))?;
+        let entries: Vec<TimelineEntry> = stmt
+            .query_map(
+                params![patient.to_string(), EntryKind::Diagnose.code()],
+                timeline_from_row,
+            )?
+            .collect::<Result<_, _>>()?;
+        entries
+            .into_iter()
+            .map(|e| {
+                let items = self.diagnoses(e.id)?;
+                Ok((e, items))
+            })
+            .collect()
+    }
+
     /// Number of entries of a patient.
     pub fn entry_count(&self, patient: PatientId) -> Result<usize, StoreError> {
         let n: i64 = self.conn().query_row(

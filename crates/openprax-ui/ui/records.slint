@@ -1,4 +1,4 @@
-import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { Button, LineEdit, ScrollView, Palette, Switch } from "std-widgets.slint";
 import { PathInput, PathKind } from "files.slint";
 import { Heading, Hint, ErrorText, Pressable } from "widgets.slint";
 import { AccessLog } from "accesslog.slint";
@@ -49,6 +49,9 @@ export global Records {
     in-out property <string> pdf-saved;
     // false: Karteikarte PDF; true: Datenauskunft ZIP (Art. 15, P2-22)
     in-out property <bool> pdf-zip;
+    // There are services or invoices, and the user works with them.
+    in-out property <bool> pdf-can-billing;
+    in-out property <bool> pdf-billing;
     callback pdf-prepare(bool);
     callback pdf-save();
     callback pdf-show();
@@ -210,8 +213,13 @@ export component PrintPanel inherits VerticalLayout {
         Button { text: "Datenauskunft (Art. 15) …"; clicked => { Records.pdf-prepare(true); } }
     }
     if Records.pdf-open && Records.pdf-zip: Hint {
-        text: "Eine ZIP-Datei mit Karteikarte (PDF), allen gespeicherten Daten einschließlich früherer Fassungen (JSON) und allen Anhängen.";
+        text: "Eine ZIP-Datei mit Karteikarte (PDF), allen gespeicherten Daten einschließlich früherer Fassungen (JSON), allen Anhängen, Rechnungen und Mahnungen. Zeitpunkte der Zugriffe sind ohne Namen enthalten. Bitte vor der Weitergabe prüfen, ob darin andere Personen genannt sind.";
         font-size: 0.85rem;
+    }
+    // Short: a switch does not wrap, a longer text would widen the column.
+    if Records.pdf-open && !Records.pdf-zip && Records.pdf-can-billing: Switch {
+        text: "Mit Rechnungen";
+        checked <=> Records.pdf-billing;
     }
     if Records.pdf-open: PathInput {
         kind: PathKind.save-file;

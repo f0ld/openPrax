@@ -1,15 +1,17 @@
-# Threat model v2 (draft)
+# Threat model v3 (draft)
 
-STRIDE analysis of the single-workstation setup (Phases 1–3). First version
+STRIDE analysis of the single-workstation setup (Phases 1–4). First version
 P0-08; reviewed for the Phase 3 changes (installers, update search, importers,
-background jobs) on 2026-12-23 (P3-25). Review each phase.
+background jobs) on 2026-12-23 (P3-25) and for billing and bank data on
+2026-12-24 (P4-20). Review each phase.
 
 ## Assets
 
 1. Patient health data (Art. 9 DSGVO; professional confidentiality, see L-04 in `docs/legal-review.md`): master data, entries, attachments.
-2. Financial records (GoBD): invoices, payments (Phase 4+).
-3. Integrity of the treatment history (§ 630f BGB).
-4. The master key, user passwords, the recovery key.
+2. Financial records (GoBD): invoices, payments, reminders, and the numbers they carry.
+3. Bank data: the practice's own account (whoever changes it gets the money), names and texts of people who paid.
+4. Integrity of the treatment history (§ 630f BGB).
+5. The master key, user passwords, the recovery key.
 
 ## Data flow
 
@@ -22,6 +24,9 @@ background jobs) on 2026-12-23 (P3-25). Review each phase.
                                         │        ──▶ attachments/ (sealed blobs)
                                         ▼
                                   backups/ ──▶ USB / network share (encrypted)
+
+ bank statement (CAMT, unencrypted) ──▶ read, not stored; booked payments only
+ openPrax ──▶ PDF for the viewer, CSV / DATEV / audit data, Art. 15 ZIP (unencrypted)
 ```
 
 Trust boundary 1: the OS user account (data dir is mode 0700; on Windows it lies
@@ -44,7 +49,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T8 | R | User denies having opened a record | Access log, append-only and audited: opening a card, history, attachments (open/export), searches; viewer for the Inhaber, whose viewing is logged too | Done |
 | T9 | D | Deleted or corrupted key slot file | Recovery key; backups include `keyslots.json`; verified backups and restore tests | Done |
 | T10 | D | Two instances writing at once | Exclusive lock file | Done |
-| T11 | I | Patient data in logs or crash reports | No PII in `tracing` fields; logs stay in the 0700 data dir; test runs all P1 workflows at TRACE and checks for names, logins, passwords, recovery key | Done |
+| T11 | I | Patient data in logs or crash reports | No PII in `tracing` fields; logs stay in the 0700 data dir; a test runs setup, treatment, billing, a bank statement and the exports at TRACE and checks for names, logins, passwords, diagnoses, bank accounts, recovery key | Done |
 | T12 | I | Data leaving by email or network | No network calls except the opt-in search for new versions, which sends nothing about the practice (one place in the code: `updates_ui.rs`); encrypted PDFs only after confirmation (REQ-SEC-1/2) | By design; email in Phase 4 |
 | T13 | I | Key material in swap or core dumps | Keys are zeroized on drop; background jobs hold a second copy, which locking cancels (ADR-008); no mlock yet | Open |
 | T14 | T | A dependency or build tool is replaced by a harmful one | `Cargo.lock`, `cargo deny`, `cargo audit`, pinned toolchain; build actions pinned to commits; downloaded build tools checked by hash; updates wait seven days (Renovate); a second build on a fresh machine must be identical (Linux); bill of materials per release (ADR-009) | Done in the workflow; Renovate not installed yet; Windows and macOS builds are not compared |
@@ -52,9 +57,9 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T16 | T | Swapped or altered attachment files | SHA-256 bound as AEAD associated data; hash checked on read | Done |
 | T17 | I | Attachment file names reveal content | Names are keyed hashes (ADR-004) | Done |
 | T18 | I | Blocked record read by staff (Art. 18 DSGVO) | Hidden from lists and searches; readable only by the Inhaber after giving a reason, which goes to the access log; no changes while blocked | Done |
-| T19 | I | Deleted record survives somewhere (REQ-DS-4) | Purge removes every content row, its full-text index rows (FTS5 secure-delete) and unshared attachment files; `secure_delete` zeroes freed pages; WAL is checkpointed; backup `blobs/` is pruned once no backup lists a file. Residue: existing backups until rotated out (≤ about 12 months); free-text reasons in the access log | Done; residue documented |
-| T20 | I | Exported PDFs leave the encryption | Export only after a confirmation that names the consequence; logged; file name has the patient number, not the name; never overwrites | Done |
-| T21 | I | Printable recovery sheet left on disk | Written to a private temp file (0600), deleted when the key is confirmed, on lock and on exit | Done; a viewer that still holds the file open (Windows) can keep it |
+| T19 | I | Deleted record survives somewhere (REQ-DS-4) | Purge removes every content row, its full-text index rows (FTS5 secure-delete) and unshared attachment files; `secure_delete` zeroes freed pages; WAL is checkpointed; backup `blobs/` is pruned once no backup lists a file. Residue: existing backups until rotated out (≤ about 12 months); free-text reasons in the access log; salted hashes in the audit log (T39) | Done; residue documented |
+| T20 | I | Exported files leave the encryption | Export only after a confirmation that names the consequence; logged before the file appears, so there is no copy without an entry; file name has the patient number, not the name; never overwrites | Done |
+| T21 | I | Printable recovery sheet, or an invoice opened for printing, left on disk | Written to a private temp file (0600), deleted when the key is confirmed, with the next print, on lock and on exit. What could not be deleted (viewer still open on Windows, crash) is looked for at the next start, lock and exit | Done; until then the copy stays in the user's temporary folder |
 | T22 | T | Template injection through record text | Typst gets the data as JSON, never as source; the Typst world serves no files but that JSON; no packages, no system fonts | Done |
 | T23 | T/D | Crafted or damaged Access file in the import | Reader in safe Rust, panics caught, opened read-only; only tables are read; fuzz target (ADR-007); every row is checked before anything is saved | Done for master data |
 | T24 | T/E | A planted DLL next to the program, or a changed program file | The MSI installs into "Program Files", which only administrators can write; the C runtime is linked in | Done for the MSI and the .deb; the ZIP archive runs from any folder and has no such protection |
@@ -63,10 +68,30 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T27 | I | A printed or exported compliance document reveals the practice's weak points | The documents hold no patient data; the patient notice names no technical details; temp files are private and deleted on lock | Done; storing the PDFs safely is up to the practice |
 | T28 | E | A folder name with `&` runs a command when a PDF is opened on Windows | The path is always quoted for `cmd` (`start_command`) | Done, unit-tested; not tried on a real desktop |
 
+| T39 | I | After a record was deleted, the audit log still confirms a guess of its content | The log keeps a SHA-256 of each deleted row over a random salt and the row. The salt is deleted with the row; a trigger allows no other change to the log | Done (P4-26). Residue: rows written by versions before schema v14 have no salt. To confirm a guess about them one needs the master key and every field exactly, including times to the microsecond |
+
+### Billing and bank data (P4-20)
+
+| # | STRIDE | Threat | Mitigation | Status |
+| --- | --- | --- | --- | --- |
+| T29 | T | An issued invoice is changed, renumbered or removed to hide income | Append-only triggers; numbers without gaps, enforced by the database; printed content and hash of the PDF in the audit chain (T5, T6); correction only by a Stornorechnung; the date is always today and never before the last invoice. Deleting is possible only together with the whole record, after its retention period | Done; whoever has the master key is limited by T6 only |
+| T30 | T | Someone at an unlocked screen changes the practice's bank account, so patients pay to a stranger | Only the Inhaber can change it; audited with name and time. The next invoice, and every reminder for an older one, shows a warning with the old and the new account, who changed it and when, also to the role Abrechnung | Done; the warning ends with the first invoice that has the new account |
+| T31 | T | A forged or altered bank statement marks invoices as paid | Nothing is booked without a click; only number and amount together count as certain; a statement of another account is pointed out; each entry is booked once | Done; a CAMT file has no signature, so it is as trustworthy as the way it came |
+| T32 | D/T | A crafted statement attacks the reader | Safe Rust; no DTD or external entities; at most 50 MiB unpacked, 1,000 files, 40 levels; what is unclear is an error, never a guess; fuzz target | Done |
+| T33 | I | The statement holds payments of uninvolved people, also private ones | Only read; not kept; entries without an invoice stay hidden until asked for; the list is dropped on lock | Done; the downloaded file itself is up to the practice (template of the measures) |
+| T34 | I | Data for the tax adviser or an audit reveals illnesses | No diagnoses in any of these files; names of services only on request; no names of patients in the DATEV file; reasons for waiving are left out; only the roles Inhaber and Abrechnung; logged before the file is written (assumptions A-20, A-21) | Done; numbers of a list of fees can still hint at a treatment. The audit data names the employee who made an entry |
+| T35 | I | The role Abrechnung learns more than it needs | No entries, no attachments; diagnoses of the record are not proposed to it. It sees services and what is printed on invoices or saved in a draft; opening an invoice or the form for one is logged | Done; the lists of open invoices are not logged row by row |
+| T36 | T/E | Text of a stranger (payer, purpose, recipient) acts as code | Typst gets data only (T22); the QR code gets one line per field without control characters; names that begin like a formula are escaped in the lists for spreadsheets | Done; the tables for the audit software stay literal, open them with audit software |
+| T37 | R/T | openPrax is used to hide cash income | No way to record cash at all; an invoice closed as „Erledigt“ stays visible with date and name, and the documents point to the cash book | Done by design (REQ-KASSE-1) |
+| T38 | I | An answer under Art. 15 names other people, for example who paid | The export dialog, the quick-start guide and the record of processing ask to check it before handing it out | Up to the practice (assumption A-26) |
+
 ## Open points
 
 - Shortcuts depend on the keyboard focus. When the focused element disappears,
   the main window takes over (`keep_focus`), so that Ctrl+L always locks.
+- Asking for the password again before the bank account is changed (T30). Not
+  built: the warning on the next document covers the damage, and the decision
+  is listed for the maintainer.
 - mlock / disabling core dumps for key pages (T13).
 - Lock before sleep: manual sleep test on Windows and macOS (T3, ADR-005).
 - Reasons for opening a blocked record stay in the access log after deletion;

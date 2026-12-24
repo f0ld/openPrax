@@ -18,9 +18,10 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 
 #goal([1 Vertraulichkeit], [
   - Datenbank (SQLCipher, AES-256), Anhänge und Sicherungen sind verschlüsselt. Ohne Passwort oder Notfallschlüssel ist ein entwendeter Rechner oder Datenträger nicht lesbar.
-  - Jede Person hat ein eigenes Konto mit Passwort (mindestens 10 Zeichen, Argon2id) und eine Rolle: Inhaber, Therapeut, Empfang oder Abrechnung. Empfang und Abrechnung sehen keine Behandlungsdaten.
+  - Jede Person hat ein eigenes Konto mit Passwort (mindestens 10 Zeichen, Argon2id) und eine Rolle: Inhaber, Therapeut, Empfang oder Abrechnung. Empfang sieht nur Stammdaten. Abrechnung sieht außerdem Leistungen und Rechnungen mit den darauf gedruckten Diagnosen, aber keine Karteikarten.
   - Automatische Sperre nach #d.idle_minutes Minuten ohne Eingabe und vor dem Ruhezustand. Die Einstellung gilt für diesen Rechner.
   - openPrax überträgt keine Praxis- oder Patientendaten über das Internet; es gibt keine Fernwartung und keine Nutzungsstatistik.#if d.update_check [ Eingeschaltet ist die wöchentliche Suche nach neuen Versionen: Sie ruft eine Datei von GitHub ab; dabei wird die IP-Adresse des Anschlusses übermittelt.]
+  - Beim Drucken entsteht eine unverschlüsselte Kopie im temporären Ordner des angemeldeten Benutzers. openPrax löscht sie beim nächsten Druck, beim Sperren und beim Beenden. Gelingt das nicht, weil das PDF-Programm sie noch geöffnet hat, versucht openPrax es beim nächsten Sperren oder Start erneut.
   - Gesperrte Akten (Art. 18 DSGVO) erscheinen in keiner Liste; nur die Praxisleitung kann sie mit Angabe eines Grundes öffnen.
 ], todo(
   [Praxisräume und Aktenschränke sind außerhalb der Öffnungszeiten abgeschlossen.],
@@ -30,12 +31,15 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
   [Der Notfallschlüssel liegt getrennt vom Rechner an einem sicheren Ort: #gap("", width: 5.5cm)],
   [Mitarbeitende sind schriftlich zur Verschwiegenheit verpflichtet, am: #gap("", width: 4cm)],
   [Konten ausgeschiedener Personen werden am letzten Arbeitstag deaktiviert.],
-  [Unverschlüsselte Ausdrucke und Exporte (PDF, ZIP) werden nach der Übergabe gelöscht oder vernichtet.],
+  [Unverschlüsselte Ausdrucke und Exporte (PDF, ZIP, CSV) werden danach gelöscht oder vernichtet.],
+  [Heruntergeladene Kontoauszüge sind aufzubewahren (§ 147 AO) und liegen an einem geschützten Ort, nicht im Download-Ordner.],
+  [Daten für die Steuerberatung gehen auf einem sicheren Weg dorthin, und zwar: #gap("", width: 5.5cm)],
   [Betreuung der Rechner durch: #gap(d.it_support, width: 7cm). Ein Vertrag nach Art. 28 DSGVO liegt vor, sofern Zugriff auf Patientendaten möglich ist.],
 ))
 
 #goal([2 Integrität], [
   - Einträge werden nie überschrieben: Jede Korrektur ist eine neue Fassung mit Zeitpunkt, Person und Grund; frühere Fassungen bleiben lesbar.
+  - Ausgestellte Rechnungen und gebuchte Zahlungen sind unveränderlich; berichtigt wird durch Storno und Gegenbuchung.
   - Alle Änderungen stehen in einem Protokoll, dessen Einträge durch Prüfwerte verkettet sind. Nachträgliche Eingriffe in die Datenbank fallen bei der Prüfung auf.
   - Datenbank und Protokoll werden täglich nach der Anmeldung und bei jeder Sicherung geprüft; Auffälligkeiten zeigt die Startseite. Automatische Sicherungen halten dann an.
   - Der Prüfwert steht in jeder Sicherung und auf jeder gedruckten Karteikarte, also auch außerhalb der Datenbank.
@@ -60,6 +64,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 
 #goal([4 Nichtverkettung (Zweckbindung)], [
   - Patientendaten bleiben in der Praxis und werden zu keinem anderen Zweck ausgewertet.
+  - Daten für Steuerberatung und Finanzverwaltung enthalten keine Diagnosen; Bezeichnungen von Leistungen nur auf Wunsch.
   - Zusätzliche Verwendungen (E-Mail, Erinnerungen, Fotos, Weitergabe) werden als Einwilligung mit Datum erfasst, ein Widerruf ebenso.
 ], todo(
   [Patientendaten werden nicht in private Geräte, Messenger oder Internetdienste übernommen.],
@@ -87,7 +92,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 
 #goal([7 Datenminimierung], [
   - Pflichtangaben sind nur Name und Geburtsdatum, alles Weitere ist freiwillig.
-  - Dateinamen von Ausdrucken und Exporten enthalten die Patientennummer, nicht den Namen.
+  - Dateinamen von Ausdrucken und Exporten enthalten die Patienten- oder Rechnungsnummer, nicht den Namen.
 ], todo(
   [Es wird nur erfasst, was für Behandlung, Abrechnung oder gesetzliche Pflichten nötig ist.],
 ))
@@ -101,11 +106,14 @@ ist im Einzelfall zu prüfen und festzuhalten.
 
 #rows([Aufsichtsbehörde], gap(d.authority), [Zuständig in der Praxis], gap(""))
 
+// Together, so that the signature is never alone on a page.
+#block(breakable: false)[
 Diese Maßnahmen werden mindestens einmal im Jahr überprüft (Art. 32 Abs. 1 lit. d DSGVO):
 
 #table(
   columns: (3cm, 1fr, 4.5cm), stroke: 0.4pt + luma(150), inset: 6pt,
   table.header([*Datum*], [*Ergebnis, Änderungen*], [*geprüft von*]),
-  ..range(5).map(_ => ([#v(0.9em)], [], [])).flatten(),
+  ..range(3).map(_ => ([#v(0.9em)], [], [])).flatten(),
 )
 #signature
+]

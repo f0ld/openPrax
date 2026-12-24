@@ -46,7 +46,7 @@ block2.workspace = true
 [features]
 # Scripted walk through all screens with PNG snapshots (development only):
 # OPENPRAX_CONFIG=/tmp/x/config.json OPENPRAX_DEMO_DIR=/tmp/x cargo run -p openprax-ui --features demo
-demo = ["dep:png"]
+demo = ["dep:png", "openprax-app/demo"]
 
 # Debian package (P3-13): cargo build --release -p openprax-ui -p openprax-cli
 # && cargo deb -p openprax-ui --no-build. Winit loads the X11/Wayland, EGL and

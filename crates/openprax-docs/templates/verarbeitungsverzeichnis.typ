@@ -39,8 +39,8 @@ Aufsichtsbehörde auf Anfrage vorgelegt.
   [Zweck], [Auskunft und Kopie (Art. 15 DSGVO, § 630g BGB), Datenübertragung (Art. 20 DSGVO), Ausdruck der Karteikarte],
   [Rechtsgrundlage], [Art. 6 Abs. 1 lit. c, Art. 9 Abs. 2 lit. h DSGVO],
   [Betroffene], [Patientinnen und Patienten],
-  [Daten], [vollständige Akte mit früheren Fassungen und Anhängen],
-  [Empfänger], [die betroffene Person oder von ihr Bevollmächtigte],
+  [Daten], [vollständige Akte mit früheren Fassungen, Anhängen, Rechnungen und Zahlungen; Zeitpunkte der Zugriffe ohne Namen],
+  [Empfänger], [die betroffene Person oder von ihr Bevollmächtigte. Vorher prüfen, ob andere Personen genannt sind (Art. 15 Abs. 4 DSGVO).],
   [Drittland], none-abroad,
   [Löschung], [Die erzeugten Dateien sind nicht verschlüsselt und werden nach der Übergabe von der Praxis gelöscht. openPrax protokolliert jeden Export.],
   [Schutz], toms,
@@ -49,7 +49,7 @@ Aufsichtsbehörde auf Anfrage vorgelegt.
   [A 3 Datensicherung],
   [Zweck], [Wiederherstellung nach Verlust oder Defekt, Nachweis der Unverändertheit],
   [Rechtsgrundlage], [Art. 6 Abs. 1 lit. c mit Art. 32 Abs. 1 lit. b und c DSGVO],
-  [Betroffene], [alle Personen aus A 1 und A 4],
+  [Betroffene], [alle Personen aus A 1, A 4 und A 5],
   [Daten], [vollständiger Datenbestand, verschlüsselt],
   [Empfänger], [keine; Aufbewahrungsort: #gap(d.backup_place)],
   [Drittland], none-abroad,
@@ -69,16 +69,28 @@ Aufsichtsbehörde auf Anfrage vorgelegt.
   [Schutz], toms,
 )
 
+#activity(
+  [A 5 Abrechnung],
+  [Zweck], [Information über die Kosten, Rechnungen, Zuordnung von Zahlungen, Mahnungen, steuerliche Aufzeichnungen],
+  [Rechtsgrundlage], [Art. 6 Abs. 1 lit. b und c DSGVO (Behandlungsvertrag; § 630c Abs. 3 BGB, § 147 AO, § 14b UStG); Gesundheitsdaten auf Rechnungen: Art. 9 Abs. 2 lit. h, bei offenen Forderungen lit. f DSGVO],
+  [Betroffene], [Patientinnen und Patienten, abweichende Rechnungsempfänger, Personen, die für andere zahlen],
+  [Daten], [Name und Anschrift, Leistungen mit Datum und Preis, Diagnosen auf der Rechnung, Rechnungsnummer, Zahlungen mit Tag, Betrag, Name und Verwendungszweck, Mahnungen. Aus eingelesenen Kontoauszügen wird nur gespeichert, was einer Rechnung zugeordnet wurde.],
+  [Empfänger], [Rechnungsempfänger; Steuerberatung (Beträge und Rechnungsnummern, Namen nach Auswahl, keine Diagnosen); Finanzverwaltung bei einer Prüfung. Weitere: #gap("", width: 5cm)],
+  [Drittland], none-abroad,
+  [Löschung], [Rechnungen und Zahlungen: acht Jahre ab Ende des Kalenderjahres (§ 147 Abs. 3 AO). openPrax löscht sie zusammen mit der Akte (A 1), wenn beide Fristen abgelaufen sind. Exportierte Dateien löscht die Praxis selbst; heruntergeladene Kontoauszüge bewahrt sie wie andere Buchungsbelege auf.],
+  [Schutz], toms,
+)
+
 #pagebreak(weak: true)
 = Teil B: Verarbeitungen außerhalb von openPrax
 
 Diese Verarbeitungen kennt openPrax nicht. Bitte ergänzen oder streichen Sie sie.
 
 #activity(
-  [B 1 Abrechnung und Buchführung],
-  [Zweck], [Rechnungen, Zahlungen, steuerliche Pflichten],
-  [Rechtsgrundlage], [Art. 6 Abs. 1 lit. b und c DSGVO, § 147 AO; Gesundheitsdaten auf Rechnungen: Art. 9 Abs. 2 lit. h DSGVO],
-  [Betroffene, Daten], [Patientinnen und Patienten: Name, Anschrift, Leistungen, Diagnosen, Beträge],
+  [B 1 Buchführung, Kassenbuch und Bank],
+  [Zweck], [Buchführung, Bareinnahmen, Zahlungsverkehr, steuerliche Pflichten],
+  [Rechtsgrundlage], [Art. 6 Abs. 1 lit. b und c DSGVO, § 147 AO],
+  [Betroffene, Daten], [Patientinnen und Patienten, Lieferanten: Name, Beträge, Rechnungsnummern, Bankverbindung],
   [Programm], gap(""),
   [Empfänger], [z. B. Steuerberatung, Bank, Finanzamt: #gap("")],
   [Drittland], gap(""),

@@ -179,7 +179,7 @@ mod tests {
             last_backup: "23.12.2026, 12:00 Uhr".into(),
             last_test: "noch nie".into(),
             version: "0.2.0".into(),
-            schema: 11,
+            schema: 12,
             date: "23.12.2026".into(),
             approved: "23.12.2026".into(),
         }
@@ -209,6 +209,14 @@ mod tests {
                 "{doc:?}"
             );
         }
+    }
+
+    /// REQ-KASSE-3: the statement that cash payments cannot be recorded.
+    #[test]
+    fn req_kasse_3_no_cash_statement() {
+        let text = ComplianceDoc::ProcedureDocumentation.source();
+        assert!(text.contains("*keine Barzahlungen erfassen*"));
+        assert!(text.contains("§ 146a der Abgabenordnung"));
     }
 
     /// Legal review L-04: no promise about seizure or the right to remain

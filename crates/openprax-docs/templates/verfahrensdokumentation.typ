@@ -1,8 +1,9 @@
-// Verfahrensdokumentation for the documentation module (P3-24, GoBD).
-// Phase 4 extends it with invoices.
+// Verfahrensdokumentation for documentation and billing (P3-24, P4-18; GoBD,
+// REQ-KASSE-3).
 #show: internal.with("Verfahrensdokumentation")
+#let choice(label) = box[#box(square(size: 0.7em, stroke: 0.6pt)) #label #h(0.8em)]
 
-für die Behandlungsdokumentation mit openPrax, gegliedert wie von den GoBD vorgesehen: allgemeine
+für Behandlungsdokumentation und Abrechnung mit openPrax, gegliedert wie von den GoBD vorgesehen: allgemeine
 Beschreibung, Anwenderdokumentation, technische Systemdokumentation, Betriebsdokumentation. Bewahren
 Sie jede Fassung so lange auf wie die Unterlagen, die mit dem Verfahren entstanden sind.
 
@@ -12,9 +13,24 @@ Sie jede Fassung so lange auf wie die Unterlagen, die mit dem Verfahren entstand
   [Erlaubnis nach dem Heilpraktikergesetz], [erteilt von: #gap(p.permit_authority)],
   [Steuernummer], gap(p.tax_number),
   [Programm], [openPrax #d.version, freie Software (GPL-3.0-or-later)],
-  [Gegenstand], [Verwaltung der Patientenstammdaten und Behandlungsdokumentation nach § 630f BGB],
-  [Nicht enthalten], [Rechnungen, Zahlungen, Kasse und Buchführung. Diese führt die Praxis mit: #gap("")],
+  [Gegenstand], [Verwaltung der Patientenstammdaten, Behandlungsdokumentation nach § 630f BGB, Leistungen, Rechnungen, unbare Zahlungen und Mahnungen],
+  [Nicht enthalten], [Kasse, Ausgaben und Buchführung. Diese führt die Praxis mit: #gap("")],
+  [Kassenbuch], [Bareinnahmen hält die Praxis täglich fest in: #gap("")],
+  [Umsatzsteuer], [Heilbehandlungen steuerfrei nach § 4 Nr. 14 Buchst. a UStG. Andere Leistungen: \ #choice[keine] #choice[steuerpflichtig] #choice[Kleinunternehmer (§ 19 UStG)]],
 )
+
+#block(breakable: false)[
+== Keine Kassenfunktion: Erklärung des openPrax-Projekts
+openPrax #d.version kann *keine Barzahlungen erfassen*, auch nicht durch eine Einstellung,
+Freischaltung oder Erweiterung. Als Zahlungsweg gibt es nur Überweisung, Karte und Lastschrift; auch
+die Datenbank weist jeden anderen Wert ab. Es gibt keine Barquittungen, keine Gutscheine und keine
+Guthaben. Nach Einschätzung des Projekts hat das Programm damit keine Kassenfunktion im Sinne von
+§ 146a der Abgabenordnung und braucht keine technische Sicherheitseinrichtung.
+
+Bezahlt jemand bar, steht die Einnahme im Kassenbuch der Praxis. In openPrax lässt sich die Rechnung
+dann als „Erledigt“ von der Liste offener Rechnungen nehmen. Dieser Vermerk nennt weder Betrag noch
+Zahlungsweg noch Zahlungstag.
+]
 
 *Aufgaben in der Praxis.* Wer mit openPrax arbeitet und welche Rechte die Personen haben:
 #table(
@@ -22,8 +38,9 @@ Sie jede Fassung so lange auf wie die Unterlagen, die mit dem Verfahren entstand
   table.header([*Name*], [*Rolle*], [*Konto*]),
   ..d.users.map(u => (u.name, u.role, if u.active [aktiv] else [deaktiviert])).flatten(),
 )
-Inhaber: alle Rechte, auch Benutzer, Sperren und Löschen. Therapeut: Karteikarten lesen und
-schreiben. Empfang und Abrechnung: Stammdaten, keine Behandlungsdaten.
+Inhaber: alle Rechte, auch Benutzer, Rechnungsangaben, Sperren und Löschen. Therapeut: Karteikarten
+lesen und schreiben, Leistungen erfassen. Empfang: Stammdaten. Abrechnung: Stammdaten, Leistungen,
+Rechnungen, Zahlungen und Mahnungen; keine Karteikarten, aber die Diagnosen auf Rechnungen.
 
 = 2 Anwenderdokumentation
 #rows(
@@ -35,6 +52,13 @@ schreiben. Empfang und Abrechnung: Stammdaten, keine Behandlungsdaten.
   [Behandlung abschließen], [Mit dem Behandlungsende beginnt die Aufbewahrungsfrist von zehn Jahren; spätere Einträge verlängern sie. Im Einzelfall verlängert die Praxisleitung sie mit Grund.],
   [Sperren und löschen], [Nur durch die Praxisleitung; gelöscht wird frühestens nach Ablauf der Frist und nach Bestätigung.],
   [Auskunft und Ausdruck], [„Datenauskunft“ und „Karteikarte als PDF“; jeder Export wird protokolliert.],
+  [Kosten vorher mitteilen], [„Kosteninformation“ auf der Karteikarte erzeugt ein PDF mit geplanten Leistungen und Preisen (§ 630c Abs. 3 BGB). Es bleibt bei der Akte; die Aushändigung wird mit Datum vermerkt.],
+  [Leistungen erfassen], [Mit Behandlungstag, Ziffer, Text, Anzahl und Preis aus der Preisliste der Praxis. Änderungen legen eine neue Fassung an und sind nur möglich, solange die Leistung auf keiner gültigen Rechnung steht.],
+  [Rechnung ausstellen], [Entwurf prüfen, dann „Jetzt ausstellen“. Erst dabei vergibt openPrax die nächste Nummer. Danach ist die Rechnung unveränderlich.],
+  [Rechnung berichtigen], [Nur durch „Stornieren“: Eine Stornorechnung mit eigener Nummer nennt die ursprüngliche und hebt sie auf. Dann folgt eine neue Rechnung.],
+  [Zahlungen], [Von Hand oder aus dem Kontoauszug (CAMT-Datei der Bank). Vorschläge prüft die Praxis, bevor gebucht wird. Jede Bankbuchung lässt sich nur einmal übernehmen. Eine Zahlung wird nicht gelöscht, sondern durch eine Gegenbuchung zurückgenommen.],
+  [Offene Rechnungen], [Zahlungserinnerung und bis zu zwei Mahnungen, jeweils als unveränderliches Schreiben. „Erledigt“ und „Erlassen“ sind Vermerke mit Datum und Person; sie lassen sich aufheben, bleiben aber sichtbar.],
+  [Weitergabe an die Steuerberatung], [„Für die Steuer“: Rechnungs- und Zahlungsliste oder Buchungsstapel für DATEV. Weitergegeben wird wie oft und auf welchem Weg: #gap("")],
 )
 Ausführliche Anleitung: Schnellstart-Anleitung zu openPrax. Ergänzende Regeln der Praxis:
 #gaps(3)
@@ -51,16 +75,33 @@ gehört der gleich bezeichnete Stand des Quelltexts.
   [Datenverzeichnis], gap(d.data_dir),
 )
 == Unveränderbarkeit und Nachvollziehbarkeit
-- Einträge, Fassungen, Diagnosen und Anhänge lassen sich nur hinzufügen. Regeln in der Datenbank weisen Ändern und Löschen ab; einzige Ausnahme ist die protokollierte Löschung nach Fristablauf.
+- Einträge, Fassungen, Diagnosen, Anhänge, Rechnungen, Zahlungen, Vermerke und Mahnungen lassen sich nur hinzufügen. Regeln in der Datenbank weisen Ändern und Löschen ab; einzige Ausnahme ist die protokollierte Löschung nach Fristablauf.
 - Jede Änderung erzeugt einen Protokolleintrag mit laufender Nummer, Zeit, Person, Datensatz und Prüfwert des Inhalts. Jeder Eintrag enthält den Prüfwert seines Vorgängers (SHA-256-Kette).
 - Eine Prüfung vergleicht Protokoll und Daten. Veränderte, entfernte oder untergeschobene Datensätze und Lücken in der Kette werden gemeldet.
 - Der jüngste Prüfwert steht in jeder Sicherung und auf jeder gedruckten Karteikarte; ältere Sicherungen werden bei jeder neuen damit verglichen.
 - Grenze: Wer über den Hauptschlüssel verfügt, könnte Daten und Kette vollständig neu aufbauen. Erkennbar ist das nur an älteren Sicherungen und Ausdrucken.
+== Rechnungen
+- *Nummern:* Jahr und laufende Nummer, eine Reihe je Jahr für Rechnungen und Stornorechnungen. Nummer, Rechnung, PDF und Protokolleintrag entstehen in einem Schritt; misslingt er, wird keine Nummer verbraucht. Die Datenbank weist doppelte und übersprungene Nummern ab. Nur die Praxisleitung kann die Reihe mit einer höheren Nummer fortsetzen, zum Beispiel beim Wechsel des Programms oder nach einer Wiederherstellung. Der Grund wird gespeichert und steht in den Daten für die Betriebsprüfung. Festgelegt: #gap("", width: 5cm)
+- *Inhalt:* Gespeichert werden die Positionen, alle gedruckten Angaben und das PDF mit seinem Prüfwert. Ein erneuter Ausdruck zeigt dieses PDF. Spätere Änderungen an Stammdaten, Preisen oder Briefkopf wirken nicht zurück.
+- *Umsatzsteuer:* je Position festgelegt und je Steuersatz aus der Summe herausgerechnet. Steuersatz und Kleinunternehmerregelung richten sich nach dem Tag der Leistung.
+- *Kontoauszüge:* openPrax liest die Datei, speichert aber nur gebuchte Zahlungen (Tag, Betrag, Name und Verwendungszweck). Die Datei selbst bewahrt die Praxis auf: #gap("", width: 5cm)
 == Zeitangaben
 Zeitpunkte stammen von der Uhr des Praxisrechners und werden in Weltzeit (UTC) gespeichert.
 == Lesbarkeit und Auswertung
 Vollständige Ausgabe je Patient als PDF und in einem dokumentierten, maschinenlesbaren Format (JSON
 mit veröffentlichtem Schema), dazu die Anhänge in ihrem ursprünglichen Format.
+
+Für eine Außenprüfung gibt openPrax Rechnungen, Positionen, Steuersummen, Zahlungen, Vermerke und
+Mahnungen eines Zeitraums als Tabellen mit Beschreibungsdatei aus (Datenträgerüberlassung, § 147
+Abs. 6 AO; Beschreibungsstandard Version 1.6). Diagnosen sind darin nicht enthalten, Bezeichnungen
+der Leistungen und Namen nur nach Auswahl. Auf Rechnungs-PDF stehen Diagnosen; vor der Weitergabe
+prüft die Praxis, ob sie zu schwärzen sind.
+== Aufbewahrung
+Rechnungen und Zahlungen: acht Jahre ab Ende des Kalenderjahres (§ 147 Abs. 3 AO, § 14b UStG);
+Behandlungsunterlagen: zehn Jahre nach Abschluss der Behandlung (§ 630f Abs. 3 BGB). openPrax löscht
+Rechnungen nur zusammen mit der Akte und frühestens, wenn beide Fristen abgelaufen sind. Vorher weist
+openPrax darauf hin, dass die Steuer für diese Jahre nicht mehr änderbar sein darf (§ 147 Abs. 3 AO);
+das prüft die Praxis.
 == Programmwechsel
 Ändert eine neue Version den Aufbau der Datenbank, sichert openPrax sie vorher vollständig. Die
 Prüfung über alle früheren Einträge bleibt danach möglich.
@@ -88,6 +129,8 @@ Meldungen geprüft.
   columns: (1fr, 3.2cm, 4.2cm), stroke: 0.4pt + luma(150), inset: 5pt,
   table.header([*Kontrolle*], [*Wie oft*], [*Zuständig*]),
   [Meldungen auf der Startseite beachten], [täglich], [],
+  [Bareinnahmen ins Kassenbuch eintragen], [täglich], [],
+  [Zahlungseingänge buchen, offene Rechnungen prüfen], [monatlich], [],
   [Wiederherstellung testen], [alle 90 Tage], [],
   [Zugriffsprotokoll stichprobenweise ansehen], [vierteljährlich], [],
   [Benutzer und Rollen prüfen], [bei jedem Personalwechsel], [],

@@ -36,6 +36,9 @@ pub enum Permission {
     BlockRecords,
     ViewAccessLog,
     RunBackup,
+    /// See and record what was done for a patient, with fees (P4-06).
+    RecordServices,
+    /// Invoices, payments, reminders and the price list.
     Billing,
 }
 
@@ -60,12 +63,13 @@ impl Role {
                     | P::WriteClinical
                     | P::ExportRecords
                     | P::RunBackup
+                    | P::RecordServices
             ),
             Role::Empfang => matches!(permission, P::ReadMasterData | P::WriteMasterData),
             Role::Abrechnung => {
                 matches!(
                     permission,
-                    P::ReadMasterData | P::WriteMasterData | P::Billing
+                    P::ReadMasterData | P::WriteMasterData | P::RecordServices | P::Billing
                 )
             }
         }

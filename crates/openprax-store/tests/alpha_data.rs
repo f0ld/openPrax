@@ -39,6 +39,11 @@ fn alpha_backup_restores_with_an_intact_audit_log() {
     assert_eq!(count(&store, "SELECT count(*) FROM deletion_log"), 1);
     assert_eq!(count(&store, "SELECT count(*) FROM diagnosis"), 2);
     assert_eq!(count(&store, "SELECT count(*) FROM attachment"), 1);
+    // The retention rule corrected later has arrived too (P4-04).
+    let rules = store.retention_rules().unwrap();
+    let expected = openprax_domain::retention::default_rules();
+    assert!(expected.iter().all(|r| rules.contains(r)), "{rules:#?}");
+    assert!(store.verify_chain(None).unwrap().is_ok());
 }
 
 #[test]

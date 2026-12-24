@@ -82,6 +82,7 @@ fn restore_with_password_on_new_machine() {
         .unwrap()
         .manifest
         .chain_head;
+    assert_eq!(fx.store.numbers_doubtful_since_restore().unwrap(), None);
     drop(fx.store);
 
     let new_dir = DataDir::new(fx.tmp.path().join("neuer-rechner"));
@@ -104,7 +105,18 @@ fn restore_with_password_on_new_machine() {
         store.get_blob(&sha).unwrap(),
         b"Laborbefund Erika Mustermann"
     );
-    assert_eq!(store.chain_head().unwrap().map(hex::encode), head_at_backup);
+    // One event more than in the backup: that it was restored.
+    let (event, before): (String, String) = store
+        .conn()
+        .query_row(
+            "SELECT tbl, lower(hex(prev_hash)) FROM audit_event ORDER BY seq DESC LIMIT 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((event.as_str(), Some(before)), ("restored", head_at_backup));
+    assert!(store.verify_chain(None).unwrap().is_ok());
+    assert!(store.numbers_doubtful_since_restore().unwrap().is_some());
     drop(store);
     // The user can sign in to the restored practice.
     assert!(openprax_store::users::unlock(&new_dir, "erika", PW).is_ok());

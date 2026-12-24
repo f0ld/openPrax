@@ -39,6 +39,8 @@ harness = false
 workspace = true
 
 [features]
+# Invoices of the past for benchmarks and the demo (never in a release).
+demo = []
 # Build OpenSSL from source and link it statically (release installers,
 # Windows, macOS). Development builds link the system libcrypto.
 vendored-openssl = ["rusqlite/bundled-sqlcipher-vendored-openssl"]

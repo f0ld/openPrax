@@ -13,9 +13,12 @@ import { Import, ImportColumn, ImportPreviewRow } from "import.slint";
 import { Files } from "files.slint";
 import { Users, UserRow } from "users.slint";
 import { Documents, DocumentRow } from "documents.slint";
+import { Svc, ServiceHit, ServiceItem, ServiceRow } from "services.slint";
+import { Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow } from "billing.slint";
 import { Updates } from "updates.slint";
+import { Screen } from "widgets.slint";
 
-export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow, Updates }
+export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow, Updates, Svc, ServiceHit, ServiceItem, ServiceRow, Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow }
 
 export component AppWindow inherits Window {
     title: "openPrax";
@@ -35,7 +38,12 @@ export component AppWindow inherits Window {
     in-out property <float> font-scale: 1.0;
     default-font-size: 14px * root.font-scale;
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
-    init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    property <bool> narrow: root.width < 60rem;
+    changed narrow => { Screen.narrow = root.narrow; }
+    init => {
+        Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light;
+        Screen.narrow = root.narrow;
+    }
 
     // Setup
     in-out property <int> setup-step;
@@ -134,7 +142,7 @@ export component AppWindow inherits Window {
         // Only reached when nothing on the card has the focus.
         key-pressed(event) => {
             if (root.screen == "main" && root.page == "card" && !Commands.open && !Commands.help-open && !root.closing
-                && CardKeys.handle(event, root.can-write-clinical && !Records.blocked)) {
+                && CardKeys.handle(event, root.can-write-clinical && !Records.blocked, Svc.allowed && !Records.blocked)) {
                 return accept;
             }
             return reject;

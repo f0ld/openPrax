@@ -42,7 +42,8 @@ Datenschutz-Grundverordnung, DSGVO).
 Wir verarbeiten Ihre Daten, um Sie zu behandeln, die Behandlung zu dokumentieren und sie
 abzurechnen. Das sind Ihre Kontaktdaten und Ihr Geburtsdatum, Angaben zu Ihrer Versicherung und
 Ihre Gesundheitsdaten: Vorgeschichte, Beschwerden, Befunde, Diagnosen, Behandlungen und deren
-Verlauf sowie Unterlagen, die Sie uns geben. Von anderen Behandelnden oder Laboren erhalten wir
+Verlauf sowie Unterlagen, die Sie uns geben. Dazu kommen Rechnungen und Ihre Zahlungen, die wir
+anhand unserer Kontoauszüge zuordnen. Zahlt jemand anderes für Sie, speichern wir auch dessen Namen. Von anderen Behandelnden oder Laboren erhalten wir
 Daten nur, wenn Sie einverstanden sind oder den Auftrag dazu gegeben haben.
 
 == Auf welcher Grundlage?
@@ -65,8 +66,9 @@ Wirtschaftsraums ist nicht vorgesehen. Automatisierte Entscheidungen einschließ
 
 == Wie lange bewahren wir Ihre Daten auf?
 Ihre Behandlungsunterlagen bewahren wir zehn Jahre nach dem Abschluss der Behandlung auf
-(§ 630f Abs. 3 BGB), Rechnungen und Buchungsbelege nach den steuerlichen Vorschriften in der
-Regel acht Jahre (§ 147 Abgabenordnung). Länger bewahren wir sie nur im Einzelfall auf, zum
+(§ 630f Abs. 3 BGB). Rechnungen und Buchungsbelege müssen wir nach den steuerlichen Vorschriften in
+der Regel acht Jahre aufbewahren (§ 147 Abgabenordnung). Rechnungen gehören zu Ihrer Akte und werden
+mit ihr gelöscht, sobald beide Fristen abgelaufen sind. Länger bewahren wir sie nur im Einzelfall auf, zum
 Beispiel solange Ansprüche geklärt werden. Danach löschen wir sie. In verschlüsselten
 Sicherungskopien können sie noch etwa ein Jahr länger enthalten sein.
 

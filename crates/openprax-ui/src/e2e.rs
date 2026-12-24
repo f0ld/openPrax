@@ -26,8 +26,8 @@ use slint::{ComponentHandle, Model, SharedString};
 
 use crate::config::Config;
 use crate::{
-    AppWindow, Commands, Consents, Documents, Dx, Import, Patients, Phase, Records, Session,
-    Updates, with_app,
+    AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Phase, Records,
+    Session, Svc, Updates, with_app,
 };
 
 const PASSWORD: &str = "ein-langes-passwort";
@@ -237,7 +237,7 @@ fn workflows_of_spec_7_2() {
     )
     .unwrap();
     ui.window()
-        .set_size(slint::LogicalSize::new(1280.0, 1200.0));
+        .set_size(slint::LogicalSize::new(1280.0, 1500.0));
 
     let done = Rc::new(Cell::new(false));
     let finished = done.clone();
@@ -252,6 +252,12 @@ fn workflows_of_spec_7_2() {
         quick_entry(&ui);
         correcting_an_entry(&ui);
         diagnosis_with_icd(&ui);
+        price_list(&ui);
+        recording_services(&ui);
+        cost_information(&ui);
+        writing_an_invoice(&ui).await;
+        payments_and_cancelling(&ui, &dir);
+        a_draft_never_shows_up_as_an_invoice(&ui).await;
         let attachment = attachments(&ui, &dir);
         closing_treatment(&ui);
         patient_access_request(&ui, &dir, &attachment);
@@ -498,6 +504,411 @@ fn diagnosis_with_icd(ui: &AppWindow) {
     assert!(last.body.contains("Erschöpfungssyndrom"), "{}", last.body);
 }
 
+/// The palette opens the price list; an entry of the Beihilfe list is taken
+/// over with an own price, and a service of the practice is added.
+fn price_list(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    shortcut(ui, &[Key::Control], "k");
+    type_text(ui, "preisliste");
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(ui.get_page(), "billing");
+    for (number, fee) in [("4", "24,50"), ("21.1", "26,00")] {
+        fill(ui, "Im Verzeichnis suchen", number);
+        b.invoke_list_search(); // `edited` needs real typing
+        let first = b.get_list_rows().row_data(0).unwrap();
+        assert_eq!(first.number, number);
+        b.invoke_list_take(0);
+        assert!(b.get_price_open());
+        fill(ui, "Preis (€)", fee);
+        press(ui, "Speichern");
+        assert!(!b.get_price_open(), "{}", b.get_price_error());
+    }
+    press(ui, "Neue Leistung");
+    fill(ui, "Text auf der Rechnung", "Blutegel,\n 4 Stück");
+    press(ui, "Speichern");
+    assert!(b.get_price_error().starts_with("Bitte einen Preis"));
+    fill(ui, "Preis (€)", "60");
+    press(ui, "Speichern");
+    assert!(!b.get_price_open(), "{}", b.get_price_error());
+    let titles: Vec<String> = b.get_prices().iter().map(|p| p.title.into()).collect();
+    assert_eq!(titles.len(), 3);
+    assert!(titles.contains(&"Blutegel, 4 Stück".to_owned()));
+
+    press(ui, "Angaben");
+    assert_eq!(b.get_tab(), "settings");
+    fill(
+        ui,
+        "Anschrift der Praxis (Straße, PLZ Ort)",
+        "Lindenstraße 1, 12345 Musterstadt",
+    );
+    fill(ui, "Steuernummer", "06/123/45678");
+    fill(ui, "IBAN", "DE89 3704 0044 0532 0130 01");
+    press(ui, "Rechnungsangaben speichern");
+    assert!(b.get_settings_error(), "a wrong IBAN is refused");
+    fill(ui, "IBAN", "DE89 3704 0044 0532 0130 00");
+    press(ui, "Rechnungsangaben speichern");
+    assert!(!b.get_settings_error(), "{}", b.get_settings_status());
+}
+
+/// Ctrl+G and three services without a mouse (P4-06), then a correction.
+fn recording_services(ui: &AppWindow) {
+    let v = ui.global::<Svc>();
+    let patient = session(|s| s.search_patients("müller", 1).unwrap().hits[0].id);
+    crate::patients_ui::open_patient(ui, patient);
+    shortcut(ui, &[Key::Control], "g");
+    assert!(v.get_open(), "Ctrl+G opens the services");
+    for query in ["4", "21.1", "blutegel"] {
+        type_text(ui, query); // the focus is in the search field
+        shortcut(ui, &[], Key::Return);
+        assert_eq!(v.get_query(), "", "taken over, ready for the next");
+    }
+    assert_eq!(v.get_items().row_count(), 3, "{}", v.get_error());
+    assert_eq!(v.get_sum(), "110,50 €");
+    shortcut(ui, &[Key::Control], Key::Return);
+    assert!(!v.get_open(), "{}", v.get_error());
+    assert_eq!(v.get_rows().row_count(), 3);
+    assert!(
+        v.get_rows_info().contains("110,50 €"),
+        "{}",
+        v.get_rows_info()
+    );
+
+    // Typing a quantity keeps the field: the list is not rebuilt.
+    let row = |part: &str| {
+        let rows = v.get_rows();
+        let i = rows.iter().position(|r| r.title.contains(part)).unwrap();
+        i32::try_from(i).unwrap()
+    };
+    v.invoke_select(row("Blutegel"));
+    assert!(v.get_editing());
+    v.invoke_set_quantity(0, "x".into());
+    v.invoke_save();
+    assert!(v.get_error().contains("Anzahl"), "{}", v.get_error());
+    v.invoke_set_quantity(0, "2".into());
+    assert_eq!(v.get_sum(), "120,00 €");
+    shortcut(ui, &[Key::Control], Key::Return);
+    assert!(!v.get_open(), "{}", v.get_error());
+    assert!(
+        v.get_rows_info().contains("170,50 €"),
+        "{}",
+        v.get_rows_info()
+    );
+
+    // The same again is offered, and Escape throws it away.
+    press(ui, "Leistungen erfassen");
+    assert!(v.get_open());
+    shortcut(ui, &[], Key::Escape);
+    assert!(!v.get_open());
+    assert_eq!(ui.get_page(), "card");
+}
+
+/// Planned services become a PDF in the record, not recorded services.
+fn cost_information(ui: &AppWindow) {
+    let v = ui.global::<Svc>();
+    let p = ui.global::<Patients>();
+    v.invoke_start();
+    assert!(v.get_info().contains("Kosteninformation"), "a reminder");
+    let (recorded, files) = (v.get_rows().row_count(), p.get_attachments().row_count());
+    v.invoke_start_plan();
+    assert!(v.get_planning() && v.get_info().is_empty());
+    type_text(ui, "21.1");
+    shortcut(ui, &[], Key::Return);
+    v.invoke_set_quantity(0, "6".into());
+    assert_eq!(v.get_sum(), "156,00 €");
+    shortcut(ui, &[Key::Control], Key::Return);
+    assert!(!v.get_open(), "{}", v.get_error());
+    assert_eq!(v.get_rows().row_count(), recorded, "nothing was recorded");
+    assert_eq!(p.get_attachments().row_count(), files + 1);
+    assert!(p.get_preview_open());
+    assert!(p.get_preview_title().starts_with("Kosteninformation"));
+    let consents = ui.global::<Consents>().get_rows();
+    assert!(
+        consents
+            .iter()
+            .any(|c| c.label == "Kosteninformation erhalten"),
+        "noted as handed out"
+    );
+    p.invoke_close_preview();
+    v.invoke_start();
+    assert_eq!(v.get_info(), "", "no reminder any more");
+    v.invoke_cancel();
+}
+
+/// From the card to an issued invoice; the draft survives a lock.
+async fn writing_an_invoice(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    press(ui, "Rechnung schreiben");
+    assert_eq!(ui.get_page(), "invoice-edit");
+    assert_eq!(b.get_error(), "");
+    assert_eq!(b.get_services().row_count(), 3);
+    assert_eq!(b.get_total(), "170,50 €");
+    until("the preview", || b.get_pages() == 1).await;
+    b.invoke_choose_service(2, false);
+    b.set_closing("Gute Besserung".into());
+    b.invoke_changed();
+    ui.invoke_lock(); // before the draft timer fires
+    assert_eq!(ui.get_screen(), "unlock");
+    assert_eq!(b.get_recipient(), "", "nothing stays behind");
+    type_text(ui, PASSWORD);
+    shortcut(ui, &[], Key::Return);
+    until("unlocking", || ui.get_screen() == "main").await;
+    press(ui, "Rechnungen");
+    press(ui, "Nicht abgerechnet");
+    assert_eq!(b.get_unbilled().row_count(), 1);
+    b.invoke_write_for(0);
+    assert_eq!(b.get_closing(), "Gute Besserung");
+    assert!(!b.get_services().row_data(2).unwrap().chosen);
+    let left = b.get_total();
+    b.invoke_choose_service(2, true);
+    until("the new total", || b.get_total() != left).await;
+    assert_eq!(b.get_total(), "170,50 €");
+
+    press(ui, "Rechnung ausstellen …");
+    press(ui, "Jetzt ausstellen");
+    assert_eq!(ui.get_page(), "invoice", "{}", b.get_error());
+    let year = jiff::Zoned::now().year();
+    assert_eq!(b.get_title(), format!("Rechnung {year}-00001").as_str());
+    until("the invoice", || b.get_pages() == 1).await;
+    // Showing it again after a payment reads (and logs) it only once.
+    let opened = || {
+        session(|s| s.access_log(None, None, 1000))
+            .unwrap()
+            .iter()
+            .filter(|e| e.action.starts_with("invoice_open"))
+            .count()
+    };
+    assert_eq!(opened(), 1);
+}
+
+/// Part payment, taking it back, full payment, then cancelling.
+fn payments_and_cancelling(ui: &AppWindow, dir: &Path) {
+    let b = ui.global::<Billing>();
+    press(ui, "Zahlung erfassen");
+    assert_eq!(b.get_pay_amount(), "170,50", "the open amount is filled in");
+    fill(ui, "Betrag (€)", "100");
+    press(ui, "Speichern");
+    assert!(!b.get_message_is_error(), "{}", b.get_message());
+    assert!(
+        b.get_state().starts_with("70,50 € offen"),
+        "{}",
+        b.get_state()
+    );
+    b.invoke_start_undo(0);
+    press(ui, "Zurücknehmen");
+    assert!(b.get_state().starts_with("Offen bis"), "{}", b.get_state());
+    assert_eq!(b.get_payments().row_count(), 2, "nothing is erased");
+
+    bank_statement(ui, dir);
+    exports(ui, dir);
+    b.invoke_load("all".into());
+    b.invoke_open(0);
+    assert_eq!(b.get_state(), "Bezahlt");
+    let pdf = dir.join("rechnung.pdf");
+    press(ui, "PDF speichern …");
+    fill(ui, "Zieldatei", &pdf.to_string_lossy());
+    press(ui, "Speichern");
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+
+    press(ui, "Stornieren …");
+    press(ui, "Stornieren");
+    assert!(b.get_message().contains("-00002"), "{}", b.get_message());
+    assert!(b.get_pay_back(), "the money has to go back");
+    let open = |tab: &str| {
+        b.invoke_load(tab.into());
+        b.get_rows().row_count()
+    };
+    assert_eq!(open("all"), 2);
+    b.invoke_load("unbilled".into());
+    assert_eq!(b.get_unbilled().row_count(), 1, "free for a new invoice");
+}
+
+/// A draft and an invoice share the right side of the window. The draft of
+/// one person must not be shown, printed or logged as the invoice of another.
+async fn a_draft_never_shows_up_as_an_invoice(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    let opened = || {
+        session(|s| s.access_log(None, None, 1000))
+            .unwrap()
+            .iter()
+            .filter(|e| e.action.starts_with("invoice_open"))
+            .count()
+    };
+    let open_first = || {
+        b.invoke_load("all".into());
+        b.invoke_open(1);
+        assert!(b.get_title().ends_with("-00001"), "{}", b.get_title());
+    };
+    open_first();
+    let shown = crate::billing_ui::document_on_screen;
+    until("the invoice", || shown().is_some()).await;
+    let (invoice, before) = (shown(), opened());
+
+    b.invoke_load("unbilled".into());
+    b.invoke_write_for(0);
+    assert!(shown().is_none(), "nothing of the invoice is left");
+    until("the draft", || shown().is_some()).await;
+    assert_ne!(shown(), invoice);
+    // Leaving while the next preview is still to come.
+    b.set_closing("Vielen Dank".into());
+    b.invoke_changed();
+    open_first();
+    assert_ne!(ui.get_page(), "invoice-edit");
+    assert_eq!(opened(), before + 1, "a second look is logged as one");
+    until("the invoice again", || shown().is_some()).await;
+    sleep(Duration::from_millis(900)).await;
+    assert_eq!(shown(), invoice, "no late preview on this page");
+
+    b.invoke_load("unbilled".into());
+    b.invoke_write_for(0);
+    assert_eq!(b.get_closing(), "Vielen Dank", "the draft was saved");
+    b.invoke_discard_draft();
+
+    // What the owner can set about numbers and § 19 UStG.
+    b.invoke_load("settings".into());
+    assert_eq!(b.get_number_hints(), "");
+    let next = b.get_next_number();
+    fill(ui, "Weiter mit Nummer", "90");
+    press(ui, "Festlegen");
+    assert!(b.get_settings_error(), "a reason is needed");
+    fill(ui, "Weiter mit Nummer", "1");
+    fill(ui, "Grund", "Probe");
+    press(ui, "Festlegen");
+    assert!(b.get_settings_status().contains("doppelt"));
+    assert_eq!(b.get_next_number(), next);
+    b.set_small_business(true);
+    fill(ui, "Bis einschließlich (leer: weiterhin)", "31.12.");
+    press(ui, "Rechnungsangaben speichern");
+    assert!(b.get_settings_status().contains("TT.MM.JJJJ"));
+    fill(ui, "Bis einschließlich (leer: weiterhin)", "31.12.2025");
+    press(ui, "Rechnungsangaben speichern");
+    assert!(!b.get_settings_error(), "{}", b.get_settings_status());
+    assert_eq!(b.get_small_business_until(), "31.12.2025");
+    b.set_small_business(false);
+    press(ui, "Rechnungsangaben speichern");
+    assert_eq!(b.get_small_business_until(), "");
+
+    let patient = session(|s| s.search_patients("müller", 1).unwrap().hits[0].id);
+    crate::patients_ui::open_patient(ui, patient);
+}
+
+/// The payment is found on a bank statement and booked after a look at it.
+fn bank_statement(ui: &AppWindow, dir: &Path) {
+    let b = ui.global::<Billing>();
+    let day = openprax_app::today();
+    let entry = |amount: &str, kind: &str, payer: &str, text: &str| {
+        format!(
+            "<Ntry><Amt Ccy=\"EUR\">{amount}</Amt><CdtDbtInd>{kind}</CdtDbtInd><Sts>BOOK</Sts>\
+             <BookgDt><Dt>{day}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>{payer}</Nm>\
+             </Dbtr></RltdPties><RmtInf><Ustrd>{text}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>"
+        )
+    };
+    let number = format!("{}-00001", day.year());
+    let xml = format!(
+        "<Document><BkToCstmrStmt><Stmt><Acct><Id><IBAN>DE89370400440532013000</IBAN></Id></Acct>\
+         {}{}{}</Stmt></BkToCstmrStmt></Document>",
+        entry("500.00", "CRDT", "Finanzamt", "Erstattung"),
+        entry("170.50", "CRDT", "Anna Mueller", &format!("RG {number}")),
+        entry("20.00", "DBIT", "Praxis", "Strom"),
+    );
+    let file = dir.join("auszug.xml");
+    std::fs::write(&file, xml).unwrap();
+
+    b.invoke_load("bank".into());
+    press(ui, "Einlesen");
+    assert!(b.get_message_is_error(), "a file is needed");
+    fill(ui, "Datei des Kontoauszugs", &file.to_string_lossy());
+    press(ui, "Einlesen");
+    assert!(!b.get_message_is_error(), "{}", b.get_message());
+    assert_eq!(b.get_bank_warning(), "");
+    assert_eq!(b.get_bank_rows().row_count(), 1, "the other one is hidden");
+    assert!(b.get_summary().contains("1 Abbuchung."));
+    press(ui, "Auch Eingänge ohne passende Rechnung zeigen (1)");
+    assert_eq!(b.get_bank_rows().row_count(), 2);
+
+    // Both by hand and beforehand: only what is ticked is booked.
+    let button = "Eine Zahlung buchen (170,50 €)";
+    assert_eq!(b.get_bank_button(), button);
+    press(ui, "Anna Mueller, 170,50 € buchen");
+    assert_eq!(b.get_bank_button(), "Nichts ausgewählt");
+    assert!(!b.get_bank_can_book());
+    press(ui, "Anna Mueller, 170,50 € buchen");
+    press(ui, button);
+    assert!(b.get_message().contains("gebucht"), "{}", b.get_message());
+    assert!(!b.get_message_is_error());
+    assert!(b.get_summary().contains("1 schon gebucht"), "not again");
+    assert_eq!(b.get_bank_rows().row_count(), 1);
+}
+
+/// All four files for the tax adviser and audits.
+fn exports(ui: &AppWindow, dir: &Path) {
+    let b = ui.global::<Billing>();
+    let year = jiff::Zoned::now().year();
+    b.invoke_load("export".into());
+    assert_eq!(b.get_message(), "");
+    assert!(
+        b.get_export_path()
+            .ends_with(&format!("Rechnungen_{year}-01-01_{year}-12-31.csv")),
+        "{}",
+        b.get_export_path()
+    );
+    let save = |kind: i32, name: &str| {
+        b.set_export_kind(kind);
+        b.invoke_export_changed();
+        let proposed = b.get_export_path();
+        assert!(proposed.contains(name), "{proposed}");
+        let file = dir.join(Path::new(proposed.as_str()).file_name().unwrap());
+        b.set_export_path(file.to_string_lossy().into_owned().into());
+        b.invoke_export_save();
+        file
+    };
+    let list = std::fs::read_to_string(save(0, "Rechnungen_")).unwrap();
+    assert!(!b.get_message_is_error(), "{}", b.get_message());
+    assert!(list.contains(";170,50;0,00;Bezahlt"), "{list}");
+    b.invoke_export_save();
+    assert!(b.get_message_is_error(), "nothing is overwritten");
+
+    let list = std::fs::read_to_string(save(1, "Zahlungen_")).unwrap();
+    assert_eq!(list.lines().count(), 4, "with the one taken back: {list}");
+
+    let file = save(2, "EXTF_Buchungsstapel_");
+    assert!(b.get_message().contains("Beraternummer"));
+    assert!(!file.exists());
+    assert_eq!(b.get_datev_accounts().row_count(), 7);
+    b.set_datev_chart(1);
+    b.invoke_datev_chart_chosen();
+    assert_eq!(b.get_datev_accounts().row_data(0).unwrap().account, "1800");
+    b.set_datev_consultant("1001".into());
+    b.set_datev_client("1".into());
+    b.invoke_export_save();
+    assert!(!b.get_message_is_error(), "{}", b.get_message());
+    assert!(
+        std::fs::read(&file)
+            .unwrap()
+            .starts_with(b"\"EXTF\";700;21;")
+    );
+
+    assert!(
+        std::fs::read(save(3, "Betriebspruefung_"))
+            .unwrap()
+            .starts_with(b"PK")
+    );
+    assert!(
+        b.get_message().starts_with("Gespeichert"),
+        "{}",
+        b.get_message()
+    );
+    // A month without anything: said, not saved.
+    if jiff::Zoned::now().month() > 1 {
+        b.set_export_period(5);
+        assert!(!save(3, "-01-31.zip").exists());
+        assert!(b.get_message().contains("nichts gebucht"));
+    }
+    b.invoke_load("open".into());
+    b.invoke_load("export".into());
+    assert_eq!(b.get_datev_consultant(), "1001", "kept for next time");
+    assert_eq!(b.get_datev_chart(), 1);
+}
+
 /// A file attached through the path field is encrypted on disk, previewed,
 /// and exported with the same SHA-256. Returns the original.
 fn attachments(ui: &AppWindow, dir: &Path) -> PathBuf {
@@ -514,6 +925,7 @@ fn attachments(ui: &AppWindow, dir: &Path) -> PathBuf {
     .unwrap();
     let bytes = std::fs::read(&original).unwrap();
 
+    let before = p.get_attachments().row_count();
     fill(ui, "Datei", &original.to_string_lossy());
     press(ui, "Anhängen");
     assert!(
@@ -521,7 +933,7 @@ fn attachments(ui: &AppWindow, dir: &Path) -> PathBuf {
         "{}",
         p.get_attach_status()
     );
-    assert_eq!(p.get_attachments().row_count(), 1);
+    assert_eq!(p.get_attachments().row_count(), before + 1);
 
     // Nothing under the data directory holds the file in the clear.
     let stored = DataDir::new(dir.join("praxis")).attachments();
@@ -710,7 +1122,24 @@ fn documents(ui: &AppWindow, dir: &Path) {
 /// Export → Art. 15: a ZIP with PDF, schema-valid JSON and the attachment.
 fn patient_access_request(ui: &AppWindow, dir: &Path, attachment: &Path) {
     let r = ui.global::<Records>();
+    // The card alone, for someone else who treats the patient: only on
+    // request with what was charged.
+    let card = |name: &str, with_billing: bool| {
+        press(ui, "Karteikarte als PDF …");
+        assert!(r.get_pdf_can_billing() && !r.get_pdf_billing());
+        if with_billing {
+            press(ui, "Mit Rechnungen");
+        }
+        let dest = dir.join(name);
+        fill(ui, "Zieldatei", &dest.to_string_lossy());
+        press(ui, "Speichern");
+        std::fs::metadata(&dest).unwrap().len()
+    };
+    let without = card("karteikarte.pdf", false);
+    assert!(card("karteikarte-rechnungen.pdf", true) > without);
+
     press(ui, "Datenauskunft (Art. 15) …");
+    assert!(!r.get_pdf_can_billing(), "always complete");
     let dest = dir.join("auskunft.zip");
     fill(ui, "Zieldatei", &dest.to_string_lossy());
     press(ui, "Speichern");
@@ -729,18 +1158,26 @@ fn patient_access_request(ui: &AppWindow, dir: &Path, attachment: &Path) {
     };
     assert!(read("karteikarte.pdf").starts_with(b"%PDF-"));
     assert_eq!(
-        sha256(&read("anhaenge/01-Zungenbefund.png")),
+        sha256(&read("anhaenge/02-Zungenbefund.png")),
         sha256(&std::fs::read(attachment).unwrap())
     );
     let json: serde_json::Value = serde_json::from_slice(&read("patient.json")).unwrap();
     let schema: serde_json::Value =
-        serde_json::from_str(include_str!("../../../schema/patient-export-v1.json")).unwrap();
+        serde_json::from_str(include_str!("../../../schema/patient-export-v2.json")).unwrap();
     let errors: Vec<String> = jsonschema::validator_for(&schema)
         .unwrap()
         .iter_errors(&json)
         .map(|e| e.to_string())
         .collect();
     assert!(errors.is_empty(), "{errors:#?}");
+
+    // Every invoice is there, with the document as it was issued.
+    let invoices = json["invoices"].as_array().unwrap();
+    assert!(invoices.iter().any(|i| i["kind"] == "cancellation"));
+    for i in invoices {
+        assert!(read(i["file"].as_str().unwrap()).starts_with(b"%PDF-"));
+    }
+    assert!(!json["services"].as_array().unwrap().is_empty());
 
     // Diagnosis with ICD: code, catalogue version and text are stored together.
     let dx = json["entries"]

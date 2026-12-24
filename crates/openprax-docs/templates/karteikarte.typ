@@ -70,6 +70,34 @@
   ]
 ]
 
+#let overview(columns, header, rows) = {
+  set text(size: 9.5pt)
+  table(
+    columns: columns, stroke: (x: none, y: 0.4pt + luma(190)), inset: (x: 3pt, y: 4pt),
+    align: (_, y) => if y == 0 { left + bottom } else { left + top },
+    table.header(..header.map(h => strong(h))),
+    ..rows.flatten(),
+  )
+}
+
+#if d.services.len() > 0 [
+  == Leistungen (#d.services.len())
+  #overview(
+    (auto, auto, 1fr, auto, auto, auto),
+    ([Datum], [Ziffer], [Leistung], [Anzahl], align(right)[Betrag], [Rechnung]),
+    d.services.map(s => (s.day, s.number, s.title, str(s.quantity), align(right, s.amount), s.invoice)),
+  )
+]
+
+#if d.invoices.len() > 0 [
+  == Rechnungen (#d.invoices.len())
+  #overview(
+    (auto, auto, 1fr, auto, auto, auto),
+    ([Nummer], [Datum], [Empfänger], align(right)[Betrag], align(right)[Bezahlt], [Stand]),
+    d.invoices.map(i => (i.number, i.date, i.recipient, align(right, i.amount), align(right, i.paid), i.state)),
+  )
+]
+
 // Anchor (P3-29): the audit chain head on paper, outside the database.
 #if d.chain_head != "" [
   #block(breakable: false, above: 2em, width: 100%)[

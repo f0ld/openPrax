@@ -71,7 +71,10 @@ structure and how files are named, with invented examples.
 | Files: inside the database, or in a folder with a path in a column? | P3-21 | |
 | Who wrote an entry: is there a column for the user? | P3-21, A-08 | |
 | Are deleted or changed entries kept and marked? | P3-21 | |
-| Invoices: format and retention (8 years, § 147 AO) | Phase 4 | |
+| Price list: table with number, text, fee and tax? GebüH numbers or own ones? | P4-05 | |
+| Services given: table, link to patient and price list, day, quantity, fee; which are billed already? | P4-06 | |
+| Invoices: table, number format, state (open, paid, cancelled), and are the printed ones kept as files? They stay in SoliPrax or as PDF (8 years, § 147 AO); only what is still open might be worth taking over | P4-09, P4-11 | |
+| Last invoice number of the year, to continue counting | P4-07 | |
 
 ## What is ready
 

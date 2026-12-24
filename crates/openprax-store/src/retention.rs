@@ -10,18 +10,21 @@
 //! A single record may be kept longer with a reason (P3-30, legal review
 //! L-03). `retain_until` is then the later of both dates: an extension never
 //! shortens what the law requires.
+//!
+//! Invoices, payments and reminders have a period of their own (REQ-GOBD-3).
+//! A record is kept until that of the last one has ended too.
 
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use openprax_domain::retention::{
-    PeriodStart, RecordClass, RetentionRule, RetentionState, applicable_rule,
+    PeriodStart, RecordClass, RetentionRule, RetentionState, applicable_rule, default_rules,
 };
 use openprax_domain::{PatientId, UserId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::audit::{self, Op};
-use crate::{Store, StoreError};
+use crate::{Store, StoreError, now};
 
 /// The longest extension, counted from the day it is decided. Claims for
 /// injury end at the latest 30 years after the act (§ 199 Abs. 2 BGB), so
@@ -178,6 +181,59 @@ fn extension(conn: &Connection, id: PatientId) -> Result<Option<RetentionExtensi
     )
 }
 
+/// Until when the invoices, payments, reminders and decisions about them must be
+/// kept.
+fn billing_until(
+    conn: &Connection,
+    rules: &[RetentionRule],
+    id: PatientId,
+) -> Result<Option<Date>, StoreError> {
+    let last: Option<String> = conn.query_row(
+        "SELECT max(day) FROM ( \
+           SELECT issued_on AS day FROM invoice WHERE patient_id = ?1 \
+           UNION ALL SELECT p.day FROM payment p JOIN invoice i ON i.id = p.invoice_id \
+           WHERE i.patient_id = ?1 \
+           UNION ALL SELECT d.issued_on FROM dunning d JOIN invoice i ON i.id = d.invoice_id \
+           WHERE i.patient_id = ?1 \
+           UNION ALL SELECT substr(c.created_at, 1, 10) FROM invoice_closing c \
+           JOIN invoice i ON i.id = c.invoice_id WHERE i.patient_id = ?1)",
+        [id.to_string()],
+        |r| r.get(0),
+    )?;
+    let Some(last) = parse_date(last)? else {
+        return Ok(None);
+    };
+    let rule = applicable_rule(rules, RecordClass::BookingRecord, last)
+        .ok_or_else(|| StoreError::Invalid("Keine Aufbewahrungsregel für Rechnungen".into()))?;
+    Ok(Some(rule.retain_until(last)))
+}
+
+/// Adds the rules of this program version that the database does not have yet:
+/// at setup all of them, after an update the new ones.
+pub(crate) fn add_missing_rules(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    let known = rules(tx)?;
+    for rule in default_rules() {
+        if known
+            .iter()
+            .any(|k| k.class == rule.class && k.valid_from == rule.valid_from)
+        {
+            continue;
+        }
+        let id = uuid::Uuid::now_v7().to_string();
+        let start = match rule.start {
+            PeriodStart::FromDate => "from_date",
+            PeriodStart::FromEndOfYear => "from_end_of_year",
+        };
+        tx.execute(
+            "INSERT INTO retention_rule (id, class, years, start, valid_from, legal_basis, created_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![id, rule.class.as_str(), rule.years, start, rule.valid_from.to_string(), rule.legal_basis, now()],
+        )?;
+        audit::record_row(tx, None, "retention_rule", &id, Op::Insert)?;
+    }
+    Ok(())
+}
+
 /// Recomputes `retain_until` for a closed record after a change. Does
 /// nothing while the treatment is ongoing.
 pub(crate) fn refresh(
@@ -207,7 +263,10 @@ pub(crate) fn refresh(
                    UNION ALL SELECT iif(o.documented_at <> '', o.documented_at, a.imported_at) \
                    FROM attachment a \
                    LEFT JOIN import_origin o ON o.target_id = a.id AND o.target = 'attachment' \
-                   WHERE a.patient_id = ?1)",
+                   WHERE a.patient_id = ?1 \
+                   UNION ALL SELECT v.valid_from FROM performed_service s \
+                   JOIN performed_service_version v ON v.performed_id = s.id \
+                   WHERE s.patient_id = ?1)",
                 [id.to_string()],
                 |r| r.get(0),
             )?;
@@ -219,7 +278,10 @@ pub(crate) fn refresh(
             let rule = applicable_rule(&rules, RecordClass::TreatmentRecord, trigger).ok_or_else(
                 || StoreError::Invalid("Keine Aufbewahrungsregel für Behandlungsakten".into()),
             )?;
-            let required = rule.retain_until(trigger);
+            let mut required = rule.retain_until(trigger);
+            if let Some(billing) = billing_until(tx, &rules, id)? {
+                required = required.max(billing);
+            }
             let until = extension(tx, id)?.map_or(required, |e| e.until.max(required));
             Some(until.to_string())
         }

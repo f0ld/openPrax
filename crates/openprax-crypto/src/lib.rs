@@ -30,3 +30,11 @@ pub(crate) fn xnonce(nonce: &[u8; 24]) -> chacha20poly1305::XNonce {
 pub(crate) fn random_bytes(buf: &mut [u8]) {
     getrandom::fill(buf).expect("OS random number generator unavailable");
 }
+
+/// Random bytes from the operating system, e.g. for a salt.
+#[must_use]
+pub fn random<const N: usize>() -> [u8; N] {
+    let mut buf = [0; N];
+    random_bytes(&mut buf);
+    buf
+}

@@ -5,11 +5,14 @@
 //! isolation.
 
 pub mod authority;
+pub mod bank;
+pub mod billing;
 pub mod consent;
 pub mod diagnosis;
 pub mod diff;
 pub mod entry;
 pub mod ids;
+pub mod interest;
 pub mod money;
 pub mod patient;
 pub mod retention;

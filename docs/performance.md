@@ -2,50 +2,80 @@
 
 Spec section 4 sets hard budgets. This page records how each is measured and
 the latest results. Reference dataset: 20,000 patients, 400,000 entries
-(one long-term patient with 2,000), synthetic names and texts.
+(one long-term patient with 2,000), 100,000 invoices over ten years (one
+patient with 250), synthetic names and texts.
+
+100,000 invoices are far more than a practice will write (2,000 a year would
+take 50 years). What is fast here stays fast.
 
 ## How to measure
 
 | What | Command |
 | --- | --- |
-| Unlock, search, open card, save, full-text (fails on breach; runs in CI) | `cargo bench -p openprax-app --bench budgets` |
+| Unlock, search, open card, save, full-text, billing (fails on breach; runs in CI) | `cargo bench -p openprax-app --features demo --bench budgets` |
+| The same with a PDF of its own for each invoice (4 GB, for the check and the backup) | with `OPENPRAX_BUDGETS_PDFS=100000`; `TMPDIR` and `OPENPRAX_BUDGETS_DIR` on a disk with 15 GB free |
 | Store-level micro-benchmarks | `cargo bench -p openprax-store` |
 | Cold start to unlock screen | `OPENPRAX_STARTUP_PROBE=1 target/release/openprax` |
-| Idle memory on the reference dataset | `OPENPRAX_BUDGETS_DIR=/tmp/ref/praxis cargo bench -p openprax-app --bench budgets`, then a config with `"data_dir": "/tmp/ref/praxis"` and `OPENPRAX_CONFIG=… OPENPRAX_STARTUP_PROBE=1 OPENPRAX_PROBE_LOGIN=bench OPENPRAX_PROBE_PASSWORD=referenz-passwort-123 target/release/openprax` |
+| Idle memory on the reference dataset | `OPENPRAX_BUDGETS_DIR=/tmp/ref/praxis cargo bench -p openprax-app --features demo --bench budgets`, then a config in a folder of its own with `"data_dir": "/tmp/ref/praxis", "recovery_confirmed": true` (backups go beside the config) and `OPENPRAX_CONFIG=… OPENPRAX_STARTUP_PROBE=1 OPENPRAX_PROBE_LOGIN=bench OPENPRAX_PROBE_PASSWORD=referenz-passwort-123 target/release/openprax` |
 | Installer size | size of the release artefacts (compressed) |
 
 The probes read memory from `/proc`, so they report memory on Linux only.
 
 ## Results
 
-Framework 13 (Linux), release build, 2026-11-06. The reference laptop
-(4 cores, 8 GB, 2022) is still to be measured.
+Framework 13 (Linux), release build, 2026-12-24. The reference laptop
+(4 cores, 8 GB, 2022) is still to be measured. GitHub's runners take about 2.3
+times as long, so the budgets for billing leave room for that.
 
 | Metric | Budget | Measured |
 | --- | --- | --- |
 | Cold start to unlock screen | < 1.0 s | 60–70 ms to the first frame |
-| Unlock (Argon2id 64 MiB × 3 + DB open) | < 1.5 s | 78 ms |
-| Patient search, slowest keystroke | < 50 ms | 1.9 ms |
-| Open a Karteikarte (latest 50 of 2,000) | < 100 ms | 0.2 ms |
-| Save an entry | < 30 ms | 0.3 ms |
-| Full-text search, slowest query | < 300 ms | 1.0 ms |
+| Unlock (Argon2id 64 MiB × 3 + DB open) | < 1.5 s | 80 ms |
+| Patient search, slowest keystroke | < 50 ms | 2.0 ms |
+| Open a Karteikarte (latest 50 of 2,000) | < 100 ms | 0.7 ms |
+| Save an entry | < 30 ms | 0.8 ms |
+| Full-text search, slowest query | < 300 ms | 1.8 ms |
+| List of open invoices (1,400 of 100,000) | < 200 ms | 39 ms |
+| List of all invoices of a year (10,000) | < 200 ms | 29 ms |
+| List of services not billed yet | < 200 ms | 51 ms |
+| Billing of a patient with 250 invoices | < 100 ms | 4 ms |
+| Open an invoice | < 100 ms | 0.8 ms |
+| Propose an invoice | < 100 ms | 0.3 ms |
+| Issue an invoice, with its PDF | < 300 ms | 9 ms |
+| Record a payment | < 30 ms | 0.6 ms |
+| Match a bank statement with 500 payments | < 1.0 s | 281 ms |
+| Export a year: lists, Buchungsstapel, audit data | < 1.0 s | 125–185 ms |
 | Input latency | < 16 ms | not measured automatically; no perceptible lag in manual use |
-| Idle memory (unlocked, list and card shown, after the check at start) | < 150 MB | 146 MB (2026-12-23); 170 MB for the 12 s of the check |
-| Installer size | < 40 MB | binary 67 MB, 20 MB compressed (xz) |
+| Idle memory (unlocked, list and card shown, after the check at start) | < 150 MB | **150 MB, just missed** (P4-25); 172 MB during the check |
+| Installer size | < 40 MB | binary 77 MB, 22 MB compressed (xz) |
 
 While the check after the start or a backup runs in the background (P3-31,
-P3-32), search stays at 0.9 ms and saving at 0.3 ms. On this dataset the check
-takes 12 s and a backup 16 s (2026-12-23).
+P3-32), search stays at 1.0 ms and saving at 1.1 ms. On this dataset the check
+takes 20 s. The first backup takes 92 s when each of the 100,000 invoices has a
+PDF of its own, 27 s when they share 1,000.
 
-Not budgeted, tracked for regressions: Karteikarte PDF with 2,000 entries
-170 ms; Art. 15 export of that record 240–300 ms; access log (newest 500)
-1 ms; retention review list 0.7 ms.
+Of the idle memory, 67 MB are graphics drivers and system libraries, 32 MB the
+program file and 50 MB what openPrax allocates (6 MB of it the page cache of the
+database). After a first backup of 100,000 PDF files, 215 MB stay in use until
+the program is closed.
+
+Not budgeted, tracked for regressions: Karteikarte PDF with 2,000 entries and
+250 invoices 350 ms; Art. 15 export of that record 480 ms; audit data of ten
+years with 100,000 invoices 4.1 s; access log (newest 500) 1.2 ms; retention
+review list 1.5 ms.
 
 ## What made it fast
 
 - Patient search: a denormalised token table with the sort key and the
   blocked flag, so the search reads no other table until the final page;
   64 MiB SQLCipher page cache (decryption dominates cold reads).
+- Billing (P4-21, schema v13): a row of `invoice` holds everything that was
+  printed and is slow to read. The lists first pick their rows from narrow
+  indexes and read only those (open invoices 450 → 39 ms, not billed yet 590 →
+  51 ms). Issuing an invoice no longer reads all earlier ones: filling
+  this dataset took 33 s instead of more than 8 minutes.
+- Check a new index against *all* queries: one of these made SQLite sort all
+  invoices to find the last one (0.3 → 306 ms).
 - Full-text search: FTS5 trigram index over folded text, scanned newest
   first with a limit instead of ranking every hit.
 - PDF fonts: only the six font files the templates use are compiled in

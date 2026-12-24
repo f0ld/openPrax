@@ -36,21 +36,25 @@ export component ConsentPanel inherits VerticalLayout {
     padding-top: 12px;
     Text { text: "Einwilligungen"; font-weight: 700; }
     if Consents.rows.length == 0: Hint { text: "Keine erfasst"; font-size: 0.85rem; }
-    for c[i] in Consents.rows: VerticalLayout {
-        spacing: 2px;
+    for c[i] in Consents.rows: Rectangle {
+        // Given explicitly: the layout around it would leave out the lines
+        // of wrapped text, and what follows would overlap.
+        height: row.preferred-height;
         accessible-role: list-item;
         accessible-label: c.label + ", " + c.info;
-        // Stacked, not side by side: wrapped text next to a button reports
-        // the wrong height in Slint layouts and overlaps what follows.
-        Text {
-            text: (c.active ? "✓ " : "✗ ") + c.label;
-            wrap: word-wrap;
-            color: c.active ? Palette.foreground : Palette.foreground.with-alpha(0.55);
-        }
-        Hint { text: c.info; font-size: 0.85rem; }
-        if c.active && Consents.can-edit && Consents.revoke-pending < 0: HorizontalLayout {
-            alignment: start;
-            Button { text: "Widerrufen"; clicked => { Consents.request-revoke(i); } }
+        row := VerticalLayout {
+            spacing: 2px;
+            // Stacked, not side by side, for the same reason.
+            Text {
+                text: (c.active ? "✓ " : "✗ ") + c.label;
+                wrap: word-wrap;
+                color: c.active ? Palette.foreground : Palette.foreground.with-alpha(0.55);
+            }
+            Hint { text: c.info; font-size: 0.85rem; }
+            if c.active && Consents.can-edit && Consents.revoke-pending < 0: HorizontalLayout {
+                alignment: start;
+                Button { text: "Widerrufen"; clicked => { Consents.request-revoke(i); } }
+            }
         }
     }
     // One confirmation below the list (a nested block inside the repeated

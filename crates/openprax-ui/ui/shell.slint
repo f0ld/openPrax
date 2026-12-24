@@ -3,13 +3,15 @@ import { PathInput, PathKind } from "files.slint";
 import { Users, UsersPage } from "users.slint";
 import { Documents, DocumentsPage } from "documents.slint";
 import { Updates, UpdateNotice, UpdateSettings } from "updates.slint";
-import { Heading, Hint, ErrorText, Pressable } from "widgets.slint";
+import { Heading, Hint, ErrorText, Pressable, Screen } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.slint";
 import { SnippetSettings } from "snippets.slint";
 import { Patients } from "patients.slint";
 import { Dx, IcdImportSettings } from "diagnosis.slint";
 import { Records, RetentionPage, ReviewReminder } from "records.slint";
 import { AccessLog, AccessLogPage } from "accesslog.slint";
+import { Svc } from "services.slint";
+import { Billing, BillingPage, InvoiceEditPage, InvoicePage } from "billing.slint";
 import { Import, ImportPage, ImportSettings } from "import.slint";
 
 export struct BackupInfo {
@@ -267,12 +269,11 @@ export component Shell inherits Rectangle {
             }
         }
         HorizontalLayout {
-            // At large font sizes the navigation must not eat the content (P3-09):
-            // it takes a fifth of the width, at most 13rem.
+            // The same width on every page. At large font sizes only as wide as
+            // „Zugriffsprotokoll“, so that it does not eat the content (P3-09).
             VerticalLayout {
-                horizontal-stretch: 0.25;
-                max-width: 13rem;
-                min-width: 9rem;
+                horizontal-stretch: 0;
+                width: Screen.narrow ? 8rem + 36px : 13rem;
                 padding: 8px;
                 spacing: 4px;
                 alignment: start;
@@ -286,6 +287,11 @@ export component Shell inherits Rectangle {
                     text: "Volltextsuche";
                     active: root.page == "fulltext";
                     clicked => { root.page = "fulltext"; }
+                }
+                if Billing.allowed: NavButton {
+                    text: "Rechnungen";
+                    active: root.page == "billing" || root.page == "invoice" || root.page == "invoice-edit";
+                    clicked => { Billing.load("open"); }
                 }
                 if Records.can-review: NavButton {
                     text: "Aufbewahrung";
@@ -330,10 +336,14 @@ export component Shell inherits Rectangle {
             if root.page == "card": CardPage {
                 can-edit: root.can-edit && !Records.blocked;
                 can-correct: root.can-write-clinical && !Records.blocked;
+                can-record: Svc.allowed && !Records.blocked;
             }
             if root.page == "retention": RetentionPage { }
             if root.page == "access-log": AccessLogPage { }
             if root.page == "import": ImportPage { }
+            if root.page == "billing": BillingPage { }
+            if root.page == "invoice-edit": InvoiceEditPage { }
+            if root.page == "invoice": InvoicePage { }
             if root.page == "users": UsersPage { }
             if root.page == "documents": DocumentsPage { }
             if root.page == "settings": SettingsPage {
