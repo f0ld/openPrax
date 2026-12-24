@@ -257,6 +257,7 @@ fn workflows_of_spec_7_2() {
         cost_information(&ui);
         writing_an_invoice(&ui).await;
         payments_and_cancelling(&ui, &dir);
+        a_draft_never_shows_up_as_an_invoice(&ui).await;
         let attachment = attachments(&ui, &dir);
         closing_treatment(&ui);
         patient_access_request(&ui, &dir, &attachment);
@@ -719,6 +720,73 @@ fn payments_and_cancelling(ui: &AppWindow, dir: &Path) {
     assert_eq!(open("all"), 2);
     b.invoke_load("unbilled".into());
     assert_eq!(b.get_unbilled().row_count(), 1, "free for a new invoice");
+}
+
+/// A draft and an invoice share the right side of the window. The draft of
+/// one person must not be shown, printed or logged as the invoice of another.
+async fn a_draft_never_shows_up_as_an_invoice(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    let opened = || {
+        session(|s| s.access_log(None, None, 1000))
+            .unwrap()
+            .iter()
+            .filter(|e| e.action.starts_with("invoice_open"))
+            .count()
+    };
+    let open_first = || {
+        b.invoke_load("all".into());
+        b.invoke_open(1);
+        assert!(b.get_title().ends_with("-00001"), "{}", b.get_title());
+    };
+    open_first();
+    let shown = crate::billing_ui::document_on_screen;
+    until("the invoice", || shown().is_some()).await;
+    let (invoice, before) = (shown(), opened());
+
+    b.invoke_load("unbilled".into());
+    b.invoke_write_for(0);
+    assert!(shown().is_none(), "nothing of the invoice is left");
+    until("the draft", || shown().is_some()).await;
+    assert_ne!(shown(), invoice);
+    // Leaving while the next preview is still to come.
+    b.set_closing("Vielen Dank".into());
+    b.invoke_changed();
+    open_first();
+    assert_ne!(ui.get_page(), "invoice-edit");
+    assert_eq!(opened(), before + 1, "a second look is logged as one");
+    until("the invoice again", || shown().is_some()).await;
+    sleep(Duration::from_millis(900)).await;
+    assert_eq!(shown(), invoice, "no late preview on this page");
+
+    b.invoke_load("unbilled".into());
+    b.invoke_write_for(0);
+    assert_eq!(b.get_closing(), "Vielen Dank", "the draft was saved");
+    b.invoke_discard_draft();
+
+    // What the owner can set about numbers and § 19 UStG.
+    b.invoke_load("settings".into());
+    assert_eq!(b.get_number_hints(), "");
+    let next = b.get_next_number();
+    fill(ui, "Weiter mit Nummer", "90");
+    press(ui, "Festlegen");
+    assert!(b.get_settings_error(), "a reason is needed");
+    fill(ui, "Weiter mit Nummer", "1");
+    fill(ui, "Grund", "Probe");
+    press(ui, "Festlegen");
+    assert!(b.get_settings_status().contains("doppelt"));
+    assert_eq!(b.get_next_number(), next);
+    b.set_small_business(true);
+    fill(ui, "Bis einschließlich (leer: weiterhin)", "31.12.");
+    press(ui, "Rechnungsangaben speichern");
+    assert!(b.get_settings_status().contains("TT.MM.JJJJ"));
+    fill(ui, "Bis einschließlich (leer: weiterhin)", "31.12.2025");
+    press(ui, "Rechnungsangaben speichern");
+    assert!(!b.get_settings_error(), "{}", b.get_settings_status());
+    assert_eq!(b.get_small_business_until(), "31.12.2025");
+    b.set_small_business(false);
+    press(ui, "Rechnungsangaben speichern");
+    assert_eq!(b.get_small_business_until(), "");
+
     let patient = session(|s| s.search_patients("müller", 1).unwrap().hits[0].id);
     crate::patients_ui::open_patient(ui, patient);
 }

@@ -43,6 +43,7 @@ pub use openprax_store::invoices::{
     Unbilled,
 };
 pub use openprax_store::job::{Cancel, CheckReport};
+pub use openprax_store::ledger::LatePayment;
 pub use openprax_store::patient_files::Attachment;
 pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 pub use openprax_store::purge::{DeletionLogEntry, PurgeReport};

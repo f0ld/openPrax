@@ -23,11 +23,20 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     openPrax ordnet Zahlungen nach Rechnungsnummer, Betrag und Namen zu.
     Gebucht wird erst nach Prüfung, jede Zahlung nur einmal. Der Auszug
     selbst wird nicht gespeichert.
+    Was schon von Hand erfasst sein könnte, wird nicht vorausgewählt.
   - Zahlungserinnerung und zwei Mahnstufen, auf Wunsch mit Verzugszinsen.
   - Für die Steuer (Seite „Rechnungen“, „Für die Steuer“): Rechnungsliste und
     Zahlungsliste als CSV, Buchungsstapel für DATEV und die Daten für eine
     Betriebsprüfung (Z3), jeweils für ein Jahr, Quartal oder einen Monat.
     Diagnosen sind nie enthalten, Bezeichnungen von Leistungen nur auf Wunsch.
+    Buchungen, die nach dem Speichern in einen schon gespeicherten Zeitraum
+    fallen, nennt openPrax einzeln.
+  - Kleinunternehmer (§ 19 UStG) mit Beginn und Ende; es zählt der Tag der
+    Leistung.
+  - Die Rechnungsnummern lassen sich mit Begründung höher fortsetzen (nur
+    Praxisinhaber), zum Beispiel nach einem Programmwechsel. Nach dem
+    Wiederherstellen einer Sicherung und bei einem auffälligen Datum fragt
+    openPrax nach, bevor eine Nummer vergeben wird.
   - Kosteninformation mit Honorarvereinbarung (§ 630c Abs. 3 BGB): geplante
     Leistungen auswählen, openPrax legt das PDF in der Karteikarte ab und
     vermerkt die Aushändigung.
@@ -142,7 +151,8 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - Prüfung beim Start: Kein falscher Alarm mehr, wenn eine Datei mit einer Akte
   gelöscht und später bei einer anderen Person wieder angehängt wurde.
 - Von gelöschten Akten bleibt im Änderungsprotokoll nichts mehr zurück, womit
-  sich ein vermuteter Inhalt bestätigen ließe.
+  sich ein vermuteter Inhalt bestätigen ließe. Das gilt für alles, was ab dieser
+  Version gespeichert wird.
 
 ## [0.1.0-alpha.1] – 2026-11-06
 

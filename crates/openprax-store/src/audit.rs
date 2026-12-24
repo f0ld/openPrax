@@ -236,9 +236,10 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
     ),
     (
         "invoice_series",
-        "year",
+        "id",
         Mutability::AppendOnly,
-        "SELECT json_array(year, first_no, created_at, author_id) FROM invoice_series WHERE year = ?1",
+        "SELECT json_array(id, year, first_no, after_id, reason, created_at, author_id) \
+         FROM invoice_series WHERE id = ?1",
     ),
     // The lines belong to the invoice: one more or less changes its snapshot.
     (
@@ -466,6 +467,9 @@ pub fn record_purge(
 pub(crate) const BACKUP: &str = "backup";
 pub(crate) const RESTORE_TEST: &str = "restore_test";
 pub(crate) const START_CHECK: &str = "start_check";
+/// The practice was restored from a backup. Changes no data either, but the
+/// practice goes on from here, so [`changed_since`] counts it.
+pub(crate) const RESTORED: &str = "restored";
 
 /// Whether anything but backups and checks was logged after the event with
 /// this hash. `None` if there is no such event.

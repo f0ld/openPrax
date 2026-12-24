@@ -86,8 +86,9 @@ sperrt sich nach 5 Minuten ohne Eingabe (einstellbar). Strg+L sperrt sofort.
 Einmalig einrichten (Praxisinhaber):
 
 1. „Rechnungen“ → „Angaben“: Anschrift, Steuernummer und IBAN eintragen. Wer
-   während des Jahres von einem anderen Programm wechselt, legt dort auch die
-   erste laufende Nummer fest.
+   während des Jahres von einem anderen Programm wechselt, legt dort auch fest,
+   mit welcher Nummer es weitergeht. Nach dem Wiederherstellen einer älteren
+   Sicherung bitte ebenso prüfen.
 2. „Rechnungen“ → „Preisliste“: Leistungen aus der Beihilfeliste übernehmen
    oder eigene anlegen. Das GebüH darf openPrax nicht mitliefern; wer es als
    Tabelle hat, kann es als CSV-Datei einlesen.

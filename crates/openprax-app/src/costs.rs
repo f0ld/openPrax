@@ -2,6 +2,7 @@
 //! (§ 630c Abs. 3 BGB) and the price list for the practice (§ 12 `PAngV`),
 //! P4-17.
 
+use jiff::civil::Date;
 use openprax_docs::costs::{CostDoc, PriceListDoc, PriceRow, cost_pdf, price_list_pdf};
 use openprax_docs::invoice::LetterHead;
 use openprax_domain::billing::VatKind;
@@ -19,10 +20,16 @@ use crate::{AppError, Session};
 
 const TITLE: &str = "Kosteninformation und Honorarvereinbarung";
 
-fn vat_note(kinds: impl IntoIterator<Item = VatKind>, small_business: bool) -> String {
-    let taxed = kinds
-        .into_iter()
-        .any(|k| k.for_practice(small_business).exemption_note().is_none());
+/// `kinds` with the day each service is given.
+fn vat_note(
+    kinds: impl IntoIterator<Item = (VatKind, Date)>,
+    settings: &BillingSettings,
+) -> String {
+    let taxed = kinds.into_iter().any(|(kind, day)| {
+        kind.for_practice(settings.is_small_business(day))
+            .exemption_note()
+            .is_none()
+    });
     if taxed {
         "Alle Preise sind Endpreise, einschließlich Umsatzsteuer, soweit sie anfällt."
     } else {
@@ -86,7 +93,7 @@ impl Session {
                 })
                 .collect(),
             total: total.to_string(),
-            vat_note: vat_note(services.iter().map(|s| s.vat), settings.small_business),
+            vat_note: vat_note(services.iter().map(|s| (s.vat, s.day)), &settings),
             signer: if is_minor(data.birth_date, day) {
                 "Unterschrift der Sorgeberechtigten"
             } else {
@@ -126,7 +133,7 @@ impl Session {
                     ..Default::default()
                 })
                 .collect(),
-            vat_note: vat_note(services.iter().map(|s| s.data.vat), settings.small_business),
+            vat_note: vat_note(services.iter().map(|s| (s.data.vat, today())), &settings),
             draft: false,
         })?)
     }
@@ -209,7 +216,13 @@ mod tests {
 
     #[test]
     fn what_is_said_about_tax() {
-        let taxed = |kinds: &[VatKind], small| vat_note(kinds.iter().copied(), small);
+        let taxed = |kinds: &[VatKind], small| {
+            let settings = BillingSettings {
+                small_business: small,
+                ..BillingSettings::default()
+            };
+            vat_note(kinds.iter().map(|k| (*k, today())), &settings)
+        };
         let mixed = [VatKind::Healing, VatKind::Standard];
         assert!(taxed(&mixed, false).contains("einschließlich"));
         assert!(taxed(&mixed, true).contains("fällt nicht an"));

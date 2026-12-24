@@ -11,6 +11,9 @@ use crate::Cents;
 
 /// The highest fee for one service: catches a missing comma.
 pub const MAX_FEE: Cents = Cents(1_000_000);
+/// The highest amount of an invoice or a payment: catches a wrong key, and no
+/// sum of them can overflow.
+pub const MAX_AMOUNT: Cents = Cents(1_000_000_000);
 /// The highest quantity on one line.
 pub const MAX_QUANTITY: u32 = 999;
 

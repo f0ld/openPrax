@@ -5,13 +5,15 @@ use std::fs;
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
 use openprax_crypto::{KdfParams, MasterKey};
-use openprax_domain::billing::{FeeItem, InvoiceNumber, InvoiceState, PaymentWay, VatKind};
+use openprax_domain::billing::{
+    FeeItem, InvoiceNumber, InvoiceState, MAX_AMOUNT, PaymentWay, VatKind,
+};
 use openprax_domain::patient::MasterData;
 use openprax_domain::retention::RetentionState;
 use openprax_domain::{Cents, PatientId, Role, UserId};
 use openprax_store::invoices::{
-    Closing, Invoice, InvoiceFilter, InvoiceKind, InvoiceLine, NewInvoice, NewPayment, NewReminder,
-    Rendered, Unbilled,
+    BankBooking, Closing, Invoice, InvoiceFilter, InvoiceKind, InvoiceLine, NewInvoice, NewPayment,
+    NewReminder, Rendered, Unbilled,
 };
 use openprax_store::retention::today;
 use openprax_store::services::{PerformedData, ServiceData};
@@ -81,6 +83,11 @@ fn pdf(n: InvoiceNumber) -> Rendered {
 }
 
 impl Fx {
+    fn continue_at(&mut self, no: u32) -> Result<(), StoreError> {
+        self.store
+            .set_next_invoice_number(self.user, number(no), "Wechsel des Programms")
+    }
+
     fn record(&mut self, services: &[PerformedData]) -> Vec<String> {
         self.store
             .record_services(self.user, self.patient, services)
@@ -450,20 +457,27 @@ fn a_changed_invoice_line_is_noticed() {
 }
 
 #[test]
-fn numbers_may_start_later_but_only_once() {
+fn numbers_may_go_on_later_but_never_back() {
     let mut fx = setup();
     let year = today().year();
-    fx.store
-        .set_first_invoice_number(fx.user, number(118))
-        .unwrap();
+    fx.continue_at(118).unwrap();
     assert_eq!(fx.store.next_invoice_number(year).unwrap(), number(118));
-    assert!(
-        fx.store
-            .set_first_invoice_number(fx.user, number(200))
-            .is_err()
-    );
+    assert!(fx.continue_at(117).is_err(), "no way back");
     assert_eq!(fx.invoice(100).number, number(118));
     assert_eq!(fx.invoice(100).number, number(119));
+    assert!(fx.continue_at(119).is_err(), "used already");
+
+    // A restored backup lacks invoices that were sent: go on behind them.
+    fx.continue_at(140).unwrap();
+    assert_eq!(fx.invoice(100).number, number(140));
+    assert_eq!(fx.invoice(100).number, number(141));
+    assert!(
+        fx.store
+            .set_next_invoice_number(fx.user, number(200), " ")
+            .is_err(),
+        "a gap needs a reason"
+    );
+    assert_eq!(fx.count("invoice_series"), 2);
     // Another year has its own series.
     let next = InvoiceNumber {
         year: year + 1,
@@ -488,6 +502,104 @@ fn dates_and_numbers_rise_together() {
             "{day}"
         );
     }
+}
+
+/// The clock was wrong once. The invoice stays as it is, but it must not
+/// stand in the way of all others until 2031.
+#[test]
+fn an_invoice_from_the_future_does_not_block_the_next_ones() {
+    let mut fx = setup();
+    let future = fx.invoice(100);
+    let conn = fx.store.conn();
+    conn.execute("DROP TRIGGER invoice_no_update", []).unwrap();
+    let year = today().year() + 5;
+    conn.execute(
+        "UPDATE invoice SET year = ?1, issued_on = ?2, due_on = ?2",
+        params![year, date(year, 3, 1).to_string()],
+    )
+    .unwrap();
+    let ids = fx.record(&[service("Akupunktur", 2600, VatKind::Healing)]);
+    let new = fx.new_invoice(&ids);
+    let e = fx
+        .store
+        .issue_invoice(fx.user, &new, |n, _| Ok(pdf(n)))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("fortsetzen"), "{e}");
+    assert!(fx.cancel(&future.id).is_err());
+
+    fx.continue_at(1).unwrap();
+    assert_eq!(fx.invoice(100).number, number(1));
+    assert_eq!(fx.cancel(&future.id).unwrap().number, number(2));
+    assert_eq!(fx.invoice(100).number, number(3));
+}
+
+/// A date in the future on the line would be printed on the invoice.
+#[test]
+fn a_service_cannot_be_billed_before_it_was_given() {
+    let mut fx = setup();
+    let ids = fx.record(&[service("Akupunktur", 2600, VatKind::Healing)]);
+    let mut new = fx.new_invoice(&ids);
+    new.issued_on = today().yesterday().unwrap();
+    let e = fx
+        .store
+        .issue_invoice(fx.user, &new, |n, _| Ok(pdf(n)))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("Rechnungsdatum"), "{e}");
+}
+
+/// A file handed to the tax adviser lacks what was entered for its period
+/// afterwards. The reversal carries the day of the payment.
+#[test]
+fn late_payments_are_found() {
+    let mut fx = setup();
+    let id = fx.invoice(5000).id;
+    let first = fx.pay(&id, 2000).unwrap();
+    let exported = jiff::Timestamp::now();
+    let late = |fx: &Fx| -> Vec<i64> {
+        fx.store
+            .payments_entered_after(today(), today(), exported)
+            .unwrap()
+            .iter()
+            .map(|p| p.amount.0)
+            .collect()
+    };
+    assert_eq!(late(&fx), [0_i64; 0]);
+    fx.store.reverse_payment(fx.user, &first).unwrap();
+    fx.pay(&id, 3000).unwrap();
+    assert_eq!(late(&fx), [-2000, 3000]);
+}
+
+/// A reversal takes back what the reversed row booked, and what was paid
+/// later counts as if both had never been there.
+#[test]
+fn a_reversal_mirrors_the_position_of_its_payment() {
+    let mut fx = setup();
+    let id = fx.invoice(5000).id;
+    fx.pay(&id, 1000).unwrap();
+    let wrong = fx.pay(&id, 2000).unwrap();
+    fx.pay(&id, 1500).unwrap();
+    fx.store.reverse_payment(fx.user, &wrong).unwrap();
+    fx.pay(&id, 500).unwrap();
+    let rows: Vec<(i64, i64)> = fx
+        .store
+        .ledger(today(), today())
+        .unwrap()
+        .payments
+        .iter()
+        .map(|p| (p.paid_before.0, p.amount.0))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (0, 1000),
+            (1000, 2000),
+            (1000, 1500),
+            (1000, -2000),
+            (2500, 500)
+        ]
+    );
 }
 
 #[test]
@@ -533,11 +645,110 @@ fn a_bank_entry_is_known_until_it_is_undone() {
         bank_key: "konto/1".into(),
     };
     let payment = fx.store.add_payment(fx.user, &id, &p).unwrap();
-    assert!(fx.store.bank_entry_booked("konto/1").unwrap());
-    assert!(!fx.store.bank_entry_booked("konto/2").unwrap());
-    assert!(!fx.store.bank_entry_booked("").unwrap());
+    assert_eq!(
+        fx.store.booked_of_bank_entry("konto/1").unwrap(),
+        Cents(5000)
+    );
+    assert_eq!(
+        fx.store.booked_of_bank_entry("konto/2").unwrap(),
+        Cents::ZERO
+    );
+    assert_eq!(fx.store.booked_of_bank_entry("").unwrap(), Cents::ZERO);
     fx.store.reverse_payment(fx.user, &payment).unwrap();
-    assert!(!fx.store.bank_entry_booked("konto/1").unwrap());
+    assert_eq!(
+        fx.store.booked_of_bank_entry("konto/1").unwrap(),
+        Cents::ZERO
+    );
+}
+
+fn from_bank(amount: i64) -> NewPayment {
+    NewPayment {
+        day: today(),
+        amount: Cents(amount),
+        way: PaymentWay::Transfer,
+        reference: String::new(),
+        bank_key: "konto/1".into(),
+    }
+}
+
+/// One transfer for two invoices, and one of the two parts taken back: the
+/// rest of the entry can be booked again, but no more than that.
+#[test]
+fn a_part_of_a_bank_entry_can_be_booked_again() {
+    let mut fx = setup();
+    let (a, b) = (fx.invoice(6000).id, fx.invoice(4000).id);
+    let booking = |booked: i64, parts: &[(&String, i64)]| BankBooking {
+        key: "konto/1".into(),
+        booked: Cents(booked),
+        parts: parts
+            .iter()
+            .map(|(id, amount)| ((*id).clone(), from_bank(*amount)))
+            .collect(),
+    };
+    let both = booking(0, &[(&a, 6000), (&b, 4000)]);
+    fx.store
+        .add_payments(fx.user, std::slice::from_ref(&both))
+        .unwrap();
+    assert!(fx.store.add_payments(fx.user, &[both]).is_err(), "twice");
+    let part = fx.store.payments(&a).unwrap()[0].id.clone();
+    fx.store.reverse_payment(fx.user, &part).unwrap();
+    assert_eq!(
+        fx.store.booked_of_bank_entry("konto/1").unwrap(),
+        Cents(4000)
+    );
+    let rest = booking(4000, &[(&a, 6000)]);
+    fx.store
+        .add_payments(fx.user, std::slice::from_ref(&rest))
+        .unwrap();
+    assert!(fx.store.add_payments(fx.user, &[rest]).is_err());
+    assert_eq!(fx.get(&a).open(), Cents::ZERO);
+    assert!(
+        fx.store.hand_payments(today(), today()).unwrap().is_empty(),
+        "all from the bank"
+    );
+}
+
+/// „Bezahlt −50 €“ would make the next reminder ask for twice the amount.
+#[test]
+fn a_payment_that_was_sent_back_cannot_be_undone() {
+    let mut fx = setup();
+    let id = fx.invoice(5000).id;
+    fx.pay(&id, 5000).unwrap();
+    fx.pay(&id, -5000).unwrap();
+    let rows = fx.store.payments(&id).unwrap();
+    let e = fx
+        .store
+        .reverse_payment(fx.user, &rows[0].id)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("zuerst die Rückzahlung"), "{e}");
+    let other = fx.invoice(5000).id;
+    for row in &rows {
+        assert!(
+            fx.store.move_payment(fx.user, &row.id, &other).is_err(),
+            "neither the payment nor what went back"
+        );
+    }
+    assert_eq!(fx.get(&other).paid, Cents::ZERO);
+    // In the right order it works.
+    fx.store.reverse_payment(fx.user, &rows[1].id).unwrap();
+    fx.store.reverse_payment(fx.user, &rows[0].id).unwrap();
+    assert_eq!(fx.get(&id).open(), Cents(5000));
+    fx.assert_chain();
+}
+
+/// The sum of two such payments would overflow and make every list of
+/// invoices unreadable, for good.
+#[test]
+fn absurd_payments_are_refused() {
+    let mut fx = setup();
+    let id = fx.invoice(5000).id;
+    assert!(fx.pay(&id, i64::MAX).is_err());
+    assert!(fx.pay(&id, i64::MIN).is_err());
+    assert!(fx.pay(&id, MAX_AMOUNT.0 + 1).is_err());
+    fx.pay(&id, MAX_AMOUNT.0).unwrap();
+    fx.pay(&id, MAX_AMOUNT.0).unwrap();
+    assert_eq!(fx.get(&id).paid.0, 2 * MAX_AMOUNT.0);
 }
 
 /// After a cancellation the money goes to the corrected invoice.
@@ -570,7 +781,10 @@ fn a_payment_moves_to_another_invoice() {
         (moved.day, moved.way, moved.reference.as_str()),
         (p.day, p.way, "Beleg 7")
     );
-    assert!(fx.store.bank_entry_booked("konto/1").unwrap());
+    assert_eq!(
+        fx.store.booked_of_bank_entry("konto/1").unwrap(),
+        Cents(5000)
+    );
 
     let other = fx
         .store
@@ -883,10 +1097,25 @@ fn invoices_keep_a_record_from_being_deleted() {
         .save_invoice_draft(fx.user, fx.patient, NEEDLE)
         .unwrap();
 
-    // Treatment ended long ago, the invoices are from this year.
+    // The services were recorded today, so the record is kept for ten years.
+    let ended = Some(date(2012, 5, 31));
     let r = fx
         .store
-        .set_treatment_end(fx.user, fx.patient, Some(date(2012, 5, 31)))
+        .set_treatment_end(fx.user, fx.patient, ended)
+        .unwrap();
+    assert_eq!(r.retain_until, today().checked_add(10.years()).ok());
+
+    // Treatment ended long ago, the invoices are from this year.
+    fx.store
+        .conn()
+        .execute_batch(
+            "DROP TRIGGER performed_service_version_no_update; \
+             UPDATE performed_service_version SET valid_from = '2012-05-31T10:00:00Z';",
+        )
+        .unwrap();
+    let r = fx
+        .store
+        .set_treatment_end(fx.user, fx.patient, ended)
         .unwrap();
     let until = date(today().year() + 8, 12, 31);
     assert_eq!(r.retain_until, Some(until));

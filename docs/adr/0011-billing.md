@@ -32,9 +32,14 @@ one (section 3.6 of the specification).
   If any step fails, everything is undone and no number is used up.
 - **Numbers** are `year-00001`, one series for invoices and cancellations. The
   next number is the highest one plus one, read inside the transaction; the
-  exclusive lock on the data folder allows only one writer. A practice that
-  changes over during a year sets the first number for that year once, before
-  its first invoice.
+  exclusive lock on the data folder allows only one writer. The Inhaber can let
+  the numbers go on from a higher one, never a lower, and has to give a reason
+  (`invoice_series`): after a change of program, after a restored backup that
+  lacks invoices already sent, or after an invoice with a wrong date.
+- **Dates rise with the numbers.** An invoice cannot be older than the one
+  before it, which catches a clock that was set back. If the clock was ahead
+  once, that invoice would block all others until its date; a new entry in
+  `invoice_series` made after it lifts this.
 - **States are derived** from lines, payments, cancellation and closing, never
   stored. A stored state could contradict the documents.
 - **Cancellation instead of change.** A Stornorechnung has its own number,
@@ -44,6 +49,10 @@ one (section 3.6 of the specification).
 - **VAT per line, computed per rate on the total.** Fees include tax, as
   prices for consumers must. Rates are data with a start date. An exempt line
   cannot carry a rate.
+- **§ 19 UStG applies by the day of the service** (A-60), like the rates.
+- **A reversal mirrors its payment** exactly, also in how it is divided among
+  the rates of VAT, and keeps its day. Corrections of a period that was already
+  exported are named on the export page.
 - **Performed services** are versioned like entries, and locked while they are
   on an invoice that has not been cancelled.
 - **Retention.** The deadline of a record is the later of its own and that of
@@ -59,5 +68,8 @@ one (section 3.6 of the specification).
   them, and `verify` covers both through the audit chain.
 - An invoice with a mistake costs a second number. That is wanted: the mistake
   stays visible.
+- Restoring an older backup frees numbers that are already on paper somewhere.
+  The program cannot know them. It logs the restore and asks, on every new
+  invoice, until a number was set or an invoice issued.
 - Deleting a record after its retention leaves gaps in the numbers of years
   long past. The deletion log explains them.

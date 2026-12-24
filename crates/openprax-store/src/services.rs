@@ -15,7 +15,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use sha2::{Digest, Sha256};
 
 use crate::audit::{self, Op};
-use crate::retention::today;
+use crate::retention::{refresh, today};
 use crate::{Store, StoreError, now};
 
 const MAX_NUMBER_LEN: usize = 12;
@@ -458,10 +458,13 @@ impl Store {
             .map(PerformedData::checked)
             .collect::<Result<Vec<_>, _>>()?;
         self.write(Some(actor), |tx| {
-            services
+            let ids = services
                 .iter()
                 .map(|d| insert_performed(tx, actor, patient, d))
-                .collect()
+                .collect::<Result<_, _>>()?;
+            // They document the treatment like an entry (§ 630f Abs. 3 BGB).
+            refresh(tx, Some(actor), patient)?;
+            Ok(ids)
         })
     }
 
@@ -490,7 +493,8 @@ impl Store {
                 [id],
                 |r| r.get(0),
             )?;
-            write_performed(tx, actor, id, version, &data, withdrawn)
+            write_performed(tx, actor, id, version, &data, withdrawn)?;
+            refresh(tx, Some(actor), old.patient_id)
         })
     }
 }

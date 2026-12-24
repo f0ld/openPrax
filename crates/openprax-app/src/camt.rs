@@ -66,6 +66,9 @@ pub struct Credit {
     pub reference: String,
     /// The same entry has the same key in every statement.
     pub key: String,
+    /// So much of the entry is booked already, `amount` is the rest. The
+    /// statement does not say; [`crate::Session::read_bank_statement`] does.
+    pub booked: Cents,
 }
 
 /// What a file contains.
@@ -81,6 +84,9 @@ pub struct BankStatement {
     pub returned: usize,
     /// Not in euros.
     pub foreign: usize,
+    /// Equal entries in several files of one ZIP. Statements overlap, so they
+    /// count once; but they could also be two payments.
+    pub repeated: usize,
 }
 
 /// Reads an XML file or a ZIP of XML files.
@@ -362,7 +368,8 @@ fn finish(
     let (Some((total, euro)), Some(credit)) = (e.amount, e.credit) else {
         return Err(damaged("Bei einem Umsatz fehlt der Betrag."));
     };
-    if e.reversal || e.transactions.iter().any(|t| t.returned) {
+    let returned = e.transactions.iter().filter(|t| t.returned).count();
+    if e.reversal || returned > 0 && (!credit || returned == e.transactions.len()) {
         result.returned += 1;
         return Ok(());
     }
@@ -392,15 +399,21 @@ fn finish(
         let nth = same.entry(identity.clone()).or_insert(0);
         *nth += 1;
         let key = hex::encode(Sha256::digest(format!("{identity}\n{nth}")));
-        if amount > Cents::ZERO && seen.insert(key.clone()) {
-            result.credits.push(Credit {
-                day,
-                amount,
-                payer: payer.to_owned(),
-                reference: reference.to_owned(),
-                key,
-            });
+        if amount <= Cents::ZERO {
+            return;
         }
+        if !seen.insert(key.clone()) {
+            result.repeated += 1;
+            return;
+        }
+        result.credits.push(Credit {
+            day,
+            amount,
+            payer: payer.to_owned(),
+            reference: reference.to_owned(),
+            key,
+            booked: Cents::ZERO,
+        });
     };
     let text = |t: &Transaction| {
         let mut text = t.reference.clone();
@@ -418,8 +431,11 @@ fn finish(
         .flatten()
         .try_fold(Cents::ZERO, |sum, a| sum.checked_add(*a));
     if let Some(parts) = parts.filter(|p| p.len() > 1 && sum == Some(total)) {
+        // Only what came back is left out, not the whole batch.
         for (t, amount) in e.transactions.iter().zip(parts) {
-            add(amount, &t.payer, &text(t));
+            if !t.returned {
+                add(amount, &t.payer, &text(t));
+            }
         }
     } else if let [t] = e.transactions.as_slice() {
         add(total, &t.payer, &text(t));
@@ -434,6 +450,7 @@ fn finish(
         }
         add(total, "", &all);
     }
+    result.returned += returned;
     Ok(())
 }
 
@@ -494,6 +511,7 @@ mod tests {
         }
         let both = read_statement(&zip.finish().unwrap().into_inner()).unwrap();
         assert_eq!(both.credits.len(), 5, "each entry once");
+        assert_eq!((both.repeated, old.repeated), (1, 0), "and it is said");
     }
 
     #[test]
@@ -506,6 +524,23 @@ mod tests {
         let s = read_statement(twice.as_bytes()).unwrap();
         assert_eq!(s.credits[0].amount, s.credits[1].amount);
         assert_ne!(s.credits[0].key, s.credits[1].key);
+    }
+
+    /// One returned payment does not hide the others of the batch.
+    #[test]
+    fn a_batch_with_a_returned_payment() {
+        let at = V2.find("Tom Beispiel").unwrap();
+        let start = V2[..at].rfind("<TxDtls>").unwrap() + "<TxDtls>".len();
+        let back = "<RtrInf><Rsn><Cd>AC04</Cd></Rsn></RtrInf>";
+        let text = format!("{}{back}{}", &V2[..start], &V2[start..]);
+        let (all, s) = (
+            read_statement(V2.as_bytes()).unwrap(),
+            read_statement(text.as_bytes()).unwrap(),
+        );
+        assert_eq!(s.returned, all.returned + 1);
+        assert_eq!(s.credits.len(), all.credits.len() - 1);
+        assert!(s.credits.iter().any(|c| c.payer == "Weiss & Sohn"));
+        assert!(s.credits.iter().all(|c| c.payer != "Tom Beispiel"));
     }
 
     #[test]

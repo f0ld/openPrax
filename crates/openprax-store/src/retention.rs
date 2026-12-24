@@ -181,7 +181,8 @@ fn extension(conn: &Connection, id: PatientId) -> Result<Option<RetentionExtensi
     )
 }
 
-/// Until when the invoices, payments and reminders of a record must be kept.
+/// Until when the invoices, payments, reminders and decisions about them must be
+/// kept.
 fn billing_until(
     conn: &Connection,
     rules: &[RetentionRule],
@@ -193,7 +194,9 @@ fn billing_until(
            UNION ALL SELECT p.day FROM payment p JOIN invoice i ON i.id = p.invoice_id \
            WHERE i.patient_id = ?1 \
            UNION ALL SELECT d.issued_on FROM dunning d JOIN invoice i ON i.id = d.invoice_id \
-           WHERE i.patient_id = ?1)",
+           WHERE i.patient_id = ?1 \
+           UNION ALL SELECT substr(c.created_at, 1, 10) FROM invoice_closing c \
+           JOIN invoice i ON i.id = c.invoice_id WHERE i.patient_id = ?1)",
         [id.to_string()],
         |r| r.get(0),
     )?;
@@ -260,7 +263,10 @@ pub(crate) fn refresh(
                    UNION ALL SELECT iif(o.documented_at <> '', o.documented_at, a.imported_at) \
                    FROM attachment a \
                    LEFT JOIN import_origin o ON o.target_id = a.id AND o.target = 'attachment' \
-                   WHERE a.patient_id = ?1)",
+                   WHERE a.patient_id = ?1 \
+                   UNION ALL SELECT v.valid_from FROM performed_service s \
+                   JOIN performed_service_version v ON v.performed_id = s.id \
+                   WHERE s.patient_id = ?1)",
                 [id.to_string()],
                 |r| r.get(0),
             )?;

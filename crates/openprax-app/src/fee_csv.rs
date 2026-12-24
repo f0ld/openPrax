@@ -20,18 +20,20 @@ enum Column {
     Max,
 }
 
-/// Words that begin the header of a column. The more special ones come first:
-/// „Betrag von“ is the lower end, „Betrag“ alone the upper one.
+/// „Betrag von“, „Preis bis“, „min.“: which end of the range a column has.
+const LOW: [&str; 5] = ["von", "min", "minimum", "mindestens", "ab"];
+const HIGH: [&str; 4] = ["bis", "max", "maximum", "hochstens"];
+/// Words beside them that say it is about money.
+const MONEY: [&str; 8] = [
+    "betrag", "euro", "eur", "€", "preis", "satz", "gebuhr", "honorar",
+];
+
+/// Words that begin the header of a column. „Betrag“ alone is the upper end.
 const HINTS: [(Column, &[&str]); 6] = [
-    (
-        Column::Min,
-        &["von", "min", "betrag von", "euro von", "eur von", "ab"],
-    ),
+    (Column::Min, &["mindest"]),
     (
         Column::Max,
         &[
-            "bis",
-            "max",
             "betrag",
             "hochst",
             "euro",
@@ -55,6 +57,17 @@ const HINTS: [(Column, &[&str]); 6] = [
 
 fn column(header: &str) -> Option<Column> {
     let key = search_key(&header.replace(['-', '_', '.', '/', '(', ')'], " "));
+    let words: Vec<&str> = key.split(' ').filter(|w| !w.is_empty()).collect();
+    let end = |ends: &[&str]| {
+        words.iter().any(|w| ends.contains(w))
+            && words.iter().all(|w| ends.contains(w) || MONEY.contains(w))
+    };
+    if end(&LOW) {
+        return Some(Column::Min);
+    }
+    if end(&HIGH) {
+        return Some(Column::Max);
+    }
     HINTS
         .iter()
         .find(|(_, words)| {
@@ -96,6 +109,26 @@ pub fn parse_fee_list(bytes: &[u8]) -> Result<Vec<FeeItem>, String> {
              Betrag bis; möglich sind auch Betrag von, Gruppe und Hinweis.",
             missing.join("“ und „")
         ));
+    }
+    // Which of two prices is meant must not be guessed.
+    for (c, what) in [
+        (Column::Number, "Ziffer"),
+        (Column::Min, "Betrag von"),
+        (Column::Max, "Betrag bis"),
+    ] {
+        let same: Vec<&str> = table
+            .headers
+            .iter()
+            .zip(&columns)
+            .filter_map(|(h, x)| (*x == Some(c)).then_some(h.as_str()))
+            .collect();
+        if same.len() > 1 {
+            return Err(format!(
+                "Die Spalten „{}“ sehen alle nach „{what}“ aus. Bitte nur eine davon in der Datei \
+                 lassen.",
+                same.join("“ und „")
+            ));
+        }
     }
     let mut items = Vec::with_capacity(table.rows.len());
     for (i, row) in table.rows.iter().enumerate() {
@@ -151,6 +184,10 @@ mod tests {
             "Ziffer;Leistung;Betrag von;Betrag bis\n1;Untersuchung;12,30;20,50\n2a;Anamnese;;80 €\n",
             "Nr.\tBezeichnung\tvon €\tbis €\n1\tUntersuchung\t12,30\t20,50\n2a\tAnamnese\t\t80\n",
             "Leistungstext,GebüH-Nr.,Min,Max,Zeit\nUntersuchung,1,12.30,20.50,x\nAnamnese,2a,,80.00,\n",
+            "Ziffer;Leistung;Preis von;Preis bis\n1;Untersuchung;12,30;20,50\n2a;Anamnese;;80\n",
+            "Ziffer;Leistung;Satz bis;Satz von\n1;Untersuchung;20,50;12,30\n2a;Anamnese;80;\n",
+            "Ziffer;Leistung;Betrag (min.);Betrag (max.)\n1;Untersuchung;12,30;20,50\n2a;Anamnese;;80\n",
+            "Ziffer;Leistung;Mindestsatz;Höchstsatz\n1;Untersuchung;12,30;20,50\n2a;Anamnese;;80\n",
         ] {
             let list = parse_fee_list(text.as_bytes()).unwrap_or_else(|e| panic!("{e}: {text}"));
             assert_eq!(list.len(), 2, "{text}");
@@ -186,6 +223,10 @@ mod tests {
             ("Ziffer;Leistung;Betrag\n1;;5\n", "Text der Leistung"),
             ("Ziffer;Leistung;von;bis\n1;A;5;4\n", "höher"),
             ("Ziffer;Leistung;Betrag\n", "keine Leistung"),
+            (
+                "Ziffer;Leistung;Preis;Preis neu\n1;A;5;6\n",
+                "„Preis“ und „Preis neu“",
+            ),
             ("", "leer"),
         ] {
             let e = parse_fee_list(text.as_bytes()).unwrap_err();

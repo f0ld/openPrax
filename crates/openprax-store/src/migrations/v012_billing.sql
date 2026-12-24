@@ -74,13 +74,20 @@ CREATE TABLE invoice_draft (
     author_id  TEXT NOT NULL REFERENCES user (id)
 ) STRICT;
 
--- The first number of a year, for practices that change over during the year.
+-- Numbers go on from `first_no`: for practices that change over during the
+-- year, after a restored backup that lacks invoices already sent, and after an
+-- invoice that got a wrong date because the clock was wrong.
 CREATE TABLE invoice_series (
-    year       INTEGER PRIMARY KEY,
+    id         TEXT PRIMARY KEY,
+    year       INTEGER NOT NULL,
     first_no   INTEGER NOT NULL CHECK (first_no > 0),
+    -- The latest invoice at that time, '' if there was none.
+    after_id   TEXT NOT NULL,
+    reason     TEXT NOT NULL CHECK (reason <> ''),
     created_at TEXT NOT NULL,
     author_id  TEXT NOT NULL REFERENCES user (id)
 ) STRICT;
+CREATE INDEX invoice_series_year ON invoice_series (year, first_no);
 
 -- Invoices and their cancellations, one series per year.
 CREATE TABLE invoice (
@@ -180,12 +187,12 @@ CREATE INDEX dunning_pdf ON dunning (pdf_sha256);
 
 -- --- Rules -----------------------------------------------------------------
 
--- Numbers follow each other without a gap (REQ-GOBD-2).
+-- Numbers follow each other without a gap (REQ-GOBD-2), except where
+-- `invoice_series` says why.
 CREATE TRIGGER invoice_number_follows BEFORE INSERT ON invoice
-WHEN NEW.no <> coalesce(
-    (SELECT max(no) + 1 FROM invoice WHERE year = NEW.year),
-    (SELECT first_no FROM invoice_series WHERE year = NEW.year),
-    1)
+WHEN NEW.no <> max(
+    coalesce((SELECT max(no) + 1 FROM invoice WHERE year = NEW.year), 1),
+    coalesce((SELECT max(first_no) FROM invoice_series WHERE year = NEW.year), 1))
 BEGIN SELECT RAISE(ABORT, 'invoice numbers have no gaps'); END;
 
 -- A cancellation belongs to an invoice of the same patient, not to another
@@ -196,9 +203,11 @@ WHEN NEW.kind = 'cancellation' AND NOT EXISTS (
       AND i.patient_id = NEW.patient_id AND i.gross = -NEW.gross AND i.tax = -NEW.tax)
 BEGIN SELECT RAISE(ABORT, 'a cancellation mirrors one invoice'); END;
 
-CREATE TRIGGER invoice_series_before_first BEFORE INSERT ON invoice_series
-WHEN EXISTS (SELECT 1 FROM invoice WHERE year = NEW.year)
-BEGIN SELECT RAISE(ABORT, 'the series has already started'); END;
+CREATE TRIGGER invoice_series_never_back BEFORE INSERT ON invoice_series
+WHEN NEW.first_no < max(
+    coalesce((SELECT max(no) + 1 FROM invoice WHERE year = NEW.year), 1),
+    coalesce((SELECT max(first_no) FROM invoice_series WHERE year = NEW.year), 1))
+BEGIN SELECT RAISE(ABORT, 'invoice numbers are never used again'); END;
 
 -- Services that are on an invoice which has not been cancelled.
 CREATE VIEW billed_service AS

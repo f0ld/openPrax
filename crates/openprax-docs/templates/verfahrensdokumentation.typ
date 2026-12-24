@@ -81,9 +81,9 @@ gehört der gleich bezeichnete Stand des Quelltexts.
 - Der jüngste Prüfwert steht in jeder Sicherung und auf jeder gedruckten Karteikarte; ältere Sicherungen werden bei jeder neuen damit verglichen.
 - Grenze: Wer über den Hauptschlüssel verfügt, könnte Daten und Kette vollständig neu aufbauen. Erkennbar ist das nur an älteren Sicherungen und Ausdrucken.
 == Rechnungen
-- *Nummern:* Jahr und laufende Nummer, eine Reihe je Jahr für Rechnungen und Stornorechnungen. Nummer, Rechnung, PDF und Protokolleintrag entstehen in einem Schritt; misslingt er, wird keine Nummer verbraucht. Die Datenbank weist doppelte und übersprungene Nummern ab. Wechselt die Praxis während eines Jahres zu openPrax, legt die Praxisleitung die erste Nummer einmal fest. Festgelegt: #gap("", width: 5cm)
+- *Nummern:* Jahr und laufende Nummer, eine Reihe je Jahr für Rechnungen und Stornorechnungen. Nummer, Rechnung, PDF und Protokolleintrag entstehen in einem Schritt; misslingt er, wird keine Nummer verbraucht. Die Datenbank weist doppelte und übersprungene Nummern ab. Nur die Praxisleitung kann die Reihe mit einer höheren Nummer fortsetzen, zum Beispiel beim Wechsel des Programms oder nach einer Wiederherstellung. Der Grund wird gespeichert und steht in den Daten für die Betriebsprüfung. Festgelegt: #gap("", width: 5cm)
 - *Inhalt:* Gespeichert werden die Positionen, alle gedruckten Angaben und das PDF mit seinem Prüfwert. Ein erneuter Ausdruck zeigt dieses PDF. Spätere Änderungen an Stammdaten, Preisen oder Briefkopf wirken nicht zurück.
-- *Umsatzsteuer:* je Position festgelegt und je Steuersatz aus der Summe herausgerechnet.
+- *Umsatzsteuer:* je Position festgelegt und je Steuersatz aus der Summe herausgerechnet. Steuersatz und Kleinunternehmerregelung richten sich nach dem Tag der Leistung.
 - *Kontoauszüge:* openPrax liest die Datei, speichert aber nur gebuchte Zahlungen (Tag, Betrag, Name und Verwendungszweck). Die Datei selbst bewahrt die Praxis auf: #gap("", width: 5cm)
 == Zeitangaben
 Zeitpunkte stammen von der Uhr des Praxisrechners und werden in Weltzeit (UTC) gespeichert.

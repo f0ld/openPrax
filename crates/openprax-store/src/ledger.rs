@@ -4,9 +4,10 @@
 
 use std::collections::HashMap;
 
+use jiff::Timestamp;
 use jiff::civil::Date;
 use openprax_domain::Cents;
-use openprax_domain::billing::{PaymentWay, Totals};
+use openprax_domain::billing::{InvoiceNumber, PaymentWay, Totals};
 use rusqlite::{Connection, Row, params};
 
 use crate::invoices::{
@@ -41,7 +42,9 @@ pub struct LedgerPayment {
     pub way: PaymentWay,
     /// This row undoes another one.
     pub reverses: Option<String>,
-    /// What had been paid on the invoice before this row.
+    /// What had been paid on the invoice before this row, without what was
+    /// undone. A row that undoes another one has the value of that one: it takes
+    /// back exactly what the other one booked.
     pub paid_before: Cents,
     pub origin: Origin,
 }
@@ -73,6 +76,23 @@ pub struct Ledger {
     pub payments: Vec<LedgerPayment>,
     pub reminders: Vec<LedgerReminder>,
     pub closings: Vec<LedgerClosing>,
+}
+
+/// A payment or its reversal that was entered after its period had been
+/// exported.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LatePayment {
+    pub number: InvoiceNumber,
+    pub day: Date,
+    pub amount: Cents,
+}
+
+/// The numbers of a year went on from another one than the next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeriesChange {
+    pub next: InvoiceNumber,
+    pub reason: String,
+    pub origin: Origin,
 }
 
 /// Invoices the period is about.
@@ -141,17 +161,76 @@ fn invoices(conn: &Connection, from: Date, to: Date) -> Result<Vec<LedgerInvoice
 }
 
 impl Store {
+    /// Payments of a period that were entered after `since`: a file saved then
+    /// lacks them. A reversal has the day of the payment it undoes.
+    pub fn payments_entered_after(
+        &self,
+        from: Date,
+        to: Date,
+        since: Timestamp,
+    ) -> Result<Vec<LatePayment>, StoreError> {
+        let mut stmt = self.conn().prepare_cached(
+            "SELECT i.year, i.no, p.day, p.amount, p.created_at FROM payment p \
+             JOIN invoice i ON i.id = p.invoice_id \
+             WHERE p.day BETWEEN ?1 AND ?2 ORDER BY p.day, p.rowid",
+        )?;
+        let rows = stmt.query_map([from.to_string(), to.to_string()], |r| {
+            let late = LatePayment {
+                number: InvoiceNumber {
+                    year: r.get(0)?,
+                    no: r.get(1)?,
+                },
+                day: date_at(r, 2)?,
+                amount: Cents(r.get(3)?),
+            };
+            Ok((late, r.get::<_, String>(4)?))
+        })?;
+        let mut late = Vec::new();
+        for row in rows {
+            let (payment, created) = row?;
+            if created.parse::<Timestamp>().is_ok_and(|at| at > since) {
+                late.push(payment);
+            }
+        }
+        Ok(late)
+    }
+
+    /// Where the invoice numbers of these years have a gap, and why.
+    pub fn series_changes(&self, from: i16, to: i16) -> Result<Vec<SeriesChange>, StoreError> {
+        Ok(self
+            .conn()
+            .prepare_cached(
+                "SELECT s.year, s.first_no, s.reason, s.created_at, u.display_name \
+                 FROM invoice_series s JOIN user u ON u.id = s.author_id \
+                 WHERE s.year BETWEEN ?1 AND ?2 ORDER BY s.rowid",
+            )?
+            .query_map([from, to], |r| {
+                Ok(SeriesChange {
+                    next: InvoiceNumber {
+                        year: r.get(0)?,
+                        no: r.get(1)?,
+                    },
+                    reason: r.get(2)?,
+                    origin: origin_at(r, 3)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?)
+    }
+
     /// What was booked from `from` to `to`, both included.
     pub fn ledger(&self, from: Date, to: Date) -> Result<Ledger, StoreError> {
         let conn = self.conn();
         let period = params![from.to_string(), to.to_string()];
         let invoices = invoices(conn, from, to)?;
 
+        // `+`: nearly all rows have no `reverses_id`, so its index is of no use.
         let payments = conn
             .prepare_cached(
                 "SELECT p.id, p.invoice_id, p.day, p.amount, p.way, p.reverses_id, \
                  (SELECT coalesce(sum(b.amount), 0) FROM payment b \
-                  WHERE b.invoice_id = p.invoice_id AND b.rowid < p.rowid), \
+                  WHERE b.invoice_id = p.invoice_id AND +b.reverses_id IS NULL \
+                  AND b.rowid < coalesce((SELECT o.rowid FROM payment o WHERE o.id = p.reverses_id), p.rowid) \
+                  AND NOT EXISTS (SELECT 1 FROM payment u WHERE u.reverses_id = b.id)), \
                  p.created_at, u.display_name \
                  FROM payment p JOIN user u ON u.id = p.author_id \
                  WHERE p.day BETWEEN ?1 AND ?2 ORDER BY p.day, p.rowid",

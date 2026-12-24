@@ -11,12 +11,13 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::Path;
 
+use jiff::Timestamp;
 use jiff::civil::Date;
 use openprax_domain::billing::{InvoiceNumber, Totals, VatKind};
 use openprax_domain::{Cents, Permission};
 use openprax_store::StoreError;
 use openprax_store::invoices::{Closing, InvoiceKind};
-use openprax_store::ledger::{Ledger, LedgerInvoice};
+use openprax_store::ledger::{LatePayment, Ledger, LedgerInvoice, LedgerPayment, SeriesChange};
 use openprax_store::retention::today;
 use quick_xml::escape::escape;
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,8 @@ use crate::{AppError, Session};
 const DTD: &str = include_str!("../assets/gdpdu-01-03-2019.dtd");
 const DTD_NAME: &str = "gdpdu-01-03-2019.dtd";
 const DATEV_KEY: &str = "datev";
+/// Which periods were exported, see [`Exported`].
+const EXPORTS_KEY: &str = "ledger_exports";
 
 type ById<'a> = HashMap<&'a str, &'a LedgerInvoice>;
 
@@ -65,6 +68,16 @@ impl LedgerExport {
         }
     }
 
+    /// Exports of payments: what is entered for their period later is missing
+    /// in them. Invoices always carry the date of the day they are issued.
+    const fn payments_kind(&self) -> Option<&'static str> {
+        match self {
+            LedgerExport::Payments { .. } => Some("payments"),
+            LedgerExport::Datev(_) => Some("datev"),
+            LedgerExport::Invoices { .. } | LedgerExport::Audit { .. } => None,
+        }
+    }
+
     /// The proposed name. DATEV recognises its files by the start of the name.
     #[must_use]
     pub fn file_name(&self, from: Date, to: Date) -> String {
@@ -86,6 +99,27 @@ pub struct ExportSummary {
     /// Marked „Erledigt“ although something is open, for example paid in cash.
     /// That money is in the cash book, not in the file.
     pub settled_without_payment: usize,
+}
+
+/// A period whose payments were exported, and when.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Exported {
+    kind: String,
+    from: Date,
+    to: Date,
+    at: Timestamp,
+}
+
+impl Exported {
+    fn covers(&self, day: Date) -> bool {
+        self.from <= day && day <= self.to
+    }
+}
+
+/// Adds an export and drops those it replaces.
+fn remember(list: &mut Vec<Exported>, new: Exported) {
+    list.retain(|e| e.kind != new.kind || e.from < new.from || e.to > new.to);
+    list.push(new);
 }
 
 // --- DATEV settings ---------------------------------------------------------
@@ -246,6 +280,23 @@ fn divide(before: Cents, amount: Cents, totals: &Totals) -> Shares {
     }
 }
 
+/// What a payment was for. One that undoes another takes back exactly what
+/// that one was for.
+fn shares(p: &LedgerPayment, totals: &Totals) -> Shares {
+    if p.reverses.is_none() {
+        return divide(p.paid_before, p.amount, totals);
+    }
+    let undone = divide(p.paid_before, Cents::ZERO - p.amount, totals);
+    Shares {
+        kinds: undone
+            .kinds
+            .iter()
+            .map(|(kind, share)| (*kind, Cents::ZERO - *share))
+            .collect(),
+        excess: Cents::ZERO - undone.excess,
+    }
+}
+
 // --- Lists for a spreadsheet ------------------------------------------------
 
 /// `1234,50`, negative with a minus, without a separator for thousands.
@@ -388,7 +439,7 @@ fn payment_list(ledger: &Ledger, by_id: &ById<'_>, names: bool) -> Result<Vec<u8
         .iter()
         .map(|p| {
             let l = by_id[p.invoice_id.as_str()];
-            let shares = divide(p.paid_before, p.amount, &l.totals);
+            let shares = shares(p, &l.totals);
             let mut row = vec![
                 german(p.day),
                 decimal(p.amount),
@@ -567,7 +618,7 @@ fn bookings(
         if s.with_claims {
             add(p.amount, s.claims, what);
         } else {
-            let shares = divide(p.paid_before, p.amount, &l.totals);
+            let shares = shares(p, &l.totals);
             for (kind, share) in shares.kinds {
                 add(share, s.revenue(kind), what);
             }
@@ -713,7 +764,8 @@ impl Table {
                 escape(*about)
             );
         }
-        if self.name != INVOICES {
+        let linked = self.columns.iter().any(|(name, ..)| *name == NUMBER);
+        if linked && self.name != INVOICES {
             let _ = write!(
                 x,
                 "        <ForeignKey>\n          <Name>{NUMBER}</Name>\n          \
@@ -1017,6 +1069,36 @@ fn closing_table(ledger: &Ledger, by_id: &ById<'_>) -> Table {
     }
 }
 
+fn series_table(changes: &[SeriesChange]) -> Table {
+    Table {
+        name: "Nummernfolge",
+        about: "Stellen, an denen die Rechnungsnummern nicht lückenlos weitergehen",
+        key: 0,
+        columns: vec![
+            (
+                "Weiter_mit",
+                Text,
+                "Nummer, mit der es weiterging. Die Nummern davor sind nicht vergeben oder \
+                 stammen aus einem anderen Programm",
+            ),
+            ("Grund", Text, "Begründung der Praxis"),
+            CREATED,
+            AUTHOR,
+        ],
+        rows: changes
+            .iter()
+            .map(|c| {
+                vec![
+                    c.next.to_string(),
+                    c.reason.clone(),
+                    moment(&c.origin.created_at),
+                    c.origin.author.clone(),
+                ]
+            })
+            .collect(),
+    }
+}
+
 fn index_xml(tables: &[Table], from: Date, to: Date, supplier: &[String; 3]) -> String {
     let [name, location, comment] = supplier.each_ref().map(|s| escape(s.as_str()));
     let mut x = format!(
@@ -1056,6 +1138,92 @@ impl Session {
         Ok(serde_json::from_str(&stored).unwrap_or(DatevSettings::skr03()))
     }
 
+    /// The content of the file. `digits` is the length of the DATEV accounts.
+    fn render_export(
+        &self,
+        ledger: &Ledger,
+        from: Date,
+        to: Date,
+        what: &LedgerExport,
+        digits: usize,
+    ) -> Result<Vec<u8>, AppError> {
+        let by_id: ById<'_> = ledger
+            .invoices
+            .iter()
+            .map(|l| (l.invoice.id.as_str(), l))
+            .collect();
+        Ok(match what {
+            LedgerExport::Invoices { names } => invoice_list(ledger, from, to, *names)?,
+            LedgerExport::Payments { names } => payment_list(ledger, &by_id, *names)?,
+            LedgerExport::Datev(s) => {
+                let list = bookings(ledger, &by_id, from, to, s);
+                if list.is_empty() {
+                    return Err(invalid(
+                        "In diesem Zeitraum gibt es keine Zahlungen. Rechnungen stehen nur im \
+                         Stapel, wenn Sie Forderungen mitgeben.",
+                    ));
+                }
+                let now = jiff::Zoned::now().strftime("%Y%m%d%H%M%S000").to_string();
+                datev_file(&list, from, to, s, digits, &now)
+            }
+            LedgerExport::Audit { names, services } => {
+                let tables = [
+                    invoice_table(ledger, from, to, *names),
+                    tax_table(ledger),
+                    line_table(ledger, *services),
+                    payment_table(ledger, &by_id),
+                    reminder_table(ledger, &by_id),
+                    closing_table(ledger, &by_id),
+                    series_table(&self.store.series_changes(from.year(), to.year())?),
+                ];
+                let p = self.store.practice()?;
+                let supplier = [
+                    p.name,
+                    p.address,
+                    format!(
+                        "Steuernummer {}. Rechnungen und Zahlungen vom {} bis {}, erstellt am {} \
+                         mit openPrax {}",
+                        p.tax_number,
+                        german(from),
+                        german(to),
+                        german(today()),
+                        env!("CARGO_PKG_VERSION")
+                    ),
+                ];
+                audit_zip(&tables, &index_xml(&tables, from, to, &supplier))
+                    .map_err(|e| invalid(e.to_string()))?
+            }
+        })
+    }
+
+    /// Notes that the payments of a period were exported at `at`. Days that
+    /// were still to come are not part of it: nobody expects them in the file.
+    fn remember_export(
+        &mut self,
+        what: &LedgerExport,
+        from: Date,
+        to: Date,
+        at: Timestamp,
+    ) -> Result<(), AppError> {
+        let to = to.min(today());
+        let Some(kind) = what.payments_kind().filter(|_| from <= to) else {
+            return Ok(());
+        };
+        let mut list = self.exported()?;
+        remember(
+            &mut list,
+            Exported {
+                kind: kind.to_owned(),
+                from,
+                to,
+                at,
+            },
+        );
+        let json = serde_json::to_string(&list).expect("plain data");
+        let me = self.me();
+        Ok(self.store.set_details(me, &[(EXPORTS_KEY, &json)])?)
+    }
+
     /// Writes what was booked from `from` to `to` into a new file. The file is
     /// not encrypted; the export is logged.
     pub fn export_ledger(
@@ -1081,56 +1249,15 @@ impl Session {
             }
             _ => 0,
         };
+        // Before reading: what is entered from now on counts as later.
+        let at = Timestamp::now();
         let ledger = self.store.ledger(from, to)?;
         if ledger == Ledger::default() {
+            // Whoever asks for the file knows this now, so it counts as saved.
+            self.remember_export(what, from, to, at)?;
             return Err(invalid("In diesem Zeitraum ist nichts gebucht."));
         }
-        let by_id: ById<'_> = ledger
-            .invoices
-            .iter()
-            .map(|l| (l.invoice.id.as_str(), l))
-            .collect();
-        let data = match what {
-            LedgerExport::Invoices { names } => invoice_list(&ledger, from, to, *names)?,
-            LedgerExport::Payments { names } => payment_list(&ledger, &by_id, *names)?,
-            LedgerExport::Datev(s) => {
-                let list = bookings(&ledger, &by_id, from, to, s);
-                if list.is_empty() {
-                    return Err(invalid(
-                        "In diesem Zeitraum gibt es keine Zahlungen. Rechnungen stehen nur im \
-                         Stapel, wenn Sie Forderungen mitgeben.",
-                    ));
-                }
-                let now = jiff::Zoned::now().strftime("%Y%m%d%H%M%S000").to_string();
-                datev_file(&list, from, to, s, digits, &now)
-            }
-            LedgerExport::Audit { names, services } => {
-                let tables = [
-                    invoice_table(&ledger, from, to, *names),
-                    tax_table(&ledger),
-                    line_table(&ledger, *services),
-                    payment_table(&ledger, &by_id),
-                    reminder_table(&ledger, &by_id),
-                    closing_table(&ledger, &by_id),
-                ];
-                let p = self.store.practice()?;
-                let supplier = [
-                    p.name,
-                    p.address,
-                    format!(
-                        "Steuernummer {}. Rechnungen und Zahlungen vom {} bis {}, erstellt am {} \
-                         mit openPrax {}",
-                        p.tax_number,
-                        german(from),
-                        german(to),
-                        german(today()),
-                        env!("CARGO_PKG_VERSION")
-                    ),
-                ];
-                audit_zip(&tables, &index_xml(&tables, from, to, &supplier))
-                    .map_err(|e| invalid(e.to_string()))?
-            }
-        };
+        let data = self.render_export(&ledger, from, to, what, digits)?;
         let summary = ExportSummary {
             invoices: ledger
                 .invoices
@@ -1147,7 +1274,6 @@ impl Session {
                 })
                 .count(),
         };
-        drop(by_id);
         if dest.exists() {
             return Err(invalid(format!("{} existiert bereits", dest.display())));
         }
@@ -1166,7 +1292,33 @@ impl Session {
             let json = serde_json::to_string(s).expect("numbers only");
             self.store.set_details(me, &[(DATEV_KEY, &json)])?;
         }
+        self.remember_export(what, from, to, at)?;
         Ok(summary)
+    }
+
+    fn exported(&self) -> Result<Vec<Exported>, AppError> {
+        let stored = self.store.details(&[EXPORTS_KEY])?.remove(0);
+        Ok(serde_json::from_str(&stored).unwrap_or_default())
+    }
+
+    /// Payments and reversals entered for a period after it was exported in
+    /// this way: the tax adviser does not know them. They stay on the list
+    /// until the period is exported again.
+    pub fn late_payments(&self, what: &LedgerExport) -> Result<Vec<LatePayment>, AppError> {
+        self.require(Permission::Billing)?;
+        let Some(kind) = what.payments_kind() else {
+            return Ok(Vec::new());
+        };
+        let mut exports = self.exported()?;
+        exports.retain(|e| e.kind == kind);
+        let mut late = Vec::new();
+        for e in &exports {
+            // The latest export of a day is the one that counts.
+            let replaced = |day| exports.iter().any(|o| o.at > e.at && o.covers(day));
+            let found = self.store.payments_entered_after(e.from, e.to, e.at)?;
+            late.extend(found.into_iter().filter(|p| !replaced(p.day)));
+        }
+        Ok(late)
     }
 }
 
@@ -1175,10 +1327,12 @@ mod tests {
     use std::io::{Cursor, Read};
 
     use jiff::ToSpan;
+    use jiff::civil::date;
     use openprax_domain::Role;
     use openprax_domain::billing::{LineAmount, PaymentWay, totals};
     use openprax_domain::entry::EntryKind;
-    use openprax_store::invoices::NewPayment;
+    use openprax_store::invoices::{InvoiceFilter, NewPayment};
+    use openprax_store::ledger::Origin;
     use tempfile::TempDir;
 
     use super::*;
@@ -1618,6 +1772,8 @@ mod tests {
     #[test]
     fn req_gobd_4_the_audit_data_fit_to_their_description() {
         let mut e = example();
+        let reason = "Rechnungen nach der Sicherung fehlen";
+        e.s.set_next_invoice_number(40, reason).unwrap();
         let everything = LedgerExport::Audit {
             names: true,
             services: true,
@@ -1636,7 +1792,8 @@ mod tests {
                 .from_reader(files[file].as_bytes());
             let names: Vec<&str> = columns.iter().map(|(n, _)| n.as_str()).collect();
             assert_eq!(csv.headers().unwrap().iter().collect::<Vec<_>>(), names);
-            let invoice = names.iter().position(|n| *n == NUMBER).unwrap();
+            let invoice = names.iter().position(|n| *n == NUMBER);
+            assert_eq!(invoice.is_none(), file == "Nummernfolge.csv");
             for row in csv.records() {
                 let row = row.unwrap();
                 assert_eq!(row.len(), columns.len(), "{file}");
@@ -1651,13 +1808,140 @@ mod tests {
                 if file == "Rechnungen.csv" {
                     numbers.push(row[0].to_owned());
                 }
-                assert!(numbers.iter().any(|n| n == &row[invoice]), "{file}");
+                let linked = invoice.is_none_or(|i| numbers.iter().any(|n| n == &row[i]));
+                assert!(linked, "{file}");
             }
         }
         assert_eq!(numbers.len(), 3);
         assert_eq!(files["Zahlungen.csv"].lines().count(), 2);
         assert!(files["Positionen.csv"].contains("\"Wellness; 'Massage'\""));
         assert!(files["Vermerke.csv"].contains("\"Erledigt\""));
+        let series = &files["Nummernfolge.csv"];
+        assert!(
+            series.contains(&format!("-00040\";\"{reason}\"")),
+            "{series}"
+        );
+    }
+
+    /// Handed to the tax adviser, and corrected afterwards: the correction has
+    /// the day of the payment, so the next period's file does not hold it.
+    #[test]
+    fn corrections_after_an_export_are_named() {
+        let mut e = example();
+        let datev = LedgerExport::Datev(DatevSettings {
+            consultant: 1001,
+            client: 55,
+            ..DatevSettings::skr03()
+        });
+        let list = LedgerExport::Payments { names: false };
+        assert_eq!(e.s.late_payments(&datev).unwrap(), []);
+        e.export(&datev);
+        assert_eq!(e.s.late_payments(&datev).unwrap(), []);
+        let id = e.s.invoices(&InvoiceFilter::default()).unwrap();
+        let id = id.iter().find(|i| i.number == e.first).unwrap().id.clone();
+        let paid = e.s.invoice(&id).unwrap().payments[0].id.clone();
+        e.s.reverse_payment(&paid).unwrap();
+        e.s.add_payment(&id, &payment(500)).unwrap();
+        let late: Vec<_> =
+            e.s.late_payments(&datev)
+                .unwrap()
+                .iter()
+                .map(|p| (p.number, p.day, p.amount.0))
+                .collect();
+        assert_eq!(late, [(e.first, today(), -10_950), (e.first, today(), 500)]);
+        assert_eq!(
+            e.s.late_payments(&list).unwrap(),
+            [],
+            "this list was never saved"
+        );
+        // A month without bookings counts as saved, a day to come does not.
+        let (day, dest) = (today(), e.tmp.path().join("leer.csv"));
+        let before = day.checked_sub(3.days()).unwrap();
+        let known = DatevSettings {
+            consultant: 1001,
+            client: 55,
+            ..DatevSettings::skr03()
+        };
+        if before.year() == day.year() {
+            let datev = LedgerExport::Datev(known);
+            assert!(e.s.export_ledger(before, before, &datev, &dest).is_err());
+            let back = NewPayment {
+                day: before,
+                ..payment(100)
+            };
+            e.s.add_payment(&id, &back).unwrap();
+            assert_eq!(e.s.late_payments(&datev).unwrap().len(), 3);
+        }
+        let next = day.checked_add(1.day()).unwrap();
+        assert!(e.s.export_ledger(next, next, &list, &dest).is_err());
+        assert_eq!(
+            e.s.exported()
+                .unwrap()
+                .iter()
+                .filter(|x| x.kind == "payments")
+                .count(),
+            0
+        );
+
+        // Saved again, everything is in it.
+        e.export(&datev);
+        let left = e.s.late_payments(&datev).unwrap();
+        assert!(left.iter().all(|p| p.day == before), "{left:?}");
+        assert!(e.s.verify(None).unwrap().0.is_ok());
+    }
+
+    #[test]
+    fn a_later_export_replaces_those_it_contains() {
+        let at = Timestamp::now();
+        let new = |kind: &str, from, to| Exported {
+            kind: kind.into(),
+            from,
+            to,
+            at,
+        };
+        let (jan, feb) = (date(2026, 1, 1), date(2026, 2, 1));
+        let mut list = Vec::new();
+        for (from, to) in [(jan, date(2026, 1, 31)), (feb, date(2026, 2, 28))] {
+            remember(&mut list, new("datev", from, to));
+            remember(&mut list, new("payments", from, to));
+        }
+        assert_eq!(list.len(), 4);
+        remember(&mut list, new("datev", jan, date(2026, 12, 31)));
+        assert_eq!(list.len(), 3, "both months of DATEV are replaced");
+        remember(&mut list, new("payments", feb, date(2026, 3, 31)));
+        assert_eq!(list.len(), 3);
+    }
+
+    /// A wrong payment in one year, the right one in the next, then the wrong
+    /// one is taken back. Neither year may keep anything of the wrong one.
+    #[test]
+    fn a_reversal_takes_back_exactly_what_was_booked() {
+        let t = mixed(&[
+            (VatKind::Healing, 0, 5_000),
+            (VatKind::Standard, 19, 11_900),
+        ]);
+        let row = |before: i64, amount: i64, reverses: bool| LedgerPayment {
+            id: "p".into(),
+            invoice_id: "i".into(),
+            day: today(),
+            amount: Cents(amount),
+            way: PaymentWay::Transfer,
+            reverses: reverses.then(|| "o".into()),
+            paid_before: Cents(before),
+            origin: Origin {
+                created_at: String::new(),
+                author: String::new(),
+            },
+        };
+        for (before, amount) in [(0, 16_900), (3_333, 7_777), (16_000, 2_000), (900, -900)] {
+            let booked = shares(&row(before, amount, false), &t);
+            let undone = shares(&row(before, -amount, true), &t);
+            assert_eq!(sum(&undone), -amount);
+            assert_eq!(undone.excess.0, -booked.excess.0);
+            for ((kind, a), (same, b)) in booked.kinds.iter().zip(&undone.kinds) {
+                assert_eq!((kind, a.0), (same, -b.0));
+            }
+        }
     }
 
     /// An invoice of an earlier period comes along when it is paid now.

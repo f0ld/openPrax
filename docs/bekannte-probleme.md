@@ -72,8 +72,20 @@
 - **Kontoauszüge** liest openPrax nur im Format CAMT, nicht MT940 oder CSV. Das
   Einlesen ist mit nachgebauten Auszügen nach der Beschreibung der Deutschen
   Kreditwirtschaft geprüft, noch nicht mit Dateien echter Banken.
+- **Zwei gleiche Zahlungen am selben Tag** (gleicher Name, Betrag und Text)
+  erkennt openPrax nur, wenn beide in derselben Datei stehen. Stehen sie in
+  verschiedenen Dateien, gilt die zweite als Wiederholung und wird ausgelassen.
+  Die Zusammenfassung nennt solche Fälle; bitte die zweite von Hand erfassen.
 - **Rückgaben der Bank**, etwa eine geplatzte Lastschrift, zählt openPrax beim
   Einlesen nur. Die Zahlung muss auf der Rechnung zurückgenommen werden.
+- **Nach dem Wiederherstellen einer älteren Sicherung** fehlen Rechnungen, die
+  danach verschickt wurden. openPrax weist darauf hin; die nächste Nummer muss
+  die Praxisleitung unter „Rechnungen“, „Angaben“ selbst höher setzen.
+- **Korrekturen nach dem Export:** Wird eine Zahlung zurückgenommen, deren
+  Zeitraum schon an die Steuerberatung ging, zeigt openPrax das unter „Für die
+  Steuer“ an. Eine eigene Korrekturdatei für DATEV gibt es noch nicht.
+- **Kleinunternehmer:** openPrax überwacht die Umsatzgrenzen nicht. Beginn und
+  Ende der Regelung trägt die Praxis ein.
 - **Das GebüH** liegt nicht bei. Die mitgelieferte Liste der Beihilfe weicht
   stellenweise davon ab.
 - **Rechnungen gehen nur auf Papier oder als PDF-Datei** hinaus, nicht per

@@ -10,10 +10,12 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
+use jiff::Timestamp;
 use jiff::civil::Date;
 use openprax_crypto::MasterKey;
 use openprax_domain::billing::{
-    InvoiceNumber, InvoiceState, LineAmount, PaymentWay, Totals, VatKind, open_amount, totals,
+    InvoiceNumber, InvoiceState, LineAmount, MAX_AMOUNT, PaymentWay, Totals, VatKind, open_amount,
+    totals,
 };
 use openprax_domain::{Cents, PatientId, UserId};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
@@ -193,6 +195,25 @@ pub struct Payment {
     pub reverses: Option<String>,
     /// Another row has undone this one.
     pub reversed: bool,
+}
+
+/// A payment from a bank statement, for one or several invoices.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BankBooking {
+    /// The same entry has the same key in every statement.
+    pub key: String,
+    /// How much of the entry was booked when it was looked at.
+    pub booked: Cents,
+    /// Invoices (ids) with what goes to them.
+    pub parts: Vec<(String, NewPayment)>,
+}
+
+/// A payment that was entered by hand, to be compared with a bank statement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HandPayment {
+    pub invoice_id: String,
+    pub day: Date,
+    pub amount: Cents,
 }
 
 /// A payment to record.
@@ -380,34 +401,46 @@ pub(crate) fn way_at(r: &Row<'_>, column: usize) -> rusqlite::Result<PaymentWay>
 
 fn next_number(conn: &Connection, year: i16) -> Result<InvoiceNumber, StoreError> {
     let no = conn.query_row(
-        "SELECT coalesce((SELECT max(no) + 1 FROM invoice WHERE year = ?1), \
-         (SELECT first_no FROM invoice_series WHERE year = ?1), 1)",
+        "SELECT max(coalesce((SELECT max(no) + 1 FROM invoice WHERE year = ?1), 1), \
+         coalesce((SELECT max(first_no) FROM invoice_series WHERE year = ?1), 1))",
         [year],
         |r| r.get(0),
     )?;
     Ok(InvoiceNumber { year, no })
 }
 
+/// The invoice issued last: its id and date.
+fn latest(conn: &Connection) -> Result<Option<(String, Date)>, StoreError> {
+    Ok(conn
+        .prepare_cached("SELECT id, issued_on FROM invoice ORDER BY rowid DESC LIMIT 1")?
+        .query_row([], |r| Ok((r.get(0)?, date_at(r, 1)?)))
+        .optional()?)
+}
+
 /// The number for a document issued on `day`. Numbers and dates rise
-/// together, so a clock that was set back is noticed here.
+/// together, so a clock that was set back is noticed here. If it was the
+/// earlier invoice that had the wrong date, the owner can say so
+/// ([`Store::set_next_invoice_number`]).
 fn number_for(conn: &Connection, day: Date) -> Result<InvoiceNumber, StoreError> {
     if day > today() {
         return Err(invalid("Das Rechnungsdatum liegt in der Zukunft."));
     }
-    // The highest number has the latest date. Asking for the latest date would
-    // read all invoices.
-    let last: Option<String> = conn
-        .prepare_cached("SELECT issued_on FROM invoice ORDER BY year DESC, no DESC LIMIT 1")?
-        .query_row([], |r| r.get(0))
-        .optional()?;
-    if let Some(last) = last.and_then(|d| d.parse::<Date>().ok())
+    if let Some((id, last)) = latest(conn)?
         && day < last
     {
-        return Err(invalid(format!(
-            "Die letzte Rechnung ist vom {}. Eine neue kann kein früheres Datum tragen. \
-             Bitte prüfen, ob das Datum des Rechners stimmt.",
-            last.strftime("%d.%m.%Y")
-        )));
+        let confirmed: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM invoice_series WHERE after_id = ?1 AND year = ?2)",
+            params![id, day.year()],
+            |r| r.get(0),
+        )?;
+        if !confirmed {
+            return Err(invalid(format!(
+                "Die letzte Rechnung ist vom {}. Eine neue kann kein früheres Datum tragen. \
+                 Bitte prüfen, ob das Datum des Rechners stimmt. War es bei der letzten Rechnung \
+                 falsch, lässt sich die Nummerierung unter „Rechnungen“, „Angaben“ fortsetzen.",
+                last.strftime("%d.%m.%Y")
+            )));
+        }
     }
     next_number(conn, day.year())
 }
@@ -441,8 +474,15 @@ fn issue(
     if new.due_on < new.issued_on {
         return Err(invalid("Das Zahlungsziel liegt vor dem Rechnungsdatum."));
     }
-    let totals =
-        line_totals(&new.lines).ok_or_else(|| invalid("Der Rechnungsbetrag ist zu groß."))?;
+    let totals = line_totals(&new.lines)
+        .filter(|t| t.gross <= MAX_AMOUNT)
+        .ok_or_else(|| invalid("Der Rechnungsbetrag ist zu groß."))?;
+    if let Some(l) = new.lines.iter().find(|l| l.day > new.issued_on) {
+        return Err(invalid(format!(
+            "Die Leistung vom {} liegt nach dem Rechnungsdatum.",
+            l.day.strftime("%d.%m.%Y")
+        )));
+    }
     for l in &new.lines {
         check_line(tx, new.patient, l)?;
     }
@@ -568,40 +608,68 @@ impl Store {
         next_number(self.conn(), year)
     }
 
-    /// Sets the first number of a year, once, for practices that change over
-    /// from another program during the year.
-    pub fn set_first_invoice_number(
+    /// Lets the numbers of a year go on from `next`, with a reason: another
+    /// program was used before, a restored backup lacks invoices that were
+    /// sent, or the last invoice has a wrong date. Never back: a number is used
+    /// only once.
+    pub fn set_next_invoice_number(
         &mut self,
         actor: UserId,
-        first: InvoiceNumber,
+        next: InvoiceNumber,
+        reason: &str,
     ) -> Result<(), StoreError> {
-        let taken: bool = self.conn().query_row(
-            "SELECT EXISTS (SELECT 1 FROM invoice WHERE year = ?1) \
-             OR EXISTS (SELECT 1 FROM invoice_series WHERE year = ?1)",
-            [first.year],
-            |r| r.get(0),
-        )?;
-        if taken {
-            return Err(invalid(format!(
-                "Die erste Rechnungsnummer für {} steht schon fest.",
-                first.year
-            )));
+        let reason = reason.trim();
+        if reason.is_empty() {
+            return Err(invalid(
+                "Bitte den Grund angeben. Er steht später in den Daten für die Betriebsprüfung.",
+            ));
         }
         self.write(Some(actor), |tx| {
+            let free = next_number(tx, next.year)?;
+            if next.no < free.no {
+                return Err(invalid(format!(
+                    "Die nächste freie Nummer ist {free}. Eine kleinere wäre doppelt."
+                )));
+            }
+            let id = uuid::Uuid::now_v7().to_string();
+            let after = latest(tx)?.map(|(id, _)| id).unwrap_or_default();
             tx.execute(
-                "INSERT INTO invoice_series (year, first_no, created_at, author_id) \
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![first.year, first.no, now(), actor.to_string()],
+                "INSERT INTO invoice_series (id, year, first_no, after_id, reason, created_at, author_id) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![id, next.year, next.no, after, reason, now(), actor.to_string()],
             )?;
-            audit::record_row(
-                tx,
-                Some(actor),
-                "invoice_series",
-                &first.year.to_string(),
-                Op::Insert,
-            )?;
+            audit::record_row(tx, Some(actor), "invoice_series", &id, Op::Insert)?;
             Ok(())
         })
+    }
+
+    /// The day the invoice issued last is dated.
+    pub fn last_invoice_day(&self) -> Result<Option<Date>, StoreError> {
+        Ok(latest(self.conn())?.map(|(_, day)| day))
+    }
+
+    /// When this practice was restored from a backup, if no invoice was issued
+    /// and no number set since then: invoices sent after that backup are
+    /// missing here, and their numbers must not be given out again.
+    pub fn numbers_doubtful_since_restore(&self) -> Result<Option<Timestamp>, StoreError> {
+        let conn = self.conn();
+        let restored: Option<(i64, String)> = conn
+            .prepare_cached(
+                "SELECT seq, at FROM audit_event WHERE tbl = ?1 AND op = 'system' \
+                 ORDER BY seq DESC LIMIT 1",
+            )?
+            .query_row([audit::RESTORED], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        let Some((seq, at)) = restored else {
+            return Ok(None);
+        };
+        let settled: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM audit_event WHERE seq > ?1 \
+             AND tbl IN ('invoice', 'invoice_series'))",
+            [seq],
+            |r| r.get(0),
+        )?;
+        Ok(at.parse().ok().filter(|_| !settled))
     }
 
     // --- Drafts ------------------------------------------------------------
@@ -816,10 +884,11 @@ impl Store {
         Ok(self
             .conn()
             // `+` keeps SQLite from the index `invoice_sum`, which would mean
-            // to read and sort all invoices.
+            // to read and sort all invoices. The highest number is not always
+            // the latest: the clock may have been wrong once.
             .prepare_cached(
                 "SELECT id, year, no FROM invoice WHERE +kind = 'invoice' \
-                 ORDER BY year DESC, no DESC LIMIT 1",
+                 ORDER BY rowid DESC LIMIT 1",
             )?
             .query_row([], |r| {
                 Ok((
@@ -899,23 +968,44 @@ impl Store {
     pub fn add_payments(
         &mut self,
         actor: UserId,
-        list: &[(String, NewPayment)],
+        entries: &[BankBooking],
     ) -> Result<(), StoreError> {
         self.write(Some(actor), |tx| {
-            for (_, p) in list {
-                if bank_entry_booked(tx, &p.bank_key)? {
+            for e in entries {
+                if booked_of_bank_entry(tx, &e.key)? != e.booked
+                    && let Some((_, p)) = e.parts.first()
+                {
                     return Err(invalid(format!(
                         "Die Zahlung über {} vom {} ist schon gebucht.",
                         p.amount,
                         p.day.strftime("%d.%m.%Y")
                     )));
                 }
-            }
-            for (invoice_id, p) in list {
-                add_payment(tx, actor, invoice_id, p)?;
+                for (invoice_id, p) in &e.parts {
+                    add_payment(tx, actor, invoice_id, p)?;
+                }
             }
             Ok(())
         })
+    }
+
+    /// Payments entered by hand from `from` to `to` that still count.
+    pub fn hand_payments(&self, from: Date, to: Date) -> Result<Vec<HandPayment>, StoreError> {
+        // `+`: nearly all rows have no `reverses_id`, so its index is of no use.
+        let mut stmt = self.conn().prepare_cached(
+            "SELECT invoice_id, day, amount FROM payment p \
+             WHERE day BETWEEN ?1 AND ?2 AND bank_key = '' AND +reverses_id IS NULL AND amount > 0 \
+             AND NOT EXISTS (SELECT 1 FROM payment r WHERE r.reverses_id = p.id) ORDER BY rowid",
+        )?;
+        Ok(stmt
+            .query_map([from.to_string(), to.to_string()], |r| {
+                Ok(HandPayment {
+                    invoice_id: r.get(0)?,
+                    day: date_at(r, 1)?,
+                    amount: Cents(r.get(2)?),
+                })
+            })?
+            .collect::<Result<_, _>>()?)
     }
 
     /// Undoes a payment recorded by mistake with a second row (REQ-GOBD-1).
@@ -946,6 +1036,10 @@ impl Store {
                 reference: old.reference,
                 bank_key,
             };
+            // A payment that went back needs one that arrived there, too.
+            if to.paid + again.amount < Cents::ZERO {
+                return Err(invalid(TOO_MUCH_BACK));
+            }
             insert_payment(tx, actor, &to, &again, None).map(drop)
         })
     }
@@ -955,9 +1049,9 @@ impl Store {
         payments(self.conn(), invoice_id)
     }
 
-    /// Whether an entry of a bank statement has been booked and not undone.
-    pub fn bank_entry_booked(&self, bank_key: &str) -> Result<bool, StoreError> {
-        bank_entry_booked(self.conn(), bank_key)
+    /// How much of an entry of a bank statement is booked and not undone.
+    pub fn booked_of_bank_entry(&self, bank_key: &str) -> Result<Cents, StoreError> {
+        booked_of_bank_entry(self.conn(), bank_key)
     }
 
     /// Stops waiting for the rest of an invoice (`Some`), or takes that back.
@@ -994,7 +1088,7 @@ impl Store {
                 params![id, invoice_id, kind, reason, now(), actor.to_string()],
             )?;
             audit::record_row(tx, Some(actor), "invoice_closing", &id, Op::Insert)?;
-            Ok(())
+            refresh(tx, Some(actor), i.patient_id)
         })
     }
 
@@ -1082,14 +1176,19 @@ impl Store {
     }
 }
 
-fn bank_entry_booked(conn: &Connection, bank_key: &str) -> Result<bool, StoreError> {
-    Ok(conn
-        .prepare_cached(
-            "SELECT EXISTS (SELECT 1 FROM payment p WHERE p.bank_key = ?1 AND p.bank_key <> '' \
-             AND NOT EXISTS (SELECT 1 FROM payment r WHERE r.reverses_id = p.id))",
+fn booked_of_bank_entry(conn: &Connection, bank_key: &str) -> Result<Cents, StoreError> {
+    // `+` as in `hand_payments`.
+    Ok(Cents(
+        conn.prepare_cached(
+            "SELECT coalesce(sum(amount), 0) FROM payment p \
+             WHERE p.bank_key = ?1 AND p.bank_key <> '' AND +p.reverses_id IS NULL \
+             AND NOT EXISTS (SELECT 1 FROM payment r WHERE r.reverses_id = p.id)",
         )?
-        .query_row([bank_key], |r| r.get(0))?)
+        .query_row([bank_key], |r| r.get(0))?,
+    ))
 }
+
+const TOO_MUCH_BACK: &str = "Es kann nicht mehr zurückgezahlt werden, als eingegangen ist.";
 
 fn add_payment(
     tx: &Transaction<'_>,
@@ -1100,14 +1199,15 @@ fn add_payment(
     if p.amount == Cents::ZERO {
         return Err(invalid("Bitte einen Betrag angeben."));
     }
+    if p.amount > MAX_AMOUNT || p.amount < Cents::ZERO - MAX_AMOUNT {
+        return Err(invalid("Der Betrag ist zu groß."));
+    }
     if p.day > today() {
         return Err(invalid("Das Zahlungsdatum liegt in der Zukunft."));
     }
     let i = real_invoice(tx, invoice_id)?;
     if p.amount < Cents::ZERO && i.paid + p.amount < Cents::ZERO {
-        return Err(invalid(
-            "Es kann nicht mehr zurückgezahlt werden, als eingegangen ist.",
-        ));
+        return Err(invalid(TOO_MUCH_BACK));
     }
     insert_payment(tx, actor, &i, p, None)
 }
@@ -1164,6 +1264,12 @@ fn reverse(
         return Err(invalid("Diese Zahlung ist schon zurückgenommen."));
     }
     let i = real_invoice(tx, &invoice_id)?;
+    if old.amount > Cents::ZERO && i.paid - old.amount < Cents::ZERO {
+        return Err(invalid(
+            "Von dieser Zahlung ist schon etwas zurückgezahlt. Bitte zuerst die Rückzahlung \
+             zurücknehmen.",
+        ));
+    }
     let undo = NewPayment {
         day: old.day,
         amount: Cents::ZERO - old.amount,

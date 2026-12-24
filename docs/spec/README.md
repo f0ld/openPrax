@@ -29,4 +29,5 @@ number twice:
 
 The schema version is the position in `MIGRATIONS`. If a later phase is ready
 first, the numbers are swapped before the merge; no number is left out, and no
-release contains a migration that is renumbered afterwards.
+release contains a migration that is renumbered afterwards. Everything else
+takes the next number behind these ranges, for example A-60 and later.

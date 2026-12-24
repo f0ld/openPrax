@@ -534,11 +534,25 @@ pub fn restore(
     if head != manifest.chain_head {
         problems.push("Kettenkopf stimmt nicht mit dem Manifest überein".into());
     }
-    let store = Store::open(target, &key)?;
+    let mut store = Store::open(target, &key)?;
     problems.extend(store.integrity_check()?);
     let report = store.verify_chain(None)?;
     problems.extend(report.problems.iter().map(ToString::to_string));
     problems.extend(store.verify_blobs()?);
+    // The numbers of invoices sent after this backup are free again here, so
+    // the app has to know (`Store::numbers_doubtful_since_restore`).
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let head = manifest.chain_head.unwrap_or_default();
+    let logged = store.write(None, |tx| {
+        audit::record_system(tx, None, audit::RESTORED, &name, head.as_bytes())?;
+        Ok(())
+    });
+    if let Err(e) = logged {
+        problems.push(format!("Protokoll der Wiederherstellung: {e}"));
+    }
     Ok((store, problems))
 }
 

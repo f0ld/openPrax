@@ -15,7 +15,7 @@ use openprax_docs::invoice::{
     InvoiceDoc, InvoiceRow, LetterHead, ReminderDoc, SumRow, invoice_pdf, reminder_pdf,
 };
 use openprax_domain::bank::{Iban, is_bic, payment_code};
-use openprax_domain::billing::{FeeItem, InvoiceNumber, Totals};
+use openprax_domain::billing::{FeeItem, InvoiceNumber, Totals, VatKind};
 use openprax_domain::diagnosis::Certainty;
 use openprax_domain::interest::default_interest;
 use openprax_domain::patient::{InsuranceKind, MasterData};
@@ -62,6 +62,10 @@ pub struct BillingSettings {
     pub bank: String,
     /// § 19 UStG
     pub small_business: bool,
+    /// The first and the last day it applies to; `None` is open. The day of
+    /// the service counts, not the day of the invoice.
+    pub small_business_from: Option<Date>,
+    pub small_business_until: Option<Date>,
     pub payment_days: u16,
     /// Sentence above and below the services.
     pub intro: String,
@@ -80,6 +84,8 @@ impl Default for BillingSettings {
             bic: String::new(),
             bank: String::new(),
             small_business: false,
+            small_business_from: None,
+            small_business_until: None,
             payment_days: 14,
             intro: "Für die Behandlung berechnen wir Ihnen:".into(),
             closing: String::new(),
@@ -89,7 +95,7 @@ impl Default for BillingSettings {
     }
 }
 
-const KEYS: [&str; 10] = [
+const KEYS: [&str; 12] = [
     "profession",
     "iban",
     "bic",
@@ -100,7 +106,12 @@ const KEYS: [&str; 10] = [
     "invoice_closing",
     "reminder_days",
     "reminder_fee",
+    "small_business_from",
+    "small_business_until",
 ];
+
+/// So many days without an invoice are worth a question about the clock.
+const LONG_AGO: i32 = 60;
 
 /// Stored for a text that was deliberately left empty; nothing stored means
 /// the default.
@@ -126,19 +137,39 @@ impl BillingSettings {
             bic,
             bank,
             small_business,
+            small_business_from: None,
+            small_business_until: None,
             payment_days,
             intro,
             closing,
             reminder_days: next().parse().unwrap_or(d.reminder_days),
             reminder_fee: next().parse().map_or(d.reminder_fee, Cents),
         }
+        .with_dates(next().parse().ok(), next().parse().ok())
     }
 
-    fn values(&self) -> [String; 10] {
+    fn with_dates(self, from: Option<Date>, until: Option<Date>) -> Self {
+        Self {
+            small_business_from: from,
+            small_business_until: until,
+            ..self
+        }
+    }
+
+    /// Whether § 19 UStG applies to a service given on `day`.
+    #[must_use]
+    pub fn is_small_business(&self, day: Date) -> bool {
+        self.small_business
+            && self.small_business_from.is_none_or(|from| day >= from)
+            && self.small_business_until.is_none_or(|until| day <= until)
+    }
+
+    fn values(&self) -> [String; 12] {
         let text = |s: &str| {
             let s = s.trim();
             if s.is_empty() { EMPTY } else { s }.to_owned()
         };
+        let date = |d: Option<Date>| d.map_or(String::new(), |d| d.to_string());
         [
             self.profession.clone(),
             self.iban.clone(),
@@ -150,6 +181,8 @@ impl BillingSettings {
             text(&self.closing),
             self.reminder_days.to_string(),
             self.reminder_fee.0.to_string(),
+            date(self.small_business_from),
+            date(self.small_business_until),
         ]
     }
 
@@ -176,6 +209,14 @@ impl BillingSettings {
             return Err(invalid(
                 "Als Mahnkosten sind nur Papier, Druck und Porto erlaubt, also höchstens wenige Euro.",
             ));
+        }
+        if !s.small_business {
+            s = s.with_dates(None, None);
+        }
+        if let (Some(from), Some(until)) = (s.small_business_from, s.small_business_until)
+            && from > until
+        {
+            return Err(invalid("Kleinunternehmer: Das Ende liegt vor dem Beginn."));
         }
         Ok(s)
     }
@@ -293,15 +334,31 @@ pub(crate) fn is_minor(birth: Date, day: Date) -> bool {
         .is_ok_and(|grown_up| grown_up > day)
 }
 
-fn vat_label(l: &InvoiceLine) -> String {
+/// How exempt lines are marked. If there are two reasons on one invoice, the
+/// mark has to tell which one it is (§ 14 Abs. 4 Nr. 8 UStG).
+fn exempt_mark(kind: VatKind, two_reasons: bool) -> &'static str {
+    match kind {
+        VatKind::Healing if two_reasons => "frei ¹",
+        VatKind::SmallBusiness if two_reasons => "frei ²",
+        _ => "frei",
+    }
+}
+
+fn two_reasons(kinds: &[VatKind]) -> bool {
+    let has = |kind| kinds.contains(&kind);
+    has(VatKind::Healing) && has(VatKind::SmallBusiness)
+}
+
+fn vat_label(l: &InvoiceLine, two_reasons: bool) -> String {
     if l.vat.exemption_note().is_some() {
-        "frei".into()
+        exempt_mark(l.vat, two_reasons).into()
     } else {
         format!("{} %", l.percent)
     }
 }
 
 fn invoice_rows(lines: &[InvoiceLine]) -> Vec<InvoiceRow> {
+    let two = two_reasons(&lines.iter().map(|l| l.vat).collect::<Vec<_>>());
     lines
         .iter()
         .map(|l| InvoiceRow {
@@ -311,7 +368,7 @@ fn invoice_rows(lines: &[InvoiceLine]) -> Vec<InvoiceRow> {
             by_analogy: l.by_analogy,
             quantity: l.quantity,
             fee: l.fee.to_string(),
-            vat: vat_label(l),
+            vat: vat_label(l, two),
             amount: l.amount().unwrap_or(Cents::ZERO).to_string(),
         })
         .collect()
@@ -353,13 +410,14 @@ fn sums(totals: &Totals) -> Vec<SumRow> {
 
 fn exemption_notes(totals: &Totals) -> Vec<String> {
     let mixed = totals.groups.len() > 1;
+    let two = two_reasons(&totals.groups.iter().map(|g| g.kind).collect::<Vec<_>>());
     totals
         .groups
         .iter()
-        .filter_map(|g| g.kind.exemption_note())
-        .map(|note| {
+        .filter_map(|g| Some((g.kind, g.kind.exemption_note()?)))
+        .map(|(kind, note)| {
             if mixed {
-                format!("Mit „frei“ bezeichnet: {note}")
+                format!("Mit „{}“ bezeichnet: {note}", exempt_mark(kind, two))
             } else {
                 note.to_owned()
             }
@@ -416,16 +474,45 @@ impl Session {
         Ok(self.store.next_invoice_number(today().year())?)
     }
 
-    /// For a practice that changes over during the year. Inhaber only, once
-    /// per year, before the first invoice.
-    pub fn set_first_invoice_number(&mut self, no: u32) -> Result<(), AppError> {
+    /// Lets the numbers of this year go on from `no`, never back; see
+    /// [`openprax_store::Store::set_next_invoice_number`]. Inhaber only.
+    pub fn set_next_invoice_number(&mut self, no: u32, reason: &str) -> Result<(), AppError> {
         self.require(Permission::ManagePractice)?;
-        let first = InvoiceNumber {
+        let next = InvoiceNumber {
             year: today().year(),
             no,
         };
         let me = self.me();
-        Ok(self.store.set_first_invoice_number(me, first)?)
+        Ok(self.store.set_next_invoice_number(me, next, reason)?)
+    }
+
+    /// What to think of before the next invoice gets its number and date, both
+    /// of which are final.
+    pub fn number_hints(&self) -> Result<Vec<String>, AppError> {
+        self.require(Permission::Billing)?;
+        let mut hints = Vec::new();
+        if let Some(at) = self.store.numbers_doubtful_since_restore()? {
+            let day = at.to_zoned(jiff::tz::TimeZone::system()).date();
+            hints.push(format!(
+                "Diese Praxis wurde am {} aus einer Sicherung wiederhergestellt. Rechnungen, die \
+                 nach dieser Sicherung verschickt wurden, fehlen hier, und ihre Nummern würden \
+                 noch einmal vergeben. Gab es solche Rechnungen, setzt die Inhaberin oder der \
+                 Inhaber die nächste Nummer unter „Rechnungen“, „Angaben“ höher.",
+                german(day)
+            ));
+        }
+        let now = today();
+        if let Some(last) = self.store.last_invoice_day()?
+            && last.checked_add(LONG_AGO.days()).is_ok_and(|d| d < now)
+        {
+            hints.push(format!(
+                "Die letzte Rechnung ist vom {}, heute ist laut Rechner der {}. Bitte prüfen, ob \
+                 das stimmt: Das Rechnungsdatum lässt sich später nicht ändern.",
+                german(last),
+                german(now)
+            ));
+        }
+        Ok(hints)
     }
 
     pub(crate) fn letterhead(&self, s: &BillingSettings) -> Result<LetterHead, AppError> {
@@ -601,8 +688,17 @@ impl Session {
         Ok(self.store.unbilled()?)
     }
 
-    /// A draft saved earlier, or a new one with everything not billed yet.
-    pub fn invoice_proposal(&self, patient: PatientId) -> Result<InvoiceProposal, AppError> {
+    /// A draft saved earlier, or a new one with everything not billed yet. It
+    /// shows what was done for the patient, so it is logged.
+    pub fn invoice_proposal(&mut self, patient: PatientId) -> Result<InvoiceProposal, AppError> {
+        let proposal = self.proposal(patient)?;
+        let me = self.me();
+        self.store
+            .log_access(me, Some(&patient.to_string()), "invoice_write")?;
+        Ok(proposal)
+    }
+
+    fn proposal(&self, patient: PatientId) -> Result<InvoiceProposal, AppError> {
         self.require(Permission::Billing)?;
         self.check_not_blocked(patient)?;
         let data = self.store.patient(patient)?.ok_or(AppError::NotFound)?.data;
@@ -667,7 +763,7 @@ impl Session {
             }
         };
 
-        let mut hints = Vec::new();
+        let mut hints = self.number_hints()?;
         if is_minor(data.birth_date, today()) {
             hints.push(
                 "Die behandelte Person ist minderjährig. Bitte als Empfänger die Eltern oder \
@@ -757,7 +853,7 @@ impl Session {
         &self,
         patient: PatientId,
         draft: &InvoiceDraft,
-        small_business: bool,
+        settings: &BillingSettings,
     ) -> Result<Vec<InvoiceLine>, AppError> {
         let mut lines = draft
             .services
@@ -770,7 +866,10 @@ impl Session {
                     .ok_or_else(|| {
                         invalid("Eine Leistung wurde inzwischen gelöscht. Bitte den Entwurf neu öffnen.")
                     })?;
-                let vat = p.data.vat.for_practice(small_business);
+                let vat = p
+                    .data
+                    .vat
+                    .for_practice(settings.is_small_business(p.data.day));
                 Ok(InvoiceLine {
                     percent: vat.percent(p.data.day),
                     performed_id: p.id,
@@ -803,7 +902,7 @@ impl Session {
         }
         let data = self.store.patient(patient)?.ok_or(AppError::NotFound)?.data;
         let settings = self.billing_settings()?;
-        let lines = self.draft_lines(patient, draft, settings.small_business)?;
+        let lines = self.draft_lines(patient, draft, &settings)?;
         if lines.is_empty() {
             return Err(invalid("Bitte mindestens eine Leistung auswählen."));
         }
@@ -901,7 +1000,7 @@ impl Session {
         count: usize,
         pdfs: usize,
     ) -> Result<(), AppError> {
-        use openprax_domain::billing::{PaymentWay, VatKind};
+        use openprax_domain::billing::PaymentWay;
         use openprax_store::invoices::PastInvoice;
 
         const DAYS: usize = 3_650;
@@ -1002,7 +1101,7 @@ impl Session {
                 vat: openprax_domain::billing::VatKind::Healing,
             }],
         )?;
-        let mut draft = self.invoice_proposal(patient)?.draft;
+        let mut draft = self.proposal(patient)?.draft;
         let services = self.performed_services(patient)?;
         draft.services.retain(|id| {
             services
@@ -1432,7 +1531,7 @@ fn render(doc: &InvoiceDoc) -> Result<Rendered, StoreError> {
 pub(crate) mod tests {
     use openprax_crypto::KdfParams;
     use openprax_domain::Role;
-    use openprax_domain::billing::{InvoiceState, PaymentWay, VatKind};
+    use openprax_domain::billing::{InvoiceState, PaymentWay};
     use openprax_domain::diagnosis::{Diagnosis, Laterality};
     use openprax_domain::entry::EntryKind;
     use openprax_store::{DataDir, PracticeInfo};
@@ -1556,15 +1655,15 @@ pub(crate) mod tests {
     #[test]
     fn another_bank_account_is_pointed_out_once() {
         let (_tmp, _dir, mut s, patient) = setup();
-        let warning = |s: &Session| s.invoice_proposal(patient).unwrap().iban_warning;
-        assert_eq!(warning(&s), "", "nothing to compare with");
+        let warning = |s: &mut Session| s.invoice_proposal(patient).unwrap().iban_warning;
+        assert_eq!(warning(&mut s), "", "nothing to compare with");
         let old = old_invoice(&mut s, patient, 60, 5200);
-        assert_eq!(warning(&s), "", "still the same");
+        assert_eq!(warning(&mut s), "", "still the same");
 
         let mut settings = s.billing_settings().unwrap();
         settings.iban = "GB82 WEST 1234 5698 7654 32".into();
         s.set_billing_settings(&settings).unwrap();
-        let text = warning(&s);
+        let text = warning(&mut s);
         assert!(text.contains("jetzt GB82 WEST"), "{text}");
         assert!(text.contains("vorher DE89 3704"), "{text}");
         assert!(text.contains("von Erika"), "{text}");
@@ -1574,10 +1673,10 @@ pub(crate) mod tests {
         s.record_services(patient, &[service("Beratung", 2_600, VatKind::Healing)])
             .unwrap();
         let new = issue(&mut s, patient);
-        assert_eq!(warning(&s), "");
+        assert_eq!(warning(&mut s), "");
         // A cancellation repeats the old account and changes nothing.
         s.cancel_invoice(&old, false).unwrap();
-        assert_eq!(warning(&s), "");
+        assert_eq!(warning(&mut s), "");
         assert!(doc(&s, &new.id).practice.iban.starts_with("GB82"));
     }
 
@@ -1774,8 +1873,107 @@ pub(crate) mod tests {
         let d = doc(&s, &i.id);
         assert_eq!((i.tax, i.gross), (Cents::ZERO, Cents(14500)));
         assert!(d.sums.is_empty());
+        // Each line says for which of the two reasons it is exempt.
+        let marks: Vec<_> = d.lines.iter().map(|l| l.vat.as_str()).collect();
+        assert_eq!(marks, ["frei ¹", "frei ²"]);
         assert_eq!(d.notes.len(), 2);
-        assert!(d.notes[1].contains("§ 19 UStG"));
+        assert!(d.notes[0].contains("„frei ¹“") && d.notes[0].contains("§ 4 Nr. 14"));
+        assert!(d.notes[1].contains("„frei ²“") && d.notes[1].contains("§ 19 UStG"));
+    }
+
+    /// § 19 UStG applies to what was done while it applied. A tax printed by
+    /// mistake would have to be paid (§ 14c UStG).
+    #[test]
+    fn the_day_of_the_service_decides_about_the_small_business() {
+        let (_tmp, _dir, mut s, patient) = setup();
+        let settings = s.billing_settings().unwrap();
+        let last = today().checked_sub(10.days()).unwrap();
+        let status = |from, until| BillingSettings {
+            small_business: true,
+            small_business_from: from,
+            small_business_until: until,
+            ..settings.clone()
+        };
+        assert!(
+            s.set_billing_settings(&status(Some(today()), Some(last)))
+                .is_err()
+        );
+        s.set_billing_settings(&status(None, Some(last))).unwrap();
+        assert_eq!(
+            s.billing_settings().unwrap().small_business_until,
+            Some(last)
+        );
+        let on = |day| PerformedData {
+            day,
+            ..service("Vortrag", 11_900, VatKind::Standard)
+        };
+        s.record_services(patient, &[on(last), on(today())])
+            .unwrap();
+        let i = issue(&mut s, patient);
+        assert_eq!((i.tax, i.gross), (Cents(1_900), Cents(23_800)));
+        let marks: Vec<_> = doc(&s, &i.id).lines.into_iter().map(|l| l.vat).collect();
+        assert_eq!(marks, ["frei", "19 %"]);
+
+        // The other way round: from today on.
+        s.set_billing_settings(&status(Some(today()), None))
+            .unwrap();
+        s.record_services(patient, &[on(last), on(today())])
+            .unwrap();
+        assert_eq!(issue(&mut s, patient).tax, Cents(1_900));
+
+        // Switched off, the dates are gone as well.
+        let off = BillingSettings {
+            small_business: false,
+            ..status(Some(last), None)
+        };
+        s.set_billing_settings(&off).unwrap();
+        assert_eq!(s.billing_settings().unwrap(), settings);
+    }
+
+    /// The date and the number are final, so both are questioned in time.
+    #[test]
+    fn an_implausible_date_is_questioned() {
+        let (_tmp, _dir, mut s, patient) = setup();
+        assert_eq!(s.number_hints().unwrap(), [""; 0]);
+        old_invoice(&mut s, patient, 90, 5_000);
+        let hints = s.number_hints().unwrap();
+        assert!(
+            hints.len() == 1 && hints[0].contains("laut Rechner"),
+            "{hints:?}"
+        );
+        assert!(
+            s.invoice_proposal(patient)
+                .unwrap()
+                .hints
+                .contains(&hints[0])
+        );
+        old_invoice(&mut s, patient, 20, 5_000);
+        assert_eq!(s.number_hints().unwrap(), [""; 0]);
+    }
+
+    /// Invoices sent after the backup are unknown to the restored practice.
+    #[test]
+    fn a_restored_practice_asks_about_the_numbers() {
+        let (tmp, _dir, mut s, patient) = setup();
+        old_invoice(&mut s, patient, 5, 5_000);
+        let backup = s.backup(&tmp.path().join("usb")).unwrap().path;
+        drop(s);
+        let dir = DataDir::new(tmp.path().join("neu"));
+        let unlock = openprax_store::backup::Unlock::Password {
+            login: "erika",
+            password: "ein-langes-passwort",
+        };
+        drop(openprax_store::backup::restore(&backup, unlock, &dir).unwrap());
+        let mut s = Session::unlock_with_kdf(&dir, "erika", "ein-langes-passwort", KDF).unwrap();
+        let hints = s.number_hints().unwrap();
+        assert!(
+            hints.len() == 1 && hints[0].contains("wiederhergestellt"),
+            "{hints:?}"
+        );
+        s.set_next_invoice_number(30, "Nach der Sicherung verschickt: bis 29")
+            .unwrap();
+        assert_eq!(s.number_hints().unwrap(), [""; 0]);
+        assert_eq!(s.next_invoice_number().unwrap().no, 30);
     }
 
     #[test]
@@ -1933,7 +2131,7 @@ pub(crate) mod tests {
             Err(AppError::Forbidden)
         ));
         assert!(matches!(
-            tom.set_first_invoice_number(5),
+            tom.set_next_invoice_number(5, "x"),
             Err(AppError::Forbidden)
         ));
         drop(tom);
@@ -1953,6 +2151,8 @@ pub(crate) mod tests {
         let p = ada.invoice_proposal(patient).unwrap();
         assert_eq!((p.diagnoses.len(), p.draft.diagnoses.len()), (0, 0));
         assert_eq!(p.services.len(), 2);
+        // The services say something about the health, so this is logged.
+        let seen = |r: &crate::AccessRecord| r.action == "invoice_write" && r.patient_no.is_some();
         let i = ada.issue_invoice(patient, &p.draft).unwrap();
         assert!(matches!(
             ada.set_billing_settings(&BillingSettings::default()),
@@ -1962,10 +2162,10 @@ pub(crate) mod tests {
         drop(ada);
 
         let mut s = sign_in("erika");
-        let log = s.access_log(None, None, 5);
+        let log = s.access_log(None, None, 5).unwrap();
+        assert!(log.iter().any(|r| seen(r) && r.user_name == "ada"));
         assert!(
-            log.unwrap()
-                .iter()
+            log.iter()
                 .any(|r| r.action == format!("invoice_open: {}", i.number) && r.user_name == "ada")
         );
     }
@@ -2049,6 +2249,7 @@ pub(crate) mod tests {
         assert!(s.invoice(&b).unwrap().payments.is_empty());
 
         s.book_bank_entries(&sure).unwrap();
+        assert!(s.book_bank_entries(&sure).is_err(), "booked already");
         for id in [&a, &b] {
             let v = s.invoice(id).unwrap();
             assert_eq!(v.invoice.state(today()), InvoiceState::Paid);

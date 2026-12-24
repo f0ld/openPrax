@@ -4,7 +4,7 @@ use std::path::Path;
 
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
-use openprax_app::{AppError, DatevSettings, LedgerExport, today};
+use openprax_app::{AppError, DatevSettings, LatePayment, LedgerExport, today};
 use slint::{ComponentHandle, Model as _, SharedString};
 
 use crate::billing_ui::{message, model, with_session};
@@ -30,6 +30,7 @@ pub fn setup(ui: &AppWindow) {
         let ui = weak.unwrap();
         message(&ui, "", false);
         propose_file(&ui);
+        show_late(&ui);
     });
     let weak = ui.as_weak();
     b.on_export_save(move || save(&weak.unwrap()));
@@ -48,6 +49,7 @@ pub fn clear(ui: &AppWindow) {
     b.set_export_names(true);
     b.set_export_services(false);
     b.set_export_path(SharedString::new());
+    b.set_export_late(SharedString::new());
     b.set_export_years(model(Vec::new()));
     b.set_datev_consultant(SharedString::new());
     b.set_datev_client(SharedString::new());
@@ -105,6 +107,53 @@ pub fn load(ui: &AppWindow) {
     b.set_datev_chart(i32::from(settings.healing.to_string().starts_with('4')));
     show_accounts(ui, settings);
     propose_file(ui);
+    show_late(ui);
+}
+
+/// Most corrections named one by one.
+const NAMED: usize = 5;
+
+/// Names what was entered for a period after it had been saved: whoever got
+/// that file does not know it.
+fn show_late(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    let what = match b.get_export_kind() {
+        1 => LedgerExport::Payments { names: false },
+        2 => LedgerExport::Datev(DatevSettings::skr03()),
+        _ => return b.set_export_late(SharedString::new()),
+    };
+    match with_session(|s, _| s.late_payments(&what)) {
+        Some(Ok(late)) => b.set_export_late(late_text(&late).into()),
+        Some(Err(e)) => message(ui, e.to_string(), true),
+        None => {}
+    }
+}
+
+fn late_text(late: &[LatePayment]) -> String {
+    if late.is_empty() {
+        return String::new();
+    }
+    let mut list: Vec<String> = late
+        .iter()
+        .take(NAMED)
+        .map(|p| {
+            format!(
+                "{} vom {} zu Rechnung {}",
+                p.amount,
+                german(p.day),
+                p.number
+            )
+        })
+        .collect();
+    if late.len() > NAMED {
+        list.push(format!("und {} weitere", late.len() - NAMED));
+    }
+    format!(
+        "Nach dem Speichern noch in schon gespeicherte Zeiträume gebucht: {}. In den Dateien von \
+         damals fehlt das. Bitte sagen Sie es Ihrer Steuerberatung oder speichern Sie den \
+         Zeitraum neu; dann verschwindet dieser Hinweis.",
+        list.join("; ")
+    )
 }
 
 /// First and last day of what was chosen: the year, a quarter or a month.
@@ -220,6 +269,7 @@ fn save(ui: &AppWindow) {
                 );
             }
             message(ui, text, false);
+            show_late(ui);
         }
         Some(Err(e)) => message(ui, e.to_string(), true),
         None => {}
@@ -228,7 +278,27 @@ fn save(ui: &AppWindow) {
 
 #[cfg(test)]
 mod tests {
+    use openprax_domain::Cents;
+    use openprax_domain::billing::InvoiceNumber;
+
     use super::*;
+
+    #[test]
+    fn late_corrections_are_named() {
+        assert_eq!(late_text(&[]), "");
+        let late = |no| LatePayment {
+            number: InvoiceNumber { year: 2026, no },
+            day: date(2026, 11, 15),
+            amount: Cents(-5_000),
+        };
+        let one = late_text(&[late(7)]);
+        assert!(
+            one.contains("gebucht: -50,00 € vom 15.11.2026 zu Rechnung 2026-00007. "),
+            "{one}"
+        );
+        let many = late_text(&(1..=8).map(late).collect::<Vec<_>>());
+        assert!(many.contains("2026-00005; und 3 weitere. "), "{many}");
+    }
 
     #[test]
     fn periods() {

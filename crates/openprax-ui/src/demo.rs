@@ -806,6 +806,31 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 153 => {
                     snapshot(&ui, &dir, "90-andere-bankverbindung");
+                    // A payment taken back after its period was exported.
+                    crate::billing_ui::with_session(|s, _| {
+                        let paid = s.invoices(&openprax_app::InvoiceFilter::default()).unwrap();
+                        let undo = paid.iter().find_map(|i| {
+                            let all = s.invoice(&i.id).unwrap().payments;
+                            all.into_iter().find(|p| p.reverses.is_none() && !p.reversed)
+                        });
+                        s.reverse_payment(&undo.unwrap().id).unwrap();
+                    });
+                    ui.window().set_size(slint::PhysicalSize::new(1100, 1300));
+                    let b = ui.global::<Billing>();
+                    b.set_export_kind(2);
+                    b.invoke_load("export".into());
+                }
+                154 => {
+                    snapshot(&ui, &dir, "91-steuer-korrektur");
+                    let b = ui.global::<Billing>();
+                    b.invoke_load("settings".into());
+                    b.set_small_business(true);
+                    b.set_small_business_until("31.12.2026".into());
+                    b.set_new_number("118".into());
+                    b.set_number_reason("Wechsel des Programms".into());
+                }
+                155 => {
+                    snapshot(&ui, &dir, "92-angaben-ganz");
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")

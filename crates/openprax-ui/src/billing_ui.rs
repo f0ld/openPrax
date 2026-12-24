@@ -123,10 +123,7 @@ pub fn wire(ui: &AppWindow) {
     on!(on_choose_diagnosis, choose_diagnosis, i, on);
     on!(on_add_diagnosis, add_diagnosis);
     on!(on_changed, changed);
-    on!(on_save_draft, |ui: &AppWindow| {
-        flush(ui);
-        load(ui, "unbilled");
-    });
+    on!(on_save_draft, |ui: &AppWindow| load(ui, "unbilled"));
     on!(on_discard_draft, discard_draft);
     on!(on_issue, issue);
 
@@ -188,7 +185,7 @@ pub fn wire(ui: &AppWindow) {
     on!(on_print_prices, print_prices);
 
     on!(on_save_settings, save_settings);
-    on!(on_save_first_number, save_first_number);
+    on!(on_save_number, save_number);
 }
 
 pub fn on_unlocked(ui: &AppWindow, s: &Session) {
@@ -249,6 +246,11 @@ pub fn clear(ui: &AppWindow) {
         Billing::set_default_intro,
         Billing::set_default_closing,
         Billing::set_settings_status,
+        Billing::set_small_business_from,
+        Billing::set_small_business_until,
+        Billing::set_new_number,
+        Billing::set_number_reason,
+        Billing::set_number_hints,
         Billing::set_bank_path,
         Billing::set_bank_warning,
         Billing::set_bank_button,
@@ -285,10 +287,12 @@ pub fn message(ui: &AppWindow, text: impl Into<SharedString>, error: bool) {
 // --- Lists ------------------------------------------------------------------
 
 fn load(ui: &AppWindow, tab: &str) {
-    flush(ui);
+    let error = leave_form(ui);
+    // So that the next look at an invoice is one, also in the access log.
+    with_app(|app| forget_document(&mut app.billing));
     let b = ui.global::<Billing>();
     b.set_tab(tab.into());
-    message(ui, "", false);
+    message(ui, error.clone().unwrap_or_default(), error.is_some());
     if tab == "all" {
         let result = with_session(|s, state| {
             state.years = s.invoice_years()?;
@@ -601,6 +605,11 @@ fn statement_summary(import: &BankImport) -> String {
         (import.returned, "Rückgabe der Bank", "Rückgaben der Bank"),
         (import.foreign, "in fremder Währung", "in fremder Währung"),
         (
+            import.repeated,
+            "in mehreren Dateien gleich",
+            "in mehreren Dateien gleich",
+        ),
+        (
             import.later,
             "mit Buchungstag in der Zukunft",
             "mit Buchungstag in der Zukunft",
@@ -822,6 +831,12 @@ fn page_ready(ui: &AppWindow, generation: u64, index: usize, result: PageResult)
     }
 }
 
+/// The document on the right side.
+#[cfg(test)]
+pub fn document_on_screen() -> Option<Arc<Vec<u8>>> {
+    with_app(|app| app.billing.page_pdf.clone())
+}
+
 fn show_page(ui: &AppWindow, index: usize) {
     let Some(pdf) = with_app(|app| app.billing.page_pdf.clone()) else {
         return;
@@ -840,9 +855,32 @@ fn show_page(ui: &AppWindow, index: usize) {
 
 // --- Writing an invoice -----------------------------------------------------
 
+/// Ends writing an invoice. The preview still to come belongs to that page
+/// only: it must never appear under the invoice of someone else.
+fn leave_form(ui: &AppWindow) -> Option<String> {
+    let error = flush(ui);
+    with_app(|app| {
+        let b = &mut app.billing;
+        if b.writing.take().is_some() {
+            b.timer.stop();
+            b.page_gen += 1;
+            b.page_pdf = None;
+        }
+    });
+    error
+}
+
+/// Nothing is shown on the right side any more.
+fn forget_document(b: &mut BillingState) {
+    b.view = None;
+    b.page_pdf = None;
+    b.shown_reminder = None;
+    b.undo = None;
+}
+
 /// Opens the page „Rechnung schreiben“ for a patient.
 pub fn write_for(ui: &AppWindow, patient: PatientId) {
-    flush(ui);
+    leave_form(ui);
     let b = ui.global::<Billing>();
     let result = with_session(|s, _| {
         let p = s.invoice_proposal(patient)?;
@@ -917,6 +955,7 @@ pub fn write_for(ui: &AppWindow, patient: PatientId) {
     b.set_pages(0);
     b.set_page_note("Vorschau wird erstellt …".into());
     with_app(|app| {
+        forget_document(&mut app.billing);
         app.billing.writing = Some(Writing {
             patient,
             services: p.services,
@@ -1035,20 +1074,19 @@ fn changed(ui: &AppWindow) {
 }
 
 /// Saves the draft if it was changed. Also before locking: nothing typed is
-/// lost.
-pub fn flush(ui: &AppWindow) {
+/// lost. Returns what went wrong.
+pub fn flush(ui: &AppWindow) -> Option<String> {
     let dirty = with_app(|app| {
         let w = app.billing.writing.as_mut();
         w.is_some_and(|w| std::mem::take(&mut w.dirty))
     });
     if !dirty {
-        return;
+        return None;
     }
-    if let Some((patient, draft)) = draft(ui)
-        && let Some(Err(e)) = with_session(|s, _| s.save_invoice_draft(patient, &draft))
-    {
-        ui.global::<Billing>().set_error(e.to_string().into());
-    }
+    let (patient, draft) = draft(ui)?;
+    let e = with_session(|s, _| s.save_invoice_draft(patient, &draft))?.err()?;
+    ui.global::<Billing>().set_error(e.to_string().into());
+    Some(format!("Der Entwurf wurde nicht gespeichert: {e}"))
 }
 
 fn update_preview(ui: &AppWindow) {
@@ -1134,7 +1172,7 @@ fn issue(ui: &AppWindow) {
 
 /// Shows an invoice; the document is read again only if another one is open.
 fn open(ui: &AppWindow, id: &str) {
-    flush(ui);
+    leave_form(ui);
     let result = with_session(|s, state| {
         let v = s.invoice(id)?;
         let new =
@@ -1143,6 +1181,7 @@ fn open(ui: &AppWindow, id: &str) {
         let pdf = new.then(|| s.invoice_document(id)).transpose()?;
         let remind = s.reminder_proposal(id).err().map(|e| e.to_string());
         state.view = Some(v.clone());
+        state.undo = None;
         Ok::<_, AppError>((v, pdf, remind))
     });
     match result {
@@ -1427,7 +1466,8 @@ fn undo(ui: &AppWindow) {
     let target = usize::try_from(b.get_move_index() - 1).ok();
     let (payment, target) = with_app(|app| {
         let target = target.and_then(|i| app.billing.move_to.get(i).cloned());
-        (app.billing.undo.take(), target)
+        // Kept until it worked, so that a second try is possible.
+        (app.billing.undo.clone(), target)
     });
     let Some(payment) = payment else { return };
     match target {
@@ -1822,11 +1862,12 @@ fn load_settings(ui: &AppWindow) {
             s.practice()?,
             s.billing_settings()?,
             s.next_invoice_number()?,
+            s.number_hints()?,
         ))
     });
     let b = ui.global::<Billing>();
     match result {
-        Some(Ok((p, s, next))) => {
+        Some(Ok((p, s, next, hints))) => {
             b.set_address(p.address.into());
             b.set_tax_number(p.tax_number.into());
             b.set_profession(s.profession.into());
@@ -1834,13 +1875,18 @@ fn load_settings(ui: &AppWindow) {
             b.set_bic(s.bic.into());
             b.set_bank(s.bank.into());
             b.set_small_business(s.small_business);
+            let day = |d: Option<Date>| d.map(german).unwrap_or_default().into();
+            b.set_small_business_from(day(s.small_business_from));
+            b.set_small_business_until(day(s.small_business_until));
             b.set_default_days(s.payment_days.into());
             b.set_default_intro(s.intro.into());
             b.set_default_closing(s.closing.into());
             b.set_reminder_days(s.reminder_days.into());
             b.set_reminder_fee(s.reminder_fee.plain().into());
             b.set_next_number(next.to_string().into());
-            b.set_first_number("".into());
+            b.set_new_number("".into());
+            b.set_number_reason("".into());
+            b.set_number_hints(hints.join("\n").into());
             settings_status(ui, "", false);
         }
         Some(Err(e)) => settings_status(ui, e.to_string(), true),
@@ -1857,12 +1903,28 @@ fn save_settings(ui: &AppWindow) {
             true,
         );
     };
+    let day = |text: SharedString| match text.trim() {
+        "" => Ok(None),
+        text => parse_german_date(text).map(Some).ok_or(()),
+    };
+    let (Ok(from), Ok(until)) = (
+        day(b.get_small_business_from()),
+        day(b.get_small_business_until()),
+    ) else {
+        return settings_status(
+            ui,
+            "Bitte bei „Kleinunternehmer“ das Datum als TT.MM.JJJJ angeben oder leer lassen.",
+            true,
+        );
+    };
     let settings = BillingSettings {
         profession: b.get_profession().trim().to_owned(),
         iban: b.get_iban().into(),
         bic: b.get_bic().into(),
         bank: b.get_bank().trim().to_owned(),
         small_business: b.get_small_business(),
+        small_business_from: from,
+        small_business_until: until,
         payment_days: b.get_default_days().try_into().unwrap_or(14),
         intro: b.get_default_intro().into(),
         closing: b.get_default_closing().into(),
@@ -1893,16 +1955,16 @@ fn save_settings(ui: &AppWindow) {
     }
 }
 
-fn save_first_number(ui: &AppWindow) {
+fn save_number(ui: &AppWindow) {
     let b = ui.global::<Billing>();
-    let no = b.get_first_number().trim().parse::<u32>().ok();
+    let no = b.get_new_number().trim().parse::<u32>().ok();
     let Some(no) = no.filter(|n| (1..=99_999).contains(n)) else {
         return settings_status(ui, "Bitte eine Zahl von 1 bis 99999 angeben.", true);
     };
-    match with_session(|s, _| s.set_first_invoice_number(no)) {
+    match with_session(|s, _| s.set_next_invoice_number(no, &b.get_number_reason())) {
         Some(Ok(())) => {
             load_settings(ui);
-            settings_status(ui, "Die erste Nummer ist festgelegt.", false);
+            settings_status(ui, "Die nächste Nummer ist festgelegt.", false);
         }
         Some(Err(e)) => settings_status(ui, e.to_string(), true),
         None => {}

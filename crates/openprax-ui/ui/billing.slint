@@ -70,6 +70,7 @@ export global Billing {
     in-out property <bool> export-names: true;
     in-out property <bool> export-services;
     in-out property <string> export-path;
+    in-out property <string> export-late; // corrections after an export
     in-out property <string> datev-consultant;
     in-out property <string> datev-client;
     in-out property <int> datev-mode; // payments only, with claims
@@ -233,17 +234,21 @@ export global Billing {
     in-out property <string> bic;
     in-out property <string> bank;
     in-out property <bool> small-business;
+    in-out property <string> small-business-from;
+    in-out property <string> small-business-until;
     in-out property <int> default-days: 14;
     in-out property <string> default-intro;
     in-out property <string> default-closing;
     in-out property <int> reminder-days: 14;
     in-out property <string> reminder-fee;
     in-out property <string> next-number;
-    in-out property <string> first-number;
+    in-out property <string> new-number;
+    in-out property <string> number-reason;
+    in-out property <string> number-hints;
     in-out property <string> settings-status;
     in-out property <bool> settings-error;
     callback save-settings();
-    callback save-first-number();
+    callback save-number();
 }
 
 component Tab inherits Pressable {
@@ -543,6 +548,7 @@ component ExportTab inherits ScrollView {
         }
         if Billing.export-kind == 3: Hint { text: "Bezeichnungen von Leistungen sagen etwas über die Gesundheit aus. Geben Sie sie nur weiter, wenn die Prüfung sie braucht. Diagnosen sind nie enthalten; auf gespeicherten Rechnungen stehen sie und sollten vor der Weitergabe geschwärzt werden."; }
         if Billing.export-kind == 2: DatevForm { }
+        if Billing.export-late != "": ErrorText { text: Billing.export-late; }
         ErrorText { text: "Die gespeicherte Datei ist nicht verschlüsselt. Das Speichern wird protokolliert."; }
         PathInput {
             kind: PathKind.save-file;
@@ -725,7 +731,12 @@ component BillingSettings inherits GroupBox {
             Field { label: "Bank (optional)"; text <=> Billing.bank; horizontal-stretch: 1; }
         }
         Switch { text: "Kleinunternehmer (§ 19 UStG)"; checked <=> Billing.small-business; }
-        Hint { text: "Heilbehandlungen sind immer steuerfrei. Der Schalter wirkt nur auf Leistungen mit Umsatzsteuer, zum Beispiel Vorträge oder Verkauf."; }
+        if Billing.small-business: HorizontalLayout {
+            spacing: 8px;
+            Field { label: "Seit (leer: von Anfang an)"; text <=> Billing.small-business-from; placeholder: "TT.MM.JJJJ"; horizontal-stretch: 1; }
+            Field { label: "Bis einschließlich (leer: weiterhin)"; text <=> Billing.small-business-until; placeholder: "TT.MM.JJJJ"; horizontal-stretch: 1; }
+        }
+        Hint { text: "Heilbehandlungen sind immer steuerfrei. Der Schalter wirkt nur auf Leistungen mit Umsatzsteuer, zum Beispiel Vorträge oder Verkauf. Es zählt der Tag der Leistung. Endet die Regelung, tragen Sie bitte das letzte Datum ein, statt den Schalter auszuschalten: Sonst käme auf frühere Leistungen, die noch nicht abgerechnet sind, Umsatzsteuer."; }
         HorizontalLayout {
             spacing: 8px;
             Text { text: "Rechnungen zahlbar in (Tagen)"; vertical-alignment: center; }
@@ -749,14 +760,16 @@ component BillingSettings inherits GroupBox {
         Text { text: "Nächste Rechnungsnummer: " + Billing.next-number; }
         HorizontalLayout {
             spacing: 8px;
-            Field { label: "Erste laufende Nummer dieses Jahres"; text <=> Billing.first-number; placeholder: "z. B. 118"; horizontal-stretch: 1; }
+            Field { label: "Weiter mit Nummer"; text <=> Billing.new-number; placeholder: "z. B. 118"; horizontal-stretch: 1; }
+            Field { label: "Grund"; text <=> Billing.number-reason; placeholder: "z. B. Wechsel des Programms"; horizontal-stretch: 2; }
             VerticalLayout {
                 alignment: end;
                 horizontal-stretch: 0;
-                Button { text: "Festlegen"; clicked => { Billing.save-first-number(); } }
+                Button { text: "Festlegen"; clicked => { Billing.save-number(); } }
             }
         }
-        Hint { text: "Nur nötig, wenn Sie während des Jahres von einem anderen Programm wechseln. Geht nur einmal und nur vor der ersten Rechnung des Jahres."; }
+        Hint { text: "Nur nötig, wenn Sie während des Jahres von einem anderen Programm wechseln, wenn nach einer Wiederherstellung schon verschickte Rechnungen fehlen oder wenn eine Rechnung wegen einer falsch gestellten Uhr ein falsches Datum hat. Zurück geht es nicht: Jede Nummer gibt es nur einmal. Der Grund steht später in den Daten für die Betriebsprüfung."; }
+        if Billing.number-hints != "": ErrorText { text: Billing.number-hints; }
         if Billing.settings-status != "" && Billing.settings-error: ErrorText { text: Billing.settings-status; }
         if Billing.settings-status != "" && !Billing.settings-error: Text { text: Billing.settings-status; wrap: word-wrap; }
     }

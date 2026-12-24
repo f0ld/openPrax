@@ -155,6 +155,41 @@ fn req_doc_3_a_later_diagnosis_extends_retention() {
     assert_eq!(r.retain_until, Some(ten_years));
 }
 
+/// So do services: they document the treatment like an entry (§ 630f BGB).
+#[test]
+fn req_doc_3_a_later_service_extends_retention() {
+    let mut fx = setup();
+    let p = fx
+        .store
+        .create_patient(fx.user, &MasterData::new("Muster", "Max", date(1970, 1, 1)))
+        .unwrap();
+    let ended = Some(date(2012, 5, 31));
+    fx.store.set_treatment_end(fx.user, p.id, ended).unwrap();
+    let service = openprax_store::services::PerformedData {
+        day: date(2012, 5, 30),
+        service_id: None,
+        number: "21.1".into(),
+        title: "Akupunktur".into(),
+        by_analogy: false,
+        quantity: 1,
+        fee: openprax_domain::Cents(2600),
+        vat: openprax_domain::billing::VatKind::Healing,
+    };
+    let ids = fx
+        .store
+        .record_services(fx.user, p.id, std::slice::from_ref(&service))
+        .unwrap();
+    let ten_years = today().checked_add(jiff::Span::new().years(10)).unwrap();
+    let until = |fx: &Fx| fx.store.retention(p.id).unwrap().unwrap().retain_until;
+    assert_eq!(until(&fx), Some(ten_years));
+    // Taking it back is documentation, too.
+    fx.store
+        .change_performed_service(fx.user, &ids[0], &service, true)
+        .unwrap();
+    assert_eq!(until(&fx), Some(ten_years));
+    assert!(fx.store.verify_chain(None).unwrap().is_ok());
+}
+
 #[test]
 fn review_lists_only_records_past_their_deadline() {
     let mut fx = setup();

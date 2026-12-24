@@ -8,11 +8,16 @@ use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::Path;
 
+use jiff::ToSpan;
+use jiff::civil::Date;
+
 use openprax_domain::billing::{InvoiceNumber, PaymentWay};
 use openprax_domain::patient::search_key;
 use openprax_domain::{Cents, Permission};
 use openprax_store::StoreError;
-use openprax_store::invoices::{Invoice, InvoiceFilter, InvoiceKind, NewPayment};
+use openprax_store::invoices::{
+    BankBooking, Closing, HandPayment, Invoice, InvoiceFilter, InvoiceKind, NewPayment,
+};
 use openprax_store::retention::today;
 
 use crate::camt::{self, Credit};
@@ -20,6 +25,8 @@ use crate::{AppError, Session};
 
 /// Longest text of a statement kept with a payment.
 const MAX_REFERENCE: usize = 300;
+/// Someone who enters a payment by hand may be some days off.
+const HAND_DAYS: i32 = 7;
 
 /// How well an entry matches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +67,8 @@ pub struct BankImport {
     pub debits: usize,
     pub returned: usize,
     pub foreign: usize,
+    /// Equal entries in several files of the ZIP, counted once.
+    pub repeated: usize,
     /// The statement is not of the account on the invoices.
     pub other_account: Option<String>,
 }
@@ -170,15 +179,16 @@ fn names(text: &HashSet<String>, i: &Invoice) -> bool {
         || all(i.recipient.lines().next().unwrap_or_default())
 }
 
-/// Finds the invoices for the payments.
-fn propose(credits: Vec<Credit>, invoices: &[Invoice]) -> Vec<BankEntry> {
+/// Finds the invoices for the payments. `by_hand` are payments entered
+/// without a statement: the money on it may be the same.
+fn propose(credits: Vec<Credit>, invoices: &[Invoice], by_hand: &[HandPayment]) -> Vec<BankEntry> {
     // What is still open after the entries before.
     let mut open: HashMap<&str, Cents> =
         invoices.iter().map(|i| (i.id.as_str(), i.open())).collect();
     credits
         .into_iter()
         .map(|credit| {
-            let e = propose_one(credit, invoices, &open);
+            let e = propose_one(credit, invoices, &open, by_hand);
             if e.fit == Fit::Sure {
                 for (id, amount) in &e.parts {
                     if let Some(open) = open.get_mut(id.as_str()) {
@@ -191,13 +201,93 @@ fn propose(credits: Vec<Credit>, invoices: &[Invoice]) -> Vec<BankEntry> {
         .collect()
 }
 
-fn propose_one(credit: Credit, invoices: &[Invoice], open: &HashMap<&str, Cents>) -> BankEntry {
+/// Whether two days are at most [`HAND_DAYS`] apart.
+fn near(a: Date, b: Date) -> bool {
+    let days = HAND_DAYS.days();
+    b >= a.saturating_sub(days) && b <= a.saturating_add(days)
+}
+
+/// What a short number such as „2026/12“ says about an invoice.
+fn short_number(numbers: &Numbers, n: InvoiceNumber) -> Option<bool> {
+    let with_zeros = numbers.short.contains(&(None, n.no));
+    let with_year = numbers.short.contains(&(Some(n.year), n.no));
+    // „Behandlung 2026/12“ is December.
+    (with_zeros || with_year).then_some(with_zeros || n.no > 12)
+}
+
+/// A payment entered by hand that may be the same money: one of the parts, or
+/// the whole amount on an invoice that is meant.
+fn entered_by_hand<'a>(
+    credit: &Credit,
+    parts: &[Part],
+    meant: &[&Invoice],
+    by_hand: &'a [HandPayment],
+) -> Option<&'a HandPayment> {
+    by_hand
+        .iter()
+        .filter(|h| near(h.day, credit.day))
+        .find(|h| {
+            let part = |(id, amount): &Part| *id == h.invoice_id && *amount == h.amount;
+            parts.iter().any(part)
+                || h.amount == credit.amount && meant.iter().any(|i| i.id == h.invoice_id)
+        })
+}
+
+/// What a payment is for if the number is missing, short or unknown.
+fn by_name(
+    numbers: &Numbers,
+    named: &[&Invoice],
+    waits: impl Fn(&Invoice) -> bool + Copy,
+    fits: impl Fn(&Invoice) -> bool,
+    split: impl Fn(&[&Invoice]) -> Option<Vec<Part>>,
+    total: Cents,
+) -> (Fit, Vec<Part>, &'static str) {
+    let whole = |i: &Invoice| vec![(i.id.clone(), total)];
+    let fitting: Vec<&&Invoice> = named.iter().filter(|i| fits(i)).collect();
+    let short: Vec<(&&Invoice, bool)> = fitting
+        .iter()
+        .filter_map(|i| Some((*i, short_number(numbers, i.number)?)))
+        .collect();
+    if let [(i, clear)] = short.as_slice() {
+        return if *clear {
+            (Fit::Sure, whole(i), "Nummer, Name und Betrag passen.")
+        } else {
+            let note = "Name und Betrag passen. Die Nummer kann auch ein Monat sein.";
+            (Fit::Check, whole(i), note)
+        };
+    }
+    if let [i, others @ ..] = fitting.as_slice() {
+        let note = if !numbers.full.is_empty() {
+            "Name und Betrag passen, die genannte Rechnungsnummer gibt es hier aber nicht."
+        } else if others.is_empty() {
+            "Name und Betrag passen, die Nummer fehlt."
+        } else {
+            "Name und Betrag passen zu mehreren Rechnungen, eine klare Nummer fehlt."
+        };
+        return (Fit::Check, whole(i), note);
+    }
+    if let Some(parts) = all_of_one(named, waits).and_then(|list| split(&list)) {
+        let note = "Name und Summe aller offenen Rechnungen passen, die Nummern fehlen.";
+        (Fit::Check, parts, note)
+    } else if named.iter().any(|i| waits(i)) {
+        (Fit::Check, Vec::new(), "Der Name passt, der Betrag nicht.")
+    } else {
+        (Fit::Nothing, Vec::new(), "")
+    }
+}
+
+fn propose_one(
+    credit: Credit,
+    invoices: &[Invoice],
+    open: &HashMap<&str, Cents>,
+    by_hand: &[HandPayment],
+) -> BankEntry {
     let text = format!("{} {}", credit.payer, credit.reference);
     let numbers = numbers(&credit.reference);
     let words: HashSet<String> = words(&text).into_iter().collect();
     let total = credit.amount;
     let rest = |i: &Invoice| open[i.id.as_str()];
-    let waits = |i: &Invoice| rest(i) > Cents::ZERO;
+    let waits = |i: &Invoice| rest(i) > Cents::ZERO && i.closing.is_none();
     // With or without the costs of a reminder.
     let fits = |i: &Invoice| waits(i) && (total == rest(i) || total == rest(i) + i.charges);
     let whole = |i: &Invoice| vec![(i.id.clone(), total)];
@@ -214,7 +304,7 @@ fn propose_one(credit: Credit, invoices: &[Invoice], open: &HashMap<&str, Cents>
         .filter(|i| numbers.full.contains(&i.number))
         .collect();
 
-    let (fit, parts, note) = if let Some(parts) = split(&full) {
+    let (mut fit, parts, mut note) = if let Some(parts) = split(&full) {
         (Fit::Sure, parts, "Nummern und Summe passen.".to_owned())
     } else if let [i] = full.as_slice() {
         let (rest, n) = (rest(i), i.number);
@@ -222,6 +312,14 @@ fn propose_one(credit: Credit, invoices: &[Invoice], open: &HashMap<&str, Cents>
             (Fit::Sure, whole(i), "Nummer und Betrag passen.".to_owned())
         } else if i.cancelled_by.is_some() {
             (Fit::Check, whole(i), format!("{n} ist storniert."))
+        } else if let Some(closing) = &i.closing {
+            // Paid in cash, for example: then this money has to go back.
+            let how = match closing {
+                Closing::Settled => "erledigt",
+                Closing::Waived(_) => "erlassen",
+            };
+            let note = format!("{n} ist schon als {how} markiert.");
+            (Fit::Check, whole(i), note)
         } else if rest <= Cents::ZERO {
             (Fit::Check, whole(i), format!("{n} ist schon bezahlt."))
         } else if total < rest {
@@ -232,37 +330,35 @@ fn propose_one(credit: Credit, invoices: &[Invoice], open: &HashMap<&str, Cents>
             (Fit::Check, whole(i), note)
         }
     } else if !full.is_empty() {
-        let note = "Nennt mehrere Rechnungen, die Summe passt aber nicht.";
+        let note = if full.iter().all(|i| waits(i)) {
+            "Nennt mehrere Rechnungen, die Summe passt aber nicht."
+        } else {
+            "Nennt mehrere Rechnungen, die nicht alle offen sind."
+        };
         (Fit::Check, Vec::new(), note.to_owned())
     } else {
-        let short = named.iter().find(|i| {
-            fits(i)
-                && (numbers.short.contains(&(Some(i.number.year), i.number.no))
-                    || numbers.short.contains(&(None, i.number.no)))
-        });
-        let fitting: Vec<&&Invoice> = named.iter().filter(|i| fits(i)).collect();
-        if let Some(i) = short {
-            let note = "Nummer, Name und Betrag passen.";
-            (Fit::Sure, whole(i), note.to_owned())
-        } else if let [i, others @ ..] = fitting.as_slice() {
-            let note = if !numbers.full.is_empty() {
-                "Name und Betrag passen, die genannte Rechnungsnummer gibt es hier aber nicht."
-            } else if others.is_empty() {
-                "Name und Betrag passen, die Nummer fehlt."
-            } else {
-                "Name und Betrag passen zu mehreren Rechnungen, die Nummer fehlt."
-            };
-            (Fit::Check, whole(i), note.to_owned())
-        } else if let Some(parts) = all_of_one(&named, waits).and_then(|list| split(&list)) {
-            let note = "Name und Summe aller offenen Rechnungen passen, die Nummern fehlen.";
-            (Fit::Check, parts, note.to_owned())
-        } else if named.iter().any(|i| waits(i)) {
-            let note = "Der Name passt, der Betrag nicht.";
-            (Fit::Check, Vec::new(), note.to_owned())
-        } else {
-            (Fit::Nothing, Vec::new(), String::new())
-        }
+        let (fit, parts, note) = by_name(&numbers, &named, waits, fits, split, total);
+        (fit, parts, note.to_owned())
     };
+    // Only what the number says, if there is one.
+    let meant = if full.is_empty() { &named } else { &full };
+    if let Some(h) = entered_by_hand(&credit, &parts, meant, by_hand) {
+        fit = Fit::Check;
+        let on = invoices.iter().find(|i| i.id == h.invoice_id);
+        let on = on.map_or(String::new(), |i| format!(" auf {}", i.number));
+        note = format!(
+            "Vielleicht schon von Hand erfasst: {} am {}{on}. {note}",
+            h.amount,
+            h.day.strftime("%d.%m.%Y")
+        );
+    }
+    if credit.booked > Cents::ZERO {
+        note = format!(
+            "Rest einer Zahlung, {} sind schon gebucht. {note}",
+            credit.booked
+        );
+    }
+    note.truncate(note.trim_end().len());
     let named = named.iter().map(|i| i.id.clone()).collect();
     BankEntry {
         credit,
@@ -312,12 +408,18 @@ impl Session {
         let mut credits = Vec::new();
         let (mut booked, mut later) = (0, 0);
         for c in statement.credits {
-            if self.store.bank_entry_booked(&c.key)? {
+            let before = self.store.booked_of_bank_entry(&c.key)?;
+            if before >= c.amount {
                 booked += 1;
             } else if c.day > today() {
                 later += 1;
             } else {
-                credits.push(c);
+                // One part of it may have been taken back.
+                credits.push(Credit {
+                    amount: c.amount - before,
+                    booked: before,
+                    ..c
+                });
             }
         }
         let mut invoices = self.store.invoices(&InvoiceFilter {
@@ -337,6 +439,17 @@ impl Session {
                 invoices.push(i);
             }
         }
+        let by_hand = self.payments_by_hand(&credits)?;
+        for h in &by_hand {
+            if credits
+                .iter()
+                .any(|c| c.amount == h.amount && near(h.day, c.day))
+                && invoices.iter().all(|i| i.id != h.invoice_id)
+                && let Some(i) = self.store.invoice(&h.invoice_id)?
+            {
+                invoices.push(i);
+            }
+        }
         invoices.sort_by_key(|i| (i.due(), i.number));
 
         let own: String = self.billing_settings()?.iban.split_whitespace().collect();
@@ -348,24 +461,37 @@ impl Session {
             .flatten()
             .filter(|_| !own.is_empty());
         Ok(BankImport {
-            entries: propose(credits, &invoices),
+            entries: propose(credits, &invoices, &by_hand),
             invoices,
             booked,
             later,
             debits: statement.debits,
             returned: statement.returned,
             foreign: statement.foreign,
+            repeated: statement.repeated,
             other_account,
         })
+    }
+
+    /// Payments entered by hand around the days of the statement.
+    fn payments_by_hand(&self, credits: &[Credit]) -> Result<Vec<HandPayment>, AppError> {
+        let days = || credits.iter().map(|c| c.day);
+        let (Some(first), Some(last)) = (days().min(), days().max()) else {
+            return Ok(Vec::new());
+        };
+        let more = HAND_DAYS.days();
+        Ok(self
+            .store
+            .hand_payments(first.saturating_sub(more), last.saturating_add(more))?)
     }
 
     /// Books payments from a statement on invoices: all or none.
     pub fn book_bank_entries(&mut self, entries: &[(Credit, Vec<Part>)]) -> Result<(), AppError> {
         self.require(Permission::Billing)?;
-        let payments: Vec<(String, NewPayment)> = entries
+        let bookings: Vec<BankBooking> = entries
             .iter()
-            .flat_map(|(c, parts)| {
-                parts.iter().map(|(invoice, amount)| {
+            .map(|(c, parts)| {
+                let parts = parts.iter().map(|(invoice, amount)| {
                     let payment = NewPayment {
                         day: c.day,
                         amount: *amount,
@@ -374,11 +500,16 @@ impl Session {
                         bank_key: c.key.clone(),
                     };
                     (invoice.clone(), payment)
-                })
+                });
+                BankBooking {
+                    key: c.key.clone(),
+                    booked: c.booked,
+                    parts: parts.collect(),
+                }
             })
             .collect();
         let me = self.me();
-        Ok(self.store.add_payments(me, &payments)?)
+        Ok(self.store.add_payments(me, &bookings)?)
     }
 }
 
@@ -476,12 +607,13 @@ mod tests {
             payer: payer.into(),
             reference: reference.into(),
             key: format!("{amount}{payer}{reference}"),
+            booked: Cents::ZERO,
         }
     }
 
     /// Fit, invoices with amounts, note.
     fn one(c: Credit, invoices: &[Invoice]) -> (Fit, Vec<(String, i64)>, String) {
-        let mut e = propose(vec![c], invoices);
+        let mut e = propose(vec![c], invoices, &[]);
         assert_eq!(e.len(), 1);
         let e = e.remove(0);
         let parts: Vec<_> = e.parts.into_iter().map(|(id, a)| (id, a.0)).collect();
@@ -500,7 +632,7 @@ mod tests {
     fn only_number_and_amount_together_are_sure() {
         let list = [
             invoice(1, "Müller, Anna", 8900),
-            invoice(2, "Weiß, Tom", 8900),
+            invoice(20, "Weiß, Tom", 8900),
             invoice(3, "Müller, Anna", 4000),
         ];
         let (fit, parts, _) = one(credit(8900, "Unbekannt", "2026-00001"), &list);
@@ -520,11 +652,11 @@ mod tests {
         assert!(note.contains("Nummer fehlt"), "{note}");
         // … or in the reference, if someone else pays
         let (_, parts, _) = one(credit(8900, "Kasse", "Behandlung Tom Weiss"), &list);
-        assert_eq!(parts, [part("i2", 8900)]);
+        assert_eq!(parts, [part("i20", 8900)]);
         // Short number: sure only with the name
-        let (fit, parts, _) = one(credit(8900, "Weiss, Tom", "RG 2026-2"), &list);
-        assert_eq!((fit, parts), (Fit::Sure, vec![part("i2", 8900)]));
-        let (fit, parts, _) = one(credit(8900, "Unbekannt", "RG 2026-2"), &list);
+        let (fit, parts, _) = one(credit(8900, "Weiss, Tom", "RG 2026-20"), &list);
+        assert_eq!((fit, parts), (Fit::Sure, vec![part("i20", 8900)]));
+        let (fit, parts, _) = one(credit(8900, "Unbekannt", "RG 2026-20"), &list);
         assert_eq!((fit, parts), (Fit::Nothing, vec![]));
 
         // A number from another program is not one of last year's.
@@ -562,7 +694,7 @@ mod tests {
     fn a_second_payment_is_not_sure() {
         let list = [invoice(1, "Müller, Anna", 8900)];
         let pay = || credit(8900, "Anna Mueller", "2026-00001");
-        let e = propose(vec![pay(), pay()], &list);
+        let e = propose(vec![pay(), pay()], &list, &[]);
         assert_eq!((e[0].fit, e[1].fit), (Fit::Sure, Fit::Check));
         assert!(e[1].note.contains("schon bezahlt"), "{}", e[1].note);
 
@@ -571,6 +703,80 @@ mod tests {
         let (fit, _, note) = one(pay(), &[gone]);
         assert_eq!(fit, Fit::Check);
         assert!(note.contains("storniert"), "{note}");
+    }
+
+    /// An instalment was entered by hand; the rest happens to be as much.
+    #[test]
+    fn a_payment_entered_by_hand_is_not_booked_again() {
+        let mut half = invoice(1, "Müller, Anna", 16000);
+        half.paid = Cents(8000);
+        let by_hand = |id: &str, day| HandPayment {
+            invoice_id: id.into(),
+            day,
+            amount: Cents(8000),
+        };
+        let look = |c: Credit, list: &[Invoice], h: HandPayment| {
+            let mut e = propose(vec![c], list, &[h]);
+            (e[0].fit, std::mem::take(&mut e[0].note))
+        };
+        let list = [half, invoice(20, "Müller, Anna", 8000)];
+        let named = || credit(8000, "Anna Mueller", "Rechnung 2026-00001 Rate 1");
+        for day in [DAY, date(2026, 12, 14), date(2026, 12, 28)] {
+            let (fit, note) = look(named(), &list, by_hand("i1", day));
+            assert_eq!(fit, Fit::Check, "{day}");
+            assert!(note.contains("von Hand erfasst: 80,00 €"), "{note}");
+            assert!(note.contains("auf 2026-00001"), "{note}");
+        }
+        // Another month, or an invoice the payer does not mean.
+        assert_eq!(
+            look(named(), &list, by_hand("i1", date(2026, 11, 21))).0,
+            Fit::Sure
+        );
+        assert_eq!(look(named(), &list, by_hand("i20", DAY)).0, Fit::Sure);
+
+        // Without a number, and nothing is open any more.
+        let mut paid = invoice(2, "Weiß, Tom", 8000);
+        paid.paid = Cents(8000);
+        let c = credit(8000, "Tom Weiss", "Danke");
+        let (fit, note) = look(c, &[paid], by_hand("i2", DAY));
+        assert_eq!(fit, Fit::Check);
+        assert!(note.ends_with("auf 2026-00002."), "{note}");
+    }
+
+    /// „Behandlung 2026/12“ from Anna is not Ben's twelfth invoice.
+    #[test]
+    fn a_month_is_not_an_invoice_number() {
+        let list = [
+            invoice(12, "Müller, Ben", 8000),
+            invoice(30, "Müller, Anna", 8000),
+        ];
+        let c = || credit(8000, "Mueller", "Behandlung 2026/12");
+        let (fit, _, note) = one(c(), &list);
+        assert_eq!(fit, Fit::Check);
+        assert!(note.contains("Monat"), "{note}");
+        let (fit, _, _) = one(c(), &list[..1]);
+        assert_eq!(fit, Fit::Check, "also if only one fits");
+        let (fit, _, _) = one(credit(8000, "Mueller", "Rechnung 00012"), &list);
+        assert_eq!(fit, Fit::Sure);
+    }
+
+    /// Paid in cash and marked as settled, then transferred as well.
+    #[test]
+    fn a_settled_invoice_is_not_sure() {
+        for (closing, word) in [
+            (Closing::Settled, "erledigt"),
+            (Closing::Waived("Kulanz".into()), "erlassen"),
+        ] {
+            let mut i = invoice(1, "Müller, Anna", 8900);
+            i.closing = Some(closing);
+            let (fit, _, note) = one(credit(8900, "", "2026-00001"), std::slice::from_ref(&i));
+            assert_eq!(fit, Fit::Check);
+            assert!(note.contains(word), "{note}");
+            let two = [i, invoice(2, "Müller, Anna", 1000)];
+            let (fit, _, note) = one(credit(9900, "", "2026-00001, 2026-00002"), &two);
+            assert_eq!(fit, Fit::Check);
+            assert!(note.contains("nicht alle offen"), "{note}");
+        }
     }
 
     #[test]

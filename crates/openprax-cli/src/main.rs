@@ -461,8 +461,16 @@ fn restore_cmd(
             &target,
         )?
     };
+    let billing = store.last_invoice_day()?.is_some();
     drop(store);
     println!("Wiederhergestellt nach {}", nach.display());
+    if billing {
+        println!(
+            "Achtung: Rechnungen, die nach dieser Sicherung verschickt wurden, fehlen jetzt. Damit \
+             ihre Nummern nicht noch einmal vergeben werden, setzen Sie die nächste Nummer unter \
+             „Rechnungen“, „Angaben“ höher."
+        );
+    }
     Ok(report_problems(
         &problems,
         "Wiederherstellung geprüft: in Ordnung.",
