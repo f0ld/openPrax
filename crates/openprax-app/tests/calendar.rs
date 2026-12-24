@@ -160,7 +160,8 @@ impl Fx {
 
     fn conflicts(&self, data: AppointmentData) -> Vec<String> {
         let hints = self.s.check_appointments(&self.who(), &[data], &[]);
-        hints.unwrap().remove(0).conflicts
+        let hints = hints.unwrap().remove(0);
+        hints.conflicts.iter().map(ToString::to_string).collect()
     }
 
     fn hours(resource: Option<&str>, slots: &[(u16, u16)]) -> WorkHours {
@@ -381,8 +382,9 @@ fn req_cal_10_a_blocked_record_is_not_named() {
     let hints =
         fx.s.check_appointments(&NewAttendee::Patient(other), &[fx.data(DAY, 630)], &[])
             .unwrap();
+    let texts: Vec<String> = hints[0].conflicts.iter().map(ToString::to_string).collect();
     assert_eq!(
-        hints[0].conflicts,
+        texts,
         [
             "Erika hat von 10:00 bis 11:00 schon einen Termin (Gesperrte Akte).",
             "Raum 1 ist von 10:00 bis 11:00 belegt (Gesperrte Akte).",
@@ -625,10 +627,33 @@ fn req_cal_3_every_reason_is_named_and_none_blocks() {
     let hints =
         fx.s.check_appointments(&fx.who(), &[fx.data(DAY, 600)], &[r])
             .unwrap();
-    assert_eq!(hints[0].conflicts, [""; 0]);
+    assert_eq!(hints[0].conflicts, []);
 }
 
 /// A cancelled or missed appointment is no longer in the way.
+/// Threat T40: with „Namen verbergen“ the calendar shows no name, also not in
+/// a sentence about something else.
+#[test]
+fn t40_names_can_be_left_out() {
+    let mut fx = setup();
+    let id = fx.book(DAY, 600);
+    assert_eq!(fx.get(&id).who.initials(), "M., M.");
+    let hints =
+        fx.s.check_appointments(&NewAttendee::Nobody, &[fx.data(DAY, 630)], &[]);
+    for hint in hints.unwrap().remove(0).conflicts {
+        assert!(!hint.text.contains("Muster"), "{}", hint.text);
+        assert_eq!(hint.who.as_deref(), Some("Muster, Max"));
+    }
+    for (name, short) in [
+        ("Müller-Lüdenscheidt, Anna Maria", "M., A. M."),
+        ("Jo Berg", "J. B."),
+        ("(Neffe von) Öz", "N. v. Ö."),
+        ("–", ""),
+    ] {
+        assert_eq!(openprax_app::initials(name), short);
+    }
+}
+
 #[test]
 fn what_was_cancelled_leaves_room() {
     let mut fx = setup();

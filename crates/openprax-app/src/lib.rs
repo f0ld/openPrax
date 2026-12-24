@@ -23,7 +23,9 @@ mod session;
 pub mod update;
 
 pub use access::action_label;
-pub use appointments::{AppointmentRef, AppointmentView, CalendarView, Hints, Who};
+pub use appointments::{
+    AppointmentRef, AppointmentView, CalendarView, ConflictHint, Hints, Who, initials,
+};
 pub use bank_import::{BankEntry, BankImport, Fit, Part};
 pub use billing::{
     BillingSettings, FeeList, InvoiceDraft, InvoicePreview, InvoiceProposal, InvoiceView,

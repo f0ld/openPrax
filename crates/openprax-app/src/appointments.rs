@@ -8,6 +8,7 @@
 //! Looking at the calendar itself is not logged, like lists of invoices (T35).
 
 use std::collections::{BTreeSet, HashMap};
+use std::fmt;
 
 use jiff::civil::Date;
 use jiff::{Timestamp, ToSpan};
@@ -51,6 +52,28 @@ impl Who {
             Self::Contact(c) => &c.data.name,
         }
     }
+
+    /// The same without a name, for a screen that others can see (threat T40):
+    /// „M., A.“
+    #[must_use]
+    pub fn initials(&self) -> String {
+        match self {
+            Self::Nobody | Self::Hidden => self.label().to_owned(),
+            Self::Patient(_) | Self::Contact(_) => initials(self.label()),
+        }
+    }
+}
+
+/// „Müller-Lüdenscheidt, Anna“ becomes „M., A.“, „Jo Berg“ becomes „J. B.“
+#[must_use]
+pub fn initials(name: &str) -> String {
+    let short = |word: &str| {
+        let first = word.chars().find(|c| c.is_alphanumeric());
+        let comma = if word.ends_with(',') { "," } else { "" };
+        first.map(|c| format!("{c}.{comma}"))
+    };
+    let words: Vec<String> = name.split_whitespace().filter_map(short).collect();
+    words.join(" ")
 }
 
 /// An appointment, or one version of it, as this user may see it.
@@ -101,11 +124,30 @@ pub struct CalendarView {
     pub agenda: Agenda,
 }
 
+/// Something in the way of an appointment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConflictHint {
+    /// A sentence for the user, without a name.
+    pub text: String,
+    /// Whom the other appointment is for, by itself, so that the name can be
+    /// hidden on the screen (threat T40).
+    pub who: Option<String>,
+}
+
+/// „Raum 1 ist von 14:00 bis 15:00 belegt (Müller, Anna).“
+impl fmt::Display for ConflictHint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.who {
+            Some(who) => write!(f, "{} ({who}).", self.text.trim_end_matches('.')),
+            None => f.write_str(&self.text),
+        }
+    }
+}
+
 /// What to know before an appointment is saved. Never a refusal (REQ-CAL-3).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Hints {
-    /// Sentences for the user.
-    pub conflicts: Vec<String>,
+    pub conflicts: Vec<ConflictHint>,
     /// The treatment of this patient has ended.
     pub treatment_ended: Option<Date>,
 }
@@ -342,7 +384,7 @@ impl Session {
         conflict: Conflict,
         data: &AppointmentData,
         names: &HashMap<String, String>,
-    ) -> Result<String, AppError> {
+    ) -> Result<ConflictHint, AppError> {
         let name = |id: &str| names.get(id).map_or("", String::as_str);
         let person = name(&data.person);
         let room = data.room.as_deref().map_or("", name);
@@ -353,14 +395,17 @@ impl Session {
             let who = who(a.attendee, Place::Calendar).label().to_owned();
             Ok((format!("von {}", a.data.time), who, person))
         };
-        Ok(match conflict {
+        let mut in_the_way = None;
+        let text = match conflict {
             Conflict::PersonBusy(id) => {
                 let (time, who, _) = other(&id)?;
-                format!("{person} hat {time} schon einen Termin ({who}).")
+                in_the_way = Some(who);
+                format!("{person} hat {time} schon einen Termin.")
             }
             Conflict::RoomBusy(id) => {
                 let (time, who, _) = other(&id)?;
-                format!("{room} ist {time} belegt ({who}).")
+                in_the_way = Some(who);
+                format!("{room} ist {time} belegt.")
             }
             Conflict::PatientBusy(id) => {
                 let (time, _, with) = other(&id)?;
@@ -372,6 +417,10 @@ impl Session {
             Conflict::RoomAway => format!("{room} ist nicht verfügbar."),
             Conflict::OutsidePersonHours => format!("Außerhalb der Arbeitszeit von {person}."),
             Conflict::OutsideRoomHours => format!("Außerhalb der Zeiten von {room}."),
+        };
+        Ok(ConflictHint {
+            text,
+            who: in_the_way,
         })
     }
 
