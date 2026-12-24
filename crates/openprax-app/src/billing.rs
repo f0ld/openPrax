@@ -353,7 +353,7 @@ fn exemption_notes(totals: &Totals) -> Vec<String> {
         .collect()
 }
 
-fn write_new(dest: &Path, data: &[u8]) -> Result<(), AppError> {
+pub(crate) fn write_new(dest: &Path, data: &[u8]) -> Result<(), AppError> {
     use std::io::Write;
     let mut file = std::fs::File::create_new(dest).map_err(|e| {
         invalid(if e.kind() == std::io::ErrorKind::AlreadyExists {
@@ -1292,7 +1292,7 @@ fn render(doc: &InvoiceDoc) -> Result<Rendered, StoreError> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use openprax_crypto::KdfParams;
     use openprax_domain::Role;
     use openprax_domain::billing::{InvoiceState, PaymentWay, VatKind};
@@ -1304,7 +1304,7 @@ mod tests {
     use super::*;
     use crate::{Fit, SetupRequest, setup_practice};
 
-    const KDF: KdfParams = KdfParams::insecure_for_tests();
+    pub(crate) const KDF: KdfParams = KdfParams::insecure_for_tests();
     const IBAN: &str = "DE89370400440532013000";
 
     fn practice() -> PracticeInfo {
@@ -1317,7 +1317,7 @@ mod tests {
         }
     }
 
-    fn setup() -> (TempDir, DataDir, Session, PatientId) {
+    pub(crate) fn setup() -> (TempDir, DataDir, Session, PatientId) {
         let tmp = TempDir::new().unwrap();
         let dir = DataDir::new(tmp.path().join("p"));
         let req = SetupRequest {
@@ -1342,7 +1342,7 @@ mod tests {
         (tmp, dir, s, patient)
     }
 
-    fn service(title: &str, fee: i64, vat: VatKind) -> PerformedData {
+    pub(crate) fn service(title: &str, fee: i64, vat: VatKind) -> PerformedData {
         PerformedData {
             day: today(),
             service_id: None,
@@ -1356,7 +1356,7 @@ mod tests {
     }
 
     /// Issues an invoice over what is not billed yet.
-    fn issue(s: &mut Session, patient: PatientId) -> Invoice {
+    pub(crate) fn issue(s: &mut Session, patient: PatientId) -> Invoice {
         let draft = s.invoice_proposal(patient).unwrap().draft;
         s.issue_invoice(patient, &draft).unwrap()
     }
@@ -1836,7 +1836,7 @@ mod tests {
     }
 
     /// An invoice issued `days` ago and due after 14 days.
-    fn old_invoice(s: &mut Session, patient: PatientId, days: i64, fee: i64) -> String {
+    pub(crate) fn old_invoice(s: &mut Session, patient: PatientId, days: i64, fee: i64) -> String {
         s.demo_invoice(patient, days, Cents(fee)).unwrap()
     }
 

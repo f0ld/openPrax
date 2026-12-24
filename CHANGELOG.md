@@ -24,6 +24,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     Gebucht wird erst nach Prüfung, jede Zahlung nur einmal. Der Auszug
     selbst wird nicht gespeichert.
   - Zahlungserinnerung und zwei Mahnstufen, auf Wunsch mit Verzugszinsen.
+  - Für die Steuer (Seite „Rechnungen“, „Für die Steuer“): Rechnungsliste und
+    Zahlungsliste als CSV, Buchungsstapel für DATEV und die Daten für eine
+    Betriebsprüfung (Z3), jeweils für ein Jahr, Quartal oder einen Monat.
+    Diagnosen sind nie enthalten, Bezeichnungen von Leistungen nur auf Wunsch.
   - Barzahlungen erfasst openPrax bewusst nicht: Es wäre sonst eine
     elektronische Kasse.
   - Rechnungen, Zahlungen und Mahnungen stehen im Änderungsprotokoll und in

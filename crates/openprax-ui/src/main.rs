@@ -21,6 +21,7 @@ mod documents_ui;
 mod dx_ui;
 #[cfg(test)]
 mod e2e;
+mod export_ui;
 mod files_ui;
 mod import_ui;
 mod jobs;
@@ -63,12 +64,12 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, BankRow, Billing, ChoiceRow,
-    CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem, EntryRow,
-    Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn, ImportPreviewRow, InvoiceRow,
-    PatientForm, PatientRow, Patients, PaymentRow, PriceRow, Records, ReviewRow, ServiceHit,
-    ServiceItem, ServiceRow, ShortcutRow, SnippetRow, Snippets, SumLine, Svc, UnbilledRow, Updates,
-    UserRow, Users,
+    AccessLog, AccessRow, AccountRow, AppWindow, AttachmentRow, BackupInfo, BankRow, Billing,
+    ChoiceRow, CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem,
+    EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn, ImportPreviewRow,
+    InvoiceRow, PatientForm, PatientRow, Patients, PaymentRow, PriceRow, Records, ReviewRow,
+    ServiceHit, ServiceItem, ServiceRow, ShortcutRow, SnippetRow, Snippets, SumLine, Svc,
+    UnbilledRow, Updates, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -354,6 +355,7 @@ fn start(
     documents_ui::wire(&ui);
     services_ui::wire(&ui);
     billing_ui::wire(&ui);
+    export_ui::setup(&ui);
     updates_ui::wire(&ui);
     jobs::wire(&ui);
     let idle_timer = start_idle_timer(&ui);
@@ -767,6 +769,7 @@ fn lock(ui: &AppWindow) {
         documents_ui::clear(ui);
         services_ui::clear(ui);
         billing_ui::clear(ui);
+        export_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());

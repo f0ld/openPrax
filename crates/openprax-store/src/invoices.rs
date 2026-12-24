@@ -234,7 +234,7 @@ pub struct InvoiceFilter {
     pub limit: usize,
 }
 
-const INVOICE: &str = "SELECT i.id, i.patient_id, coalesce(pc.display_name, ''), i.year, i.no, i.kind, \
+pub(crate) const INVOICE: &str = "SELECT i.id, i.patient_id, coalesce(pc.display_name, ''), i.year, i.no, i.kind, \
      o.year, o.no, c.year, c.no AS cancelled_no, i.issued_on, i.due_on, i.recipient, i.net, i.tax, i.gross AS gross, \
      (SELECT coalesce(sum(amount), 0) FROM payment WHERE invoice_id = i.id) AS paid, \
      (SELECT kind FROM invoice_closing WHERE invoice_id = i.id ORDER BY rowid DESC LIMIT 1) AS closing, \
@@ -266,7 +266,7 @@ fn hash_at(r: &Row<'_>, column: usize) -> rusqlite::Result<ContentHash> {
     ContentHash::parse(&r.get::<_, String>(column)?).map_err(|e| bad_column(column, e))
 }
 
-fn invoice_from_row(r: &Row<'_>) -> rusqlite::Result<Invoice> {
+pub(crate) fn invoice_from_row(r: &Row<'_>) -> rusqlite::Result<Invoice> {
     let patient: String = r.get(1)?;
     let kind: String = r.get(5)?;
     let closing = match r.get::<_, Option<String>>(17)?.as_deref() {
@@ -327,20 +327,28 @@ fn lines(conn: &Connection, id: &str) -> Result<Vec<InvoiceLine>, StoreError> {
          FROM invoice_line WHERE invoice_id = ?1 ORDER BY position",
     )?;
     Ok(stmt
-        .query_map([id], |r| {
-            Ok(InvoiceLine {
-                performed_id: r.get(0)?,
-                day: date_at(r, 1)?,
-                number: r.get(2)?,
-                title: r.get(3)?,
-                by_analogy: r.get(4)?,
-                quantity: r.get(5)?,
-                fee: Cents(r.get(6)?),
-                vat: vat_at(r, 7)?,
-                percent: r.get(8)?,
-            })
-        })?
+        .query_map([id], line_from_row)?
         .collect::<Result<_, _>>()?)
+}
+
+pub(crate) fn line_from_row(r: &Row<'_>) -> rusqlite::Result<InvoiceLine> {
+    Ok(InvoiceLine {
+        performed_id: r.get(0)?,
+        day: date_at(r, 1)?,
+        number: r.get(2)?,
+        title: r.get(3)?,
+        by_analogy: r.get(4)?,
+        quantity: r.get(5)?,
+        fee: Cents(r.get(6)?),
+        vat: vat_at(r, 7)?,
+        percent: r.get(8)?,
+    })
+}
+
+pub(crate) fn way_at(r: &Row<'_>, column: usize) -> rusqlite::Result<PaymentWay> {
+    let code: String = r.get(column)?;
+    PaymentWay::from_code(&code)
+        .ok_or_else(|| bad_column(column, std::io::Error::other(format!("way {code}"))))
 }
 
 fn next_number(conn: &Connection, year: i16) -> Result<InvoiceNumber, StoreError> {
@@ -1064,14 +1072,12 @@ fn payments(conn: &Connection, invoice_id: &str) -> Result<Vec<Payment>, StoreEr
     )?;
     Ok(stmt
         .query_map([invoice_id], |r| {
-            let way: String = r.get(3)?;
             Ok(Payment {
                 id: r.get(0)?,
                 invoice_id: invoice_id.to_owned(),
                 day: date_at(r, 1)?,
                 amount: Cents(r.get(2)?),
-                way: PaymentWay::from_code(&way)
-                    .ok_or_else(|| bad_column(3, std::io::Error::other(way)))?,
+                way: way_at(r, 3)?,
                 reference: r.get(4)?,
                 reverses: r.get(5)?,
                 reversed: r.get(6)?,

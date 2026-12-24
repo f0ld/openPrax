@@ -43,6 +43,11 @@ export struct BankRow {
     choice: int,
 }
 
+export struct AccountRow {
+    label: string,
+    account: string,
+}
+
 export struct SumLine {
     label: string,
     amount: string,
@@ -54,12 +59,29 @@ export struct PaymentRow {
     can-undo: bool,
 }
 
-/// Invoices, payments, reminders and the price list (P4-05, P4-07 to P4-13);
+/// Invoices, payments, reminders, the price list and exports (P4-05, P4-07 to P4-16);
 /// Rust reads and writes this.
 export global Billing {
+    // Für die Steuer
+    in-out property <int> export-kind; // invoices, payments, DATEV, audit
+    in-out property <[string]> export-years;
+    in-out property <int> export-year;
+    in-out property <int> export-period;
+    in-out property <bool> export-names: true;
+    in-out property <bool> export-services;
+    in-out property <string> export-path;
+    in-out property <string> datev-consultant;
+    in-out property <string> datev-client;
+    in-out property <int> datev-mode; // payments only, with claims
+    in-out property <int> datev-chart;
+    in-out property <[AccountRow]> datev-accounts;
+    callback export-changed();
+    callback export-save();
+    callback datev-chart-chosen();
+
     in-out property <bool> allowed;
     in-out property <bool> can-manage;
-    // "open", "all", "unbilled", "bank", "prices" or "settings"
+    // "open", "all", "unbilled", "bank", "export", "prices" or "settings"
     in-out property <string> tab: "open";
     in-out property <string> summary;
     in-out property <string> filter;
@@ -431,6 +453,111 @@ component BankTab inherits VerticalLayout {
     if !Billing.bank-loaded: Rectangle { vertical-stretch: 1; }
 }
 
+component DatevForm inherits GroupBox {
+    title: "Angaben für DATEV";
+    VerticalLayout {
+        spacing: 8px;
+        Hint { text: "Diese Angaben kommen von Ihrer Steuerberatung. Die Konten sind nur ein Vorschlag, bitte stimmen Sie sie vor der ersten Übergabe ab."; }
+        HorizontalLayout {
+            spacing: 8px;
+            Field { label: "Beraternummer"; text <=> Billing.datev-consultant; horizontal-stretch: 1; }
+            Field { label: "Mandantennummer"; text <=> Billing.datev-client; horizontal-stretch: 1; }
+        }
+        Text { text: "Was gebucht wird"; }
+        ComboBox {
+            model: ["Nur Zahlungen", "Rechnungen und Zahlungen"];
+            current-index <=> Billing.datev-mode;
+            accessible-label: "Was gebucht wird";
+        }
+        Hint {
+            text: Billing.datev-mode == 0
+                ? "Für die Einnahmenüberschussrechnung: Einnahmen zählen am Tag des Geldeingangs. Das ist der Normalfall in einer Praxis."
+                : "Für die Bilanz: Rechnungen werden als Forderung gebucht, Zahlungen dagegen.";
+        }
+        Hint { text: "Bucht Ihre Steuerberatung schon nach den Kontoauszügen, würden die Zahlungen doppelt gebucht. Bitte vorher fragen."; }
+        Text { text: "Kontenrahmen"; }
+        ComboBox {
+            model: ["SKR03", "SKR04"];
+            current-index <=> Billing.datev-chart;
+            accessible-label: "Kontenrahmen";
+            selected => { Billing.datev-chart-chosen(); }
+        }
+        for a in Billing.datev-accounts: HorizontalLayout {
+            spacing: 8px;
+            Text { text: a.label; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+            LineEdit {
+                width: 7rem;
+                horizontal-stretch: 0;
+                text <=> a.account;
+                accessible-label: "Konto " + a.label;
+            }
+        }
+    }
+}
+
+/// Files for the tax adviser and for audits (P4-14 to P4-16).
+component ExportTab inherits ScrollView {
+    VerticalLayout {
+        padding-right: 18px;
+        spacing: 10px;
+        alignment: start;
+        Text { text: "Was speichern?"; }
+        ComboBox {
+            model: ["Rechnungsliste (CSV)", "Zahlungsliste (CSV)", "Buchungsstapel für DATEV", "Daten für die Betriebsprüfung (ZIP)"];
+            current-index <=> Billing.export-kind;
+            accessible-label: "Was speichern";
+            selected => { Billing.export-changed(); }
+        }
+        Hint {
+            text: Billing.export-kind == 0 ? "Alle Rechnungen und Stornorechnungen mit Beträgen, Umsatzsteuer und Stand. Öffnet sich in Excel oder LibreOffice."
+                : Billing.export-kind == 1 ? "Alle Zahlungen, aufgeteilt nach Umsatzsteuer: die Einnahmen des Zeitraums. Öffnet sich in Excel oder LibreOffice."
+                : Billing.export-kind == 2 ? "Fertige Buchungen für das Programm Ihrer Steuerberatung, ohne Namen."
+                : "Rechnungen, Positionen, Zahlungen und Mahnungen mit Beschreibung, wie sie die Finanzverwaltung auf einem Datenträger verlangen kann (Z3).";
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            ComboBox {
+                width: 7rem;
+                horizontal-stretch: 0;
+                model: Billing.export-years;
+                current-index <=> Billing.export-year;
+                accessible-label: "Jahr";
+                selected => { Billing.export-changed(); }
+            }
+            ComboBox {
+                model: ["Ganzes Jahr", "1. Quartal", "2. Quartal", "3. Quartal", "4. Quartal", "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+                current-index <=> Billing.export-period;
+                accessible-label: "Zeitraum";
+                selected => { Billing.export-changed(); }
+            }
+        }
+        if Billing.export-kind != 2: LongCheckBox {
+            text: "Mit den Namen der Rechnungsempfänger";
+            checked <=> Billing.export-names;
+        }
+        if Billing.export-kind == 3: LongCheckBox {
+            text: "Mit den Bezeichnungen der Leistungen";
+            checked <=> Billing.export-services;
+        }
+        if Billing.export-kind == 3: Hint { text: "Bezeichnungen von Leistungen sagen etwas über die Gesundheit aus. Geben Sie sie nur weiter, wenn die Prüfung sie braucht. Diagnosen sind nie enthalten; auf gespeicherten Rechnungen stehen sie und sollten vor der Weitergabe geschwärzt werden."; }
+        if Billing.export-kind == 2: DatevForm { }
+        ErrorText { text: "Die gespeicherte Datei ist nicht verschlüsselt. Das Speichern wird protokolliert."; }
+        PathInput {
+            kind: PathKind.save-file;
+            text <=> Billing.export-path;
+            dialog-title: "Datei speichern";
+            label: "Zieldatei";
+        }
+        HorizontalLayout {
+            alignment: end;
+            Button { text: "Speichern"; primary: true; clicked => { Billing.export-save(); } }
+        }
+        // Next to the button: the top of the page may be out of sight.
+        if Billing.message != "" && !Billing.message-is-error: Text { text: Billing.message; wrap: word-wrap; }
+        if Billing.message != "" && Billing.message-is-error: ErrorText { text: Billing.message; }
+    }
+}
+
 component PriceForm inherits GroupBox {
     title: Billing.price-new ? "Neue Leistung" : "Leistung ändern";
     VerticalLayout {
@@ -643,10 +770,12 @@ export component BillingPage inherits VerticalLayout {
         Tab { name: "all"; text: "Alle Rechnungen"; }
         Tab { name: "unbilled"; text: "Nicht abgerechnet"; }
         Tab { name: "bank"; text: "Kontoauszug"; }
+        Tab { name: "export"; text: "Für die Steuer"; }
         Tab { name: "prices"; text: "Preisliste"; }
         if Billing.can-manage: Tab { name: "settings"; text: "Angaben"; }
     }
-    if Billing.message != "": Message { }
+    if Billing.message != "" && Billing.tab != "export": Message { }
+    if Billing.tab == "export": ExportTab { }
     if Billing.tab == "open" || Billing.tab == "all": InvoiceList { }
     if Billing.tab == "unbilled": UnbilledList { }
     if Billing.tab == "bank": BankTab { }

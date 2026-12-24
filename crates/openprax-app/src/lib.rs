@@ -6,6 +6,7 @@ mod access;
 pub mod access_db;
 mod bank_import;
 mod billing;
+mod bookkeeping;
 pub mod camt;
 pub mod csv_import;
 mod documents;
@@ -22,6 +23,7 @@ pub use billing::{
     BillingSettings, FeeList, InvoiceDraft, InvoicePreview, InvoiceProposal, InvoiceView,
     ReminderProposal,
 };
+pub use bookkeeping::{DatevSettings, ExportSummary, LedgerExport};
 pub use documents::{NoticeStatus, Workstation};
 pub use export::entry_note;
 pub use openprax_catalogs::beihilfe::AS_OF as BEIHILFE_AS_OF;

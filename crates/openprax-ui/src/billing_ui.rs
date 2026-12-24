@@ -20,7 +20,7 @@ use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 use crate::services_ui::{german, rank};
 use crate::{
     AppWindow, BankRow, Billing, ChoiceRow, InvoiceRow, PaymentRow, Phase, PriceRow, SumLine,
-    UnbilledRow, patients_ui, with_app,
+    UnbilledRow, export_ui, patients_ui, with_app,
 };
 
 /// Longest side of a page image in pixels.
@@ -80,14 +80,14 @@ pub struct BillingState {
     printed: Option<tempfile::NamedTempFile>,
 }
 
-fn with_session<R>(f: impl FnOnce(&mut Session, &mut BillingState) -> R) -> Option<R> {
+pub fn with_session<R>(f: impl FnOnce(&mut Session, &mut BillingState) -> R) -> Option<R> {
     with_app(|app| match &mut app.phase {
         Phase::Unlocked(s) => Some(f(s, &mut app.billing)),
         _ => None,
     })
 }
 
-fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
+pub fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
     Rc::new(VecModel::from(rows)).into()
 }
 
@@ -276,7 +276,7 @@ pub fn clear(ui: &AppWindow) {
     b.set_pages(0);
 }
 
-fn message(ui: &AppWindow, text: impl Into<SharedString>, error: bool) {
+pub fn message(ui: &AppWindow, text: impl Into<SharedString>, error: bool) {
     let b = ui.global::<Billing>();
     b.set_message(text.into());
     b.set_message_is_error(error);
@@ -366,6 +366,7 @@ fn refresh(ui: &AppWindow) {
     match tab.as_str() {
         "unbilled" => show_unbilled(ui),
         "bank" => reload_statement(ui),
+        "export" => export_ui::load(ui),
         "prices" => show_prices(ui),
         "settings" => load_settings(ui),
         _ => show_invoices(ui, tab == "open"),

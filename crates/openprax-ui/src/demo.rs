@@ -741,8 +741,29 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 141 => {
                     snapshot(&ui, &dir, "81-kontoauszug-gebucht");
+                    ui.global::<Billing>().invoke_load("export".into());
                 }
                 142 => {
+                    snapshot(&ui, &dir, "82-steuer-rechnungsliste");
+                    export(&ui, &dir, 0);
+                    export(&ui, &dir, 1);
+                }
+                143 => {
+                    snapshot(&ui, &dir, "83-steuer-zahlungsliste");
+                    let b = ui.global::<Billing>();
+                    b.set_datev_consultant("1001".into());
+                    b.set_datev_client("1".into());
+                    export(&ui, &dir, 2);
+                }
+                144 => {
+                    snapshot(&ui, &dir, "84-steuer-datev");
+                    ui.global::<Billing>().set_export_services(true);
+                    export(&ui, &dir, 3);
+                }
+                145 => {
+                    snapshot(&ui, &dir, "85-steuer-pruefung");
+                }
+                146 => {
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")
@@ -756,6 +777,18 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
         },
     );
     Some(timer)
+}
+
+/// Saves one of the files for the tax adviser next to the screenshots.
+fn export(ui: &AppWindow, dir: &std::path::Path, kind: i32) {
+    let b = ui.global::<Billing>();
+    b.set_export_kind(kind);
+    b.invoke_export_changed();
+    let name = b.get_export_path();
+    let name = std::path::Path::new(name.as_str()).file_name().unwrap();
+    b.set_export_path(dir.join(name).to_string_lossy().into_owned().into());
+    b.invoke_export_save();
+    println!("demo: {}", b.get_message());
 }
 
 /// Payments for the open invoices: one right, one without its number, one

@@ -43,6 +43,9 @@ pub fn action_label(action: &str) -> String {
                 detail.unwrap_or_default()
             );
         }
+        "ledger_export" => {
+            return format!("Buchungsdaten exportiert: {}", detail.unwrap_or_default());
+        }
         "csv_import" => {
             return format!("Patienten importiert: {}", detail.unwrap_or_default());
         }

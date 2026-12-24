@@ -21,6 +21,7 @@ pub mod import;
 pub mod invoices;
 pub mod job;
 pub mod keyslots;
+pub mod ledger;
 mod migrate;
 pub mod patient_files;
 pub mod patients;

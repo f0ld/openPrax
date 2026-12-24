@@ -562,9 +562,9 @@ Started on 23 Dec 2026, before the Phase 3 gate: the parts of Phase 3 still open
 
 **Exports and compliance**
 
-- [ ] **P4-14** Invoice journal as CSV.
-- [ ] **P4-15** Data for tax audits (Z3: CSV with index.xml).
-- [ ] **P4-16** Buchungsstapel for DATEV.
+- [x] **P4-14** Invoice journal as CSV.
+- [x] **P4-15** Data for tax audits (Z3: CSV with index.xml).
+- [x] **P4-16** Buchungsstapel for DATEV.
 - [ ] **P4-17** Cost information with fee agreement (§ 630c Abs. 3 BGB), printable price list (§ 12 PAngV).
 - [ ] **P4-18** Verfahrensdokumentation, patient notice, records of processing and DSFA extended for billing; statement on REQ-KASSE-3.
 - [ ] **P4-19** Invoices in the Art. 15 export (schema v2) and in the record PDF.

@@ -665,6 +665,7 @@ fn payments_and_cancelling(ui: &AppWindow, dir: &Path) {
     assert_eq!(b.get_payments().row_count(), 2, "nothing is erased");
 
     bank_statement(ui, dir);
+    exports(ui, dir);
     b.invoke_load("all".into());
     b.invoke_open(0);
     assert_eq!(b.get_state(), "Bezahlt");
@@ -735,6 +736,76 @@ fn bank_statement(ui: &AppWindow, dir: &Path) {
     assert!(!b.get_message_is_error());
     assert!(b.get_summary().contains("1 schon gebucht"), "not again");
     assert_eq!(b.get_bank_rows().row_count(), 1);
+}
+
+/// All four files for the tax adviser and audits.
+fn exports(ui: &AppWindow, dir: &Path) {
+    let b = ui.global::<Billing>();
+    let year = jiff::Zoned::now().year();
+    b.invoke_load("export".into());
+    assert_eq!(b.get_message(), "");
+    assert!(
+        b.get_export_path()
+            .ends_with(&format!("Rechnungen_{year}-01-01_{year}-12-31.csv")),
+        "{}",
+        b.get_export_path()
+    );
+    let save = |kind: i32, name: &str| {
+        b.set_export_kind(kind);
+        b.invoke_export_changed();
+        let proposed = b.get_export_path();
+        assert!(proposed.contains(name), "{proposed}");
+        let file = dir.join(Path::new(proposed.as_str()).file_name().unwrap());
+        b.set_export_path(file.to_string_lossy().into_owned().into());
+        b.invoke_export_save();
+        file
+    };
+    let list = std::fs::read_to_string(save(0, "Rechnungen_")).unwrap();
+    assert!(!b.get_message_is_error(), "{}", b.get_message());
+    assert!(list.contains(";170,50;0,00;Bezahlt"), "{list}");
+    b.invoke_export_save();
+    assert!(b.get_message_is_error(), "nothing is overwritten");
+
+    let list = std::fs::read_to_string(save(1, "Zahlungen_")).unwrap();
+    assert_eq!(list.lines().count(), 4, "with the one taken back: {list}");
+
+    let file = save(2, "EXTF_Buchungsstapel_");
+    assert!(b.get_message().contains("Beraternummer"));
+    assert!(!file.exists());
+    assert_eq!(b.get_datev_accounts().row_count(), 7);
+    b.set_datev_chart(1);
+    b.invoke_datev_chart_chosen();
+    assert_eq!(b.get_datev_accounts().row_data(0).unwrap().account, "1800");
+    b.set_datev_consultant("1001".into());
+    b.set_datev_client("1".into());
+    b.invoke_export_save();
+    assert!(!b.get_message_is_error(), "{}", b.get_message());
+    assert!(
+        std::fs::read(&file)
+            .unwrap()
+            .starts_with(b"\"EXTF\";700;21;")
+    );
+
+    assert!(
+        std::fs::read(save(3, "Betriebspruefung_"))
+            .unwrap()
+            .starts_with(b"PK")
+    );
+    assert!(
+        b.get_message().starts_with("Gespeichert"),
+        "{}",
+        b.get_message()
+    );
+    // A month without anything: said, not saved.
+    if jiff::Zoned::now().month() > 1 {
+        b.set_export_period(5);
+        assert!(!save(3, "-01-31.zip").exists());
+        assert!(b.get_message().contains("nichts gebucht"));
+    }
+    b.invoke_load("open".into());
+    b.invoke_load("export".into());
+    assert_eq!(b.get_datev_consultant(), "1001", "kept for next time");
+    assert_eq!(b.get_datev_chart(), 1);
 }
 
 /// A file attached through the path field is encrypted on disk, previewed,

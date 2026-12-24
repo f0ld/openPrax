@@ -58,8 +58,12 @@
 - **Noch nicht steuerlich geprüft.** Eine Steuerberatung hat die Rechnungen und
   Abläufe noch nicht angesehen (P4-22).
 - **Keine Kasse.** Barzahlungen lassen sich nicht erfassen.
-- **Daten für die Steuerberatung** und für eine Betriebsprüfung lassen sich noch
-  nicht ausgeben (P4-14 bis P4-16).
+- **Daten für die Steuerberatung und die Betriebsprüfung** hat noch niemand in
+  DATEV oder in der Prüfsoftware IDEA eingelesen. Die vorgeschlagenen Konten
+  sind nicht abgestimmt. Bitte die erste Datei gemeinsam mit der
+  Steuerberatung prüfen.
+- **Bar bezahlte Rechnungen** stehen in diesen Dateien ohne Zahlung, denn das
+  Geld steht im eigenen Kassenbuch.
 - **Kontoauszüge** liest openPrax nur im Format CAMT, nicht MT940 oder CSV. Das
   Einlesen ist mit nachgebauten Auszügen nach der Beschreibung der Deutschen
   Kreditwirtschaft geprüft, noch nicht mit Dateien echter Banken.
