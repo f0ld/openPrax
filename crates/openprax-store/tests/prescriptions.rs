@@ -911,6 +911,51 @@ fn the_next_sheet_starts_with_the_format_of_the_last() {
     );
 }
 
+/// Threat T50: what was issued cannot be changed in the database without the
+/// audit log noticing it.
+#[test]
+fn a_changed_sheet_or_product_is_noticed() {
+    let mut fx = setup();
+    let p = fx.product(&drops("Mittel A"));
+    let s = fx
+        .issue(&fx.sheet_of(vec![item(&p), free_text("Tee")]))
+        .unwrap();
+    fx.store.withdraw_sheet(fx.user, &s.id, "Irrtum").unwrap();
+    fx.assert_chain();
+    for (table, change, back) in [
+        (
+            "prescription_item",
+            "instructions = 'mehr' WHERE position = 2",
+            "instructions = '' WHERE position = 2",
+        ),
+        (
+            "prescription_item",
+            "quantity = 9 WHERE position = 1",
+            "quantity = 1 WHERE position = 1",
+        ),
+        ("prescription", "note = 'x'", "note = ''"),
+        (
+            "prescription_withdrawal",
+            "reason = 'x'",
+            "reason = 'Irrtum'",
+        ),
+        ("product_version", "supply = 'rx'", "supply = 'pharmacy'"),
+    ] {
+        let conn = fx.store.conn();
+        conn.execute_batch(&format!("DROP TRIGGER IF EXISTS {table}_no_update"))
+            .unwrap();
+        conn.execute_batch(&format!("UPDATE {table} SET {change}"))
+            .unwrap();
+        let noticed = !fx.store.verify_chain(None).unwrap().is_ok();
+        assert!(noticed, "{table}: {change}");
+        fx.store
+            .conn()
+            .execute_batch(&format!("UPDATE {table} SET {back}"))
+            .unwrap();
+        fx.assert_chain();
+    }
+}
+
 /// REQ-DS-4: everything of the patient goes, the list of the practice and the
 /// files of others stay.
 #[test]

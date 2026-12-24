@@ -91,7 +91,7 @@ Reviewed again with P6-19. Items marked *planned* belong to later tickets.
 
 | # | STRIDE | Threat | Mitigation | Status |
 | --- | --- | --- | --- | --- |
-| T50 | T/R | Someone forges or alters a printed sheet | Items are numbered, the space below the last one is struck through, no scanned signature; the stored PDF and its hash in the audit chain show what was issued | Done; paper can be forged. Without prescription-only medicines there is little to gain |
+| T50 | T/R | Someone forges or alters a printed sheet | Items are numbered, on every page the space below the last one is struck through and patient, day and page number are repeated; no scanned signature; the stored PDF and its hash in the audit chain show what was issued | Done; paper can be forged. Without prescription-only medicines there is little to gain |
 | T51 | T | A product has the wrong or no supply status | Default *unbekannt* with a hint on every sheet; never derived; status visible on the item; an import cannot lower „verschreibungspflichtig“ silently (*planned*, P6-13) | Done; a wrong status is the practice's mistake, the pharmacy checks too |
 | T52 | T | A manipulated list or CSV changes intake texts | Versions with author; every change is audited; old and new text are shown and ticked in an import (*planned*, P6-13) | Someone with the Inhaber's login can do it, and it shows |
 | T53 | T | A product changes between preview and issue | Compared inside the transaction; the user sees the new preview first | Done |

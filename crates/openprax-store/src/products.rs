@@ -281,3 +281,74 @@ impl Store {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use openprax_crypto::{KdfParams, MasterKey};
+    use openprax_domain::patient::MasterData;
+    use openprax_domain::product::{ProductData, Supply};
+    use openprax_domain::{Cents, Role};
+    use rusqlite::params;
+
+    use crate::audit::{self, Op};
+    use crate::retention::today;
+    use crate::services::PerformedData;
+    use crate::{DataDir, PracticeInfo, Store};
+
+    /// The use case follows with P6-15, but the table and what the audit log
+    /// keeps of it are fixed now.
+    #[test]
+    fn a_sold_product_is_in_the_audit_log() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = DataDir::new(tmp.path().join("p"));
+        let mut store = Store::create(&dir, &MasterKey::generate(), &PracticeInfo::default())
+            .unwrap()
+            .with_kdf(KdfParams::insecure_for_tests());
+        let user = store
+            .create_user(None, "erika", "Erika", Role::Inhaber, "ein-langes-passwort")
+            .unwrap()
+            .id;
+        let born = jiff::civil::date(1970, 1, 1);
+        let patient = store
+            .create_patient(user, &MasterData::new("Muster", "Max", born))
+            .unwrap()
+            .id;
+        let data = ProductData {
+            name: "Mittel A".into(),
+            supply: Supply::NoMedicine,
+            active: true,
+            ..ProductData::default()
+        };
+        let product = store.save_product(user, None, &data).unwrap();
+        let sale = PerformedData {
+            day: today(),
+            service_id: None,
+            number: String::new(),
+            title: "Mittel A".into(),
+            by_analogy: false,
+            quantity: 1,
+            fee: Cents(1_290),
+            vat: openprax_domain::billing::VatKind::Standard,
+        };
+        let sold = store.record_services(user, patient, &[sale]).unwrap();
+        let performed = sold[0].clone();
+        store
+            .write(Some(user), |tx| {
+                tx.execute(
+                    "INSERT INTO performed_product VALUES (?1, ?2, 1, '12A34', 'now', ?3)",
+                    params![performed, product.id, user.to_string()],
+                )?;
+                audit::record_row(tx, Some(user), "performed_product", &performed, Op::Insert)
+            })
+            .unwrap();
+        assert!(store.verify_chain(None).unwrap().is_ok());
+        store
+            .conn()
+            .execute_batch(
+                "DROP TRIGGER performed_product_no_update; \
+                 UPDATE performed_product SET batch = 'andere';",
+            )
+            .unwrap();
+        assert!(!store.verify_chain(None).unwrap().is_ok());
+    }
+}
