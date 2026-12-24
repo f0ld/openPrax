@@ -523,7 +523,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 **Receipts and bookings**
 
-- [ ] **P7-07** Store and session: receipts, numbers, putting aside, own receipts.
+- [x] **P7-07** Store and session: receipts, numbers, putting aside, own receipts.
 - [ ] **P7-08** Store and session: bookings with lines, drafts, reversal, bank entry only once.
 - [ ] **P7-09** Page shell „Buchhaltung“ with empty tabs, navigation, commands, shortcuts.
 - [ ] **P7-10** Tab „Belege“ with preview, drop, watched folder and booking form.

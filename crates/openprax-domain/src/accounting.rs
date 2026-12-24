@@ -4,7 +4,78 @@
 //! The categories themselves and the lines of the form they belong to are data
 //! of the catalogue crate. Here is only what a category can demand.
 
+use std::fmt;
+
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
+
+/// How a receipt came in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ReceiptKind {
+    /// Paper that was scanned or photographed.
+    Scan,
+    /// Received as a file.
+    File,
+    /// The structured part is the bill, not the picture (§ 14 Abs. 1 UStG).
+    EInvoice,
+    /// Eigenbeleg: written by the practice, because there is no bill.
+    Own,
+}
+
+impl ReceiptKind {
+    pub const ALL: [Self; 4] = [Self::Scan, Self::File, Self::EInvoice, Self::Own];
+
+    /// As stored in the database.
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Scan => "scan",
+            Self::File => "file",
+            Self::EInvoice => "e_invoice",
+            Self::Own => "own",
+        }
+    }
+
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.code() == code)
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Scan => "Papierbeleg, eingescannt",
+            Self::File => "Datei",
+            Self::EInvoice => "E-Rechnung",
+            Self::Own => "Eigenbeleg",
+        }
+    }
+}
+
+/// Number of a receipt within its year, without gaps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ReceiptNumber {
+    pub year: i16,
+    pub no: u32,
+}
+
+/// The letter keeps it apart from the number of an invoice.
+impl fmt::Display for ReceiptNumber {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "B{}-{:04}", self.year, self.no)
+    }
+}
+
+/// Payments without cash have to be recorded within ten days; a receipt that
+/// is older and not booked is pointed out (GoBD Rz. 47, REQ-ACC-4).
+const BOOK_WITHIN_DAYS: i64 = 10;
+
+#[must_use]
+pub fn is_overdue(received_on: Date, today: Date) -> bool {
+    received_on
+        .checked_add(jiff::Span::new().days(BOOK_WITHIN_DAYS))
+        .is_ok_and(|last| last < today)
+}
 
 /// Which way a category counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -208,6 +279,24 @@ mod tests {
         for k in YearItemKind::ALL {
             assert_eq!(YearItemKind::from_code(k.code()), Some(k));
         }
+        for k in ReceiptKind::ALL {
+            assert_eq!(ReceiptKind::from_code(k.code()), Some(k));
+        }
         assert_eq!(AssetKind::from_code("cash"), None);
+    }
+
+    /// REQ-ACC-4.
+    #[test]
+    fn a_receipt_is_overdue_on_the_eleventh_day() {
+        let day = |d| jiff::civil::date(2026, 6, d);
+        assert!(!is_overdue(day(1), day(1)));
+        assert!(!is_overdue(day(1), day(11)), "ten days later");
+        assert!(is_overdue(day(1), day(12)));
+    }
+
+    #[test]
+    fn numbers_of_receipts() {
+        let n = ReceiptNumber { year: 2026, no: 17 };
+        assert_eq!(n.to_string(), "B2026-0017");
     }
 }

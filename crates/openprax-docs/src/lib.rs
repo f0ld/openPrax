@@ -11,6 +11,7 @@ pub mod compliance;
 pub mod contact;
 pub mod costs;
 pub mod invoice;
+pub mod own_receipt;
 #[cfg(test)]
 mod page_text;
 pub mod prescription;

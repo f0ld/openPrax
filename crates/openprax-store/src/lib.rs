@@ -34,6 +34,7 @@ pub mod patients;
 pub mod prescriptions;
 pub mod products;
 pub mod purge;
+pub mod receipts;
 pub mod retention;
 pub mod services;
 pub mod snippets;
