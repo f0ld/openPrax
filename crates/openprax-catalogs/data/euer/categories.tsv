@@ -1,0 +1,34 @@
+goods	expense	plain	vat		25	100		Waren zum Weiterverkauf	Naturheilmittel und andere Produkte, die Sie verkaufen
+services	expense	plain	vat		25	110		Labor und Fremdleistungen	Laboruntersuchungen, freie Mitarbeit, Vertretung
+staff	expense	plain		owner	25	120		Löhne und Sozialabgaben	Löhne, Lohnsteuer, Beiträge zur Sozialversicherung und Reisekosten Ihrer Angestellten
+rent	expense	plain	vat		25	150		Miete der Praxis	Miete der Praxisräume mit Nebenkosten
+telecom	expense	plain	vat		25	280		Telefon und Internet	Nur der berufliche Anteil zählt
+travel	expense	plain	vat		25	221		Übernachtung und Reisenebenkosten	Eigene Geschäftsreisen: Hotel, Parken. Ohne Fahrtkosten und Verpflegung
+training	expense	plain	vat		25	281		Fortbildung	Kurse und Kongresse, ohne Reisekosten
+advice	expense	plain	vat		25	194		Steuer- und Rechtsberatung, Buchführung	
+equipment_rent	expense	plain	vat		25	222		Miete und Leasing von Geräten	Ohne Kfz
+repair	expense	plain	vat		25	225		Reparatur und Wartung	Ohne Gebäude, Kfz und EDV
+fees_insurance	expense	plain	vat		25	223		Beiträge, Gebühren, Versicherungen	Berufsverband, Berufshaftpflicht, amtliche Gebühren. Ohne Kfz und private Versicherungen
+it	expense	plain	vat		25	228		Laufende EDV-Kosten	Beratung, Wartung und laufende Kosten für Software
+supplies	expense	plain	vat		25	229		Bürobedarf, Porto, Fachliteratur	
+waste	expense	plain	vat		25	226		Entsorgung	Abfall der Praxis, Entsorgung von Nadeln
+shipping	expense	plain	vat		25	227		Verpackung und Transport	
+advertising	expense	plain	vat		25	224		Werbung und Website	Anzeigen, Praxisschild, Flyer
+other	expense	plain	vat		25	183		Praxisbedarf und Übriges	Verbrauchsmaterial für Behandlungen und alles, was sonst nirgends passt
+low_value	expense	low_value	vat		25	132		Geringwertige Wirtschaftsgüter	Einzeln nutzbare Gegenstände bis 800 € netto
+asset	expense	asset	vat					Anlage	Gegenstände über 800 € netto. Als Ausgabe zählt die jährliche Abschreibung
+pool	expense	pool	vat					Sammelposten	Gegenstände über 250 € bis 1.000 € netto, verteilt auf fünf Jahre
+interest_assets	expense	plain			25	232		Schuldzinsen für Anlagen	Kredit, mit dem Sie eine Anlage bezahlt haben. Nur die Zinsen, nicht die Tilgung
+interest_other	expense	other_interest			25	234		Andere Schuldzinsen	Zum Beispiel für das überzogene Praxiskonto. Nur die Zinsen, nicht die Tilgung
+car_lease	expense	plain	vat		25	144		Kfz-Leasing	Auto der Praxis
+car_fixed	expense	plain	vat		25	145		Kfz-Steuer, Kfz-Versicherung, Maut	Auto der Praxis
+car_other	expense	plain	vat		25	146		Fahrtkosten	Bahn, Taxi, Flug; beim Auto der Praxis auch Kraftstoff und Reparatur
+gifts	expense	gift	vat		25	174	164	Geschenke	An Geschäftspartner, bis 50 € je Person und Jahr. Nicht an Angestellte
+entertainment	expense	entertainment	vat		25	175	165	Bewirtung	Geschäftsessen. 70 % sind abziehbar
+vat_paid	expense	vat_paid			25	186		Umsatzsteuer an das Finanzamt	Voranmeldung und Jahreserklärung, ohne Zinsen und Zuschläge
+income_exempt	income	plain			20	103		Sonstige Einnahmen ohne Umsatzsteuer	Zum Beispiel Zuschüsse. Zahlungen auf Rechnungen zählen schon
+income_taxed	income	plain	vat		20	112		Sonstige Einnahmen mit Umsatzsteuer	Einnahmen, für die openPrax keine Rechnung geschrieben hat
+asset_sale	income	plain	vat		20	102		Verkauf einer Anlage	Auch von geringwertigen Wirtschaftsgütern
+vat_refund	income	plain			20	141		Umsatzsteuer vom Finanzamt	Erstattung aus Voranmeldung oder Jahreserklärung
+withdrawal	neutral	plain		owner	29	122		Privatentnahme	Vom Praxiskonto für private Zwecke. Keine Ausgabe
+deposit	neutral	plain		owner	29	123		Privateinlage	Privates Geld auf das Praxiskonto. Keine Einnahme

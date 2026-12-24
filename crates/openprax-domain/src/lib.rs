@@ -4,6 +4,7 @@
 //! I/O and depends on no other openPrax crate, so every rule can be tested in
 //! isolation.
 
+pub mod accounting;
 pub mod authority;
 pub mod bank;
 pub mod billing;
