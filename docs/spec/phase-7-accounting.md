@@ -291,7 +291,7 @@ Yearly items without a payment (home office Kz 162/172 and 163, meals Kz 171, pr
 | `booking`, `booking_line` | Running number per tax year, day, due day of recurring payments, payee, way, entry of the bank statement; per line category, pieces, gross, VAT, the VAT with a line of its own, private part, required details | Never; a mistake is reversed by a second booking |
 | `booking_receipt` | Which receipts belong to a booking | Only added |
 | `booking_draft` | What is being typed, only for its author | Freely, not audited |
-| `asset`, `asset_version` | Name, group, cost, method, life, opening value | New version per change, until its first year is locked; „void“ with a reason if it was entered by mistake |
+| `asset`, `asset_version` | Name, group, cost, net price and pieces for the limits, method, life, opening value | New version per change, until its first year is locked; „void“ with a reason if it was entered by mistake |
 | `asset_booking` | Which lines paid for an asset or brought in the money for it | Only added |
 | `asset_extra`, `asset_disposal` | Special depreciation per year; sale, scrapping, withdrawal | Never; reversed by a second row |
 | `tax_year_version` | Answers for a year: small business, input VAT, GWG or Sammelposten, others as JSON | New version per change |
@@ -535,7 +535,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 **Assets and year**
 
-- [ ] **P7-16** Store and session: assets, special depreciation, disposal, opening values.
+- [x] **P7-16** Store and session: assets, special depreciation, disposal, opening values.
 - [ ] **P7-17** Tab „Anlagen“ and the question when booking a purchase.
 - [ ] **P7-18** Year calculation: income from payments, expenses, depreciation, year items, list of open points.
 - [ ] **P7-19** Tab „Jahr“ with questions, lines and the rows behind each value.

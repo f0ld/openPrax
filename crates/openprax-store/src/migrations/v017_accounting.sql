@@ -139,6 +139,10 @@ CREATE TABLE asset_version (
     electric        INTEGER NOT NULL CHECK (electric IN (0, 1)),   -- car without emissions
     acquired_on     TEXT NOT NULL CHECK (acquired_on IS date(acquired_on)),
     cost            INTEGER NOT NULL CHECK (cost > 0),
+    -- Price of all pieces without VAT: the limits for small assets (§ 6 Abs. 2,
+    -- 2a EStG) are checked against it, also if the VAT is part of the cost.
+    net             INTEGER NOT NULL CHECK (net BETWEEN 1 AND cost),
+    pieces          INTEGER NOT NULL CHECK (pieces > 0),
     method          TEXT NOT NULL CHECK (method <> ''),
     months          INTEGER CHECK (months > 0),
     rate            INTEGER CHECK (rate > 0),               -- hundredths of a percent
@@ -388,7 +392,8 @@ BEGIN
     SELECT RAISE(ABORT, 'the period is locked') WHERE NOT EXISTS (
         SELECT 1 FROM asset_version o WHERE o.asset_id = NEW.asset_id AND o.version = NEW.version - 1
           AND o.kind = NEW.kind AND o.electric = NEW.electric AND o.acquired_on = NEW.acquired_on
-          AND o.cost = NEW.cost AND o.method = NEW.method AND o.months IS NEW.months
+          AND o.cost = NEW.cost AND o.net = NEW.net AND o.pieces = NEW.pieces
+          AND o.method = NEW.method AND o.months IS NEW.months
           AND o.rate IS NEW.rate AND o.opening_year IS NEW.opening_year
           AND o.opening_value IS NEW.opening_value AND o.opening_special IS NEW.opening_special
           AND o.void = NEW.void

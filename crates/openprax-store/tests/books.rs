@@ -4,9 +4,14 @@ use std::fs;
 
 use jiff::civil::date;
 use openprax_crypto::{KdfParams, MasterKey};
-use openprax_domain::accounting::ReceiptKind;
+use openprax_domain::accounting::{AssetKind, ReceiptKind, VatRegime};
+use openprax_domain::assets::{AssetData, DisposalKind};
+use openprax_domain::depreciation::{Method, Opening};
 use openprax_domain::patient::MasterData;
-use openprax_domain::{Role, UserId};
+use openprax_domain::tax_year::{SmallAssets, YearAnswers};
+use openprax_domain::{Cents, Role, UserId};
+use openprax_store::assets::StoredAsset;
+use openprax_store::audit::{self, Op};
 use openprax_store::receipts::{Added, NewReceipt, Receipt, ReceiptFilter, ReceiptState};
 use openprax_store::retention::today;
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
@@ -321,4 +326,378 @@ fn reading_uses_the_indexes() {
     // One walk over the receipts, everything else is looked up.
     let scans = plan.iter().filter(|p| p.starts_with("SCAN")).count();
     assert_eq!(scans, 1, "{plan:?}");
+}
+
+// --- Assets (P7-16) ----------------------------------------------------------
+
+/// A couch for 1,200.00 € bought on 15 April 2026, for ten years.
+fn couch(method: Method) -> AssetData {
+    AssetData {
+        name: "Behandlungsliege".into(),
+        note: String::new(),
+        kind: AssetKind::Other,
+        electric: false,
+        acquired_on: date(2026, 4, 15),
+        cost: Cents(120_000),
+        net: Cents(120_000),
+        pieces: 1,
+        method,
+        opening: None,
+    }
+}
+
+const LINEAR: Method = Method::Linear { months: 120 };
+const DECLINING: Method = Method::Declining {
+    months: 120,
+    rate: 3000,
+    linear_from: None,
+};
+
+fn regular(a: &StoredAsset, year: i16) -> i64 {
+    a.schedule().unwrap().unwrap().year(year).unwrap().regular.0
+}
+
+impl Fx {
+    /// Written here, because locking is a ticket of its own (P7-21).
+    fn lock(&mut self, no: i64, until: &str) {
+        let user = self.user;
+        self.store
+            .write(Some(user), |tx| {
+                tx.execute(
+                    "INSERT INTO period_lock VALUES (?1, ?2, 'Test', 'now', ?3)",
+                    (no, until, user.to_string()),
+                )?;
+                audit::record_row(tx, Some(user), "period_lock", &no.to_string(), Op::Insert)
+            })
+            .unwrap();
+    }
+
+    fn answer(&mut self, change: impl FnOnce(&mut YearAnswers)) -> Result<(), StoreError> {
+        let mut a = self.store.year_answers(2026).unwrap();
+        change(&mut a);
+        self.store.save_year_answers(self.user, 2026, &a)
+    }
+}
+
+/// REQ-ACC-12, through the database.
+#[test]
+fn req_acc_12_depreciation_is_computed_from_what_is_stored() {
+    let mut fx = setup();
+    let linear = fx.store.add_asset(fx.user, &couch(LINEAR)).unwrap();
+    let declining = fx.store.add_asset(fx.user, &couch(DECLINING)).unwrap();
+    let list = fx.store.assets(false).unwrap();
+    assert_eq!(list, [linear, declining]);
+    assert_eq!(
+        (regular(&list[0], 2026), regular(&list[0], 2027)),
+        (9_000, 12_000)
+    );
+    assert_eq!(
+        (regular(&list[1], 2026), regular(&list[1], 2027)),
+        (27_000, 27_900)
+    );
+    fx.assert_chain();
+}
+
+/// Every field and every method comes back as it was saved.
+#[test]
+fn assets_are_stored_completely() {
+    let mut fx = setup();
+    fx.answer(|a| a.small_assets = Some(SmallAssets::Pool))
+        .unwrap();
+    let car = AssetData {
+        kind: AssetKind::Car,
+        electric: true,
+        method: Method::ElectricCar,
+        note: "Fahrgestellnummer 1".into(),
+        ..couch(LINEAR)
+    };
+    let old = AssetData {
+        acquired_on: date(2024, 5, 1),
+        method: Method::Declining {
+            months: 120,
+            rate: 2000,
+            linear_from: Some(2027),
+        },
+        opening: Some(Opening {
+            year: 2026,
+            value: Cents(70_000),
+            special: Cents(10_000),
+        }),
+        ..couch(LINEAR)
+    };
+    let pool = AssetData {
+        kind: AssetKind::Pool,
+        method: Method::Pool,
+        net: Cents(60_000),
+        ..couch(LINEAR)
+    };
+    let low_value = AssetData {
+        kind: AssetKind::LowValue,
+        method: Method::AtOnce,
+        net: Cents(100_000),
+        pieces: 4,
+        ..couch(LINEAR)
+    };
+    let software = AssetData {
+        kind: AssetKind::Intangible,
+        ..couch(Method::AtOnce)
+    };
+    for data in [car, old, pool, low_value, software, couch(Method::Never)] {
+        let added = fx.store.add_asset(fx.user, &data).unwrap();
+        assert_eq!(added.data, data);
+        assert_eq!(fx.store.asset(&added.id).unwrap(), added);
+    }
+    fx.assert_chain();
+}
+
+#[test]
+fn an_asset_without_a_figure_is_not_saved() {
+    let mut fx = setup();
+    let before = fx.state();
+    for (change, because) in [
+        (
+            (|a| a.method = Method::Linear { months: 6 }) as fn(&mut AssetData),
+            "Nutzungsdauer",
+        ),
+        (|a| a.name.clear(), "Bezeichnung"),
+        (|a| a.acquired_on = date(2020, 1, 1), "vor 2025"),
+        (
+            |a| {
+                a.kind = AssetKind::Pool;
+                a.method = Method::Pool;
+                a.net = Cents(50_000);
+            },
+            "kein Sammelposten gewählt",
+        ),
+    ] {
+        let mut data = couch(LINEAR);
+        change(&mut data);
+        refused(fx.store.add_asset(fx.user, &data), because);
+    }
+    assert_eq!(fx.state(), before);
+}
+
+#[test]
+fn assets_are_corrected_with_versions() {
+    let mut fx = setup();
+    let a = fx.store.add_asset(fx.user, &couch(LINEAR)).unwrap();
+    assert_eq!(fx.store.change_asset(fx.user, &a.id, &a.data).unwrap(), a);
+    assert_eq!(fx.count("asset_version"), 1, "nothing changed");
+    let cheaper = AssetData {
+        cost: Cents(60_000),
+        net: Cents(60_000),
+        ..a.data.clone()
+    };
+    let b = fx.store.change_asset(fx.user, &a.id, &cheaper).unwrap();
+    assert_eq!((b.version, regular(&b, 2027)), (2, 6_000));
+    let history = fx.store.asset_history(&a.id).unwrap();
+    assert_eq!(history.len(), 2);
+    assert_eq!((history[0].version, &history[1].data), (2, &a.data));
+    assert_eq!(history[0].author_name, "Erika");
+
+    refused(fx.store.void_asset(fx.user, &a.id, " "), "Grund");
+    fx.store.void_asset(fx.user, &a.id, "doppelt").unwrap();
+    assert_eq!(fx.store.assets(false).unwrap(), []);
+    let all = fx.store.assets(true).unwrap();
+    assert_eq!(all[0].void.as_deref(), Some("doppelt"));
+    assert_eq!(all[0].schedule().unwrap(), None);
+    let gone = "als Irrtum gekennzeichnet";
+    refused(fx.store.change_asset(fx.user, &a.id, &cheaper), gone);
+    refused(fx.store.void_asset(fx.user, &a.id, "x"), gone);
+    refused(
+        fx.store
+            .dispose_asset(fx.user, &a.id, today(), DisposalKind::Sold, ""),
+        gone,
+    );
+    refused(fx.store.asset("x"), "nicht gefunden");
+    fx.assert_chain();
+}
+
+#[test]
+fn special_depreciation_and_disposal() {
+    let mut fx = setup();
+    let id = fx.store.add_asset(fx.user, &couch(LINEAR)).unwrap().id;
+    let user = fx.user;
+    let add = |fx: &mut Fx, year, cents| {
+        fx.store
+            .add_special_depreciation(user, &id, year, Cents(cents))
+    };
+    refused(add(&mut fx, 2026, 48_001), "zu hoch");
+    refused(add(&mut fx, 2026, 0), "Sonderabschreibung");
+    refused(add(&mut fx, 2025, 100), "Sonderabschreibung");
+    refused(add(&mut fx, today().year() + 1, 100), "noch nicht begonnen");
+    add(&mut fx, 2026, 40_000).unwrap();
+    refused(add(&mut fx, 2026, 8_001), "zu hoch");
+    let a = fx.store.asset(&id).unwrap();
+    let y = a.schedule().unwrap().unwrap().year(2026).unwrap();
+    assert_eq!(
+        (y.regular, y.special, y.closing),
+        (Cents(9_000), Cents(40_000), Cents(71_000))
+    );
+
+    // Sold too early for it: first one, then the other.
+    let sell = |fx: &mut Fx, day| {
+        fx.store
+            .dispose_asset(user, &id, day, DisposalKind::Sold, " an Praxis B ")
+    };
+    refused(sell(&mut fx, date(2026, 8, 1)), "Steuerberatung");
+    fx.store
+        .undo_special_depreciation(user, &id, &a.specials[0].id)
+        .unwrap();
+    refused(
+        fx.store
+            .undo_special_depreciation(user, &id, &a.specials[0].id),
+        "gibt es nicht mehr",
+    );
+    refused(sell(&mut fx, today().tomorrow().unwrap()), "Zukunft");
+    refused(sell(&mut fx, date(2026, 4, 14)), "vor der Anschaffung");
+    refused(fx.store.undo_disposal(user, &id), "noch in der Praxis");
+    sell(&mut fx, date(2026, 8, 1)).unwrap();
+    refused(sell(&mut fx, date(2026, 9, 1)), "schon abgegangen");
+    let a = fx.store.asset(&id).unwrap();
+    assert_eq!(a.disposal.as_ref().unwrap().note, "an Praxis B");
+    let y = a.schedule().unwrap().unwrap().year(2026).unwrap();
+    assert_eq!((y.regular, y.disposed), (Cents(4_000), Cents(116_000)));
+
+    fx.store.undo_disposal(user, &id).unwrap();
+    assert_eq!(fx.store.asset(&id).unwrap().disposal, None);
+    let home = DisposalKind::Withdrawn {
+        value: Cents(50_000),
+    };
+    let minus = DisposalKind::Withdrawn { value: Cents(-1) };
+    refused(
+        fx.store.dispose_asset(user, &id, today(), minus, ""),
+        "negativ",
+    );
+    fx.store
+        .dispose_asset(user, &id, today(), home, "")
+        .unwrap();
+    assert_eq!(fx.store.asset(&id).unwrap().disposal.unwrap().kind, home);
+    fx.assert_chain();
+}
+
+/// REQ-ACC-18 for assets: what was locked keeps its figures.
+#[test]
+fn a_locked_year_keeps_the_depreciation_it_had() {
+    let mut fx = setup();
+    let id = fx.store.add_asset(fx.user, &couch(DECLINING)).unwrap().id;
+    fx.lock(1, "2026-12-31");
+    let user = fx.user;
+    let locked = "2026 ist festgeschrieben";
+    let change = |fx: &mut Fx, change: fn(&mut AssetData)| {
+        let mut data = fx.store.asset(&id).unwrap().data;
+        change(&mut data);
+        fx.store.change_asset(user, &id, &data)
+    };
+    refused(
+        change(&mut fx, |a| {
+            (a.cost, a.net) = (Cents(100_000), Cents(100_000));
+        }),
+        locked,
+    );
+    refused(change(&mut fx, |a| a.kind = AssetKind::Office), locked);
+    refused(change(&mut fx, |a| a.pieces = 2), locked);
+    change(&mut fx, |a| a.name = "Liege, Raum 2".into()).unwrap();
+    // The change to equal parts is a decision of a later year.
+    let a = change(&mut fx, |a| {
+        a.method = Method::Declining {
+            months: 120,
+            rate: 3000,
+            linear_from: Some(2028),
+        }
+    })
+    .unwrap();
+    assert_eq!((regular(&a, 2026), regular(&a, 2027)), (27_000, 27_900));
+
+    refused(fx.store.void_asset(user, &id, "Irrtum"), locked);
+    refused(
+        fx.store
+            .add_special_depreciation(user, &id, 2026, Cents(100)),
+        locked,
+    );
+    refused(
+        fx.store
+            .dispose_asset(user, &id, date(2026, 12, 1), DisposalKind::Scrapped, ""),
+        locked,
+    );
+    refused(fx.store.add_asset(user, &couch(LINEAR)), locked);
+    refused(
+        fx.answer(|a| a.small_assets = Some(SmallAssets::AtOnce)),
+        locked,
+    );
+    // Locked in the middle of a year: that year is still open.
+    fx.lock(2, "2026-12-30");
+    fx.store.add_asset(user, &couch(LINEAR)).unwrap();
+    fx.assert_chain();
+}
+
+#[test]
+fn answers_of_a_year_are_versioned_and_fit_the_assets() {
+    let mut fx = setup();
+    assert_eq!(fx.store.year_answers(2026).unwrap(), YearAnswers::default());
+    fx.answer(|a| {
+        a.vat_regime = Some(VatRegime::Regular);
+        a.input_tax = Some(true);
+        a.other.insert("home_office".into(), "no".into());
+    })
+    .unwrap();
+    let a = fx.store.year_answers(2026).unwrap();
+    assert!(a.deducts_input_tax());
+    assert_eq!(a.other["home_office"], "no");
+    assert_eq!(fx.store.year_answers(2025).unwrap(), YearAnswers::default());
+    fx.answer(|_| {}).unwrap();
+    assert_eq!(fx.count("tax_year_version"), 1, "nothing changed");
+    // A small business never deducts, whatever was said before.
+    fx.answer(|a| a.vat_regime = Some(VatRegime::SmallBusiness))
+        .unwrap();
+    assert_eq!(fx.store.year_answers(2026).unwrap().input_tax, Some(false));
+    for year in [2024, today().year() + 2] {
+        refused(
+            fx.store
+                .save_year_answers(fx.user, year, &YearAnswers::default()),
+            "keine Angaben",
+        );
+    }
+
+    // One choice for all small assets of a year.
+    let middle = AssetData {
+        net: Cents(50_000),
+        ..couch(LINEAR)
+    };
+    let single = fx.store.add_asset(fx.user, &middle).unwrap();
+    let choose = |fx: &mut Fx, c| fx.answer(|a| a.small_assets = Some(c));
+    refused(choose(&mut fx, SmallAssets::Pool), "alle oder für keine");
+    fx.store.void_asset(fx.user, &single.id, "falsch").unwrap();
+    choose(&mut fx, SmallAssets::Pool).unwrap();
+    let pool = AssetData {
+        kind: AssetKind::Pool,
+        method: Method::Pool,
+        ..middle.clone()
+    };
+    fx.store.add_asset(fx.user, &pool).unwrap();
+    refused(choose(&mut fx, SmallAssets::AtOnce), "im Sammelposten");
+    refused(fx.store.add_asset(fx.user, &middle), "Sammelposten gewählt");
+    fx.assert_chain();
+}
+
+#[test]
+fn a_failure_leaves_no_half_asset() {
+    let mut fx = setup();
+    let user = fx.user;
+    fx.fails_at_every_step(&["asset", "asset_version", "audit_event"], |fx| {
+        fx.store.add_asset(user, &couch(LINEAR))
+    });
+    let id = fx.store.add_asset(user, &couch(LINEAR)).unwrap().id;
+    fx.fails_at_every_step(&["asset_extra", "audit_event"], |fx| {
+        fx.store
+            .add_special_depreciation(user, &id, 2026, Cents(100))
+    });
+    fx.fails_at_every_step(&["asset_disposal", "audit_event"], |fx| {
+        fx.store
+            .dispose_asset(user, &id, today(), DisposalKind::Sold, "")
+    });
+    fx.fails_at_every_step(&["tax_year_version", "audit_event"], |fx| {
+        fx.answer(|a| a.input_tax = Some(false))
+    });
+    fx.assert_chain();
 }

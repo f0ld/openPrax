@@ -7,6 +7,7 @@
 
 pub mod access;
 pub mod appointments;
+pub mod assets;
 pub mod attachments;
 pub mod audit;
 pub mod backup;

@@ -8,10 +8,12 @@
 //! back are treated like the payment with the opposite sign, so a reversal
 //! undoes a booking exactly.
 
+use std::collections::BTreeMap;
+
 use jiff::civil::{Date, Weekday, date};
 
 use crate::Cents;
-use crate::accounting::Rule;
+use crate::accounting::{Rule, VatRegime};
 
 /// The first year openPrax keeps books for.
 pub const FIRST_YEAR: i16 = 2025;
@@ -160,6 +162,43 @@ pub enum SmallAssets {
     /// Up to 250 € at once, more than that and up to 1,000 € into the
     /// Sammelposten.
     Pool,
+}
+
+impl SmallAssets {
+    /// As stored in the database.
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::AtOnce => "at_once",
+            Self::Pool => "pool",
+        }
+    }
+
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        [Self::AtOnce, Self::Pool]
+            .into_iter()
+            .find(|c| c.code() == code)
+    }
+}
+
+/// What the practice has answered about a year. `None`: not answered yet,
+/// which is never taken for a yes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct YearAnswers {
+    pub vat_regime: Option<VatRegime>,
+    /// Whether input tax is deducted at all. A small business cannot.
+    pub input_tax: Option<bool>,
+    pub small_assets: Option<SmallAssets>,
+    /// Answers that only the year page needs, by the key of the question.
+    pub other: BTreeMap<String, String>,
+}
+
+impl YearAnswers {
+    #[must_use]
+    pub fn deducts_input_tax(&self) -> bool {
+        self.vat_regime == Some(VatRegime::Regular) && self.input_tax == Some(true)
+    }
 }
 
 /// Net price of one piece.

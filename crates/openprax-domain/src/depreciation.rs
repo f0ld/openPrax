@@ -12,13 +12,15 @@
 //! (R 7.4 Abs. 8 EStR, assumption A-58).
 
 use jiff::civil::{Date, date};
+use serde::{Deserialize, Serialize};
 
 use crate::Cents;
 use crate::accounting::AssetKind;
 use crate::billing::MAX_AMOUNT;
 
 /// How the cost is spread over the years.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Method {
     /// Equal parts over the usual life (§ 7 Abs. 1 EStG).
     Linear { months: u32 },
@@ -43,8 +45,35 @@ pub enum Method {
     Never,
 }
 
+impl Method {
+    /// As stored in the database, next to its numbers.
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Linear { .. } => "linear",
+            Self::Declining { .. } => "declining",
+            Self::AtOnce => "at_once",
+            Self::ElectricCar => "electric_car",
+            Self::Pool => "pool",
+            Self::Never => "never",
+        }
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Linear { .. } => "Linear",
+            Self::Declining { .. } => "Degressiv",
+            Self::AtOnce => "Sofort in voller Höhe",
+            Self::ElectricCar => "Elektroauto (75 % im ersten Jahr)",
+            Self::Pool => "Sammelposten über fünf Jahre",
+            Self::Never => "Keine, weil sie nicht an Wert verliert",
+        }
+    }
+}
+
 /// The state at the start of a year, taken over from earlier books.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Opening {
     pub year: i16,
     pub value: Cents,

@@ -134,6 +134,24 @@ pub enum VatRegime {
     Regular,
 }
 
+impl VatRegime {
+    /// As stored in the database.
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::SmallBusiness => "small_business",
+            Self::Regular => "regular",
+        }
+    }
+
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        [Self::SmallBusiness, Self::Regular]
+            .into_iter()
+            .find(|r| r.code() == code)
+    }
+}
+
 /// Group of the Anlage AVEÜR.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

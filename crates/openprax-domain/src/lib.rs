@@ -5,6 +5,7 @@
 //! isolation.
 
 pub mod accounting;
+pub mod assets;
 pub mod authority;
 pub mod bank;
 pub mod billing;

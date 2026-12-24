@@ -408,8 +408,8 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "asset_version",
         "asset_id || ':' || version",
         Mutability::AppendOnly,
-        "SELECT json_array(asset_id, version, name, note, kind, electric, acquired_on, cost, \
-         method, months, rate, linear_from, opening_year, opening_value, opening_special, void, \
+        "SELECT json_array(asset_id, version, name, note, kind, electric, acquired_on, cost, net, \
+         pieces, method, months, rate, linear_from, opening_year, opening_value, opening_special, void, \
          reason, valid_from, author_id) FROM asset_version \
          WHERE asset_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
     ),

@@ -117,12 +117,12 @@ impl Fx {
     fn asset(&self, version: i64, change: &str) -> Done {
         self.sql(&format!(
             "INSERT INTO asset_version (asset_id, version, name, note, kind, electric, acquired_on, \
-             cost, method, months, rate, linear_from, opening_year, opening_value, opening_special, \
-             void, reason, valid_from, author_id) \
-             SELECT asset_id, {version}, name, note, kind, electric, acquired_on, cost, method, \
+             cost, net, pieces, method, months, rate, linear_from, opening_year, opening_value, \
+             opening_special, void, reason, valid_from, author_id) \
+             SELECT asset_id, {version}, name, note, kind, electric, acquired_on, cost, net, pieces, method, \
              months, rate, linear_from, opening_year, opening_value, opening_special, void, reason, \
              'now', $USER FROM (SELECT 'a1' AS asset_id, 'Liege' AS name, '' AS note, \
-             'other' AS kind, 0 AS electric, '2026-04-15' AS acquired_on, 120000 AS cost, \
+             'other' AS kind, 0 AS electric, '2026-04-15' AS acquired_on, 120000 AS cost, 100840 AS net, 1 AS pieces, \
              'declining' AS method, 120 AS months, 3000 AS rate, NULL AS linear_from, \
              NULL AS opening_year, NULL AS opening_value, NULL AS opening_special, 0 AS void, \
              '' AS reason) {change}"
@@ -717,6 +717,8 @@ fn an_asset_of_a_locked_year_keeps_its_numbers() {
     fx.lock(1, "2027-12-31", "").unwrap();
     for change in [
         "cost = 120000",
+        "net = 100",
+        "pieces = 2",
         "months = 96",
         "method = 'linear'",
         "rate = 2000",
@@ -750,7 +752,7 @@ fn an_asset_of_a_locked_year_keeps_its_numbers() {
         .unwrap();
     let new = |day: &str| {
         fx.sql(&format!(
-            "INSERT INTO asset_version VALUES ('a2', 1, 'Regal', '', 'office', 0, '{day}', 1, \
+            "INSERT INTO asset_version VALUES ('a2', 1, 'Regal', '', 'office', 0, '{day}', 1, 1, 1, \
              'linear', 60, NULL, NULL, NULL, NULL, NULL, 0, '', 'now', $USER)"
         ))
     };
