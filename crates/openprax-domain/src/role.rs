@@ -44,6 +44,13 @@ pub enum Permission {
     ReadCalendar,
     /// Book, move and cancel appointments.
     WriteAppointments,
+    /// Receipts, expenses and the debits of a bank statement (P7-05). What
+    /// concerns wages and the owner needs [`Self::Accounting`] as well.
+    RecordExpenses,
+    /// Assets, the year for the tax return, closing and deleting it.
+    Accounting,
+    /// Statistics beyond the figures of the invoices.
+    Statistics,
 }
 
 impl Role {
@@ -78,7 +85,11 @@ impl Role {
             Role::Abrechnung => {
                 matches!(
                     permission,
-                    P::ReadMasterData | P::WriteMasterData | P::RecordServices | P::Billing
+                    P::ReadMasterData
+                        | P::WriteMasterData
+                        | P::RecordServices
+                        | P::Billing
+                        | P::RecordExpenses
                 )
             }
         }
@@ -144,6 +155,19 @@ mod tests {
             let expected = role != Role::Abrechnung;
             assert_eq!(role.allows(Permission::ReadCalendar), expected);
             assert_eq!(role.allows(Permission::WriteAppointments), expected);
+        }
+    }
+
+    #[test]
+    fn accounting_is_for_the_owner() {
+        for role in Role::ALL {
+            assert_eq!(
+                role.allows(Permission::RecordExpenses),
+                matches!(role, Role::Inhaber | Role::Abrechnung)
+            );
+            for permission in [Permission::Accounting, Permission::Statistics] {
+                assert_eq!(role.allows(permission), role == Role::Inhaber);
+            }
         }
     }
 
