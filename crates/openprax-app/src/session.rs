@@ -30,6 +30,14 @@ use openprax_store::snippets::Snippet;
 use openprax_store::users::{User, unlock};
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
 
+/// It is printed in one line below the name.
+const MAX_PROFESSION: usize = 200;
+
+/// Key of an account's own profession in the details of the practice.
+fn profession_key(user: UserId) -> String {
+    format!("profession:{user}")
+}
+
 /// Default idle time before auto-lock (spec 7.1).
 pub const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_mins(5);
 
@@ -226,6 +234,58 @@ impl Session {
     pub fn set_role(&mut self, user: UserId, role: Role) -> Result<(), AppError> {
         self.require(Permission::ManageUsers)?;
         Ok(self.store.set_role(self.me(), user, role)?)
+    }
+
+    /// Corrects the name shown and printed for an account.
+    pub fn rename_user(&mut self, user: UserId, name: &str) -> Result<(), AppError> {
+        self.require(Permission::ManageUsers)?;
+        self.store.rename_user(self.me(), user, name)?;
+        if user == self.me()
+            && let Some(me) = self.store.user(user)?
+        {
+            self.user = me;
+        }
+        Ok(())
+    }
+
+    /// Names the account had before, one per line.
+    pub fn former_names(&self, user: UserId) -> Result<String, AppError> {
+        self.require(Permission::ManageUsers)?;
+        Ok(self.store.former_names(user)?)
+    }
+
+    /// What is printed as profession below the name of this account; empty if
+    /// it is the one of the practice.
+    pub fn user_profession(&self, user: UserId) -> Result<String, AppError> {
+        self.require(Permission::ManageUsers)?;
+        Ok(self.store.details(&[&profession_key(user)])?.remove(0))
+    }
+
+    /// Sheets issued before stay as they were printed.
+    pub fn set_user_profession(&mut self, user: UserId, text: &str) -> Result<(), AppError> {
+        self.require(Permission::ManageUsers)?;
+        if self.store.user(user)?.is_none() {
+            return Err(AppError::NotFound);
+        }
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if text.chars().count() > MAX_PROFESSION {
+            return Err(AppError::Store(StoreError::Invalid(format!(
+                "Die Berufsbezeichnung darf höchstens {MAX_PROFESSION} Zeichen lang sein."
+            ))));
+        }
+        let me = self.me();
+        Ok(self
+            .store
+            .set_details(me, &[(&profession_key(user), &text)])?)
+    }
+
+    /// The profession of who is logged in, or the one of the practice.
+    pub(crate) fn my_profession(&self) -> Result<String, AppError> {
+        let mut found = self
+            .store
+            .details(&[&profession_key(self.me()), "profession"])?;
+        let practice = found.pop().unwrap_or_default();
+        Ok(found.pop().filter(|p| !p.is_empty()).unwrap_or(practice))
     }
 
     pub fn deactivate_user(&mut self, user: UserId) -> Result<(), AppError> {
