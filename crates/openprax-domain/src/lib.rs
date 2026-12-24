@@ -26,6 +26,7 @@ pub mod retention;
 pub mod role;
 pub mod search;
 pub mod snippet;
+pub mod tax_year;
 
 pub use ids::{EntryId, PatientId, UserId};
 pub use money::Cents;
