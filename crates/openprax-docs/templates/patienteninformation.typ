@@ -42,7 +42,7 @@ Datenschutz-Grundverordnung, DSGVO).
 Wir verarbeiten Ihre Daten, um Sie zu behandeln, die Behandlung zu dokumentieren und sie
 abzurechnen. Das sind Ihre Kontaktdaten und Ihr Geburtsdatum, Angaben zu Ihrer Versicherung und
 Ihre Gesundheitsdaten: Vorgeschichte, Beschwerden, Befunde, Diagnosen, Behandlungen und deren
-Verlauf sowie Unterlagen, die Sie uns geben. Dazu kommen Rechnungen und Ihre Zahlungen, die wir
+Verlauf, angewendete, verordnete oder empfohlene Mittel sowie Unterlagen, die Sie uns geben. Dazu kommen Rechnungen und Ihre Zahlungen, die wir
 anhand unserer Kontoauszüge zuordnen. Zahlt jemand anderes für Sie, speichern wir auch dessen Namen. Von anderen Behandelnden oder Laboren erhalten wir
 Daten nur, wenn Sie einverstanden sind oder den Auftrag dazu gegeben haben.
 
@@ -60,6 +60,8 @@ Wir behandeln Ihre Angaben vertraulich. Wir geben sie nur weiter, wenn das für 
 oder die Abrechnung nötig ist, wenn ein Gesetz es verlangt oder wenn Sie eingewilligt haben.
 Mögliche Empfänger:
 #if lines(d.recipients).len() == 0 [ #need("") ] else [ #for r in lines(d.recipients) [- #r] ]
+Rezepte und Empfehlungen bekommen nur Sie, auf Papier. Eine Apotheke erfährt davon, was Sie ihr vorlegen.
+
 Eine Übermittlung in Staaten außerhalb der Europäischen Union und des Europäischen
 Wirtschaftsraums ist nicht vorgesehen. Automatisierte Entscheidungen einschließlich Profiling
 (Art. 22 DSGVO) finden nicht statt.

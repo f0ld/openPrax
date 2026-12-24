@@ -32,6 +32,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
   [Mitarbeitende sind schriftlich zur Verschwiegenheit verpflichtet, am: #gap("", width: 4cm)],
   [Konten ausgeschiedener Personen werden am letzten Arbeitstag deaktiviert.],
   [Unverschlüsselte Ausdrucke und Exporte (PDF, ZIP, CSV) werden danach gelöscht oder vernichtet.],
+  [Ausgestellte Rezepte liegen nicht offen aus; blanko unterschriebene Blätter gibt es nicht.],
   [Heruntergeladene Kontoauszüge sind aufzubewahren (§ 147 AO) und liegen an einem geschützten Ort, nicht im Download-Ordner.],
   [Daten für die Steuerberatung gehen auf einem sicheren Weg dorthin, und zwar: #gap("", width: 5.5cm)],
   [Betreuung der Rechner durch: #gap(d.it_support, width: 7cm). Ein Vertrag nach Art. 28 DSGVO liegt vor, sofern Zugriff auf Patientendaten möglich ist.],
@@ -40,6 +41,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 #goal([2 Integrität], [
   - Einträge werden nie überschrieben: Jede Korrektur ist eine neue Fassung mit Zeitpunkt, Person und Grund; frühere Fassungen bleiben lesbar.
   - Ausgestellte Rechnungen und gebuchte Zahlungen sind unveränderlich; berichtigt wird durch Storno und Gegenbuchung.
+  - Ausgestellte Rezepte und Empfehlungen sind unveränderlich; ein erneuter Ausdruck zeigt genau das gespeicherte Blatt.
   - Alle Änderungen stehen in einem Protokoll, dessen Einträge durch Prüfwerte verkettet sind. Nachträgliche Eingriffe in die Datenbank fallen bei der Prüfung auf.
   - Datenbank und Protokoll werden täglich nach der Anmeldung und bei jeder Sicherung geprüft; Auffälligkeiten zeigt die Startseite. Automatische Sicherungen halten dann an.
   - Der Prüfwert steht in jeder Sicherung und auf jeder gedruckten Karteikarte, also auch außerhalb der Datenbank.
@@ -72,7 +74,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 ))
 
 #goal([5 Transparenz], [
-  - Das Zugriffsprotokoll zeigt der Praxisleitung, wer welche Akte wann geöffnet oder exportiert hat.
+  - Das Zugriffsprotokoll zeigt der Praxisleitung, wer welche Akte wann geöffnet oder exportiert, wer ein Rezept erneut gedruckt und wer nach einer Charge gesucht hat.
   - Quelltext, Datenformat und Prüfverfahren von openPrax sind öffentlich dokumentiert.
 ], todo(
   [Patientinnen und Patienten erhalten die Informationen zum Datenschutz (Art. 13 DSGVO); das Datum steht auf der Karteikarte.],
@@ -92,6 +94,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 
 #goal([7 Datenminimierung], [
   - Pflichtangaben sind nur Name und Geburtsdatum, alles Weitere ist freiwillig.
+  - Auf Rezepten und Empfehlungen steht die Anschrift nur auf Wunsch, eine Diagnose nie von selbst.
   - Dateinamen von Ausdrucken und Exporten enthalten die Patienten- oder Rechnungsnummer, nicht den Namen.
 ], todo(
   [Es wird nur erfasst, was für Behandlung, Abrechnung oder gesetzliche Pflichten nötig ist.],
