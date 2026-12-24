@@ -1539,9 +1539,9 @@ fn print(ui: &AppWindow) {
     let Some(pdf) = with_app(|app| app.billing.page_pdf.clone()) else {
         return;
     };
-    let result = crate::print_pdf(&pdf);
+    let result = crate::printing::print_pdf(&pdf);
     match result {
-        Ok(()) => message(ui, crate::PRINT_NOTE, false),
+        Ok(()) => message(ui, crate::printing::NOTE, false),
         Err(e) => message(ui, e, true),
     }
 }
@@ -1552,9 +1552,9 @@ fn print_prices(ui: &AppWindow) {
     };
     let result = pdf
         .map_err(|e| e.to_string())
-        .and_then(|pdf| crate::print_pdf(&pdf));
+        .and_then(|pdf| crate::printing::print_pdf(&pdf));
     match result {
-        Ok(()) => message(ui, crate::PRINT_NOTE, false),
+        Ok(()) => message(ui, crate::printing::NOTE, false),
         Err(e) => message(ui, e, true),
     }
 }

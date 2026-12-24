@@ -32,6 +32,9 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     Leistungen auswählen, openPrax legt das PDF in der Karteikarte ab und
     vermerkt die Aushändigung.
   - Preisliste für den Aushang in der Praxis drucken.
+  - Verfahrensdokumentation, Patienteninformation, Verarbeitungsverzeichnis,
+    Folgenabschätzung und Maßnahmen beschreiben jetzt auch die Abrechnung. Eine
+    schon freigegebene Patienteninformation muss neu freigegeben werden.
   - Barzahlungen erfasst openPrax bewusst nicht: Es wäre sonst eine
     elektronische Kasse.
   - Rechnungen, Zahlungen und Mahnungen stehen im Änderungsprotokoll und in
@@ -41,6 +44,8 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   sowie Daten- und Sicherungsverzeichnis bei der Einrichtung. Pfade lassen
   sich weiterhin eintippen.
 - PDF-Anhänge lassen sich direkt aus der Vorschau drucken.
+- Zum Drucken geöffnete Kopien, die nicht gelöscht werden konnten, entfernt
+  openPrax beim nächsten Sperren, Beenden oder Start.
 - PDF-Anhänge werden in der Karteikarte angezeigt, Seite für Seite. Die
   Vorschau ist größer und lässt die Einträge darüber sichtbar.
 - Benutzerverwaltung (nur Praxisinhaber, Seitenleiste „Benutzer“): Benutzer

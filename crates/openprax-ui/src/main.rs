@@ -27,6 +27,7 @@ mod import_ui;
 mod jobs;
 mod patients_ui;
 mod power;
+mod printing;
 mod records_ui;
 mod scan_inbox;
 mod services_ui;
@@ -81,23 +82,6 @@ pub(crate) fn keep_focus(ui: &AppWindow) {
     if !focused.is_some_and(|item| item.is_visible()) {
         ui.invoke_restore_focus();
     }
-}
-
-pub(crate) const PRINT_NOTE: &str =
-    "Das PDF wird im Standardprogramm geöffnet. Beim Sperren wird die Datei wieder gelöscht.";
-
-/// Shows a PDF in the system's viewer, to print it from there. The copy is
-/// readable only for the user of this computer.
-pub(crate) fn print_pdf(pdf: &[u8]) -> Result<(), String> {
-    let file = tempfile::Builder::new()
-        .prefix("openprax-")
-        .suffix(".pdf")
-        .tempfile()
-        .and_then(|file| std::fs::write(file.path(), pdf).map(|()| file))
-        .map_err(|e| e.to_string())?;
-    let path = file.path().to_owned();
-    with_app(|app| app.printed = Some(file));
-    open_with_system(&path)
 }
 
 /// Opens a file with the system's default program (PDF viewer for printing).
@@ -387,6 +371,7 @@ fn main() -> Result<()> {
     let started = Instant::now();
     let config_path = Config::path();
     let config = Config::load(&config_path)?;
+    printing::sweep();
     let (ui, _idle_timer) = start(config, config_path, KdfParams::default())?;
     // Matches the window to the desktop entry and its icon (P3-13).
     slint::set_xdg_app_id("org.openprax.openPrax")?;
@@ -436,6 +421,7 @@ fn main() -> Result<()> {
     // Closing the window locks: the session (and its key) is dropped here.
     with_app(|app| app.jobs.shut_down());
     APP.with(|a| a.borrow_mut().take());
+    printing::sweep();
     Ok(())
 }
 
@@ -592,12 +578,7 @@ fn print_recovery(ui: &AppWindow) {
             .ok_or("Kein Notfallschlüssel angezeigt.")?;
         let pdf = openprax_app::recovery_sheet_pdf(&ui.get_practice_name(), key)
             .map_err(|e| e.to_string())?;
-        let mut file = tempfile::Builder::new()
-            .prefix("openprax-notfallschluessel-")
-            .suffix(".pdf")
-            .tempfile()
-            .map_err(|e| e.to_string())?;
-        std::io::Write::write_all(&mut file, &pdf).map_err(|e| e.to_string())?;
+        let file = printing::recovery_file(&pdf)?;
         let path = file.path().to_owned();
         app.recovery_pdf = Some(file);
         Ok::<_, String>(path)
@@ -765,6 +746,7 @@ fn lock(ui: &AppWindow) {
                 app.pending_recovery = None;
                 app.recovery_pdf = None;
                 app.printed = None;
+                printing::sweep();
                 true
             }
             Phase::Busy => {

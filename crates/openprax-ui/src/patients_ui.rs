@@ -757,8 +757,8 @@ fn print_attachment(ui: &AppWindow) {
         s.print_attachment(&id)
     });
     let status = match result {
-        Some(Ok(pdf)) => match crate::print_pdf(&pdf) {
-            Ok(()) => crate::PRINT_NOTE.to_owned(),
+        Some(Ok(pdf)) => match crate::printing::print_pdf(&pdf) {
+            Ok(()) => crate::printing::NOTE.to_owned(),
             Err(e) => e,
         },
         Some(Err(e)) => e.to_string(),

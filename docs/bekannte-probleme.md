@@ -38,9 +38,12 @@
   gerade ein Dateiauswahl-Dialog offen oder läuft ein Wiederherstellungstest,
   wird erst nach dem Aufwachen gesperrt. Unter Linux braucht das systemd-logind (bei
   allen gängigen Distributionen vorhanden).
-- **Notfallschlüssel-PDF unter Windows:** Hält das PDF-Programm die Datei
-  noch geöffnet, kann openPrax sie nach der Bestätigung nicht sofort
-  löschen. Die Datei liegt im temporären Ordner des Benutzers.
+- **Drucken:** Zum Drucken öffnet openPrax eine unverschlüsselte Kopie im
+  PDF-Programm; sie liegt im temporären Ordner des Benutzers. Hält das
+  PDF-Programm sie unter Windows noch geöffnet, kann openPrax sie nicht sofort
+  löschen und versucht es beim nächsten Sperren, Beenden oder Start erneut.
+  Schließen Sie das PDF-Programm nach dem Drucken, vor allem beim Bogen mit
+  dem Notfallschlüssel.
 - **Exporte** (PDF, Datenauskunft, Anhänge) sind bewusst unverschlüsselt;
   openPrax fragt vorher nach und protokolliert sie.
 - **Löschen nach Fristablauf:** In vorhandenen Datensicherungen bleibt eine
