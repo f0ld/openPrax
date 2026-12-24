@@ -94,6 +94,30 @@
 - **Rechnungen aus dem vorigen Programm** werden nicht übernommen. Sie müssen
   dort oder als PDF weiter aufbewahrt werden.
 
+## Rezepte und Produkte
+
+- **Noch nicht rechtlich geprüft.** Aufbau und Überschrift des Blatts
+  („Privatrezept“), die Sperre für verschreibungspflichtige Mittel und der
+  Verkauf beruhen auf eigener Prüfung der Gesetze; eine Anwältin oder ein
+  Anwalt und eine Steuerberatung haben sie noch nicht angesehen (P6-21). Ob
+  mit einer auf ein Gebiet beschränkten Erlaubnis (zum Beispiel Psychotherapie)
+  ein Rezept geschrieben werden darf, müssen Sie selbst klären.
+- **Keine Arzneimitteldaten.** openPrax kennt keine Mittel und prüft weder
+  Dosierung noch Wechselwirkungen oder Allergien. Ob ein Mittel
+  verschreibungspflichtig ist, weiß es nur aus Ihrer Eintragung unter „Abgabe“;
+  bei freiem Text kann es das nicht erkennen.
+- **Nur auf Papier.** Kein E-Rezept. Das Blatt muss unterschrieben werden.
+- **Druckgröße:** Manche Drucker verkleinern A6 und A5 von selbst oder ziehen
+  das Papier nicht ein. Bitte „Tatsächliche Größe“ wählen oder das Blatt „auf
+  einem A4-Blatt, zum Abschneiden“ drucken.
+- **Suche nach einer Charge:** In der Karteikarte findet sie abweichende
+  Schreibweisen (Leerzeichen, Bindestriche) nur, wenn „Ch.-B.“ davor steht, wie
+  es Strg+M einträgt. Sonst muss die Nummer so geschrieben sein wie gesucht.
+  Gesperrte Akten werden nur gezählt; ihr Name erscheint nicht.
+- **Kein Lager:** openPrax führt keine Bestände und keine Verfallsdaten.
+- **„Mittel verkauft“:** Ein angefangener, noch nicht erfasster Verkauf geht
+  beim Sperren verloren, wie bei „Leistungen erfassen“.
+
 ## Übernahme aus anderen Programmen
 
 - Aus CSV-Dateien und Access-Datenbanken werden nur Stammdaten übernommen.

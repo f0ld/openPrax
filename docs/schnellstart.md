@@ -112,7 +112,33 @@ Danach:
 Eine ausgestellte Rechnung lässt sich nicht mehr ändern oder löschen. Das
 verlangt das Steuerrecht.
 
-## 5. Datensicherung
+## 5. Rezepte und Produkte
+
+Einmalig einrichten (Praxisinhaber):
+
+1. „Datenschutz“ → „Angaben der Praxis“: die Telefonnummer. „Benutzer“ → „Name
+   und Beruf …“: die Berufsbezeichnung, die auf dem Blatt stehen soll. Fehlt
+   etwas, nennt openPrax es beim Schreiben.
+2. „Produkte“: Mittel anlegen, die Sie oft aufschreiben, oder als CSV-Datei
+   einlesen. openPrax liefert keine Produkte mit. Tragen Sie bei „Abgabe“ ein,
+   was auf der Packung steht; davon hängt ab, was sich verordnen lässt.
+
+Danach:
+
+| Aufgabe | So geht es |
+| --- | --- |
+| Rezept oder Empfehlung schreiben | Karteikarte, Strg+R: Mittel tippen, Enter übernimmt den ersten Treffer, Einnahmetext prüfen. Rechts steht die Vorschau; Strg+Enter stellt aus und druckt. Im Druckdialog „Tatsächliche Größe“ wählen, dann unterschreiben |
+| Wie beim letzten Mal | Strg+R, Enter übernimmt das letzte Blatt. Was sich an den Produkten geändert hat, steht dabei |
+| Rezept erneut drucken, zurückziehen | Links auf der Karteikarte unter „Rezepte“ das Blatt anklicken |
+| Angewendetes Mittel eintragen | Karteikarte, Strg+M: Mittel, Menge und Charge („Ch.-B.“). Strg+Enter übernimmt es in den Eintrag, dort noch speichern |
+| Rückruf einer Charge | „Produkte“ → „Charge suchen …“ zeigt, wer etwas daraus bekommen hat |
+| Produkte verkaufen | „Produkte“ → „Verkauf …“ einschalten (nur Praxisinhaber, vorher mit der Steuerberatung klären). Preis beim Produkt eintragen, dann auf der Karteikarte „Mittel verkauft“ |
+
+Verschreibungspflichtige Mittel dürfen Heilpraktikerinnen und Heilpraktiker
+nicht verordnen; openPrax lehnt sie auf einem Privatrezept ab. Dosierungen und
+Wechselwirkungen prüft openPrax nicht.
+
+## 6. Datensicherung
 
 openPrax sichert von selbst: beim Schließen des Fensters und einmal am Tag,
 sobald die eingestellte Stunde erreicht (Vorgabe: 12 Uhr) und die Praxis
@@ -140,7 +166,7 @@ Jede Sicherung und jeder Karteikarten-Ausdruck enthält einen Prüfwert des
 Änderungsprotokolls. Passt eine ältere Sicherung nicht mehr dazu, meldet
 openPrax das und löscht sie nicht.
 
-## 6. Datenschutz-Funktionen
+## 7. Datenschutz-Funktionen
 
 - **Behandlung abschließen** (Karteikarte): openPrax berechnet, bis wann die
   Akte aufzubewahren ist (10 Jahre, § 630f BGB).
@@ -154,7 +180,7 @@ openPrax das und löscht sie nicht.
   Frist. Gesperrte Akten verschwinden aus allen Listen.
 - **Akte löschen**: erst nach Fristablauf, nur durch die Praxisleitung.
 - **Datenauskunft** (Art. 15 DSGVO): Karteikarte → „Datenauskunft“ erzeugt
-  eine ZIP-Datei mit allem, was gespeichert ist, auch mit Rechnungen,
+  eine ZIP-Datei mit allem, was gespeichert ist, auch mit Rezepten, Rechnungen,
   Zahlungen und den Zeitpunkten der Zugriffe (ohne Namen). Bitte vor der
   Übergabe prüfen, ob darin andere Personen genannt sind.
 - **Karteikarte als PDF**: ohne Rechnungen; „Mit Rechnungen“ nimmt Leistungen
@@ -167,14 +193,15 @@ openPrax das und löscht sie nicht.
   Karteikarte „Information drucken“ und „Heute ausgehändigt“.
 - **Zugriffsprotokoll**: wer wann welche Akte geöffnet hat.
 
-## 7. Benutzer und Rollen
+## 8. Benutzer und Rollen
 
 Die Praxisinhaberin bzw. der Praxisinhaber sieht alles. Weitere Rollen:
-Therapeut (Karteikarte und Leistungen), Abrechnung (Stammdaten, Leistungen und
+Therapeut (Karteikarte, Rezepte und Leistungen; bitte nur an Personen
+vergeben, die behandeln dürfen), Abrechnung (Stammdaten, Leistungen und
 Rechnungen, keine Karteikarte) und Empfang (nur Stammdaten). Weitere
 Benutzer legt die Inhaberin oder der Inhaber unter „Benutzer“ in der
-Seitenleiste an; dort lassen sich auch Rollen ändern, Passwörter zurücksetzen
-und Benutzer deaktivieren.
+Seitenleiste an; dort lassen sich auch Name, Beruf und Rolle ändern,
+Passwörter zurücksetzen und Benutzer deaktivieren.
 
 Für die Einrichtung per Skript geht es auch mit dem mitgelieferten
 Kommandozeilenprogramm (openPrax vorher schließen):
@@ -186,7 +213,7 @@ openprax-cli --dir <Datenverzeichnis> user-add --login <Ihr Anmeldename> \
 
 Rollen: `Inhaber`, `Therapeut`, `Empfang`, `Abrechnung`.
 
-## 8. Wo liegen die Daten?
+## 9. Wo liegen die Daten?
 
 Einstellungen → „Über openPrax“ zeigt das Datenverzeichnis. Alles darin ist
 verschlüsselt. Zum Entfernen: Programm löschen, dann das Datenverzeichnis

@@ -48,11 +48,18 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     elektronische Kasse.
   - Rechnungen, Zahlungen und Mahnungen stehen im Änderungsprotokoll und in
     der Datensicherung und zählen für die Aufbewahrungsfrist.
-- **Rezepte und Produkte** (in Vorbereitung, die Seiten dazu folgen noch):
-  - Eigene Produktliste mit PZN, Abgabe und üblichem Einnahmetext. openPrax
-    liefert keine Produkte mit. Änderungen werden als neue Fassung gespeichert.
+- **Rezepte und Produkte** (für Praxisinhaber und Therapeuten):
+  - Eigene Produktliste (Seitenleiste „Produkte“) mit PZN, Abgabe und üblichem
+    Einnahmetext. openPrax liefert keine Produkte mit. Änderungen werden als
+    neue Fassung gespeichert.
+  - Produktliste aus einer CSV-Datei einlesen und als CSV speichern. Vor dem
+    Einlesen zeigt openPrax, was neu ist und was sich ändert; ein anderer
+    Einnahmetext oder eine andere Abgabe wird nur übernommen, wenn Sie das
+    ankreuzen.
   - Privatrezept und Empfehlung auf A6, A5 oder A4, auch in der Ecke eines
     A4-Blatts zum Abschneiden. Die Vorschau ist genau das spätere Blatt.
+    Öffnen mit Strg+R auf der Karteikarte; ein unfertiges Blatt bleibt als
+    Entwurf erhalten.
   - Mittel, die in der Produktliste als verschreibungspflichtig gekennzeichnet
     sind, lassen sich nicht auf ein Privatrezept setzen (§ 48 AMG). Auf einer
     Empfehlung steht dabei, dass nur eine Ärztin oder ein Arzt sie verordnen
@@ -62,15 +69,34 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   - Jedes Blatt steht als Eintrag in der Karteikarte und lässt sich mit
     Begründung zurückziehen. Blätter sind in Karteikarten-PDF, Datenauskunft
     und Löschung enthalten.
+  - Angewendete Mittel mit Menge und Charge eintragen (Strg+M) und für einen
+    Rückruf suchen, wer etwas aus einer Charge bekommen hat. Die Suche steht im
+    Zugriffsprotokoll.
+  - Produkte verkaufen: ausgeschaltet, bis die Praxisleitung es unter
+    „Produkte“, „Verkauf …“ einschaltet. Verkäufe stehen mit 7 % oder 19 %
+    Umsatzsteuer auf der Rechnung. Apothekenpflichtige und
+    verschreibungspflichtige Arzneimittel lassen sich nicht verkaufen
+    (§ 43 AMG).
   - openPrax prüft keine Dosierung und keine Wechselwirkungen und schlägt keine
     Mittel vor.
+- Benutzer: Name und Berufsbezeichnung lassen sich ändern („Name und
+  Beruf …“, nur Praxisinhaber). Die Berufsbezeichnung steht auf den Blättern,
+  die diese Person ausstellt. Frühere Namen bleiben vermerkt, Ausgestelltes
+  bleibt wie gedruckt.
+- Die Datenschutz-Unterlagen und die Verfahrensdokumentation beschreiben jetzt
+  auch Rezepte, Produkte und Verkäufe. Eine schon freigegebene
+  Patienteninformation muss neu freigegeben werden.
+- Beim Schließen des Fensters gehen angefangene Einträge und Entwürfe von
+  Rechnungen und Rezepten nicht mehr verloren, auch wenn openPrax gerade mit
+  etwas anderem beschäftigt ist.
 - Dateiauswahl über den Dialog des Betriebssystems („Durchsuchen …“) für
   Anhänge, Exporte, PDF und Datenauskunft, CSV- und ICD-Import, Scan-Ordner
   sowie Daten- und Sicherungsverzeichnis bei der Einrichtung. Pfade lassen
   sich weiterhin eintippen.
 - Datenauskunft (Art. 15 DSGVO): enthält jetzt auch Leistungen, Rechnungen,
-  Zahlungen, Mahnungen, unfertige Entwürfe und die Zeitpunkte der Zugriffe
-  (ohne Namen). Neuer Aufbau: `schema/patient-export-v2.json`.
+  Zahlungen, Mahnungen, Rezepte, verkaufte Produkte, unfertige Entwürfe und
+  die Zeitpunkte der Zugriffe (ohne Namen). Neuer Aufbau:
+  `schema/patient-export-v3.json`.
 - Rechnungen und Mahnungen: Weicht die Bankverbindung von der letzten Rechnung
   ab, zeigt openPrax beide IBAN und wer sie wann geändert hat.
 - Akte löschen: openPrax weist auf enthaltene Rechnungen hin und darauf, dass
