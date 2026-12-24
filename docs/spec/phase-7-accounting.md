@@ -286,212 +286,45 @@ Yearly items without a payment (home office Kz 162/172 and 163, meals Kz 171, pr
 
 | Table | Content | Changes |
 | --- | --- | --- |
-| `receipt` | Running number, kind, original name, hash of the file | Never |
+| `receipt` | Running number per year, kind, original name, hash of the file | Never |
 | `receipt_closing` | Put aside with a reason, or taken back | New row per decision |
-| `booking`, `booking_line` | Day, payee, way; per line category, gross, tax, private part, required details | Never; a mistake is reversed by a second row |
+| `booking`, `booking_line` | Running number per tax year, day, due day of recurring payments, payee, way, entry of the bank statement; per line category, pieces, gross, VAT, the VAT with a line of its own, private part, required details | Never; a mistake is reversed by a second booking |
 | `booking_receipt` | Which receipts belong to a booking | Only added |
-| `booking_draft` | What is being typed | Freely, not audited |
-| `asset`, `asset_version` | Name, cost, method, life | New version per change, until its first year is locked |
+| `booking_draft` | What is being typed, only for its author | Freely, not audited |
+| `asset`, `asset_version` | Name, group, cost, method, life, opening value | New version per change, until its first year is locked; „void“ with a reason if it was entered by mistake |
+| `asset_booking` | Which lines paid for an asset or brought in the money for it | Only added |
 | `asset_extra`, `asset_disposal` | Special depreciation per year; sale, scrapping, withdrawal | Never; reversed by a second row |
-| `tax_year_version` | Answers for a year: small business, input VAT, GWG or Sammelposten | New version per change |
+| `tax_year_version` | Answers for a year: small business, input VAT, GWG or Sammelposten, others as JSON | New version per change |
 | `year_item` | Flat rates and private shares with their basis | Never; reversed by a second row |
 | `period_lock` | Locked until which day, with a reason when reopened | New row per decision |
 | `year_close` | Frozen figures, journal and PDF | New row per closing |
+| `book_purge_guard`, `book_deletion` | Opens one locked year for deletion; which years were deleted | – ; never |
 
 **Derived, never stored:** state of a receipt (Neu, Gebucht, Aussortiert), depreciation, book values, all totals, the content of an e-invoice (read again from the file).
 
-### 4.3 SQL sketch
+### 4.3 Schema v17
 
-```sql
--- Schema v17 (P7-06): accounting (spec 8.4, ADR-014).
---
--- Bookings and receipts are append-only. There is no way of payment "cash"
--- (REQ-KASSE-1). Money is in cents. Income from invoices is not repeated here:
--- it is read from `payment`.
+The schema is in `crates/openprax-store/src/migrations/v017_accounting.sql`, with the reasons next to the rules. It holds the tables of the whole phase, because a released migration does not change any more.
 
-CREATE TABLE receipt (
-    id          TEXT PRIMARY KEY,
-    -- Counts in the order of adding, without gaps (GoBD Rz. 68, 69).
-    year        INTEGER NOT NULL,
-    no          INTEGER NOT NULL CHECK (no > 0),
-    kind        TEXT NOT NULL CHECK (kind IN ('scan', 'file', 'e_invoice', 'own')),
-    received_on TEXT NOT NULL,
-    name        TEXT NOT NULL,
-    sha256      TEXT NOT NULL UNIQUE REFERENCES blob (sha256),
-    created_at  TEXT NOT NULL,
-    author_id   TEXT NOT NULL REFERENCES user (id),
-    UNIQUE (year, no)
-) STRICT;
+The database refuses by itself, whatever the program does:
 
-CREATE TABLE receipt_closing (
-    id         TEXT PRIMARY KEY,
-    receipt_id TEXT NOT NULL REFERENCES receipt (id),
-    kind       TEXT NOT NULL CHECK (kind IN ('discarded', 'restored')),
-    reason     TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    author_id  TEXT NOT NULL REFERENCES user (id),
-    CHECK (kind = 'restored' OR reason <> '')
-) STRICT;
-CREATE INDEX receipt_closing_receipt ON receipt_closing (receipt_id);
+- a way of payment for cash;
+- gaps in the numbers of receipts, bookings, locks and closings;
+- a tax year that differs from the day of payment, unless the ten-day rule allows it;
+- a reversal that does not mirror exactly one booking, line by line, and lines added to a booking later;
+- an entry of the bank statement that is booked twice, or both as a payment of an invoice and as a booking;
+- a booking with a receipt that was put aside;
+- every payment, booking, special depreciation, disposal, yearly item and answer that counts in a locked period, and any change to an asset whose first year is locked, except its name and a later change to equal parts;
+- closing or deleting a year that is not locked, and deleting anything outside a year that is being deleted.
 
-CREATE TABLE booking (
-    id          TEXT PRIMARY KEY,
-    day         TEXT NOT NULL,
-    -- The year it counts in; differs from `day` only by the ten-day rule.
-    tax_year    INTEGER NOT NULL,
-    party       TEXT NOT NULL,
-    text        TEXT NOT NULL,
-    -- Positive: paid by the practice. Negative: received.
-    gross       INTEGER NOT NULL CHECK (gross <> 0),
-    way         TEXT NOT NULL CHECK (way IN ('transfer', 'card', 'direct_debit', 'private')),
-    bank_key    TEXT NOT NULL,
-    reverses_id TEXT UNIQUE REFERENCES booking (id),
-    created_at  TEXT NOT NULL,
-    author_id   TEXT NOT NULL REFERENCES user (id),
-    CHECK (way <> 'private' OR bank_key = ''),
-    CHECK (tax_year = CAST(substr(day, 1, 4) AS INTEGER)
-        OR (tax_year = CAST(substr(day, 1, 4) AS INTEGER) - 1 AND substr(day, 6) <= '01-10')
-        OR (tax_year = CAST(substr(day, 1, 4) AS INTEGER) + 1 AND substr(day, 6) >= '12-22'))
-) STRICT;
-CREATE INDEX booking_year ON booking (tax_year, day);
-CREATE INDEX booking_bank_key ON booking (bank_key) WHERE bank_key <> '';
+The program checks what the database cannot, and gives the messages: that the amount of a booking is the sum of its lines, categories, limits, required details and codes that the law or a form may extend (`kind` and `method` of assets, categories). A row written past the program has no audit event, so the check of the chain finds it.
 
-CREATE TABLE booking_line (
-    booking_id  TEXT NOT NULL REFERENCES booking (id),
-    line        INTEGER NOT NULL CHECK (line > 0),
-    category    TEXT NOT NULL CHECK (category <> ''),
-    gross       INTEGER NOT NULL CHECK (gross <> 0),
-    vat_percent INTEGER NOT NULL CHECK (vat_percent BETWEEN 0 AND 100),
-    -- Tax contained in `gross`, and the part of it that is deducted.
-    vat         INTEGER NOT NULL,
-    input_tax   INTEGER NOT NULL CHECK (abs(input_tax) <= abs(vat)),
-    -- Part of `gross` that is not business.
-    private     INTEGER NOT NULL CHECK (abs(private) <= abs(gross)),
-    -- Required details as JSON (participants, occasion, recipient).
-    details     TEXT NOT NULL,
-    PRIMARY KEY (booking_id, line)
-) STRICT;
-CREATE INDEX booking_line_category ON booking_line (category, booking_id);
+Notes:
 
-CREATE TABLE booking_receipt (
-    booking_id TEXT NOT NULL REFERENCES booking (id),
-    receipt_id TEXT NOT NULL REFERENCES receipt (id),
-    created_at TEXT NOT NULL,
-    author_id  TEXT NOT NULL REFERENCES user (id),
-    PRIMARY KEY (booking_id, receipt_id)
-) STRICT;
-CREATE INDEX booking_receipt_receipt ON booking_receipt (receipt_id);
-
-CREATE TABLE asset (
-    id         TEXT PRIMARY KEY,
-    created_at TEXT NOT NULL,
-    author_id  TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-
-CREATE TABLE asset_version (
-    asset_id      TEXT NOT NULL REFERENCES asset (id),
-    version       INTEGER NOT NULL CHECK (version > 0),
-    -- Group of the Anlage AVEÜR.
-    kind          TEXT NOT NULL CHECK (kind IN ('car', 'office', 'other', 'intangible', 'pool')),
-    name          TEXT NOT NULL CHECK (name <> ''),
-    booking_id    TEXT REFERENCES booking (id),
-    acquired_on   TEXT NOT NULL,
-    cost          INTEGER NOT NULL CHECK (cost > 0),
-    method        TEXT NOT NULL CHECK (method IN
-                    ('linear', 'declining', 'one_year', 'electric_car', 'pool', 'none')),
-    months        INTEGER CHECK (months > 0),
-    -- Percent of the declining method; year of the change to linear.
-    percent       INTEGER CHECK (percent BETWEEN 1 AND 30),
-    linear_from   INTEGER,
-    -- Taken over from earlier books: value at the start of this year.
-    opening_year  INTEGER,
-    opening_value INTEGER,
-    valid_from    TEXT NOT NULL,
-    author_id     TEXT NOT NULL REFERENCES user (id),
-    PRIMARY KEY (asset_id, version),
-    CHECK ((opening_year IS NULL) = (opening_value IS NULL)),
-    CHECK ((method = 'declining') = (percent IS NOT NULL))
-) STRICT;
-
--- asset_extra, asset_disposal, tax_year_version and year_item follow the same
--- pattern (append-only, `reverses_id` or versions).
-
-CREATE TABLE period_lock (
-    id           TEXT PRIMARY KEY,
-    locked_until TEXT NOT NULL,
-    reason       TEXT NOT NULL,
-    created_at   TEXT NOT NULL,
-    author_id    TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-
-CREATE VIEW locked_until AS
-SELECT coalesce((SELECT locked_until FROM period_lock ORDER BY rowid DESC LIMIT 1), '') AS day;
-
-CREATE TABLE year_close (
-    id             TEXT PRIMARY KEY,
-    tax_year       INTEGER NOT NULL,
-    content        TEXT NOT NULL,
-    journal_sha256 TEXT NOT NULL REFERENCES blob (sha256),
-    pdf_sha256     TEXT NOT NULL REFERENCES blob (sha256),
-    created_at     TEXT NOT NULL,
-    author_id      TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-
--- --- Rules -----------------------------------------------------------------
-
-CREATE TRIGGER period_lock_back_needs_reason BEFORE INSERT ON period_lock
-WHEN NEW.locked_until < (SELECT day FROM locked_until) AND NEW.reason = ''
-BEGIN SELECT RAISE(ABORT, 'reopening a period needs a reason'); END;
-
-CREATE TRIGGER booking_period_open BEFORE INSERT ON booking
-WHEN NEW.day <= (SELECT day FROM locked_until)
-  OR NEW.tax_year || '-12-31' <= (SELECT day FROM locked_until)
-BEGIN SELECT RAISE(ABORT, 'the period is locked'); END;
-
-CREATE TRIGGER payment_period_open BEFORE INSERT ON payment
-WHEN NEW.day <= (SELECT day FROM locked_until)
-BEGIN SELECT RAISE(ABORT, 'the period is locked'); END;
-
-CREATE TRIGGER booking_reverses_the_same BEFORE INSERT ON booking
-WHEN NEW.reverses_id IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM booking b WHERE b.id = NEW.reverses_id AND b.reverses_id IS NULL
-      AND b.gross = -NEW.gross AND b.day = NEW.day AND b.tax_year = NEW.tax_year AND b.way = NEW.way)
-BEGIN SELECT RAISE(ABORT, 'a reversal mirrors one booking'); END;
-
--- One entry of a bank statement is either a payment or a booking, once.
-CREATE TRIGGER booking_bank_entry_once BEFORE INSERT ON booking
-WHEN NEW.bank_key <> '' AND (
-    EXISTS (SELECT 1 FROM booking b WHERE b.bank_key = NEW.bank_key
-              AND NOT EXISTS (SELECT 1 FROM booking r WHERE r.reverses_id = b.id))
- OR EXISTS (SELECT 1 FROM payment p WHERE p.bank_key = NEW.bank_key
-              AND NOT EXISTS (SELECT 1 FROM payment r WHERE r.reverses_id = p.id)))
-BEGIN SELECT RAISE(ABORT, 'the bank entry is already booked'); END;
-
--- --- Append-only, deletion of a whole tax year ------------------------------
-
-CREATE TABLE book_purge_guard (tax_year INTEGER PRIMARY KEY) STRICT;
-
-CREATE TRIGGER booking_no_update BEFORE UPDATE ON booking
-BEGIN SELECT RAISE(ABORT, 'booking is append-only'); END;
-CREATE TRIGGER booking_no_delete BEFORE DELETE ON booking
-WHEN NOT EXISTS (SELECT 1 FROM book_purge_guard WHERE tax_year = OLD.tax_year)
-BEGIN SELECT RAISE(ABORT, 'booking is append-only'); END;
--- … the same pair for every table above.
-
-DROP VIEW blob_use;          -- plus receipt.sha256, year_close.journal_sha256 and .pdf_sha256
-DROP TRIGGER blob_no_delete; -- also allowed with a row in book_purge_guard
-```
-
-The part above was run in an empty in-memory SQLite 3.51 with stub tables for `user`, `blob` and `payment`: ten-day rule, lock, reversal, double bank entries and guarded deletion behave as described. It was not run against the real schema.
-
-Notes for the implementation:
-
-- **A payment needs the mirror of `booking_bank_entry_once`**: a statement entry that was booked as other income must not become a payment. One entry may still pay several invoices, so the check only looks at `booking`.
-- **`gross` of a booking equals the sum of its lines.** SQLite cannot check this per row; the store does, and the audit check of the background job verifies it.
-- **Dropping `blob_use`** needs `blob_no_delete` dropped first and created again afterwards.
-- **Numbers of receipts** get the same kind of trigger as `invoice_number_follows`.
-- **Audit:** one entry in `SNAPSHOTS` per audited table; lines nested in the booking as with invoices; versions with the key `"<id>:<version>"`. Drafts and guards are not audited.
-- **Locking and purging do not collide:** the lock only refuses inserts.
+- One entry of a bank statement may pay several invoices, so the check for payments looks only at bookings.
+- One entry in `SNAPSHOTS` per audited table; lines nested in the booking as with invoices; versions with the key `"<id>:<version>"`. Drafts and guards are not audited.
+- Locking and deleting do not collide: the lock only refuses inserts.
+- An asset counts from its delivery, whoever paid when. Reversing the booking of a purchase therefore leaves the asset; the year page lists assets without a payment.
 
 ### 4.4 Income from existing payments
 
@@ -686,7 +519,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 - [x] **P7-03** Depreciation as pure functions: linear, degressive with change, one year, electric car, Sammelposten, special depreciation, disposal.
 - [x] **P7-04** Year rules as pure functions: ten days, private share, entertainment, gifts, home office, kilometres, meals.
 - [x] **P7-05** Permissions `RecordExpenses`, `Accounting`, `Statistics`.
-- [ ] **P7-06** Schema v17 with triggers, audit snapshots, `blob_use`, purge guard and lock on payments.
+- [x] **P7-06** Schema v17 with triggers, audit snapshots, `blob_use`, purge guard and lock on payments.
 
 **Receipts and bookings**
 

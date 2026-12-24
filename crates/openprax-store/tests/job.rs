@@ -103,8 +103,10 @@ fn the_check_finds_a_damaged_page() {
     drop(store);
     let dir = DataDir::new(tmp.path().join("praxis"));
     let mut bytes = fs::read(dir.database()).unwrap();
-    let middle = bytes.len() / 2;
-    bytes[middle] ^= 1;
+    // Among the rows just written: the pages before them hold the schema,
+    // without which the file does not even open.
+    let late = bytes.len() * 7 / 8;
+    bytes[late] ^= 1;
     fs::write(dir.database(), bytes).unwrap();
     let store = Store::open(&dir, &key).unwrap();
     let report = store

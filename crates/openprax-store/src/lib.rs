@@ -10,6 +10,7 @@ pub mod appointments;
 pub mod attachments;
 pub mod audit;
 pub mod backup;
+pub mod books;
 pub mod calendar;
 pub mod consents;
 mod datadir;

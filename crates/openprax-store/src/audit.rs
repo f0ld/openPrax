@@ -363,6 +363,115 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "SELECT json_array(performed_id, product_id, product_version, batch, created_at, author_id) \
          FROM performed_product WHERE performed_id = ?1",
     ),
+    // --- Accounting (P7-06) ---
+    (
+        "receipt",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, year, no, kind, received_on, name, mime, sha256, created_at, author_id) \
+         FROM receipt WHERE id = ?1",
+    ),
+    (
+        "receipt_closing",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, receipt_id, kind, reason, created_at, author_id) \
+         FROM receipt_closing WHERE id = ?1",
+    ),
+    // The lines belong to the booking, like those of an invoice.
+    (
+        "booking",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, tax_year, no, day, due_on, party, text, gross, way, bank_key, \
+         bank_name, reference, reverses_id, created_at, author_id, \
+         json((SELECT json_group_array(json_array(line, category, text, pieces, gross, \
+          vat_percent, vat, vat_apart, private, details)) \
+          FROM (SELECT * FROM booking_line l WHERE l.booking_id = b.id ORDER BY line)))) \
+         FROM booking b WHERE id = ?1",
+    ),
+    // Two UUIDs.
+    (
+        "booking_receipt",
+        "booking_id || ':' || receipt_id",
+        Mutability::AppendOnly,
+        "SELECT json_array(booking_id, receipt_id, created_at, author_id) FROM booking_receipt \
+         WHERE booking_id = substr(?1, 1, 36) AND receipt_id = substr(?1, 38)",
+    ),
+    (
+        "asset",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, created_at, author_id) FROM asset WHERE id = ?1",
+    ),
+    (
+        "asset_version",
+        "asset_id || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(asset_id, version, name, note, kind, electric, acquired_on, cost, \
+         method, months, rate, linear_from, opening_year, opening_value, opening_special, void, \
+         reason, valid_from, author_id) FROM asset_version \
+         WHERE asset_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    ),
+    (
+        "asset_booking",
+        "booking_id || ':' || line",
+        Mutability::AppendOnly,
+        "SELECT json_array(booking_id, line, asset_id, created_at, author_id) FROM asset_booking \
+         WHERE booking_id = substr(?1, 1, 36) AND line = CAST(substr(?1, 38) AS INTEGER)",
+    ),
+    (
+        "asset_extra",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, asset_id, tax_year, kind, amount, reverses_id, created_at, author_id) \
+         FROM asset_extra WHERE id = ?1",
+    ),
+    (
+        "asset_disposal",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, asset_id, day, kind, value, note, reverses_id, created_at, author_id) \
+         FROM asset_disposal WHERE id = ?1",
+    ),
+    // Years have four digits: "2026:1".
+    (
+        "tax_year_version",
+        "tax_year || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(tax_year, version, vat_regime, input_tax, small_assets, answers, \
+         valid_from, author_id) FROM tax_year_version \
+         WHERE tax_year = CAST(substr(?1, 1, 4) AS INTEGER) AND version = CAST(substr(?1, 6) AS INTEGER)",
+    ),
+    (
+        "year_item",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, tax_year, kind, amount, basis, reverses_id, created_at, author_id) \
+         FROM year_item WHERE id = ?1",
+    ),
+    (
+        "period_lock",
+        "no",
+        Mutability::AppendOnly,
+        "SELECT json_array(no, locked_until, reason, created_at, author_id) \
+         FROM period_lock WHERE no = CAST(?1 AS INTEGER)",
+    ),
+    (
+        "year_close",
+        "tax_year || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(tax_year, version, content, journal_sha256, pdf_sha256, created_at, \
+         author_id) FROM year_close \
+         WHERE tax_year = CAST(substr(?1, 1, 4) AS INTEGER) AND version = CAST(substr(?1, 6) AS INTEGER)",
+    ),
+    (
+        "book_deletion",
+        "tax_year",
+        Mutability::AppendOnly,
+        "SELECT json_array(tax_year, deleted_at, deleted_by, retain_until) \
+         FROM book_deletion WHERE tax_year = CAST(?1 AS INTEGER)",
+    ),
 ];
 
 fn snapshot_spec(
@@ -391,7 +500,11 @@ fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool, S
 
 /// The canonical snapshot of a row, or `None` if the row does not exist. A
 /// table that is not there has no rows, so events about them stand out.
-fn snapshot(conn: &Connection, table: &str, row_id: &str) -> Result<Option<String>, StoreError> {
+pub(crate) fn snapshot(
+    conn: &Connection,
+    table: &str,
+    row_id: &str,
+) -> Result<Option<String>, StoreError> {
     let (_, _, _, query) = snapshot_spec(table)
         .ok_or_else(|| StoreError::Invalid(format!("Tabelle {table} wird nicht protokolliert")))?;
     match conn.query_row(query, [row_id], |r| r.get(0)).optional() {

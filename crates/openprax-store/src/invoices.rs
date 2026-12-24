@@ -22,6 +22,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::attachments::{ContentHash, insert_blob};
 use crate::audit::{self, Op};
+use crate::books::{booked_elsewhere, refuse_locked_day};
 use crate::retention::{refresh, today};
 use crate::services::{bad_column, date_at, invalid, performed, vat_at};
 use crate::{Store, StoreError, now};
@@ -1219,6 +1220,14 @@ fn insert_payment(
     p: &NewPayment,
     reverses: Option<&str>,
 ) -> Result<String, StoreError> {
+    refuse_locked_day(tx, p.day)?;
+    if booked_elsewhere(tx, &p.bank_key)?.is_some() {
+        return Err(invalid(format!(
+            "Der Eintrag über {} vom {} auf dem Kontoauszug ist schon in der Buchhaltung gebucht.",
+            p.amount,
+            p.day.strftime("%d.%m.%Y")
+        )));
+    }
     let id = uuid::Uuid::now_v7().to_string();
     tx.execute(
         "INSERT INTO payment (id, invoice_id, day, amount, way, reference, bank_key, reverses_id, \
