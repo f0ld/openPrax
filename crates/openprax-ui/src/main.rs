@@ -11,6 +11,7 @@
 mod a11y_check;
 mod accesslog_ui;
 mod billing_ui;
+mod calendar_ui;
 mod commands;
 mod commands_ui;
 mod config;
@@ -28,7 +29,9 @@ mod jobs;
 mod patients_ui;
 mod power;
 mod printing;
+mod products_ui;
 mod records_ui;
+mod rx_ui;
 mod scan_inbox;
 mod services_ui;
 mod snippets_ui;
@@ -66,11 +69,11 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AccountRow, AppWindow, AttachmentRow, BackupInfo, BankRow, Billing,
-    ChoiceRow, CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem,
-    EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn, ImportPreviewRow,
-    InvoiceRow, PatientForm, PatientRow, Patients, PaymentRow, PriceRow, Records, ReviewRow,
-    ServiceHit, ServiceItem, ServiceRow, ShortcutRow, SnippetRow, Snippets, SumLine, Svc,
-    UnbilledRow, Updates, UserRow, Users,
+    Calendar, ChoiceRow, CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx,
+    DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn,
+    ImportPreviewRow, InvoiceRow, PatientForm, PatientRow, Patients, PaymentRow, PriceRow,
+    Products, Records, ReviewRow, Rx, ServiceHit, ServiceItem, ServiceRow, ShortcutRow, SnippetRow,
+    Snippets, SumLine, Svc, UnbilledRow, Updates, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -360,6 +363,9 @@ fn start(
     documents_ui::wire(&ui);
     services_ui::wire(&ui);
     billing_ui::wire(&ui);
+    calendar_ui::wire(&ui);
+    products_ui::wire(&ui);
+    rx_ui::wire(&ui);
     export_ui::setup(&ui);
     updates_ui::wire(&ui);
     jobs::wire(&ui);
@@ -713,6 +719,9 @@ fn enter_main(ui: &AppWindow) {
             documents_ui::on_unlocked(ui, s);
             services_ui::on_unlocked(ui, s);
             billing_ui::on_unlocked(ui, s);
+            calendar_ui::on_unlocked(ui, s);
+            products_ui::on_unlocked(ui, s);
+            rx_ui::on_unlocked(ui, s);
             updates_ui::on_unlocked(ui, s, app.config.update_check);
         }
     });
@@ -773,6 +782,9 @@ fn lock(ui: &AppWindow) {
         documents_ui::clear(ui);
         services_ui::clear(ui);
         billing_ui::clear(ui);
+        calendar_ui::clear(ui);
+        products_ui::clear(ui);
+        rx_ui::clear(ui);
         export_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());

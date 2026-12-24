@@ -16,9 +16,13 @@ import { Documents, DocumentRow } from "documents.slint";
 import { Svc, ServiceHit, ServiceItem, ServiceRow } from "services.slint";
 import { Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow } from "billing.slint";
 import { Updates } from "updates.slint";
+import { Calendar } from "calendar.slint";
+import { Products } from "products.slint";
+import { Rx } from "rx.slint";
 import { Screen } from "widgets.slint";
 
 export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow, Updates, Svc, ServiceHit, ServiceItem, ServiceRow, Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow }
+export { Calendar, Products, Rx }
 
 export component AppWindow inherits Window {
     title: "openPrax";
@@ -135,6 +139,14 @@ export component AppWindow inherits Window {
             }
             if (root.screen == "main" && root.can-create && event.modifiers.control && (event.text == "n" || event.text == "N")) {
                 root.new-patient();
+                return accept;
+            }
+            if (root.screen == "main" && Calendar.allowed && event.modifiers.control && (event.text == "t" || event.text == "T")) {
+                Calendar.load();
+                return accept;
+            }
+            if (root.screen == "main" && root.page == "card" && Rx.allowed && !Records.blocked && event.modifiers.control && (event.text == "r" || event.text == "R")) {
+                Rx.start();
                 return accept;
             }
             return reject;

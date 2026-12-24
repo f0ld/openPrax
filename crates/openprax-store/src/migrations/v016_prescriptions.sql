@@ -1,0 +1,2 @@
+-- Schema v16 (P6-04): products, prescriptions and recommendations. Filled by
+-- phase 6; see docs/spec/phase-6-prescriptions.md.

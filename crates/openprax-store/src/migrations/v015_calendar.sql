@@ -1,0 +1,1 @@
+-- Schema v15 (P5-04): calendar. Filled by phase 5; see docs/spec/phase-5-calendar.md.

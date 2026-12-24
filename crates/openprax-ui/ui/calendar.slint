@@ -1,0 +1,18 @@
+import { Heading } from "widgets.slint";
+
+/// Appointments (Phase 5, docs/spec/phase-5-calendar.md).
+export global Calendar {
+    // May see the calendar; false until the phase is finished.
+    in-out property <bool> allowed;
+    // May book, move and cancel.
+    in-out property <bool> can-write;
+    callback load();
+    callback new-appointment();
+}
+
+export component CalendarPage inherits VerticalLayout {
+    padding: 24px;
+    spacing: 12px;
+    alignment: start;
+    Heading { text: "Kalender"; }
+}

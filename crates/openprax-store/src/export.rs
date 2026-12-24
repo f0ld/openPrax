@@ -1,6 +1,6 @@
 //! Complete export of one patient's record (P2-22, P4-19, Art. 15/20 DSGVO).
 //!
-//! The structure is `schema/patient-export-v2.json`. It holds every stored
+//! The structure is `schema/patient-export-v3.json`. It holds every stored
 //! version, not only the current one: all master-data versions, every entry
 //! version with its diagnoses, consents, attachment metadata, the retention
 //! state, services, invoices, accesses and drafts. Codes are the stored codes (e.g. `insurance_kind:
@@ -19,7 +19,7 @@ use crate::{Store, StoreError};
 
 /// Identifies the format in the exported JSON.
 pub const FORMAT: &str = "openprax-patient-export";
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PatientExport {

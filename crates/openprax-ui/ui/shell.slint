@@ -13,6 +13,9 @@ import { AccessLog, AccessLogPage } from "accesslog.slint";
 import { Svc } from "services.slint";
 import { Billing, BillingPage, InvoiceEditPage, InvoicePage } from "billing.slint";
 import { Import, ImportPage, ImportSettings } from "import.slint";
+import { Calendar, CalendarPage } from "calendar.slint";
+import { Products, ProductsPage } from "products.slint";
+import { Rx, RxPage } from "rx.slint";
 
 export struct BackupInfo {
     last-backup: string,
@@ -278,9 +281,14 @@ export component Shell inherits Rectangle {
                 spacing: 4px;
                 alignment: start;
                 NavButton { text: "Start"; active: root.page == "start"; clicked => { root.page = "start"; } }
+                if Calendar.allowed: NavButton {
+                    text: "Kalender";
+                    active: root.page == "calendar";
+                    clicked => { Calendar.load(); }
+                }
                 NavButton {
                     text: "Patienten";
-                    active: root.page == "patients" || root.page == "card" || root.page == "patient-form";
+                    active: root.page == "patients" || root.page == "card" || root.page == "patient-form" || root.page == "rx";
                     clicked => { root.show-patients(); }
                 }
                 if Patients.clinical-allowed: NavButton {
@@ -292,6 +300,11 @@ export component Shell inherits Rectangle {
                     text: "Rechnungen";
                     active: root.page == "billing" || root.page == "invoice" || root.page == "invoice-edit";
                     clicked => { Billing.load("open"); }
+                }
+                if Products.allowed: NavButton {
+                    text: "Produkte";
+                    active: root.page == "products";
+                    clicked => { Products.load(); }
                 }
                 if Records.can-review: NavButton {
                     text: "Aufbewahrung";
@@ -344,6 +357,9 @@ export component Shell inherits Rectangle {
             if root.page == "billing": BillingPage { }
             if root.page == "invoice-edit": InvoiceEditPage { }
             if root.page == "invoice": InvoicePage { }
+            if root.page == "calendar": CalendarPage { }
+            if root.page == "products": ProductsPage { }
+            if root.page == "rx": RxPage { }
             if root.page == "users": UsersPage { }
             if root.page == "documents": DocumentsPage { }
             if root.page == "settings": SettingsPage {

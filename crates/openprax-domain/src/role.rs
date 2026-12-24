@@ -40,6 +40,10 @@ pub enum Permission {
     RecordServices,
     /// Invoices, payments, reminders and the price list.
     Billing,
+    /// See appointments, with the names of the patients (P5-01).
+    ReadCalendar,
+    /// Book, move and cancel appointments.
+    WriteAppointments,
 }
 
 impl Role {
@@ -64,8 +68,13 @@ impl Role {
                     | P::ExportRecords
                     | P::RunBackup
                     | P::RecordServices
+                    | P::ReadCalendar
+                    | P::WriteAppointments
             ),
-            Role::Empfang => matches!(permission, P::ReadMasterData | P::WriteMasterData),
+            Role::Empfang => matches!(
+                permission,
+                P::ReadMasterData | P::WriteMasterData | P::ReadCalendar | P::WriteAppointments
+            ),
             Role::Abrechnung => {
                 matches!(
                     permission,
@@ -127,6 +136,15 @@ mod tests {
     fn reception_cannot_read_clinical_data() {
         assert!(!Role::Empfang.allows(Permission::ReadClinical));
         assert!(!Role::Abrechnung.allows(Permission::ReadClinical));
+    }
+
+    #[test]
+    fn everyone_but_billing_uses_the_calendar() {
+        for role in Role::ALL {
+            let expected = role != Role::Abrechnung;
+            assert_eq!(role.allows(Permission::ReadCalendar), expected);
+            assert_eq!(role.allows(Permission::WriteAppointments), expected);
+        }
     }
 
     #[test]

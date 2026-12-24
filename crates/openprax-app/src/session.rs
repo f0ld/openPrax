@@ -1863,7 +1863,7 @@ mod tests {
                 "anhaenge/01-befund_.txt",
                 "karteikarte.pdf",
                 "patient.json",
-                "schema/patient-export-v2.json"
+                "schema/patient-export-v3.json"
             ]
         );
         let mut read = |n: &str| {

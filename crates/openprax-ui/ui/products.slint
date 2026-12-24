@@ -1,0 +1,16 @@
+import { Heading } from "widgets.slint";
+
+/// The practice's own list of products (Phase 6,
+/// docs/spec/phase-6-prescriptions.md).
+export global Products {
+    // May see the list; false until the phase is finished.
+    in-out property <bool> allowed;
+    callback load();
+}
+
+export component ProductsPage inherits VerticalLayout {
+    padding: 24px;
+    spacing: 12px;
+    alignment: start;
+    Heading { text: "Produkte"; }
+}

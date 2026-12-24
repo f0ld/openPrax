@@ -5,6 +5,8 @@
 use openprax_domain::patient::search_key;
 use openprax_domain::{Permission, Role};
 
+use crate::{calendar_ui, rx_ui};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Patients,
@@ -16,6 +18,10 @@ pub enum Action {
     OpenInvoices,
     Unbilled,
     PriceList,
+    Calendar,
+    NewAppointment,
+    WritePrescription,
+    Products,
     RetentionReview,
     AccessLog,
     Documents,
@@ -41,7 +47,7 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 18] = [
+    pub const ALL: [Action; 22] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
@@ -51,6 +57,10 @@ impl Action {
         Action::OpenInvoices,
         Action::Unbilled,
         Action::PriceList,
+        Action::Calendar,
+        Action::NewAppointment,
+        Action::WritePrescription,
+        Action::Products,
         Action::RetentionReview,
         Action::AccessLog,
         Action::Documents,
@@ -74,6 +84,10 @@ impl Action {
             Action::OpenInvoices => "Offene Rechnungen",
             Action::Unbilled => "Nicht abgerechnete Leistungen",
             Action::PriceList => "Preisliste",
+            Action::Calendar => "Kalender",
+            Action::NewAppointment => "Neuer Termin",
+            Action::WritePrescription => "Rezept schreiben",
+            Action::Products => "Produkte",
             Action::RetentionReview => "Aufbewahrung prüfen",
             Action::AccessLog => "Zugriffsprotokoll",
             Action::Documents => "Datenschutz-Unterlagen",
@@ -98,6 +112,10 @@ impl Action {
             Action::OpenInvoices => "zahlung mahnung erinnerung überfällig storno",
             Action::Unbilled => "abrechnung rechnung offen",
             Action::PriceList => "gebührenverzeichnis gebüh beihilfe honorar",
+            Action::Calendar => "termine woche tag heute",
+            Action::NewAppointment => "vereinbaren buchen kalender",
+            Action::WritePrescription => "privatrezept empfehlung verordnung mittel",
+            Action::Products => "mittel präparate pzn arzneimittel",
             Action::RetentionReview => "fristen löschen löschbar akten gesperrt",
             Action::AccessLog => "wer geöffnet protokoll zugriffe datenschutz",
             Action::Documents => {
@@ -119,11 +137,17 @@ impl Action {
             Action::Fulltext => "Strg+Umschalt+F",
             Action::Diagnosis => "Strg+D",
             Action::RecordServices => "Strg+G",
+            Action::Calendar if calendar_ui::READY => "Strg+T",
+            Action::WritePrescription if rx_ui::READY => "Strg+R",
             Action::Patients
             | Action::WriteInvoice
             | Action::OpenInvoices
             | Action::Unbilled
             | Action::PriceList
+            | Action::Calendar
+            | Action::NewAppointment
+            | Action::WritePrescription
+            | Action::Products
             | Action::RetentionReview
             | Action::AccessLog
             | Action::Import
@@ -145,6 +169,14 @@ impl Action {
             Action::WriteInvoice => ctx.card_open && ctx.can(Permission::Billing),
             Action::OpenInvoices | Action::Unbilled | Action::PriceList => {
                 ctx.can(Permission::Billing)
+            }
+            Action::Calendar => calendar_ui::READY && ctx.can(Permission::ReadCalendar),
+            Action::NewAppointment => calendar_ui::READY && ctx.can(Permission::WriteAppointments),
+            Action::WritePrescription => {
+                rx_ui::READY && ctx.card_open && ctx.can(Permission::WriteClinical)
+            }
+            Action::Products => {
+                rx_ui::READY && (ctx.can(Permission::ReadClinical) || ctx.can(Permission::Billing))
             }
             Action::RetentionReview => ctx.can(Permission::DeleteRecords),
             Action::AccessLog => ctx.can(Permission::ViewAccessLog),

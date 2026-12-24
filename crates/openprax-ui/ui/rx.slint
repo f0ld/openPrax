@@ -1,0 +1,17 @@
+import { Heading } from "widgets.slint";
+
+/// Prescriptions and recommendations (Phase 6,
+/// docs/spec/phase-6-prescriptions.md).
+export global Rx {
+    // May write them; false until the phase is finished.
+    in-out property <bool> allowed;
+    // For the patient of the open card.
+    callback start();
+}
+
+export component RxPage inherits VerticalLayout {
+    padding: 24px;
+    spacing: 12px;
+    alignment: start;
+    Heading { text: "Rezept schreiben"; }
+}
