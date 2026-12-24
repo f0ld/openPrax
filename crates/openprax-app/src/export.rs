@@ -3,9 +3,12 @@
 
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use openprax_docs::{CardDoc, EntryLine, Field, InvoiceLine, PracticeHeader, ServiceLine};
+use openprax_docs::{
+    CardDoc, EntryLine, Field, InvoiceLine, PracticeHeader, ServiceLine, SheetLine,
+};
 use openprax_domain::Cents;
 use openprax_domain::patient::Sex;
+use openprax_domain::prescription::SheetKind;
 use openprax_domain::retention::RetentionState;
 use openprax_store::PracticeInfo;
 use openprax_store::consents::Consent;
@@ -13,6 +16,7 @@ use openprax_store::entries::TimelineEntry;
 use openprax_store::export::PatientExport;
 use openprax_store::invoices::Invoice;
 use openprax_store::patients::PatientRecord;
+use openprax_store::prescriptions::Sheet;
 use openprax_store::retention::RetentionInfo;
 use openprax_store::services::PerformedService;
 
@@ -96,7 +100,9 @@ pub(crate) struct CardParts<'a> {
     pub retention: &'a RetentionInfo,
     pub consents: &'a [Consent],
     pub entries: &'a [TimelineEntry],
-    /// Newest first, like the invoices; empty if they are not wanted.
+    /// Newest first, like services and invoices.
+    pub sheets: &'a [Sheet],
+    /// Empty if they are not wanted.
     pub services: &'a [PerformedService],
     pub invoices: &'a [Invoice],
     pub printed_by: &'a str,
@@ -148,6 +154,36 @@ fn master_fields(p: &CardParts<'_>) -> Vec<Field> {
         value,
     })
     .collect()
+}
+
+/// Prescriptions and recommendations, oldest first like the entries. The texts
+/// stand in the entry that belongs to each.
+fn sheet_lines(sheets: &[Sheet]) -> Vec<SheetLine> {
+    sheets
+        .iter()
+        .rev()
+        .map(|s| SheetLine {
+            day: date(s.issued_on),
+            kind: s.kind.label().into(),
+            items: s
+                .items
+                .iter()
+                .map(|i| match i.quantity {
+                    Some(n) => format!("{n} x {}", i.title()),
+                    None => i.title(),
+                })
+                .collect::<Vec<_>>()
+                .join("; "),
+            state: s
+                .withdrawn
+                .as_ref()
+                .map(|w| {
+                    let day = local(&w.at, "%d.%m.%Y");
+                    format!("Zurückgezogen am {day}: {}", w.reason)
+                })
+                .unwrap_or_default(),
+        })
+        .collect()
 }
 
 /// Services and invoices, oldest first like the entries.
@@ -245,6 +281,7 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
         status: retention_status(p.retention, today),
         consents,
         entries,
+        sheets: sheet_lines(p.sheets),
         services,
         invoices,
         printed: format!(
@@ -270,6 +307,7 @@ gespeichert sind:
 - anhaenge/: alle Dateien (Befunde, Scans, Dokumente) im Original.
 - rechnungen/: alle Rechnungen, Stornorechnungen und Mahnungen, so wie sie
   ausgestellt wurden.
+- rezepte/: alle Rezepte und Empfehlungen, so wie sie ausgestellt wurden.
 - patient.json: alle gespeicherten Daten maschinenlesbar, einschließlich
   aller früheren Fassungen von Stammdaten, Einträgen und Leistungen
   (Änderungen werden in openPrax nie überschrieben, sondern als neue Fassung
@@ -327,13 +365,18 @@ pub(crate) fn complete(export: &mut PatientExport) {
             r.file = format!("rechnungen/{}-{kind}.pdf", i.number);
         }
     }
+    let width = export.prescriptions.len().to_string().len().max(2);
+    for (i, s) in export.prescriptions.iter_mut().enumerate() {
+        let kind = SheetKind::from_code(&s.kind).map_or("Blatt", SheetKind::label);
+        s.file = format!("rezepte/{:0width$}-{}-{kind}.pdf", i + 1, s.issued_on);
+    }
     for a in &mut export.access {
         a.action = action_label(&a.action);
     }
 }
 
-/// Writes the export archive. `files` are the decrypted attachments, invoices
-/// and reminders with their paths.
+/// Writes the export archive. `files` are the decrypted attachments, invoices,
+/// reminders and prescriptions with their paths.
 pub(crate) fn write_zip(
     out: impl std::io::Write + std::io::Seek,
     export: &PatientExport,
@@ -377,12 +420,15 @@ mod tests {
 
     use openprax_domain::Role;
     use openprax_domain::billing::{PaymentWay, VatKind};
+    use openprax_domain::prescription::{SheetDraft, SheetItem};
+    use openprax_domain::product::Supply;
     use openprax_store::invoices::{Closing, NewPayment};
     use openprax_store::retention::today;
     use serde_json::Value;
 
     use super::*;
     use crate::billing::tests::{KDF, issue, old_invoice, service, setup};
+    use crate::prescriptions::tests::{data as product, setup as with_phone};
     use crate::{AppError, Session};
 
     struct Archive(zip::ZipArchive<std::fs::File>);
@@ -600,6 +646,7 @@ mod tests {
             retention: &retention,
             consents: &[],
             entries: &[],
+            sheets: &[],
             services: &s.store.performed_services(patient).unwrap(),
             invoices: &s.store.invoices(&filter).unwrap(),
             printed_by: "Erika",
@@ -612,5 +659,97 @@ mod tests {
         assert_eq!(doc.invoices[0].state, "Storniert");
         assert_eq!(doc.invoices[1].state, format!("Storno zu {}", first.number));
         assert_eq!(doc.invoices[1].paid, "");
+    }
+    /// Sheets with everything about them, what was sold, and the unfinished
+    /// one.
+    #[test]
+    fn req_rx_17_art15_export_contains_prescriptions() {
+        let (tmp, _dir, mut s, patient) = with_phone();
+        let mut data = product("Mittel A", Supply::Free);
+        data.maker = "Beispiel GmbH".into();
+        let p = s.save_product(None, &data).unwrap();
+        let mut draft = SheetDraft {
+            kind: SheetKind::Recommendation,
+            items: vec![
+                SheetItem::from_product(&p.id, p.version, &p.data),
+                SheetItem {
+                    name: "Kamillentee".into(),
+                    ..SheetItem::default()
+                },
+            ],
+            note: "kühl lagern".into(),
+            ..SheetDraft::default()
+        };
+        let preview = s.preview_sheet(patient, &draft).unwrap();
+        let first = s.issue_sheet(&preview).unwrap();
+        s.withdraw_sheet(&first.id, "falsches Mittel").unwrap();
+        draft = s.repeat_sheet(patient, &first.id).unwrap().draft;
+        draft.kind = SheetKind::Prescription;
+        draft.items[1] = SheetItem {
+            name: "Salbe".into(),
+            composition: "Stoff X 5,0".into(),
+            quantity: Some(1),
+            instructions: "abends".into(),
+            ..SheetItem::default()
+        };
+        let preview = s.preview_sheet(patient, &draft).unwrap();
+        let second = s.issue_sheet(&preview).unwrap();
+        s.save_sheet_draft(patient, &draft).unwrap();
+        s.record_services(patient, &[service("Mittel A", 1_290, VatKind::Standard)])
+            .unwrap();
+        // Selling has no use case yet (P6-15), only its table.
+        let sold = s.performed_services(patient).unwrap().remove(0);
+        s.store
+            .conn()
+            .execute_batch(&format!(
+                "INSERT INTO performed_product SELECT '{}', '{}', 1, '12A34', '2026-12-24', id \
+                 FROM user LIMIT 1",
+                sold.id, p.id
+            ))
+            .unwrap();
+
+        let mut zip = export(&mut s, patient, &tmp.path().join("auskunft.zip"));
+        let json = zip.json();
+        let sheets = json["prescriptions"].as_array().unwrap();
+        assert_eq!(sheets.len(), 2);
+        let day = today();
+        assert_eq!(sheets[0]["kind"], "recommendation");
+        assert_eq!(sheets[0]["issued_on"], day.to_string());
+        assert_eq!(sheets[0]["note"], "kühl lagern");
+        assert_eq!(sheets[0]["author"], "Erika");
+        assert_eq!(sheets[0]["entry_id"], first.entry_id.to_string());
+        assert_eq!(sheets[0]["items"][0]["maker"], "Beispiel GmbH");
+        assert_eq!(sheets[0]["items"][0]["quantity"], 1);
+        assert_eq!(sheets[0]["items"][1]["quantity"], Value::Null);
+        assert_eq!(sheets[0]["withdrawn"]["reason"], "falsches Mittel");
+        assert_eq!(sheets[1]["withdrawn"], Value::Null);
+        assert_eq!(sheets[1]["repeats"], sheets[0]["id"]);
+        assert_eq!(sheets[1]["items"][1]["composition"], "Stoff X 5,0");
+        for (sheet, name) in [
+            (&first, "01-{day}-Empfehlung"),
+            (&second, "02-{day}-Privatrezept"),
+        ] {
+            let file = format!("rezepte/{}.pdf", name.replace("{day}", &day.to_string()));
+            assert!(sheets.iter().any(|s| s["file"] == file.as_str()), "{file}");
+            assert!(zip.read(&file) == s.sheet_document(&sheet.id).unwrap());
+        }
+        let product = &json["services"][0]["product"];
+        assert_eq!(
+            (&product["name"], &product["batch"]),
+            (&"Mittel A".into(), &"12A34".into())
+        );
+        assert_eq!(json["drafts"][0]["kind"], "prescription");
+        assert_eq!(json["drafts"][0]["content"]["items"][1]["name"], "Salbe");
+
+        // The practice's own list is not about the patient.
+        assert!(!json["prescriptions"].to_string().contains(&p.id));
+        let lines = sheet_lines(&s.sheets(patient, None).unwrap());
+        assert_eq!(lines[0].items, "1 x Mittel A, Tropfen, 50 ml; Kamillentee");
+        let withdrawn = format!("Zurückgezogen am {}: falsches Mittel", date(day));
+        assert_eq!(lines[0].state, withdrawn);
+        assert_eq!(
+            (lines[1].kind.as_str(), lines[1].state.as_str()),
+            ("Privatrezept", "")
+        );
     }
 }

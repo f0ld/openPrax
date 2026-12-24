@@ -45,6 +45,7 @@ pub fn action_label(action: &str) -> String {
                 detail.unwrap_or_default()
             );
         }
+        "sheet_open" => "Rezept oder Empfehlung geöffnet",
         "ledger_export" => {
             return format!("Buchungsdaten exportiert: {}", detail.unwrap_or_default());
         }
@@ -73,6 +74,10 @@ mod tests {
         assert_eq!(
             action_label("attachment_export: 0192-abc"),
             "Anhang exportiert"
+        );
+        assert_eq!(
+            action_label("sheet_open: 0192-abc"),
+            "Rezept oder Empfehlung geöffnet"
         );
         assert_eq!(action_label("etwas_neues"), "etwas_neues");
     }

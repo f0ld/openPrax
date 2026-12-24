@@ -48,6 +48,22 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     elektronische Kasse.
   - Rechnungen, Zahlungen und Mahnungen stehen im Änderungsprotokoll und in
     der Datensicherung und zählen für die Aufbewahrungsfrist.
+- **Rezepte und Produkte** (in Vorbereitung, die Seiten dazu folgen noch):
+  - Eigene Produktliste mit PZN, Abgabe und üblichem Einnahmetext. openPrax
+    liefert keine Produkte mit. Änderungen werden als neue Fassung gespeichert.
+  - Privatrezept und Empfehlung auf A6, A5 oder A4, auch in der Ecke eines
+    A4-Blatts zum Abschneiden. Die Vorschau ist genau das spätere Blatt.
+  - Mittel, die in der Produktliste als verschreibungspflichtig gekennzeichnet
+    sind, lassen sich nicht auf ein Privatrezept setzen (§ 48 AMG). Auf einer
+    Empfehlung steht dabei, dass nur eine Ärztin oder ein Arzt sie verordnen
+    kann.
+  - Ein früheres Blatt wiederholen: openPrax nennt, was sich an den Produkten
+    seitdem geändert hat.
+  - Jedes Blatt steht als Eintrag in der Karteikarte und lässt sich mit
+    Begründung zurückziehen. Blätter sind in Karteikarten-PDF, Datenauskunft
+    und Löschung enthalten.
+  - openPrax prüft keine Dosierung und keine Wechselwirkungen und schlägt keine
+    Mittel vor.
 - Dateiauswahl über den Dialog des Betriebssystems („Durchsuchen …“) für
   Anhänge, Exporte, PDF und Datenauskunft, CSV- und ICD-Import, Scan-Ordner
   sowie Daten- und Sicherungsverzeichnis bei der Einrichtung. Pfade lassen

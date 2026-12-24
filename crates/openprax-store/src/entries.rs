@@ -124,7 +124,8 @@ pub(crate) fn insert_entry(
     Ok(id)
 }
 
-fn insert_version(
+/// Writes another version of an entry; the newest one counts.
+pub(crate) fn insert_version(
     tx: &Transaction<'_>,
     actor: UserId,
     id: EntryId,

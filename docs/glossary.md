@@ -44,7 +44,16 @@ identifiers, issues and docs use the English one.
 | GebüH | `gebueh` | Gebührenverzeichnis für Heilpraktiker |
 | Mahnung | dunning letter, `Dunning` | Phase 4 |
 | Termin | `Appointment` | Phase 5 |
-| Rezept | `Prescription` | Phase 6 |
+| Rezept (Blatt) | sheet, `Sheet`; tables `prescription…` | Phase 6: a Privatrezept or an Empfehlung |
+| Privatrezept | `SheetKind::Prescription` | Addressed to the pharmacy |
+| Empfehlung | `SheetKind::Recommendation` | Addressed to the patient; no Verordnung for insurer or tax office |
+| Rezeptur | `SheetItem::composition` | Prepared by the pharmacy |
+| Produkt, Mittel | product, `Product` | An item of the practice's own list |
+| Abgabe | supply status, `Supply` | Set by the practice, never derived |
+| verschreibungspflichtig | prescription-only, `Supply::Rx` | § 48 AMG |
+| PZN (Pharmazentralnummer) | `pzn` | 8 digits, the last one a check digit |
+| Charge, Ch.-B. | batch, `batch` | Optional, for recalls |
+| Zurückziehen (eines Rezepts) | withdrawal, `prescription_withdrawal` | The sheet stays readable |
 | Kassenbuch | cash book | Phase 7 |
 | EÜR | `Eur` (Einnahmen-Überschuss-Rechnung) | Phase 7 |
 | Verfahrensdokumentation | procedure documentation | GoBD template (REQ-GOBD-5) |

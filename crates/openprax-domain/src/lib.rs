@@ -18,6 +18,8 @@ pub mod interest;
 pub mod money;
 pub mod patient;
 pub mod planning;
+pub mod prescription;
+pub mod product;
 pub mod retention;
 pub mod role;
 pub mod search;

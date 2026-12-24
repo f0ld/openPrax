@@ -323,6 +323,46 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "SELECT json_array(id, invoice_id, level, issued_on, due_on, fee, interest, content, \
          pdf_sha256, created_at, author_id) FROM dunning WHERE id = ?1",
     ),
+    (
+        "product",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, created_at, author_id) FROM product WHERE id = ?1",
+    ),
+    (
+        "product_version",
+        "product_id || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(product_id, version, name, pzn, maker, form, package, supply, \
+         instructions, price, vat, active, valid_from, author_id) FROM product_version \
+         WHERE product_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    ),
+    // The items belong to the sheet, like the lines to an invoice.
+    (
+        "prescription",
+        "id",
+        Mutability::AppendOnly,
+        "SELECT json_array(id, patient_id, kind, issued_on, paper, note, entry_id, repeats_id, \
+         content, pdf_sha256, created_at, author_id, \
+         json((SELECT json_group_array(json_array(position, product_id, product_version, name, pzn, \
+          maker, form, package, composition, quantity, instructions, supply)) \
+          FROM (SELECT * FROM prescription_item i WHERE i.prescription_id = p.id ORDER BY position)))) \
+         FROM prescription p WHERE id = ?1",
+    ),
+    (
+        "prescription_withdrawal",
+        "prescription_id",
+        Mutability::AppendOnly,
+        "SELECT json_array(prescription_id, reason, created_at, author_id) \
+         FROM prescription_withdrawal WHERE prescription_id = ?1",
+    ),
+    (
+        "performed_product",
+        "performed_id",
+        Mutability::AppendOnly,
+        "SELECT json_array(performed_id, product_id, product_version, batch, created_at, author_id) \
+         FROM performed_product WHERE performed_id = ?1",
+    ),
 ];
 
 fn snapshot_spec(

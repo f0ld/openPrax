@@ -9,14 +9,16 @@ use std::sync::{Arc, Mutex};
 
 use openprax_app::{
     AppointmentData, AppointmentRef, BillingSettings, ContactData, DataDir, LedgerExport,
-    NewAttendee, PerformedData, PracticeInfo, ResourceData, ResourceKind, Session, SetupRequest,
-    setup_practice, today,
+    NewAttendee, PerformedData, PracticeDetails, PracticeInfo, ResourceData, ResourceKind, Session,
+    SetupRequest, setup_practice, today,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::billing::VatKind;
 use openprax_domain::calendar::{AppointmentState, TimeRange};
 use openprax_domain::patient::MasterData;
-use openprax_domain::{Cents, Role};
+use openprax_domain::prescription::{SheetDraft, SheetItem};
+use openprax_domain::product::ProductData;
+use openprax_domain::{Cents, PatientId, Role};
 use tempfile::TempDir;
 
 #[derive(Clone, Default)]
@@ -38,6 +40,7 @@ impl Write for Capture {
 fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
     s.set_billing_settings(&BillingSettings {
         iban: "DE89370400440532013000".into(),
+        profession: "Heilpraktikerin".into(),
         ..Default::default()
     })
     .unwrap();
@@ -81,6 +84,7 @@ fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
     };
     s.export_ledger(today(), today(), &everything, &dir.join("pruefung.zip"))
         .unwrap();
+    prescribe(s, patient);
     s.export_patient(patient, &dir.join("auskunft.zip"))
         .unwrap();
 }
@@ -141,6 +145,35 @@ fn plan(s: &mut Session) {
     assert!(s.patient_appointments(patient).unwrap().is_empty());
 }
 
+/// A sheet from the preview to its withdrawal, also refused.
+fn prescribe(s: &mut Session, patient: PatientId) {
+    let product = ProductData {
+        name: "Quittensalbe".into(),
+        instructions: "dünn auftragen".into(),
+        active: true,
+        ..ProductData::default()
+    };
+    let p = s.save_product(None, &product).unwrap();
+    assert!(s.save_product(None, &product).is_err(), "twice");
+    s.search_products("quitten", 5).unwrap();
+    let draft = SheetDraft {
+        items: vec![SheetItem::from_product(&p.id, p.version, &p.data)],
+        ..SheetDraft::default()
+    };
+    s.save_sheet_draft(patient, &draft).unwrap();
+    assert!(s.preview_sheet(patient, &draft).is_err(), "no phone");
+    let details = PracticeDetails {
+        phone: "0761 5550123".into(),
+        ..PracticeDetails::default()
+    };
+    s.set_practice_details(&s.practice().unwrap(), &details)
+        .unwrap();
+    let preview = s.preview_sheet(patient, &draft).unwrap();
+    let sheet = s.issue_sheet(&preview).unwrap();
+    s.sheet_document(&sheet.id).unwrap();
+    s.withdraw_sheet(&sheet.id, "Allergie bekannt").unwrap();
+}
+
 #[test]
 fn no_personal_data_in_logs() {
     const SECRETS: &[&str] = &[
@@ -158,6 +191,10 @@ fn no_personal_data_in_logs() {
         "Migräne",
         "Kernspin",
         "Eigenblut",
+        "Quittensalbe",
+        "auftragen",
+        "Allergie",
+        "5550123",
         // Bank accounts and who paid, from the statement
         "DE89370400440532013000",
         "DE89 3704",

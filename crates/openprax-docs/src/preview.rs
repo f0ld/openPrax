@@ -70,7 +70,7 @@ pub fn render_pdf_page(
     })
 }
 
-fn interpreter_settings() -> InterpreterSettings {
+pub(crate) fn interpreter_settings() -> InterpreterSettings {
     InterpreterSettings {
         font_resolver: Arc::new(|query| match query {
             FontQuery::Standard(s) => standard_font(*s),

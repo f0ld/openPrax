@@ -11,6 +11,9 @@ pub mod compliance;
 pub mod contact;
 pub mod costs;
 pub mod invoice;
+#[cfg(test)]
+mod page_text;
+pub mod prescription;
 pub mod preview;
 mod world;
 
@@ -73,6 +76,19 @@ pub struct InvoiceLine {
     pub state: String,
 }
 
+/// A prescription or recommendation.
+#[derive(Debug, Clone, Serialize)]
+pub struct SheetLine {
+    /// "06.11.2026"
+    pub day: String,
+    /// "Privatrezept"
+    pub kind: String,
+    /// "2 x Mittel A, Tropfen, 50 ml; Salbe"
+    pub items: String,
+    /// "Zurückgezogen am 07.11.2026: falsches Mittel", or empty.
+    pub state: String,
+}
+
 /// Everything printed on a Karteikarte PDF. All texts are pre-formatted.
 #[derive(Debug, Clone, Serialize)]
 pub struct CardDoc {
@@ -88,6 +104,7 @@ pub struct CardDoc {
     pub consents: Vec<String>,
     pub entries: Vec<EntryLine>,
     /// Empty lists print nothing.
+    pub sheets: Vec<SheetLine>,
     pub services: Vec<ServiceLine>,
     pub invoices: Vec<InvoiceLine>,
     /// "Gedruckt am 06.11.2026, 11:30 Uhr von Erika Musterfrau"
@@ -159,6 +176,12 @@ mod tests {
                     note: "geändert am 06.11.2026 (Version 2)".into(),
                 },
             ],
+            sheets: vec![SheetLine {
+                day: "06.11.2026".into(),
+                kind: "Privatrezept".into(),
+                items: "2 x Mittel #strong[A], Tropfen, 50 ml; Salbe".into(),
+                state: "Zurückgezogen am 07.11.2026: falsches Mittel".into(),
+            }],
             services: vec![ServiceLine {
                 day: "06.11.2026".into(),
                 number: "5".into(),
