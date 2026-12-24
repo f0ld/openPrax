@@ -73,6 +73,11 @@ fn local(ts: &str, fmt: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The day of a stored time, as it was here.
+pub fn local_day(ts: &str) -> String {
+    local(ts, "%d.%m.%Y")
+}
+
 fn german_date(d: jiff::civil::Date) -> String {
     d.strftime("%d.%m.%Y").to_string()
 }
@@ -245,6 +250,7 @@ pub fn clear(ui: &AppWindow) {
 }
 
 fn show_list(ui: &AppWindow) {
+    crate::product_use_ui::put_away(ui);
     flush_draft(ui);
     let q = ui.global::<Patients>().get_query();
     ui.set_page("patients".into());
@@ -332,6 +338,7 @@ fn open_at(
     from: Option<openprax_domain::EntryId>,
     blocked_reason: Option<&str>,
 ) -> Option<String> {
+    crate::product_use_ui::put_away(ui);
     flush_draft(ui);
     crate::dx_ui::close(ui);
     let result = with_session(|s, screens| {
@@ -383,6 +390,8 @@ fn open_at(
             crate::records_ui::clear(ui);
             crate::records_ui::refresh(ui);
             crate::services_ui::card_opened(ui);
+            crate::sheets_ui::card_opened(ui);
+            crate::product_use_ui::card_opened(ui);
             p.set_card_error("".into());
             ui.set_page("card".into());
             if from.is_some() {
@@ -1258,6 +1267,63 @@ pub fn attachment_choices() -> Vec<(String, String)> {
 /// Opens a patient's card (command palette).
 pub fn open_patient(ui: &AppWindow, id: openprax_domain::PatientId) {
     open(ui, id);
+}
+
+/// Opens a card at an entry, or at its newest one. Returns the error text.
+pub fn open_entry(
+    ui: &AppWindow,
+    id: openprax_domain::PatientId,
+    entry: Option<openprax_domain::EntryId>,
+) -> Option<String> {
+    open_at(ui, id, entry, None)
+}
+
+/// „Erika Muster, geb. 01.02.1970“ and the warnings of the open card.
+pub fn card_title() -> (String, String) {
+    with_app(|app| {
+        app.patients
+            .card
+            .as_ref()
+            .map(|c| {
+                let d = &c.data;
+                let name = format!("{} {}", d.given_names, d.surname);
+                let title = format!("{}, geb. {}", name.trim(), german_date(d.birth_date));
+                (title, d.warnings.clone())
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// Shows the newest entry of the open card.
+pub fn scroll_to_end(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    p.set_scroll_request(p.get_scroll_request() + 1);
+}
+
+/// An entry of the open card got a new version elsewhere.
+pub fn entry_changed(ui: &AppWindow, id: openprax_domain::EntryId) {
+    let result = with_session(|s, screens| {
+        let (Some(card), Some(i)) = (
+            screens.card.as_ref(),
+            screens.entries.iter().position(|e| e.id == id),
+        ) else {
+            return Ok(());
+        };
+        let since = s.timeline_since(card.id, id)?;
+        if let Some(e) = since.into_iter().find(|e| e.id == id) {
+            screens.entries_model.set_row_data(i, entry_row(&e));
+            screens.entries[i] = e;
+        }
+        Ok::<_, AppError>(())
+    });
+    if let Some(Err(e)) = result {
+        ui.global::<Patients>().set_card_error(e.to_string().into());
+    }
+}
+
+/// Closes the form for a correction, whose place something else takes.
+pub fn close_correction(ui: &AppWindow) {
+    cancel_edit(ui);
 }
 
 /// Patient number of the open card.

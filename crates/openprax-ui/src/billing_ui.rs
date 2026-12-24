@@ -1076,15 +1076,20 @@ fn changed(ui: &AppWindow) {
 /// Saves the draft if it was changed. Also before locking: nothing typed is
 /// lost. Returns what went wrong.
 pub fn flush(ui: &AppWindow) -> Option<String> {
-    let dirty = with_app(|app| {
-        let w = app.billing.writing.as_mut();
-        w.is_some_and(|w| std::mem::take(&mut w.dirty))
-    });
+    let dirty = with_app(|app| app.billing.writing.as_ref().is_some_and(|w| w.dirty));
     if !dirty {
         return None;
     }
     let (patient, draft) = draft(ui)?;
-    let e = with_session(|s, _| s.save_invoice_draft(patient, &draft))?.err()?;
+    // Without a session (busy elsewhere) it stays unsaved and is tried again.
+    let result = with_session(|s, state| {
+        s.save_invoice_draft(patient, &draft)?;
+        if let Some(w) = &mut state.writing {
+            w.dirty = false;
+        }
+        Ok::<_, AppError>(())
+    });
+    let e = result?.err()?;
     ui.global::<Billing>().set_error(e.to_string().into());
     Some(format!("Der Entwurf wurde nicht gespeichert: {e}"))
 }

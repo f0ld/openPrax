@@ -17,12 +17,13 @@ import { Svc, ServiceHit, ServiceItem, ServiceRow } from "services.slint";
 import { Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow } from "billing.slint";
 import { Updates } from "updates.slint";
 import { Calendar } from "calendar.slint";
-import { Products } from "products.slint";
-import { Rx } from "rx.slint";
+import { Products, ProductRow, ProductColumn, ImportQuestion, BatchRow } from "products.slint";
+import { Rx, RxHit, RxItem, Sheets, SheetRow } from "rx.slint";
+import { Used, UseHit } from "productuse.slint";
 import { Screen } from "widgets.slint";
 
 export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow, Updates, Svc, ServiceHit, ServiceItem, ServiceRow, Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow }
-export { Calendar, Products, Rx }
+export { Calendar, Products, ProductRow, ProductColumn, ImportQuestion, BatchRow, Rx, RxHit, RxItem, Sheets, SheetRow, Used, UseHit }
 
 export component AppWindow inherits Window {
     title: "openPrax";
@@ -76,6 +77,9 @@ export component AppWindow inherits Window {
     in-out property <string> user-name;
     in-out property <string> user-role;
     in-out property <string> page: "start";
+    // Another page is shown: nothing of the last one may live on.
+    callback page-changed();
+    changed page => { root.page-changed(); }
     in-out property <BackupInfo> backup;
     in-out property <int> idle-minutes: 5;
     in property <string> version;
@@ -153,6 +157,9 @@ export component AppWindow inherits Window {
         }
         // Only reached when nothing on the card has the focus.
         key-pressed(event) => {
+            if (root.screen == "main" && root.page == "rx" && !Commands.open && !Commands.help-open && !root.closing && Rx.handle(event)) {
+                return accept;
+            }
             if (root.screen == "main" && root.page == "card" && !Commands.open && !Commands.help-open && !root.closing
                 && CardKeys.handle(event, root.can-write-clinical && !Records.blocked, Svc.allowed && !Records.blocked)) {
                 return accept;

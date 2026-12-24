@@ -18,10 +18,14 @@ mod config;
 mod consents_ui;
 #[cfg(feature = "demo")]
 mod demo;
+#[cfg(feature = "demo")]
+mod demo_rx;
 mod documents_ui;
 mod dx_ui;
 #[cfg(test)]
 mod e2e;
+#[cfg(test)]
+mod e2e_rx;
 mod export_ui;
 mod files_ui;
 mod import_ui;
@@ -29,11 +33,14 @@ mod jobs;
 mod patients_ui;
 mod power;
 mod printing;
+mod product_file_ui;
+mod product_use_ui;
 mod products_ui;
 mod records_ui;
 mod rx_ui;
 mod scan_inbox;
 mod services_ui;
+mod sheets_ui;
 mod snippets_ui;
 mod updates_ui;
 mod users_ui;
@@ -68,12 +75,13 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AccessLog, AccessRow, AccountRow, AppWindow, AttachmentRow, BackupInfo, BankRow, Billing,
-    Calendar, ChoiceRow, CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx,
-    DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn,
-    ImportPreviewRow, InvoiceRow, PatientForm, PatientRow, Patients, PaymentRow, PriceRow,
-    Products, Records, ReviewRow, Rx, ServiceHit, ServiceItem, ServiceRow, ShortcutRow, SnippetRow,
-    Snippets, SumLine, Svc, UnbilledRow, Updates, UserRow, Users,
+    AccessLog, AccessRow, AccountRow, AppWindow, AttachmentRow, BackupInfo, BankRow, BatchRow,
+    Billing, Calendar, ChoiceRow, CommandRow, Commands, ConsentRow, Consents, DocumentRow,
+    Documents, Dx, DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn,
+    ImportPreviewRow, ImportQuestion, InvoiceRow, PatientForm, PatientRow, Patients, PaymentRow,
+    PriceRow, ProductColumn, ProductRow, Products, Records, ReviewRow, Rx, RxHit, RxItem,
+    ServiceHit, ServiceItem, ServiceRow, SheetRow, Sheets, ShortcutRow, SnippetRow, Snippets,
+    SumLine, Svc, UnbilledRow, Updates, UseHit, Used, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -87,8 +95,23 @@ pub(crate) fn keep_focus(ui: &AppWindow) {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// What a test would have opened, and what the file contained.
+    pub(crate) static OPENED: RefCell<Vec<(PathBuf, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
+}
+
 /// Opens a file with the system's default program (PDF viewer for printing).
+/// Tests and the demo run on somebody's desktop and open nothing there.
 pub(crate) fn open_with_system(path: &std::path::Path) -> Result<(), String> {
+    #[cfg(test)]
+    OPENED.with(|o| {
+        let content = std::fs::read(path).unwrap_or_default();
+        o.borrow_mut().push((path.to_owned(), content));
+    });
+    if cfg!(any(test, feature = "demo")) {
+        return Ok(());
+    }
     #[cfg(target_os = "windows")]
     let mut cmd = {
         use std::os::windows::process::CommandExt as _;
@@ -235,6 +258,10 @@ pub(crate) struct App {
     pub(crate) documents: documents_ui::DocumentsState,
     pub(crate) services: services_ui::ServicesState,
     pub(crate) billing: billing_ui::BillingState,
+    pub(crate) products: products_ui::ProductsState,
+    pub(crate) rx: rx_ui::RxState,
+    pub(crate) sheets: sheets_ui::SheetsState,
+    pub(crate) used: product_use_ui::UsedState,
     pub(crate) updates: updates_ui::UpdatesState,
     pub(crate) jobs: jobs::JobState,
     /// Shown recovery key, until the user has re-typed it.
@@ -337,6 +364,10 @@ fn start(
             documents: documents_ui::DocumentsState::default(),
             services: services_ui::ServicesState::default(),
             billing: billing_ui::BillingState::default(),
+            products: products_ui::ProductsState::default(),
+            rx: rx_ui::RxState::default(),
+            sheets: sheets_ui::SheetsState::default(),
+            used: product_use_ui::UsedState::default(),
             updates: updates_ui::UpdatesState::default(),
             jobs: jobs::JobState::default(),
             pending_recovery: None,
@@ -366,6 +397,9 @@ fn start(
     calendar_ui::wire(&ui);
     products_ui::wire(&ui);
     rx_ui::wire(&ui);
+    product_use_ui::wire(&ui);
+    let w = ui.as_weak();
+    ui.on_page_changed(move || rx_ui::page_changed(&w.unwrap()));
     export_ui::setup(&ui);
     updates_ui::wire(&ui);
     jobs::wire(&ui);
@@ -722,6 +756,7 @@ fn enter_main(ui: &AppWindow) {
             calendar_ui::on_unlocked(ui, s);
             products_ui::on_unlocked(ui, s);
             rx_ui::on_unlocked(ui, s);
+            product_use_ui::on_unlocked(ui, s);
             updates_ui::on_unlocked(ui, s, app.config.update_check);
         }
     });
@@ -730,6 +765,7 @@ fn enter_main(ui: &AppWindow) {
     ui.set_user_role(role.into());
     practice_renamed(ui, &practice);
     ui.set_page("start".into());
+    products_ui::restore(ui);
     ui.set_error("".into());
     ui.set_backup(BackupInfo::default());
     ui.set_can_backup(with_app(|app| {
@@ -743,8 +779,11 @@ fn enter_main(ui: &AppWindow) {
 /// Locks the session: closes the database and wipes the key from memory.
 fn lock(ui: &AppWindow) {
     // Never lose input: save the unsaved entry text before the key is dropped.
+    product_use_ui::put_away(ui);
     patients_ui::flush_draft(ui);
     billing_ui::flush(ui);
+    rx_ui::flush(ui);
+    products_ui::keep(ui);
     // Jobs hold a copy of the key.
     with_app(|app| app.jobs.cancel());
     jobs::stop_closing(ui);
@@ -785,6 +824,7 @@ fn lock(ui: &AppWindow) {
         calendar_ui::clear(ui);
         products_ui::clear(ui);
         rx_ui::clear(ui);
+        product_use_ui::clear(ui);
         export_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
@@ -893,6 +933,16 @@ fn on_settings_changed(ui: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tests_open_no_other_program() {
+        let path = std::path::Path::new("/nirgends/Blatt.pdf");
+        assert_eq!(open_with_system(path), Ok(()));
+        assert_eq!(
+            OPENED.with(|o| o.borrow().clone()),
+            [(path.to_owned(), Vec::new())]
+        );
+    }
 
     #[test]
     fn windows_paths_are_always_quoted() {

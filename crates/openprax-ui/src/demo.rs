@@ -16,7 +16,7 @@ use crate::{
     Snippets, Svc, Users,
 };
 
-fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
+pub fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
         eprintln!("demo: snapshot {name} failed");
         return;
@@ -66,6 +66,10 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
             let ui = weak.unwrap();
             if ui.get_busy() {
                 return;
+            }
+            // `OPENPRAX_DEMO_FROM=rx`: only what phase 6 needs, then its pages.
+            if step.get() == 22 && std::env::var_os("OPENPRAX_DEMO_FROM").is_some() {
+                step.set(155);
             }
             let s = step.get();
             step.set(s + 1);
@@ -831,6 +835,11 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 155 => {
                     snapshot(&ui, &dir, "92-angaben-ganz");
+                    crate::demo_rx::step(&ui, &dir, 0);
+                }
+                // Phase 6 has a file of its own.
+                156.. if crate::demo_rx::step(&ui, &dir, s - 155) => {}
+                156.. => {
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")
@@ -907,7 +916,7 @@ fn bank_statement() -> String {
     )
 }
 
-fn open_mueller(ui: &AppWindow) {
+pub fn open_mueller(ui: &AppWindow) {
     ui.invoke_show_patients();
     let p = ui.global::<Patients>();
     p.set_query("müller".into());

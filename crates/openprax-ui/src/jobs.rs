@@ -508,19 +508,29 @@ pub fn make_way_for_deletion(ui: &AppWindow) -> bool {
 
 // --- Closing ---
 
+/// As if somebody had put off the backups for today.
+#[cfg(test)]
+pub(crate) fn without_backup_today(yes: bool) {
+    with_app(|app| app.jobs.paused_on = yes.then(|| Zoned::now().date()));
+}
+
 /// Closing makes a backup first. A locked practice closes at once: without
 /// the key there is no backup, and the daily one catches up.
-fn close_requested(ui: &AppWindow) -> CloseRequestResponse {
+pub(crate) fn close_requested(ui: &AppWindow) -> CloseRequestResponse {
     let wait = ui.get_screen() == "main"
         && with_app(|app| {
             !matches!(app.phase, Phase::Locked | Phase::Setup)
                 && app.jobs.problems.is_empty()
                 && app.jobs.paused_on != Some(Zoned::now().date())
         });
+    // Nothing typed is lost, whether a backup follows or not.
+    crate::product_use_ui::put_away(ui);
+    crate::patients_ui::flush_draft(ui);
+    crate::billing_ui::flush(ui);
+    crate::rx_ui::flush(ui);
     if !wait {
         return CloseRequestResponse::HideWindow;
     }
-    crate::patients_ui::flush_draft(ui);
     with_app(|app| {
         app.jobs.closing = true;
         if let Some(r) = &app.jobs.running

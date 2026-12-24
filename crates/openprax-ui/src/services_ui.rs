@@ -305,9 +305,15 @@ fn row(p: &PerformedService) -> ServiceRow {
     let state = p
         .invoice
         .map_or_else(|| "offen".to_owned(), |n| format!("Rechnung {n}"));
+    let batch = p
+        .sold_batch
+        .as_ref()
+        .filter(|b| !b.is_empty())
+        .map(|b| format!(" · Ch.-B. {b}"))
+        .unwrap_or_default();
     ServiceRow {
         title: title.trim().into(),
-        info: format!("{} · {} · {state}", german(d.day), d.amount()).into(),
+        info: format!("{} · {} · {state}{batch}", german(d.day), d.amount()).into(),
         billed: p.invoice.is_some(),
     }
 }
@@ -324,6 +330,7 @@ fn start(ui: &AppWindow, planning: bool) {
     };
     close(ui);
     crate::dx_ui::close(ui);
+    crate::product_use_ui::put_away(ui);
     let result = with_session(|s, state| {
         state.prices = s.services(false)?;
         let last = s.services_of_last_visit(patient, today())?;
@@ -511,6 +518,7 @@ fn select(ui: &AppWindow, i: i32) {
     };
     close(ui);
     crate::dx_ui::close(ui);
+    crate::product_use_ui::put_away(ui);
     let v = ui.global::<Svc>();
     v.set_day(german(p.data.day).into());
     v.set_editing(true);

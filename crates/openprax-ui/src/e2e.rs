@@ -30,7 +30,7 @@ use crate::{
     Session, Svc, Updates, with_app,
 };
 
-const PASSWORD: &str = "ein-langes-passwort";
+pub(crate) const PASSWORD: &str = "ein-langes-passwort";
 /// Longest wait for a background task or a timer.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -38,12 +38,12 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The first element labelled `label` that is not plain text: a caption
 /// next to a field carries the same label as the field.
-fn find(ui: &AppWindow, label: &str) -> Option<ElementHandle> {
+pub(crate) fn find(ui: &AppWindow, label: &str) -> Option<ElementHandle> {
     ElementHandle::find_by_accessible_label(ui, label)
         .find(|e| e.accessible_role() != Some(AccessibleRole::Text))
 }
 
-fn el(ui: &AppWindow, label: &str) -> ElementHandle {
+pub(crate) fn el(ui: &AppWindow, label: &str) -> ElementHandle {
     find(ui, label).unwrap_or_else(|| {
         panic!(
             "nothing labelled „{label}“ ({}/{}, error „{}“)",
@@ -55,7 +55,7 @@ fn el(ui: &AppWindow, label: &str) -> ElementHandle {
 }
 
 /// The first element whose label contains `part` (list rows).
-fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
+pub(crate) fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
     let p = part.to_owned();
     ElementQuery::from_root(ui)
         .match_descendants()
@@ -65,7 +65,7 @@ fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
 }
 
 /// Sets a text field's content the way a screen reader does.
-fn fill(ui: &AppWindow, label: &str, text: &str) {
+pub(crate) fn fill(ui: &AppWindow, label: &str, text: &str) {
     // „Volltextsuche“ is also the name of a navigation button.
     let field = ElementHandle::find_by_accessible_label(ui, label)
         .find(|e| e.accessible_role() == Some(AccessibleRole::TextInput))
@@ -79,7 +79,7 @@ fn fill(ui: &AppWindow, label: &str, text: &str) {
 }
 
 /// Activates a button or list row (Enter, Space or the screen reader).
-fn press(ui: &AppWindow, label: &str) {
+pub(crate) fn press(ui: &AppWindow, label: &str) {
     let e = el(ui, label);
     assert_ne!(e.accessible_enabled(), Some(false), "„{label}“ is disabled");
     e.invoke_accessible_default_action();
@@ -101,7 +101,7 @@ fn click(ui: &AppWindow, label: &str) {
 }
 
 /// Presses Tab until the element with this label has the focus.
-fn tab_to(ui: &AppWindow, label: &str) {
+pub(crate) fn tab_to(ui: &AppWindow, label: &str) {
     let focused = || {
         let window = i_slint_core::window::WindowInner::from_pub(ui.window());
         let item = window.focus_item.borrow().upgrade();
@@ -109,7 +109,8 @@ fn tab_to(ui: &AppWindow, label: &str) {
             std::iter::successors(Some(i), |i| {
                 i.parent_item(i_slint_core::item_tree::ParentItemTraversalMode::StopAtPopups)
             })
-            .take(3)
+            // The input of a field is some levels below its label.
+            .take(12)
             .find_map(|i| i.accessible_string_property(AccessibleStringProperty::Label))
         })
     };
@@ -134,7 +135,7 @@ fn key_event(ui: &AppWindow, text: SharedString, pressed: bool) {
 }
 
 /// A key with modifiers held, e.g. `shortcut(ui, &[Key::Control], "n")`.
-fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
+pub(crate) fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
     let key = key.into();
     for m in modifiers {
         key_event(ui, (*m).into(), true);
@@ -147,7 +148,7 @@ fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
 }
 
 /// Types into the focused field, one key at a time; `\n` is Enter.
-fn type_text(ui: &AppWindow, text: &str) {
+pub(crate) fn type_text(ui: &AppWindow, text: &str) {
     for c in text.chars() {
         let key: SharedString = if c == '\n' {
             Key::Return.into()
@@ -159,7 +160,7 @@ fn type_text(ui: &AppWindow, text: &str) {
 }
 
 /// Resolves after `d`, letting the event loop run meanwhile.
-struct Sleep {
+pub(crate) struct Sleep {
     done: Rc<Cell<bool>>,
     waker: Rc<RefCell<Option<Waker>>>,
     _timer: slint::Timer,
@@ -177,7 +178,7 @@ impl Future for Sleep {
     }
 }
 
-fn sleep(d: Duration) -> Sleep {
+pub(crate) fn sleep(d: Duration) -> Sleep {
     let done = Rc::new(Cell::new(false));
     let waker: Rc<RefCell<Option<Waker>>> = Rc::default();
     let timer = slint::Timer::default();
@@ -196,7 +197,7 @@ fn sleep(d: Duration) -> Sleep {
 }
 
 /// Waits until `cond` holds (background work, timers).
-async fn until(what: &str, cond: impl Fn() -> bool) {
+pub(crate) async fn until(what: &str, cond: impl Fn() -> bool) {
     let start = Instant::now();
     while !cond() {
         assert!(start.elapsed() < TIMEOUT, "timed out waiting for {what}");
@@ -204,14 +205,14 @@ async fn until(what: &str, cond: impl Fn() -> bool) {
     }
 }
 
-fn session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
+pub(crate) fn session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
     with_app(|app| match &mut app.phase {
         Phase::Unlocked(s) => f(s),
         _ => panic!("not unlocked"),
     })
 }
 
-fn entries(ui: &AppWindow) -> Vec<crate::EntryRow> {
+pub(crate) fn entries(ui: &AppWindow) -> Vec<crate::EntryRow> {
     ui.global::<Patients>().get_entries().iter().collect()
 }
 
@@ -265,6 +266,7 @@ fn workflows_of_spec_7_2() {
         new_version(&ui, &dir);
         search_everything(&ui).await;
         import_from_access(&ui);
+        crate::e2e_rx::workflows(&ui, &dir).await;
         automatic_backup(&ui, &dir).await;
         closing_with_a_backup(&ui, &dir).await;
         finished.set(true);
@@ -312,7 +314,7 @@ async fn setup_wizard(ui: &AppWindow, dir: &Path) {
 
 /// Ctrl+L locks; the login is remembered, so the password field has the
 /// cursor and Enter unlocks.
-async fn lock_and_unlock(ui: &AppWindow) {
+pub(crate) async fn lock_and_unlock(ui: &AppWindow) {
     shortcut(ui, &[Key::Control], "l");
     assert_eq!(ui.get_screen(), "unlock");
     type_text(ui, PASSWORD);
