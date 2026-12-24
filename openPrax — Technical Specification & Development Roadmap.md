@@ -589,7 +589,7 @@ Started on 23 Dec 2026, before the Phase 3 gate: the parts of Phase 3 still open
 
 - [x] **P4-20** Threat model review for billing and bank data.
 - [x] **P4-21** Performance budgets with 100,000 invoices on the reference dataset.
-- [ ] **P4-25** Idle memory below 150 MB again (150 MB on 2026-12-24), and give back what a large backup needed (215 MB afterwards).
+- [x] **P4-25** Idle memory below 150 MB again: 136 MB. After a first backup of 100,000 files 180 MB instead of 215 MB; giving back the rest would need `malloc_trim`, which is `unsafe`.
 - [x] **P4-26** Random salt in the payload hashes of the audit log, deleted with the row (threat model T39, schema v14). The check no longer keeps deleted rows in memory, and a file that comes back with another patient after a deletion is no false alarm any more.
 - [x] **P4-27** Findings of two internal reviews before the merge (money and law, privacy and UI): 17 defects, each fixed with a test.
 - [ ] **P4-22** Review by a tax adviser (L-15 to L-17, exports, Verfahrensdokumentation).
