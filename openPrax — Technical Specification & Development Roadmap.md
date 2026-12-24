@@ -328,11 +328,17 @@ v0.5 is done when a practice can record services during the treatment, send a co
 
 ### 8.2 Calendar (Phase 5)
 
+Details, tickets and decisions: [`docs/spec/phase-5-calendar.md`](docs/spec/phase-5-calendar.md).
+
 - Day, week and month views; rooms and practitioners as resources; recurring series; opening hours and holidays (German public holidays per Bundesland).
 - Appointment opens the patient card; a completed appointment proposes services for billing.
-- iCalendar export (read-only feed file). Reminders by email or SMS only with recorded consent (Phase 5b).
+- Times are wall-clock times of the practice, overlaps only cause a warning, and every change is a new version.
+- Past appointments are not part of the treatment record. They are deleted automatically, by default after 3 months.
+- iCalendar export (read-only file) with times and „Belegt“ only, no names. Reminders by email or SMS only with recorded consent (Phase 5b).
 
 ### 8.3 Prescriptions and products (Phase 6)
+
+Details, tickets and decisions: [`docs/spec/phase-6-prescriptions.md`](docs/spec/phase-6-prescriptions.md).
 
 - Privatrezept and recommendation printouts from a user-maintained product list (name, PZN, manufacturer, form, dosage text written by the practitioner).
 - Warning on items flagged as prescription-only (REQ-CAT-3). No dosage calculation (REQ-MDR-2).
@@ -340,7 +346,10 @@ v0.5 is done when a practice can record services during the treatment, send a co
 
 ### 8.4 Accounting and statistics (Phase 7)
 
-- EÜR (Einnahmen-Überschuss-Rechnung) with SKR 03/04 mapping, expense receipts with attachments, AfA list, cash book (daily totals only, without a link to services or invoices: otherwise it is a cash register, REQ-KASSE-1), private-share calculation.
+Details, tickets and decisions: [`docs/spec/phase-7-accounting.md`](docs/spec/phase-7-accounting.md).
+
+- EÜR (Einnahmen-Überschuss-Rechnung), expense receipts with attachments and e-invoices, AfA list, private-share calculation, export for DATEV.
+- No cash book. Cash income is added by hand on the printed year sheet: a program that also writes invoices would otherwise be a cash register (REQ-KASSE-1). Monthly totals from a paper cash book only after a written yes of a tax adviser.
 - Year-end EÜR summary that matches the Anlage EÜR line items, as a helper for the tax return (no ELSTER submission).
 - Statistics: revenue by month, service and payer type; new versus returning patients.
 
@@ -417,6 +426,8 @@ P2 is highlighted because it is the first release practitioners can use; everyth
 **Effort estimate.** About 85 weeks × 12 h ≈ 1,000 hours to v1.0, roughly 40% of it on P0–P3. Additional contributors shorten P4–P8 most, because those modules are independent of each other once the core is stable.
 
 ## 11. Work-through backlog (Phases 0–4)
+
+The tickets of Phases 5 to 7 are in [`docs/spec/`](docs/spec/README.md).
 
 Work through these tickets in order; each is sized at 2–8 hours and ends with a merged pull request with tests. A ticket is done when its tests pass on all 3 OSes, the relevant REQ tests are green, and user-visible changes are in the changelog.
 
