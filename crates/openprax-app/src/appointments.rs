@@ -3,8 +3,9 @@
 //!
 //! Names are resolved in one place, [`who`]: a blocked record is „Gesperrte
 //! Akte“ wherever the calendar shows it, for every role. The Inhaber gets to the
-//! name only by opening the record with a reason, which is logged. Looking at
-//! the calendar itself is not logged, like lists of invoices (T35).
+//! name only by opening the record with a reason, which is logged. Then the
+//! appointments of this one record are readable too, but not in the calendar.
+//! Looking at the calendar itself is not logged, like lists of invoices (T35).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -109,11 +110,19 @@ pub struct Hints {
     pub treatment_ended: Option<Date>,
 }
 
+/// Where an appointment is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Calendar,
+    /// With the record it belongs to, after [`Session::check_readable`].
+    Record,
+}
+
 /// The one place where the calendar learns a name.
-fn who(attendee: Attendee) -> Who {
+fn who(attendee: Attendee, place: Place) -> Who {
     match attendee {
         Attendee::Nobody => Who::Nobody,
-        Attendee::Patient(p) if p.blocked => Who::Hidden,
+        Attendee::Patient(p) if p.blocked && place == Place::Calendar => Who::Hidden,
         Attendee::Patient(p) => Who::Patient(p),
         Attendee::Contact(c) => Who::Contact(c),
     }
@@ -126,8 +135,8 @@ fn patient_of(a: &Appointment) -> Option<PatientId> {
     }
 }
 
-fn view(settings: &CalendarSettings, a: Appointment) -> AppointmentView {
-    let who = who(a.attendee);
+fn view(settings: &CalendarSettings, a: Appointment, place: Place) -> AppointmentView {
+    let who = who(a.attendee, place);
     let mut data = a.data;
     if who == Who::Hidden {
         data.title.clear();
@@ -191,9 +200,12 @@ fn check_time(
 }
 
 impl Session {
+    /// The appointments of one record, or of one person without one. The caller
+    /// has checked that a blocked record was opened.
     fn views(&self, all: Vec<Appointment>) -> Result<Vec<AppointmentView>, AppError> {
         let settings = self.calendar_settings()?;
-        Ok(all.into_iter().map(|a| view(&settings, a)).collect())
+        let view = |a| view(&settings, a, Place::Record);
+        Ok(all.into_iter().map(view).collect())
     }
 
     fn agenda(
@@ -230,7 +242,7 @@ impl Session {
             now: settings.zone.wall_clock(now),
             appointments: appointments
                 .into_iter()
-                .map(|a| view(&settings, a))
+                .map(|a| view(&settings, a, Place::Calendar))
                 .collect(),
             absences: self.store.absences(from, to)?,
             agenda: self.agenda(&settings, (from, to), bookings)?,
@@ -338,7 +350,7 @@ impl Session {
         let other = |id: &str| -> Result<(String, String, &str), AppError> {
             let a = self.store.appointment(id)?.ok_or(AppError::NotFound)?;
             let person = name(&a.data.person);
-            let who = who(a.attendee).label().to_owned();
+            let who = who(a.attendee, Place::Calendar).label().to_owned();
             Ok((format!("von {}", a.data.time), who, person))
         };
         Ok(match conflict {

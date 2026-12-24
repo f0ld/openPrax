@@ -421,7 +421,12 @@ fn req_cal_10_a_blocked_record_is_not_named() {
     let record = fx.s.open_blocked_appointment(&id, "Auskunft").unwrap();
     assert_eq!(record.data.surname, "Muster");
     assert_eq!(fx.log(1), ["open_blocked: Auskunft"]);
-    assert_eq!(fx.s.appointment_history(&id).unwrap().len(), 3);
+    // Now this record is open, but the calendar still names nobody.
+    let history = fx.s.appointment_history(&id).unwrap();
+    assert_eq!((history.len(), history[2].who.label()), (3, "Muster, Max"));
+    let own = fx.s.patient_appointments(patient).unwrap();
+    assert_eq!(own[0].data.note, "Rückruf am Abend");
+    assert_eq!(fx.get(&id).who, Who::Hidden);
     assert!(matches!(
         fx.s.open_blocked_appointment("gibt-es-nicht", "Auskunft"),
         Err(AppError::NotFound)

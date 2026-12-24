@@ -209,7 +209,7 @@ Two new permissions, `ReadCalendar` and `WriteAppointments`. Resources, hours, a
 | Rooms, hours, types, absences, deletion period | yes | no | no | no |
 | Confirm the date of the computer before the deletion goes on (ADR-012) | yes (`DeleteRecords`) | no | no | no |
 
-The automatic deletion needs no right: it runs for whoever is signed in, because nobody chooses what is deleted. „Gesperrte Akte“ is shown to the Inhaber too, also after opening the record with a reason. For a blocked record an appointment can still be cancelled, withdrawn or kept for a claim, nothing else.
+The automatic deletion needs no right: it runs for whoever is signed in, because nobody chooses what is deleted. The calendar shows „Gesperrte Akte“ to the Inhaber too, also after the record was opened with a reason; only the list on the opened card and the history of its appointments are complete then. For a blocked record an appointment can still be cancelled, withdrawn or kept for a claim, nothing else.
 
 Logged in the access log: opening the record of a patient (as today), day list, calendar file, sheet for a person without a record, name behind a blocked record. Not logged: looking at a day or week, as with the lists of invoices (T35); stated in the record of processing.
 
