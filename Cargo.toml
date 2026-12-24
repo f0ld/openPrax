@@ -29,7 +29,9 @@ tracing-appender = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v7", "serde"] }
-jiff = { version = "0.2", features = ["serde"] }
+# With its own copy of the time zones: appointments must not depend on whether the
+# computer has one (ADR-012). A copy of the system, which is newer, goes first.
+jiff = { version = "0.2", features = ["serde", "tzdb-bundle-always"] }
 typst = "0.15.1"
 comemo = "0.5"
 csv = "1.4"

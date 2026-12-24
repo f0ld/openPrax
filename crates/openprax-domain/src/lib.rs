@@ -7,6 +7,7 @@
 pub mod authority;
 pub mod bank;
 pub mod billing;
+pub mod calendar;
 pub mod consent;
 pub mod diagnosis;
 pub mod diff;
