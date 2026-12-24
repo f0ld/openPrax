@@ -1,0 +1,367 @@
+import { Button, CheckBox, ComboBox, GroupBox, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { ErrorText, Field, Heading, Hint, LongCheckBox, Pressable, Screen } from "widgets.slint";
+import { Colours } from "calendar.slint";
+
+export struct SetupRow {
+    title: string,
+    info: string,
+    colour: int, // -1: none
+    up: bool, // can go further up or down
+    down: bool,
+}
+
+export struct HoursRow {
+    day: string,
+    text: string,
+}
+
+export struct SwitchRow {
+    text: string,
+    on: bool,
+}
+
+/// Who works when, rooms, absences, types and the rules of the calendar (P5-08);
+/// Rust reads and writes this.
+export global CalendarSetup {
+    // Which form is open: "", "resource", "absence" or "type"
+    in-out property <string> form;
+    in-out property <string> form-error;
+    in-out property <string> last-form; // its button gets the focus back
+    callback load();
+    callback back();
+    callback close-form();
+
+    // Practitioners and rooms
+    in-out property <[SetupRow]> resources;
+    in-out property <bool> resource-new;
+    in-out property <int> resource-kind; // 0: practitioner, 1: room
+    in-out property <string> resource-name;
+    in-out property <[string]> users; // the first is „none“
+    in-out property <int> resource-user;
+    in-out property <int> resource-colour;
+    in-out property <bool> resource-active: true;
+    callback start-resource(int); // -1: new
+    callback save-resource();
+    callback move-resource(int, int);
+
+    // Hours
+    in-out property <[string]> hours-of;
+    in-out property <int> hours-index;
+    in-out property <string> hours-from;
+    in-out property <[HoursRow]> hours;
+    in-out property <[string]> hours-sets; // stored ones, newest first
+    in-out property <string> hours-info;
+    in-out property <string> hours-status;
+    in-out property <bool> hours-error;
+    callback choose-hours();
+    callback set-hours(int, string);
+    callback copy-hours(); // Monday to all working days
+    callback save-hours();
+    callback open-set(int);
+    callback delete-set(int);
+
+    // Absences and closures
+    in-out property <[SetupRow]> absences;
+    in-out property <[string]> absence-of; // the first is the whole practice
+    in-out property <int> absence-index;
+    in-out property <string> absence-from;
+    in-out property <string> absence-to;
+    in-out property <string> absence-time;
+    in-out property <bool> absence-new;
+    in-out property <string> absence-status;
+    callback start-absence(int);
+    callback save-absence();
+    callback delete-absence();
+
+    // Types
+    in-out property <[SetupRow]> types;
+    in-out property <bool> type-new;
+    in-out property <string> type-title;
+    in-out property <string> type-minutes;
+    in-out property <int> type-colour;
+    in-out property <bool> type-active: true;
+    in-out property <[SetupRow]> type-services;
+    in-out property <string> service-query;
+    in-out property <[string]> service-hits;
+    callback start-type(int);
+    callback save-type();
+    callback search-service();
+    callback add-service(int);
+    callback remove-service(int);
+
+    // Rules
+    in-out property <[string]> states;
+    in-out property <int> state-index;
+    in-out property <[SwitchRow]> local-holidays;
+    in-out property <string> zone;
+    in-out property <[string]> grids;
+    in-out property <int> grid-index;
+    in-out property <string> notice;
+    in-out property <[string]> months;
+    in-out property <int> months-index;
+    in-out property <string> due; // how many appointments would go
+    in-out property <bool> confirm-due;
+    in-out property <string> rules-status;
+    in-out property <bool> rules-error;
+    callback state-chosen();
+    callback set-local(int, bool);
+    callback months-chosen();
+    callback save-rules(bool); // true: in spite of what would be deleted
+}
+
+component ColourChoice inherits HorizontalLayout {
+    in-out property <int> value;
+    spacing: 8px;
+    Text { text: "Farbe"; vertical-alignment: center; }
+    ComboBox {
+        model: Colours.names;
+        current-index <=> root.value;
+        accessible-label: "Farbe";
+    }
+    Rectangle {
+        width: 3rem;
+        border-radius: 4px;
+        background: Colours.back(root.value);
+        Text { text: "Abc"; color: Colours.text(root.value); accessible-role: none; }
+    }
+}
+
+component Row inherits Pressable {
+    in property <SetupRow> data;
+    height: texts.preferred-height;
+    accessible-role: list-item;
+    accessible-label: root.data.title + ", " + root.data.info;
+    Rectangle {
+        border-radius: 4px;
+        background: root.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+    }
+    texts := VerticalLayout {
+        padding-left: root.data.colour >= 0 ? 16px : 6px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        Text { text: root.data.title; font-weight: 600; overflow: elide; preferred-width: 0px; }
+        Hint { text: root.data.info; font-size: 0.9rem; }
+    }
+    if root.data.colour >= 0: Rectangle { x: 4px; y: 5px; width: 6px; height: parent.height - 10px; border-radius: 3px; background: Colours.text(root.data.colour); }
+}
+
+component Buttons inherits HorizontalLayout {
+    in property <string> text: "Speichern";
+    callback save();
+    alignment: start;
+    spacing: 8px;
+    Button { text: root.text; primary: true; clicked => { root.save(); } }
+    Button { text: "Abbrechen"; clicked => { CalendarSetup.close-form(); } }
+}
+
+component Status inherits VerticalLayout {
+    in property <string> text;
+    in property <bool> error;
+    if root.text != "" && root.error: ErrorText { text: root.text; }
+    if root.text != "" && !root.error: Text { text: root.text; wrap: word-wrap; }
+}
+
+component ResourceForm inherits VerticalLayout {
+    spacing: 8px;
+    init => { name.focus(); }
+    if CalendarSetup.resource-new: ComboBox {
+        model: ["Behandlerin oder Behandler", "Raum"];
+        current-index <=> CalendarSetup.resource-kind;
+        accessible-label: "Was wird angelegt?";
+    }
+    name := Field { label: "Name im Kalender"; text <=> CalendarSetup.resource-name; accepted => { CalendarSetup.save-resource(); } }
+    if CalendarSetup.resource-kind == 0: VerticalLayout {
+        spacing: 4px;
+        Text { text: "Benutzer dazu"; }
+        ComboBox { model: CalendarSetup.users; current-index <=> CalendarSetup.resource-user; accessible-label: "Benutzer dazu"; }
+    }
+    ColourChoice { value <=> CalendarSetup.resource-colour; }
+    Hint { text: "Für Termine ohne eigene Terminart."; font-size: 0.9rem; }
+    if !CalendarSetup.resource-new: LongCheckBox { text: "Wird im Kalender angeboten"; checked <=> CalendarSetup.resource-active; }
+    ErrorText { visible: CalendarSetup.form-error != ""; text: CalendarSetup.form-error; }
+    Buttons { save => { CalendarSetup.save-resource(); } }
+}
+
+component Resources inherits GroupBox {
+    title: "Behandler und Räume";
+    VerticalLayout {
+        spacing: 6px;
+        for r[i] in CalendarSetup.resources: HorizontalLayout {
+            spacing: 6px;
+            Row { data: r; horizontal-stretch: 1; activated => { CalendarSetup.start-resource(i); } }
+            Button { text: "↑"; accessible-label: "Nach vorn: " + r.title; enabled: r.up; clicked => { CalendarSetup.move-resource(i, -1); } }
+            Button { text: "↓"; accessible-label: "Nach hinten: " + r.title; enabled: r.down; clicked => { CalendarSetup.move-resource(i, 1); } }
+        }
+        if CalendarSetup.form == "resource": ResourceForm { }
+        if CalendarSetup.form != "resource": HorizontalLayout {
+            alignment: start;
+            Button { text: "Behandler oder Raum hinzufügen"; init => { if (CalendarSetup.last-form == "resource") { self.focus(); } } clicked => { CalendarSetup.start-resource(-1); } }
+        }
+    }
+}
+
+component Hours inherits GroupBox {
+    title: "Arbeitszeiten";
+    VerticalLayout {
+        spacing: 6px;
+        Hint { text: "Wer keine eigenen Zeiten hat, für den gelten die Öffnungszeiten der Praxis. Mehrere Zeiten am Tag mit Komma trennen, zum Beispiel „9-12, 14-18“. Leer heißt: kein Arbeitstag."; }
+        ComboBox {
+            model: CalendarSetup.hours-of;
+            current-index <=> CalendarSetup.hours-index;
+            accessible-label: "Arbeitszeiten von";
+            selected => { CalendarSetup.choose-hours(); }
+        }
+        if CalendarSetup.hours-info != "": Hint { text: CalendarSetup.hours-info; }
+        for h[i] in CalendarSetup.hours: HorizontalLayout {
+            spacing: 8px;
+            Text { text: h.day; width: 7rem; vertical-alignment: center; }
+            LineEdit {
+                text: h.text;
+                placeholder-text: "frei";
+                accessible-label: "Arbeitszeit " + h.day;
+                edited(text) => { CalendarSetup.set-hours(i, text); }
+                accepted => { CalendarSetup.save-hours(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: "Gilt ab"; width: 7rem; vertical-alignment: center; }
+            LineEdit { text <=> CalendarSetup.hours-from; accessible-label: "Arbeitszeiten gelten ab"; accepted => { CalendarSetup.save-hours(); } }
+        }
+        Status { text: CalendarSetup.hours-status; error: CalendarSetup.hours-error; }
+        VerticalLayout {
+            spacing: 8px;
+            Button { text: "Arbeitszeiten speichern"; primary: true; clicked => { CalendarSetup.save-hours(); } }
+            Button { text: "Montag auf Dienstag bis Freitag übertragen"; clicked => { CalendarSetup.copy-hours(); } }
+        }
+        for s[i] in CalendarSetup.hours-sets: HorizontalLayout {
+            spacing: 6px;
+            Text { text: s; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+            Button { text: "Ansehen"; accessible-label: "Ansehen: " + s; clicked => { CalendarSetup.open-set(i); } }
+            Button { text: "Löschen"; accessible-label: "Löschen: " + s; clicked => { CalendarSetup.delete-set(i); } }
+        }
+    }
+}
+
+component AbsenceForm inherits VerticalLayout {
+    spacing: 8px;
+    init => { from.focus(); }
+    ComboBox { model: CalendarSetup.absence-of; current-index <=> CalendarSetup.absence-index; accessible-label: "Wer ist nicht da?"; }
+    from := Field { label: "Erster Tag"; text <=> CalendarSetup.absence-from; accepted => { CalendarSetup.save-absence(); } }
+    Field { label: "Letzter Tag (leer: nur ein Tag)"; text <=> CalendarSetup.absence-to; accepted => { CalendarSetup.save-absence(); } }
+    Field { label: "Uhrzeit, zum Beispiel „13-15“ (leer: ganztägig)"; text <=> CalendarSetup.absence-time; accepted => { CalendarSetup.save-absence(); } }
+    Hint { text: "Ein Grund wird nicht gespeichert: Er kann eine Krankheit verraten. Im Kalender steht „abwesend“."; }
+    ErrorText { visible: CalendarSetup.form-error != ""; text: CalendarSetup.form-error; }
+    Buttons { save => { CalendarSetup.save-absence(); } }
+    if !CalendarSetup.absence-new: HorizontalLayout {
+        alignment: start;
+        Button { text: "Löschen"; accessible-label: "Abwesenheit löschen"; clicked => { CalendarSetup.delete-absence(); } }
+    }
+}
+
+component Absences inherits GroupBox {
+    title: "Abwesenheiten und Schließzeiten";
+    VerticalLayout {
+        spacing: 6px;
+        for a[i] in CalendarSetup.absences: Row { data: a; activated => { CalendarSetup.start-absence(i); } }
+        if CalendarSetup.absences.length == 0: Hint { text: "Keine eingetragen."; }
+        if CalendarSetup.absence-status != "": Text { text: CalendarSetup.absence-status; wrap: word-wrap; font-weight: 600; }
+        if CalendarSetup.form == "absence": AbsenceForm { }
+        if CalendarSetup.form != "absence": HorizontalLayout {
+            alignment: start;
+            Button { text: "Abwesenheit eintragen"; init => { if (CalendarSetup.last-form == "absence") { self.focus(); } } clicked => { CalendarSetup.start-absence(-1); } }
+        }
+    }
+}
+
+component TypeForm inherits VerticalLayout {
+    spacing: 8px;
+    init => { title.focus(); }
+    title := Field { label: "Bezeichnung, zum Beispiel „Erstgespräch“"; text <=> CalendarSetup.type-title; accepted => { CalendarSetup.save-type(); } }
+    Hint { text: "Bitte keine Krankheiten: Die Art steht im Kalender, den auch der Empfang sieht."; }
+    Field { label: "Dauer in Minuten"; text <=> CalendarSetup.type-minutes; accepted => { CalendarSetup.save-type(); } }
+    ColourChoice { value <=> CalendarSetup.type-colour; }
+    Text { text: "Leistungen, die später vorgeschlagen werden"; wrap: word-wrap; }
+    for s[i] in CalendarSetup.type-services: HorizontalLayout {
+        spacing: 8px;
+        Text { text: s.title; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        Button { text: "Entfernen"; accessible-label: "Entfernen: " + s.title; clicked => { CalendarSetup.remove-service(i); } }
+    }
+    LineEdit {
+        text <=> CalendarSetup.service-query;
+        placeholder-text: "Ziffer oder Text aus der Preisliste";
+        accessible-label: "Leistung zur Terminart suchen";
+        edited => { CalendarSetup.search-service(); }
+        accepted => { CalendarSetup.add-service(0); }
+    }
+    for h[i] in CalendarSetup.service-hits: hit := Pressable {
+        height: hit-text.preferred-height + 8px;
+        accessible-role: list-item;
+        accessible-label: h;
+        activated => { CalendarSetup.add-service(i); }
+        Rectangle { border-radius: 4px; background: hit.hovered ? Palette.foreground.with-alpha(0.06) : transparent; }
+        hit-text := Text { x: 6px; width: parent.width - 12px; text: h; overflow: elide; accessible-role: none; }
+    }
+    if !CalendarSetup.type-new: LongCheckBox { text: "Wird beim Eintragen angeboten"; checked <=> CalendarSetup.type-active; }
+    ErrorText { visible: CalendarSetup.form-error != ""; text: CalendarSetup.form-error; }
+    Buttons { save => { CalendarSetup.save-type(); } }
+}
+
+component Types inherits GroupBox {
+    title: "Terminarten";
+    VerticalLayout {
+        spacing: 6px;
+        for t[i] in CalendarSetup.types: Row { data: t; activated => { CalendarSetup.start-type(i); } }
+        if CalendarSetup.types.length == 0: Hint { text: "Noch keine. Terminarten sind freiwillig; sie sparen beim Eintragen die Angabe der Dauer."; }
+        if CalendarSetup.form == "type": TypeForm { }
+        if CalendarSetup.form != "type": HorizontalLayout {
+            alignment: start;
+            Button { text: "Terminart hinzufügen"; init => { if (CalendarSetup.last-form == "type") { self.focus(); } } clicked => { CalendarSetup.start-type(-1); } }
+        }
+    }
+}
+
+component Rules inherits GroupBox {
+    title: "Feiertage und Regeln";
+    VerticalLayout {
+        spacing: 8px;
+        Text { text: "Bundesland, für die Feiertage"; wrap: word-wrap; }
+        ComboBox { model: CalendarSetup.states; current-index <=> CalendarSetup.state-index; accessible-label: "Bundesland"; selected => { CalendarSetup.state-chosen(); } }
+        if CalendarSetup.local-holidays.length > 0: Hint { text: "Nur in manchen Gemeinden Feiertag. Gilt das für Ihren Ort?"; }
+        for h[i] in CalendarSetup.local-holidays: LongCheckBox { text: h.text; checked: h.on; toggled => { CalendarSetup.set-local(i, self.checked); } }
+        Text { text: "Raster des Kalenders"; }
+        ComboBox { model: CalendarSetup.grids; current-index <=> CalendarSetup.grid-index; accessible-label: "Raster des Kalenders"; }
+        Field { label: "Absagefrist in Stunden (0: keine)"; text <=> CalendarSetup.notice; }
+        Hint { text: "Spätere Absagen zeigt der Kalender als „kurzfristig“. Rechtlich folgt daraus noch nichts."; }
+        Text { text: "Vergangene Termine löschen nach"; wrap: word-wrap; }
+        ComboBox { model: CalendarSetup.months; current-index <=> CalendarSetup.months-index; accessible-label: "Vergangene Termine löschen nach"; selected => { CalendarSetup.months-chosen(); } }
+        Hint { text: "Termine gehören nicht zur Behandlungsakte und werden deshalb automatisch gelöscht. Was für die Behandlung wichtig ist, gehört in die Karteikarte."; }
+        if CalendarSetup.due != "": Text { text: CalendarSetup.due; wrap: word-wrap; font-weight: 600; }
+        Field { label: "Zeitzone der Praxis (in Deutschland: Europe/Berlin)"; text <=> CalendarSetup.zone; }
+        Status { text: CalendarSetup.rules-status; error: CalendarSetup.rules-error; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: CalendarSetup.confirm-due ? "Speichern und diese Termine löschen lassen" : "Regeln speichern"; primary: true; clicked => { CalendarSetup.save-rules(CalendarSetup.confirm-due); } }
+        }
+    }
+}
+
+export component CalendarSetupPage inherits ScrollView {
+    VerticalLayout {
+        padding: 20px;
+        padding-right: 28px;
+        spacing: 14px;
+        alignment: start;
+        HorizontalLayout {
+            alignment: start;
+            back := Button { text: "← Kalender"; clicked => { CalendarSetup.back(); } }
+        }
+        init => { back.focus(); }
+        Heading { text: "Kalender einrichten"; }
+        Resources { }
+        Hours { }
+        Absences { }
+        Types { }
+        Rules { }
+    }
+}

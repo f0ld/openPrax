@@ -14,6 +14,7 @@ import { Svc } from "services.slint";
 import { Billing, BillingPage, InvoiceEditPage, InvoicePage } from "billing.slint";
 import { Import, ImportPage, ImportSettings } from "import.slint";
 import { Calendar, CalendarPage } from "calendar.slint";
+import { CalendarSetupPage } from "calendar-setup.slint";
 import { Products, ProductsPage } from "products.slint";
 import { Rx, RxPage } from "rx.slint";
 
@@ -283,7 +284,7 @@ export component Shell inherits Rectangle {
                 NavButton { text: "Start"; active: root.page == "start"; clicked => { root.page = "start"; } }
                 if Calendar.allowed: NavButton {
                     text: "Kalender";
-                    active: root.page == "calendar";
+                    active: root.page == "calendar" || root.page == "calendar-setup";
                     clicked => { Calendar.load(); }
                 }
                 NavButton {
@@ -358,6 +359,7 @@ export component Shell inherits Rectangle {
             if root.page == "invoice-edit": InvoiceEditPage { }
             if root.page == "invoice": InvoicePage { }
             if root.page == "calendar": CalendarPage { }
+            if root.page == "calendar-setup": CalendarSetupPage { }
             if root.page == "products": ProductsPage { }
             if root.page == "rx": RxPage { }
             if root.page == "users": UsersPage { }

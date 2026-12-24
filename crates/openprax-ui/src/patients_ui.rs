@@ -119,6 +119,9 @@ pub fn wire(ui: &AppWindow) {
     let w = ui.as_weak();
     p.on_cancel_form(move || {
         let ui = w.unwrap();
+        if crate::calendar_ui::patient_given_up(&ui) {
+            return;
+        }
         let editing = ui.global::<Patients>().get_editing();
         ui.set_page(if editing { "card" } else { "patients" }.into());
     });
@@ -291,7 +294,7 @@ fn open_index(ui: &AppWindow, i: i32) {
 }
 
 fn open(ui: &AppWindow, id: openprax_domain::PatientId) {
-    let _ = open_at(ui, id, None, None);
+    let _ = open_with(ui, None, |s| s.open_patient(id, None));
 }
 
 /// Opens a blocked card (Inhaber), logging `reason`. Returns the error text.
@@ -300,7 +303,13 @@ pub fn open_blocked(
     id: openprax_domain::PatientId,
     reason: &str,
 ) -> Option<String> {
-    open_at(ui, id, None, Some(reason))
+    open_with(ui, None, |s| s.open_patient(id, Some(reason)))
+}
+
+/// The same from „Gesperrte Akte“ in the calendar, which does not know whose
+/// record it is.
+pub fn open_blocked_appointment(ui: &AppWindow, id: &str, reason: &str) -> Option<String> {
+    open_with(ui, None, |s| s.open_blocked_appointment(id, reason))
 }
 
 /// Forgets the open card without saving its draft (record deleted).
@@ -326,16 +335,16 @@ pub fn forget_card(ui: &AppWindow) {
 
 /// Opens a card; with `from`, the timeline starts at that entry (search hit)
 /// and it is highlighted.
-fn open_at(
+fn open_with(
     ui: &AppWindow,
-    id: openprax_domain::PatientId,
     from: Option<openprax_domain::EntryId>,
-    blocked_reason: Option<&str>,
+    open: impl FnOnce(&mut Session) -> Result<PatientRecord, AppError>,
 ) -> Option<String> {
     flush_draft(ui);
     crate::dx_ui::close(ui);
     let result = with_session(|s, screens| {
-        let record = s.open_patient(id, blocked_reason)?;
+        let record = open(s)?;
+        let id = record.id;
         let clinical = s.user().role.allows(Permission::ReadClinical);
         let (entries, total) = if clinical {
             let entries = match from {
@@ -635,7 +644,9 @@ fn save_form(ui: &AppWindow, force: bool) {
         Some(Ok(Outcome::Saved(id))) => {
             p.set_duplicates(ModelRc::default());
             p.set_form_error("".into());
-            open(ui, id);
+            if !crate::calendar_ui::patient_ready(ui, id, &data) {
+                open(ui, id);
+            }
         }
         Some(Ok(Outcome::Duplicates(d))) => {
             p.set_form_error("".into());
@@ -1105,7 +1116,8 @@ fn ft_open(ui: &AppWindow, i: i32) {
             .cloned()
     });
     if let Some(hit) = hit {
-        let _ = open_at(ui, hit.patient_id, Some(hit.entry_id), None);
+        let open = |s: &mut Session| s.open_patient(hit.patient_id, None);
+        let _ = open_with(ui, Some(hit.entry_id), open);
     }
 }
 

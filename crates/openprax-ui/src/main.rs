@@ -10,14 +10,20 @@
 #[cfg(test)]
 mod a11y_check;
 mod accesslog_ui;
+mod appointment_ui;
 mod billing_ui;
+mod calendar_page;
+mod calendar_setup_ui;
 mod calendar_ui;
+mod calendar_view;
 mod commands;
 mod commands_ui;
 mod config;
 mod consents_ui;
 #[cfg(feature = "demo")]
 mod demo;
+#[cfg(feature = "demo")]
+mod demo_calendar;
 mod documents_ui;
 mod dx_ui;
 #[cfg(test)]
@@ -68,12 +74,14 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AccessLog, AccessRow, AccountRow, AppWindow, AttachmentRow, BackupInfo, BankRow, Billing,
-    Calendar, ChoiceRow, CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx,
-    DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn,
-    ImportPreviewRow, InvoiceRow, PatientForm, PatientRow, Patients, PaymentRow, PriceRow,
-    Products, Records, ReviewRow, Rx, ServiceHit, ServiceItem, ServiceRow, ShortcutRow, SnippetRow,
-    Snippets, SumLine, Svc, UnbilledRow, Updates, UserRow, Users,
+    AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AttachmentRow, BackupInfo, BankRow,
+    Billing, Booking, Calendar, CalendarSetup, ChoiceRow, CommandRow, Commands, ConsentRow,
+    Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, Files, FulltextRow, GridBlock,
+    GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import, ImportColumn,
+    ImportPreviewRow, InvoiceRow, ListRow, MonthCell, PatientForm, PatientRow, Patients,
+    PaymentRow, PersonHit, PriceRow, Products, Records, ReviewRow, Rx, Screen, ServiceHit,
+    ServiceItem, ServiceRow, SetupRow, ShortcutRow, SnippetRow, Snippets, SumLine, Svc, SwitchRow,
+    UnbilledRow, Updates, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -235,6 +243,7 @@ pub(crate) struct App {
     pub(crate) documents: documents_ui::DocumentsState,
     pub(crate) services: services_ui::ServicesState,
     pub(crate) billing: billing_ui::BillingState,
+    pub(crate) calendar: calendar_ui::CalendarState,
     pub(crate) updates: updates_ui::UpdatesState,
     pub(crate) jobs: jobs::JobState,
     /// Shown recovery key, until the user has re-typed it.
@@ -337,6 +346,7 @@ fn start(
             documents: documents_ui::DocumentsState::default(),
             services: services_ui::ServicesState::default(),
             billing: billing_ui::BillingState::default(),
+            calendar: calendar_ui::CalendarState::default(),
             updates: updates_ui::UpdatesState::default(),
             jobs: jobs::JobState::default(),
             pending_recovery: None,
@@ -719,7 +729,7 @@ fn enter_main(ui: &AppWindow) {
             documents_ui::on_unlocked(ui, s);
             services_ui::on_unlocked(ui, s);
             billing_ui::on_unlocked(ui, s);
-            calendar_ui::on_unlocked(ui, s);
+            calendar_ui::on_unlocked(ui, s, app.config.hide_names);
             products_ui::on_unlocked(ui, s);
             rx_ui::on_unlocked(ui, s);
             updates_ui::on_unlocked(ui, s, app.config.update_check);

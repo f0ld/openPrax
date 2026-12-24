@@ -16,13 +16,16 @@ import { Documents, DocumentRow } from "documents.slint";
 import { Svc, ServiceHit, ServiceItem, ServiceRow } from "services.slint";
 import { Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow } from "billing.slint";
 import { Updates } from "updates.slint";
-import { Calendar } from "calendar.slint";
+import { Calendar, GridColumn, GridShade, GridBlock, ListRow, MonthCell, ActionRow, HistoryLine } from "calendar.slint";
+import { Booking, PersonHit } from "appointment.slint";
+import { CalendarSetup, HoursRow, SetupRow, SwitchRow } from "calendar-setup.slint";
 import { Products } from "products.slint";
 import { Rx } from "rx.slint";
 import { Screen } from "widgets.slint";
 
 export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow, Updates, Svc, ServiceHit, ServiceItem, ServiceRow, Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow }
 export { Calendar, Products, Rx }
+export { Screen, GridColumn, GridShade, GridBlock, ListRow, MonthCell, ActionRow, HistoryLine, Booking, PersonHit, CalendarSetup, HoursRow, SetupRow, SwitchRow }
 
 export component AppWindow inherits Window {
     title: "openPrax";
@@ -108,6 +111,7 @@ export component AppWindow inherits Window {
             keys.focus();
         }
     }
+    changed page => { Calendar.page-changed(root.page); }
     // A focused element that disappears (a button that closes its own dialog,
     // a search hit) takes the focus with it, and no key would reach the app.
     // Called before a key is delivered if nothing has the focus.
@@ -142,7 +146,11 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if (root.screen == "main" && Calendar.allowed && event.modifiers.control && (event.text == "t" || event.text == "T")) {
-                Calendar.load();
+                if (event.modifiers.shift && Calendar.can-write) {
+                    Calendar.new-appointment();
+                } else {
+                    Calendar.load();
+                }
                 return accept;
             }
             if (root.screen == "main" && root.page == "card" && Rx.allowed && !Records.blocked && event.modifiers.control && (event.text == "r" || event.text == "R")) {

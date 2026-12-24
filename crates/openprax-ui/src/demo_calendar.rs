@@ -1,0 +1,366 @@
+//! The calendar in the walk-through (P5-10 to P5-13): a made-up week of a
+//! practice with two practitioners, a room, a holiday and an absence. The clock
+//! is set to a Tuesday in that week, so that the pictures do not depend on the
+//! day they are made.
+
+use std::path::Path;
+
+use jiff::ToSpan;
+use jiff::civil::{Date, Weekday, date};
+use openprax_app::{
+    AppointmentData, AppointmentRef, AppointmentTypeData, CalendarSettings, ContactData,
+    NewAttendee, ResourceData, ResourceKind, Session,
+};
+use openprax_domain::PatientId;
+use openprax_domain::calendar::{AppointmentState as State, TimeRange};
+use openprax_domain::holiday;
+use openprax_domain::patient::MasterData;
+use openprax_domain::planning::{Absence, WorkHours, WorkSlot};
+use slint::ComponentHandle;
+
+use crate::demo::{font_scale, snapshot};
+use crate::{AppWindow, Booking, Calendar, calendar_ui};
+
+const MONDAY: Date = date(2027, 5, 3);
+/// Tuesday, 4 May 2027, 10:20 in Berlin.
+const NOW: &str = "2027-05-04T08:20:00Z";
+
+const PEOPLE: [(&str, &str); 9] = [
+    ("Berger", "Lukas"),
+    ("Schneider", "Katharina"),
+    ("Schulz", "Peter"),
+    ("Yılmaz", "Deniz"),
+    ("Hoffmann", "Renate"),
+    ("Nowak", "Piotr"),
+    ("Lindemann", "Marie-Luise"),
+    ("Özdemir", "Elif"),
+    ("Krüger", "Hans"),
+];
+
+struct Practice {
+    erika: String,
+    jonas: String,
+    room: String,
+    types: Vec<String>,
+    people: Vec<PatientId>,
+}
+
+fn settings(s: &mut Session) {
+    let mut settings = CalendarSettings {
+        state: Some(holiday::State::Bayern),
+        ..CalendarSettings::default()
+    };
+    settings.local_holidays = vec!["Mariä Himmelfahrt".into()];
+    s.set_calendar_settings(&settings).unwrap();
+}
+
+fn practice(s: &mut Session) -> Practice {
+    settings(s);
+    let me = s.user().clone();
+    let mut resource = |kind, name: &str, user, colour| {
+        let data = ResourceData {
+            kind,
+            user,
+            name: name.into(),
+            colour,
+            active: true,
+        };
+        s.save_calendar_resource(None, &data).unwrap()
+    };
+    let erika = resource(ResourceKind::Person, &me.display_name, Some(me.id), 0);
+    let jonas = resource(ResourceKind::Person, "Jonas Beispiel", None, 1);
+    let room = resource(ResourceKind::Room, "Raum 1", None, 7);
+    let types = [
+        ("Erstgespräch", 90, 3),
+        ("Folgetermin", 45, 1),
+        ("Akupunktur", 60, 5),
+        ("Telefontermin", 15, 6),
+    ]
+    .map(|(title, minutes, colour)| {
+        let data = AppointmentTypeData {
+            title: title.into(),
+            minutes,
+            colour,
+            active: true,
+            services: vec![],
+        };
+        s.save_appointment_type(None, &data).unwrap()
+    });
+    let slots = [
+        (Weekday::Monday, 9 * 60, 13 * 60),
+        (Weekday::Monday, 14 * 60, 18 * 60),
+        (Weekday::Tuesday, 9 * 60, 13 * 60),
+        (Weekday::Tuesday, 14 * 60, 18 * 60),
+        (Weekday::Wednesday, 9 * 60, 13 * 60),
+        (Weekday::Thursday, 9 * 60, 18 * 60),
+        (Weekday::Friday, 9 * 60, 15 * 60),
+    ];
+    let slot = |(weekday, from, to)| WorkSlot {
+        weekday,
+        time: TimeRange::new(from, to).unwrap(),
+    };
+    s.set_work_hours(&WorkHours {
+        resource: None,
+        valid_from: date(2027, 1, 1),
+        slots: slots.map(slot).to_vec(),
+    })
+    .unwrap();
+    s.save_absence(
+        None,
+        &Absence {
+            resource: Some(jonas.clone()),
+            from: day(4),
+            to: day(4),
+            time: None,
+        },
+    )
+    .unwrap();
+    let people = PEOPLE.map(|(surname, given)| {
+        let mut data = MasterData::new(surname, given, date(1976, 5, 17));
+        data.phone = "030 5550123".into();
+        s.create_patient(&data).unwrap().id
+    });
+    Practice {
+        erika,
+        jonas,
+        room,
+        types: types.to_vec(),
+        people: people.to_vec(),
+    }
+}
+
+fn day(offset: i32) -> Date {
+    MONDAY.saturating_add(offset.days())
+}
+
+/// Books one, and returns how it is referred to.
+fn book(
+    s: &mut Session,
+    p: &Practice,
+    (offset, start, minutes): (i32, u16, u16),
+    kind: Option<usize>,
+    (person, room): (&str, bool),
+    who: &NewAttendee,
+) -> AppointmentRef {
+    let data = AppointmentData {
+        person: person.to_owned(),
+        room: room.then(|| p.room.clone()),
+        day: day(offset),
+        time: TimeRange::lasting(start, minutes).unwrap(),
+        type_id: kind.map(|k| p.types[k].clone()),
+        title: if *who == NewAttendee::Nobody {
+            "Teambesprechung".into()
+        } else {
+            String::new()
+        },
+        note: String::new(),
+    };
+    let ids = s
+        .book_appointments(who, &[data], calendar_ui::now())
+        .unwrap();
+    AppointmentRef {
+        id: ids[0].clone(),
+        version: 1,
+    }
+}
+
+fn week(s: &mut Session, p: &Practice) {
+    let patient = |i: usize| NewAttendee::Patient(p.people[i]);
+    let (erika, jonas) = (p.erika.as_str(), p.jonas.as_str());
+    // Monday is over.
+    let mut done = vec![
+        book(s, p, (0, 540, 45), Some(1), (erika, true), &patient(0)),
+        book(s, p, (0, 600, 60), Some(2), (erika, true), &patient(1)),
+        book(s, p, (0, 540, 90), Some(0), (jonas, false), &patient(2)),
+    ];
+    let missed = book(s, p, (0, 840, 45), Some(1), (erika, false), &patient(3));
+    // Today: one is over, one is here, two are at the same time.
+    done.push(book(
+        s,
+        p,
+        (1, 540, 60),
+        Some(2),
+        (erika, true),
+        &patient(4),
+    ));
+    let here = book(s, p, (1, 615, 45), Some(1), (erika, false), &patient(5));
+    book(s, p, (1, 660, 60), Some(2), (erika, true), &patient(6));
+    book(s, p, (1, 675, 15), Some(3), (erika, false), &patient(7));
+    let cancelled = book(s, p, (1, 840, 90), Some(0), (erika, true), &patient(1));
+    book(s, p, (1, 540, 45), Some(1), (jonas, false), &patient(0));
+    book(s, p, (1, 600, 30), None, (jonas, false), &patient(2));
+    let phone = NewAttendee::NewContact(ContactData {
+        name: "Neumann".into(),
+        phone: "0171 5550199".into(),
+    });
+    book(s, p, (1, 645, 90), Some(0), (jonas, true), &phone);
+    for person in [erika, jonas] {
+        book(
+            s,
+            p,
+            (1, 780, 60),
+            None,
+            (person, false),
+            &NewAttendee::Nobody,
+        );
+    }
+    book(s, p, (1, 960, 45), Some(1), (erika, false), &patient(3));
+    // The rest of the week.
+    for (offset, start, kind, i) in [
+        (2, 540, 1, 6),
+        (2, 600, 2, 7),
+        (2, 675, 0, 5),
+        (4, 540, 2, 4),
+        (4, 615, 1, 0),
+        (4, 660, 3, 1),
+        (4, 720, 0, 3),
+    ] {
+        let minutes = [90, 45, 60, 15][kind];
+        book(
+            s,
+            p,
+            (offset, start, minutes),
+            Some(kind),
+            (erika, kind == 2),
+            &patient(i),
+        );
+    }
+    let now = calendar_ui::now();
+    s.set_appointment_state(&done, State::Done, None, now)
+        .unwrap();
+    s.set_appointment_state(&[missed], State::Missed, None, now)
+        .unwrap();
+    s.set_appointment_state(&[here], State::Arrived, None, now)
+        .unwrap();
+    let message = "2027-05-04T06:10:00Z".parse().ok();
+    s.set_appointment_state(&[cancelled], State::CancelledByPatient, message, now)
+        .unwrap();
+}
+
+fn line(ui: &AppWindow, text: &str) {
+    let b = ui.global::<Booking>();
+    b.set_line(text.into());
+    b.invoke_line_edited();
+}
+
+/// One step after the other; returns whether there are more.
+#[allow(clippy::too_many_lines)] // a linear script of UI steps
+pub fn step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
+    let c = ui.global::<Calendar>();
+    let b = ui.global::<Booking>();
+    match n {
+        0 => {
+            calendar_ui::set_clock(NOW.parse().ok());
+            ui.set_font_scale(font_scale());
+            snapshot(ui, dir, "c00-start");
+            c.invoke_load();
+        }
+        1 => {
+            snapshot(ui, dir, "c01-noch-niemand");
+            calendar_ui::with_session(|s, _| {
+                let p = practice(s);
+                week(s, &p);
+            });
+            ui.invoke_show_patients();
+        }
+        2 => c.invoke_load(),
+        4 => {
+            snapshot(ui, dir, "c02-tag");
+            c.invoke_key("down".into());
+            c.invoke_key("right".into());
+        }
+        5 => {
+            snapshot(ui, dir, "c03-tag-anderer-termin");
+            c.invoke_key("week".into());
+        }
+        6 => {
+            snapshot(ui, dir, "c04-woche");
+            c.invoke_key("month".into());
+        }
+        7 => {
+            snapshot(ui, dir, "c05-monat");
+            c.invoke_key("list".into());
+        }
+        8 => {
+            snapshot(ui, dir, "c06-liste");
+            c.invoke_key("day".into());
+            c.invoke_toggle_names();
+        }
+        9 => {
+            snapshot(ui, dir, "c07-namen-verborgen");
+            c.invoke_toggle_names();
+            c.invoke_key("today".into());
+            c.invoke_key("left".into());
+            c.invoke_key("left".into());
+            c.invoke_new_appointment();
+        }
+        10 => {
+            snapshot(ui, dir, "c08-neuer-termin");
+            line(ui, "morgen um 3 schneider");
+        }
+        11 => {
+            snapshot(ui, dir, "c09-frage");
+            line(ui, "fr 9:30 s");
+        }
+        12 => {
+            snapshot(ui, dir, "c10-mehrere-personen");
+            line(ui, "fr 9:30 schneider folgetermin");
+            b.invoke_save(false);
+        }
+        13 => {
+            snapshot(ui, dir, "c11-konflikt");
+            line(ui, "fr 14:00 weber 0171 5550142 60");
+            b.invoke_without_record();
+        }
+        14 => {
+            snapshot(ui, dir, "c12-ohne-akte");
+            b.invoke_save(true);
+        }
+        15 => {
+            snapshot(ui, dir, "c13-eingetragen");
+            c.invoke_act("move".into());
+            c.invoke_key("up".into());
+            c.invoke_key("left".into());
+            c.invoke_key("enter".into());
+        }
+        16 => {
+            snapshot(ui, dir, "c14-verschieben");
+            c.invoke_back();
+            // At large sizes it is the form.
+            b.invoke_cancel();
+            c.invoke_act("cancel".into());
+            c.set_panel_open(true);
+        }
+        17 => {
+            snapshot(ui, dir, "c15-absagen");
+            c.invoke_back();
+            c.invoke_go("today".into());
+            c.invoke_key("up".into());
+            c.invoke_key("up".into());
+            c.invoke_act("history".into());
+            c.set_panel_open(true);
+        }
+        18 => {
+            snapshot(ui, dir, "c16-verlauf");
+            c.invoke_back();
+            c.invoke_act("edit".into());
+        }
+        19 => {
+            snapshot(ui, dir, "c17-aendern");
+            b.invoke_cancel();
+            ui.set_dark(true);
+        }
+        20 => {
+            snapshot(ui, dir, "c18-dunkel");
+            c.invoke_key("week".into());
+        }
+        21 => {
+            snapshot(ui, dir, "c19-woche-dunkel");
+            ui.set_dark(false);
+            c.invoke_key("day".into());
+        }
+        22 => return false,
+        _ => {}
+    }
+    true
+}

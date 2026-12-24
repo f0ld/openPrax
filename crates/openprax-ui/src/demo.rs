@@ -13,10 +13,10 @@ use slint::{ComponentHandle, Model};
 
 use crate::{
     AccessLog, AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Records,
-    Snippets, Svc, Users,
+    Snippets, Svc, Users, demo_calendar,
 };
 
-fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
+pub fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
         eprintln!("demo: snapshot {name} failed");
         return;
@@ -34,11 +34,19 @@ fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
 
 /// Font scale for the rest of the walk-through: `OPENPRAX_DEMO_FONT_SCALE`
 /// (1.0–2.0) checks every screen at large text sizes (P3-09).
-fn font_scale() -> f32 {
+pub fn font_scale() -> f32 {
     std::env::var("OPENPRAX_DEMO_FONT_SCALE")
         .ok()
         .and_then(|v| v.parse::<f32>().ok())
         .map_or(1.0, |f| f.clamp(1.0, 2.0))
+}
+
+/// The first step of the calendar; its script is in a file of its own.
+const CALENDAR: u32 = 156;
+
+/// `OPENPRAX_DEMO_PART=calendar`: only the calendar.
+fn only_calendar() -> bool {
+    std::env::var("OPENPRAX_DEMO_PART").is_ok_and(|part| part == "calendar")
 }
 
 #[allow(clippy::too_many_lines)] // a linear script of UI steps
@@ -103,6 +111,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     snapshot(&ui, &dir, "06-notfallschluessel");
                     ui.invoke_setup_next();
                 }
+                7 if only_calendar() => step.set(CALENDAR),
                 7 => {
                     snapshot(&ui, &dir, "07-start");
                     ui.invoke_backup_now();
@@ -831,6 +840,9 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 155 => {
                     snapshot(&ui, &dir, "92-angaben-ganz");
+                }
+                CALENDAR.. if demo_calendar::step(&ui, &dir, s - CALENDAR) => {}
+                CALENDAR.. => {
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")

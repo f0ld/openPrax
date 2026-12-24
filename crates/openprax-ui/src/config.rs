@@ -14,6 +14,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one line of the file and one switch in the settings"
+)]
 pub struct Config {
     pub data_dir: PathBuf,
     pub backup_dir: PathBuf,
@@ -36,6 +40,8 @@ pub struct Config {
     pub update_checked_on: Option<Date>,
     /// Newest version seen in the last successful search.
     pub update_known: Option<Version>,
+    /// The calendar shows initials (threat T40).
+    pub hide_names: bool,
 }
 
 impl Default for Config {
@@ -60,6 +66,7 @@ impl Default for Config {
             update_check: false,
             update_checked_on: None,
             update_known: None,
+            hide_names: false,
         }
     }
 }

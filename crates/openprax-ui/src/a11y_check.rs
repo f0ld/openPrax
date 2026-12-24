@@ -148,6 +148,39 @@ const REVIEWED: &[(&str, Option<&str>)] = &[
     ("5a4a10", None),           // highlighted search hit, dark
     ("22577a", None),           // recovery key frame
     ("000000", None),           // overlay backdrop and shadow (with alpha)
+    // Appointments: text, and the block behind it; light, then dark.
+    ("123a5c", Some("d6e6f7")),
+    ("d6e6f7", None),
+    ("14452a", Some("d7ecd9")),
+    ("d7ecd9", None),
+    ("5c3305", Some("fbe3c8")),
+    ("fbe3c8", None),
+    ("3f2a66", Some("e6ddf5")),
+    ("e6ddf5", None),
+    ("6b1730", Some("f8d9df")),
+    ("f8d9df", None),
+    ("0b4547", Some("cfecec")),
+    ("cfecec", None),
+    ("4a4206", Some("f4edbf")),
+    ("f4edbf", None),
+    ("2f3640", Some("e2e4e8")),
+    ("e2e4e8", None),
+    ("d3e7fb", Some("1f3c58")),
+    ("1f3c58", None),
+    ("d5f0db", Some("1f4630")),
+    ("1f4630", None),
+    ("fde3c3", Some("5a3a12")),
+    ("5a3a12", None),
+    ("e8dffb", Some("43326a")),
+    ("43326a", None),
+    ("fddbe2", Some("632538")),
+    ("632538", None),
+    ("cdf0f0", Some("16494b")),
+    ("16494b", None),
+    ("f6efbc", Some("4b4511")),
+    ("4b4511", None),
+    ("e3e7ee", Some("3b424c")),
+    ("3b424c", None),
 ];
 
 #[test]

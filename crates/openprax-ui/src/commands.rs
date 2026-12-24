@@ -5,7 +5,7 @@
 use openprax_domain::patient::search_key;
 use openprax_domain::{Permission, Role};
 
-use crate::{calendar_ui, rx_ui};
+use crate::rx_ui;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -20,6 +20,7 @@ pub enum Action {
     PriceList,
     Calendar,
     NewAppointment,
+    CalendarSetup,
     WritePrescription,
     Products,
     RetentionReview,
@@ -47,7 +48,7 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 22] = [
+    pub const ALL: [Action; 23] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
@@ -59,6 +60,7 @@ impl Action {
         Action::PriceList,
         Action::Calendar,
         Action::NewAppointment,
+        Action::CalendarSetup,
         Action::WritePrescription,
         Action::Products,
         Action::RetentionReview,
@@ -86,6 +88,7 @@ impl Action {
             Action::PriceList => "Preisliste",
             Action::Calendar => "Kalender",
             Action::NewAppointment => "Neuer Termin",
+            Action::CalendarSetup => "Kalender einrichten",
             Action::WritePrescription => "Rezept schreiben",
             Action::Products => "Produkte",
             Action::RetentionReview => "Aufbewahrung prüfen",
@@ -114,6 +117,9 @@ impl Action {
             Action::PriceList => "gebührenverzeichnis gebüh beihilfe honorar",
             Action::Calendar => "termine woche tag heute",
             Action::NewAppointment => "vereinbaren buchen kalender",
+            Action::CalendarSetup => {
+                "behandler räume arbeitszeiten urlaub abwesenheit terminarten feiertage bundesland"
+            }
             Action::WritePrescription => "privatrezept empfehlung verordnung mittel",
             Action::Products => "mittel präparate pzn arzneimittel",
             Action::RetentionReview => "fristen löschen löschbar akten gesperrt",
@@ -137,15 +143,15 @@ impl Action {
             Action::Fulltext => "Strg+Umschalt+F",
             Action::Diagnosis => "Strg+D",
             Action::RecordServices => "Strg+G",
-            Action::Calendar if calendar_ui::READY => "Strg+T",
+            Action::Calendar => "Strg+T",
+            Action::NewAppointment => "Strg+Umschalt+T",
             Action::WritePrescription if rx_ui::READY => "Strg+R",
             Action::Patients
             | Action::WriteInvoice
             | Action::OpenInvoices
             | Action::Unbilled
             | Action::PriceList
-            | Action::Calendar
-            | Action::NewAppointment
+            | Action::CalendarSetup
             | Action::WritePrescription
             | Action::Products
             | Action::RetentionReview
@@ -170,8 +176,8 @@ impl Action {
             Action::OpenInvoices | Action::Unbilled | Action::PriceList => {
                 ctx.can(Permission::Billing)
             }
-            Action::Calendar => calendar_ui::READY && ctx.can(Permission::ReadCalendar),
-            Action::NewAppointment => calendar_ui::READY && ctx.can(Permission::WriteAppointments),
+            Action::Calendar => ctx.can(Permission::ReadCalendar),
+            Action::NewAppointment => ctx.can(Permission::WriteAppointments),
             Action::WritePrescription => {
                 rx_ui::READY && ctx.card_open && ctx.can(Permission::WriteClinical)
             }
@@ -180,7 +186,9 @@ impl Action {
             }
             Action::RetentionReview => ctx.can(Permission::DeleteRecords),
             Action::AccessLog => ctx.can(Permission::ViewAccessLog),
-            Action::Import | Action::Documents => ctx.can(Permission::ManagePractice),
+            Action::CalendarSetup | Action::Import | Action::Documents => {
+                ctx.can(Permission::ManagePractice)
+            }
             Action::Backup | Action::RestoreTest => ctx.can(Permission::RunBackup),
             Action::Patients => ctx.can(Permission::ReadMasterData),
             Action::Settings | Action::Shortcuts | Action::Lock => true,
@@ -237,6 +245,26 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
         "Schnelleintrag: Anamnese, Befund, Diagnose, Therapie, Medikation, Notiz",
     ),
     ("#kürzel + Leertaste", "Textbaustein einsetzen"),
+    ("Strg+T", "Kalender; ein zweites Mal: heute"),
+    ("Strg+Umschalt+T", "Neuer Termin"),
+    (
+        "Pfeiltasten, Bild ↑ / ↓, Pos1",
+        "Kalender: Zeit und Tag wählen, eine Woche weiter, heute",
+    ),
+    (
+        "Enter",
+        "Kalender: Karteikarte öffnen, bei freier Zeit einen Termin eintragen",
+    ),
+    (
+        "Einfg oder +",
+        "Kalender: Termin eintragen, auch wo schon einer ist",
+    ),
+    ("T W M L", "Kalender: Tag, Woche, Monat, Liste"),
+    (
+        "A E V Entf",
+        "Kalender: angekommen, erledigt, verschieben, absagen",
+    ),
+    ("N", "Kalender: Namen verbergen oder zeigen"),
     ("Esc", "Schließen bzw. zurück zur Liste"),
 ];
 
@@ -250,7 +278,10 @@ mod tests {
             role: Role::Inhaber,
             card_open: false,
         };
-        assert_eq!(matching("neu", ctx), vec![Action::NewPatient]);
+        assert_eq!(
+            matching("neu", ctx),
+            vec![Action::NewPatient, Action::NewAppointment]
+        );
         assert_eq!(
             matching("SICHER", ctx),
             vec![Action::Backup, Action::RestoreTest]
