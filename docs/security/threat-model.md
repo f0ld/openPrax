@@ -85,6 +85,21 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T37 | R/T | openPrax is used to hide cash income | No way to record cash at all; an invoice closed as „Erledigt“ stays visible with date and name, and the documents point to the cash book | Done by design (REQ-KASSE-1) |
 | T38 | I | An answer under Art. 15 names other people, for example who paid | The export dialog, the quick-start guide and the record of processing ask to check it before handing it out | Up to the practice (assumption A-26) |
 
+### Calendar (phase 5, foundation without pages)
+
+| # | STRIDE | Threat | Mitigation | Status |
+| --- | --- | --- | --- | --- |
+| T40 | I | Names on a screen that people at the reception can read | Button and key „Namen verbergen“ for the calendar and „Heute“; automatic lock (T3); hint about the position of the screen in the template of the measures | Planned (P5-10, P5-23) |
+| T41 | I | A calendar file lands in a cloud folder | It holds no names, types or notes, only times; warning; logged | Planned (P5-19) |
+| T42 | I | A printed day list is left lying about | Only what is needed; note in the foot; private temporary file; logged; paper is up to the practice | Planned (P5-18) |
+| T43 | I | Illnesses end up in types and notes, visible to the reception | No field for a reason. The title is the name of a type and cannot be typed next to a name; the note is short | Done in the layer below the pages; the hint next to the note comes with P5-12. What people write into the note cannot be enforced (assumption A-34) |
+| T44 | I | Old appointments pile up into a profile of a patient | Automatic deletion with all versions 1 to 12 months after the day (default 3), also of persons without a record; no statistics | Done (P5-09); the page has to start it (P5-10). Backups keep them until rotated out (assumption A-37) |
+| T45 | I | The calendar shows blocked or deleted patients | One function resolves names; for a blocked record it gives „Gesperrte Akte“ to every role, without title and note and without the ID or number of the patient. The name only by opening the record: Inhaber, with a reason, logged | Done (P5-07). Residue: somebody who remembers whose appointment it was still knows |
+| T46 | I | Reasons for the absence of employees become known | No reason stored; colleagues see „abwesend“ | Done (P5-04) |
+| T47 | R/T | The history of an appointment is changed to claim a fee, or a claim is denied | New versions only, audit chain, triggers; the day cannot change once it was missed or cancelled; when the patient cancelled is a statement by the user, stored next to the time at which it was entered | Done (P5-04, P5-07) |
+| T48 | T/D | Wrong time zone or clock: appointments move, or are deleted too early | Practice time instead of the zone of the computer, with built-in zone data. The deletion compares the date with its last run; it waits or asks the Inhaber if they do not fit, and never deletes on the day of the answer (ADR-012, assumption A-39) | Done (P5-02, P5-09); the question to the Inhaber needs a page (P5-10). Residue: a wrong date that the Inhaber confirms |
+| T49 | T | Text in names or notes acts as code | Typst gets data only (T22), tested with the sheet for persons without a record; the calendar file will hold no free text at all | Done for the sheet |
+
 ## Open points
 
 - Shortcuts depend on the keyboard focus. When the focused element disappears,

@@ -1,6 +1,6 @@
 # Phase 5: Calendar and appointments
 
-Details for section 8.2 of the specification. Law was read on 24 December 2026; what was not read in the original is marked as secondary. Nothing here is legal advice. Nothing of it is built yet.
+Details for section 8.2 of the specification. Law was read on 24 December 2026; what was not read in the original is marked as secondary. Nothing here is legal advice. Built so far: the foundation without any page (P5-02 to P5-07, P5-09, P5-22, and of P5-08 the part below the page).
 
 The phase is done when a practice can book by phone in under 10 seconds, sees at a glance who comes when and where, gets from a finished appointment to entry and services without typing the name again, and does not have to think about deleting old appointments.
 
@@ -27,7 +27,7 @@ The phase is done when a practice can book by phone in under 10 seconds, sees at
 | **REQ-CAL-3** | Overlaps (practitioner, room, patient), closures, holidays and times outside the working hours cause a warning that names the reason, never a block. | One test per reason; after confirming, the appointment is stored. |
 | **REQ-CAL-4** | Every change creates a new version with author and time. Cancelled and missed appointments stay visible as such until they are deleted. A booking by mistake („Fehleingabe“) disappears from all views but stays in the history. | No API changes a version; the triggers refuse it; the audit chain verifies after book, move, cancel, delete. |
 | **REQ-CAL-5** | A series creates single appointments (at most 52, at most 24 months ahead) after a preview that marks conflicts, closures and holidays per date. Changes apply to „Nur dieser Termin“ or „Dieser und alle folgenden“. The user always enters the interval. | A weekly series over a public holiday shows it in the preview; moving „alle folgenden“ leaves earlier and already changed states alone; all in one transaction. |
-| **REQ-CAL-6** | Public holidays of the 16 states without network access, with the year from which a rule holds. Holidays that hold only in some municipalities can be switched on. | Table test against the published holidays of all states for 2024 to 2030, incl. Berlin 8 May 2025 and 17 June 2028. |
+| **REQ-CAL-6** | Public holidays of the 16 states without network access, with the year from which a rule holds. Holidays that hold only in some municipalities can be switched on, each by itself. | Table test against the published holidays of all states for 2024 to 2030, incl. Berlin 8 May 2025 and 17 June 2028. |
 | **REQ-CAL-7** | Appointments are deleted automatically once the deletion period after their day has passed (default 3 months, 1 to 12). Exception: one kept for a claim, at most until the claim is time-barred. | With a fake clock: gone from table, export, search and card the day after; each deletion is an event in the audit chain and `verify` succeeds; what stays in the audit chain confirms no guess (P4-26). |
 | **REQ-CAL-8** | An appointment holds only what is needed for it: person, practitioner, room, time, type, a short organisational note. For persons without a record: name and phone number. | No field for a reason or an illness; the note says „Nur Organisatorisches, keine Gesundheitsangaben“; the dialog for a person without a record has exactly two fields about them. |
 | **REQ-CAL-9** | Rights as in section 6, checked in `openprax-app`, not only in the UI. | One test per role and method. |
@@ -130,7 +130,7 @@ The rules, the act and the link for each state are in [`docs/holidays.md`](../ho
 | `absence` | Closed or absent from – to | In place; deleted after the deletion period | Yes |
 | `appointment_contact` | Name and phone of someone without a record | In place; deleted with the last appointment | Yes |
 | `appointment_version` | Everything about an appointment | **Never; a new version** | Yes |
-| `practice_detail` | `calendar.time_zone`, `.state`, `.local_holidays`, `.grid_min` (15), `.delete_after_months` (3), `.notice_hours` (24) | In place | Yes, as today |
+| `practice_detail` | `calendar.time_zone`, `.state` (code of the state), `.local_holidays` (names of the chosen days, one per line; none by default), `.grid_min` (15), `.delete_after_months` (3), `.notice_hours` (24) | In place | Yes, as today |
 
 The path of the calendar file belongs to the computer, not to the database.
 
@@ -138,7 +138,7 @@ The path of the calendar file belongs to the computer, not to the database.
 
 The schema is in `crates/openprax-store/src/migrations/v015_calendar.sql`. Next to what 4.2 says, the database refuses: a gap in the versions, an appointment with a room as practitioner or the other way round, a change of the person (only somebody without a record may become a patient), a state other than „Geplant“ and „Fehleingabe“ for a blocked time, a time past midnight, overlapping hours in one set, and two sets for the same resource and day.
 
-**State** is stored, because it is a statement by a person: „Geplant“ → „Angekommen“ → „Erledigt“; „Nicht erschienen“; „Abgesagt (Patient)“, „Abgesagt (Praxis)“; „Fehleingabe“. Every step can be corrected by a new version. *Derived*: „Offen“ (planned, but over), „Kurzfristig abgesagt“ (`notice_at` later than start minus notice period), „ohne Eintrag“, „ohne Leistung“, conflicts, lanes.
+**State** is stored, because it is a statement by a person: „Geplant“ → „Angekommen“ → „Erledigt“; „Nicht erschienen“; „Abgesagt (Patient)“, „Abgesagt (Praxis)“; „Fehleingabe“. Every step can be corrected by a new version. Not every step is direct: what a claim rests on (missed, cancelled) never becomes „Erledigt“ with one click, only by way of „Geplant“. „Angekommen“ and „Erledigt“ need the day to have come, „Nicht erschienen“ the beginning to have passed. Once an appointment took place, was missed or cancelled, only its note can change. Moving somebody who had arrived to another day makes it „Geplant“ again. *Derived*: „Offen“ (planned, but over), „Kurzfristig abgesagt“ (`notice_at` later than start minus notice period), „ohne Eintrag“, „ohne Leistung“, conflicts, lanes.
 
 ### 4.4 Audit chain, deletion, start check
 
@@ -204,8 +204,12 @@ Two new permissions, `ReadCalendar` and `WriteAppointments`. Resources, hours, a
 | Propose services after „Erledigt“ | yes | yes | no | – |
 | Missed appointments | yes | yes | yes | with P5-21: day, name and state only |
 | Write an „Ausfallhonorar“ (P5-21) | yes | no | no | yes |
+| Sheet for a person without a record (Art. 15) | yes (`ExportRecords`) | yes | no | no |
 | Calendar file | yes | own times | no | no |
-| Rooms, hours, types, deletion period | yes | no | no | no |
+| Rooms, hours, types, absences, deletion period | yes | no | no | no |
+| Confirm the date of the computer before the deletion goes on (ADR-012) | yes (`DeleteRecords`) | no | no | no |
+
+The automatic deletion needs no right: it runs for whoever is signed in, because nobody chooses what is deleted. „Gesperrte Akte“ is shown to the Inhaber too, also after opening the record with a reason. For a blocked record an appointment can still be cancelled, withdrawn or kept for a claim, nothing else.
 
 Logged in the access log: opening the record of a patient (as today), day list, calendar file, sheet for a person without a record, name behind a blocked record. Not logged: looking at a day or week, as with the lists of invoices (T35); stated in the record of processing.
 
