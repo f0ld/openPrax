@@ -1,8 +1,8 @@
 name: Fuzz
 
 # Spec 9.4: the importers run 1 h under cargo-fuzz without a panic. Weekly
-# and on demand for the full hour; a short run on pull requests that touch
-# an importer.
+# and on demand for the full hour, all at the same time; a short run on pull
+# requests that touch an importer.
 on:
   schedule:
     - cron: "0 3 * * 0"
@@ -29,20 +29,19 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # One job for all targets: building them takes half an hour and is the same
+  # for each, so four jobs would cost four times as much.
   fuzz:
-    name: Fuzz (${{ matrix.target }})
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [csv, icd, access, camt]
+    name: Fuzz
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
         with:
           toolchain: nightly
           rustflags: ""
+          cache-workspaces: fuzz
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: cargo-fuzz
@@ -51,23 +50,14 @@ jobs:
       # The corpus grows from run to run.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: fuzz/corpus/${{ matrix.target }}
-          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
-          restore-keys: fuzz-corpus-${{ matrix.target }}-
-      - name: Fuzz
-        working-directory: fuzz
-        env:
-          SECONDS_PER_TARGET: ${{ github.event_name == 'pull_request' && '300' || inputs.seconds || '3600' }}
-        run: |
-          mkdir -p corpus/${{ matrix.target }} seeds/${{ matrix.target }}
-          # The prebuilt cargo-fuzz is a musl binary and would default to the
-          # musl target, which the address sanitizer does not support.
-          cargo +nightly fuzz run --target x86_64-unknown-linux-gnu \
-            ${{ matrix.target }} corpus/${{ matrix.target }} seeds/${{ matrix.target }} \
-            -- -max_total_time="$SECONDS_PER_TARGET"
+          path: fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+      - name: Fuzz every target
+        run: fuzz/run-all.sh ${{ github.event_name == 'pull_request' && '300' || inputs.seconds || '3600' }}
       - name: Keep the crashing input
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: fuzz-crash-${{ matrix.target }}
-          path: fuzz/artifacts/${{ matrix.target }}
+          name: fuzz-crash
+          path: fuzz/artifacts
