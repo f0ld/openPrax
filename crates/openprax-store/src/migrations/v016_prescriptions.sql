@@ -151,3 +151,6 @@ CREATE TRIGGER blob_no_delete BEFORE DELETE ON blob
 WHEN NOT EXISTS (SELECT 1 FROM purge_guard)
   OR EXISTS (SELECT 1 FROM blob_use WHERE sha256 = OLD.sha256)
 BEGIN SELECT RAISE(ABORT, 'blob is append-only'); END;
+-- Every file of a deleted record is looked up there, and a record can now have
+-- hundreds of them.
+CREATE INDEX attachment_blob ON attachment (sha256);

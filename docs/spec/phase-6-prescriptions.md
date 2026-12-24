@@ -255,7 +255,7 @@ List with search, filter „nur aktive“ and „Abgabe unbekannt“; form at th
 - One Typst template `rezept.typ` with three page sizes; data comes only as JSON. It does not use `_brief.typ` (that is A4 with an address window). The A4 version keeps the same content in larger type, no window.
 - Minimum type size 9 pt on A6, 10 pt on A5 and A4. Long texts flow to page 2. Items are numbered and the space below the last one is struck through, so that nothing can be added by hand.
 - **Printing:** many office printers cannot feed A6. The setting „A6/A5 auf A4 mit Schnittmarken“ puts the sheet in the top left corner of an A4 page. The print message says „Im Druckdialog ‚Tatsächliche Größe‘ wählen“. Whether the PDF can tell viewers not to scale was not verified.
-- Paper and kind last used are remembered per practice (`practice_detail`).
+- A new sheet starts with kind and paper of the one issued last in the practice (`Store::last_sheet_format`); nothing extra is stored.
 
 ### 5.5 Slint limits
 
@@ -282,7 +282,7 @@ No new permission and no change to `role.rs`.
 | Batch search (names patients) | `ReadClinical` | yes | yes | no | no |
 | Import, export the list; switch selling or the module on or off | `ManagePractice` | yes | no | no | no |
 
-- Prices and clinical fields are separate calls in the store; a call with the price unchanged needs only `WriteClinical`. A user with `Billing` alone cannot change intake text or „Abgabe“.
+- Prices and clinical fields are separate calls in the store. If a product gets a status with which it may not be sold, its price goes, without the right to set prices: nobody should hesitate to mark something as prescription-only. A user with `Billing` alone cannot change intake text or „Abgabe“.
 - Abrechnung sees sold products, because they are on invoices, but not the sheets.
 - Therapeut accounts sign with their own name. The practice must give that role only to people who may practise (decision 5).
 
@@ -369,8 +369,8 @@ Assumptions without a decision of the owner: A-40 to A-44 in `assumptions.md`. Q
 
 **Sheets**
 
-- [ ] **P6-05** Store, products: create, change, switch off, search, history, price as a separate call. *Files:* `openprax-store/src/products.rs`, `lib.rs`. *Needs:* P6-04. ∥
-- [ ] **P6-06** Store, sheets: draft, issue in one transaction, history, repeat, withdraw; failure tests for each step. *Files:* `openprax-store/src/prescriptions.rs`, `lib.rs`; calls `entries::insert_entry`. *Needs:* P6-04. ∥
+- [x] **P6-05** Store, products: create, change, switch off, search, history, price as a separate call. *Files:* `openprax-store/src/products.rs`, `lib.rs`. *Needs:* P6-04. ∥
+- [x] **P6-06** Store, sheets: draft, issue in one transaction, history, repeat, withdraw; failure tests for each step. *Files:* `openprax-store/src/prescriptions.rs`, `lib.rs`; calls `entries::insert_entry`. *Needs:* P6-04. ∥
 - [ ] **P6-07** Template in A6, A5, A4 and „auf A4 mit Schnittmarken“; second page; tests on the PDF text. *Files:* `openprax-docs/src/prescription.rs`, `templates/rezept.typ`, `lib.rs`. *Needs:* P6-03. ∥
 - [ ] **P6-08** App layer: products, preview, issue, reprint, labels for the access log. *Files:* `openprax-app/src/products.rs`, `prescriptions.rs`, `lib.rs`, `access.rs`. *Needs:* P6-05 to P6-07.
 - [x] **P6-09** Wiring with empty pages: navigation „Produkte“, page „Rezept schreiben“, Strg+R, palette, lock and unlock hooks. *Files:* `openprax-ui/ui/main.slint`, `ui/shell.slint`, `ui/patients.slint`, `src/main.rs`, `src/commands.rs`; stubs `ui/rx.slint`, `ui/products.slint`, `src/rx_ui.rs`, `src/products_ui.rs`. *Needs:* – . Agree on the merge order with Phase 5.

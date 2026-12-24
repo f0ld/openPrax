@@ -26,6 +26,8 @@ pub mod ledger;
 mod migrate;
 pub mod patient_files;
 pub mod patients;
+pub mod prescriptions;
+pub mod products;
 pub mod purge;
 pub mod retention;
 pub mod services;

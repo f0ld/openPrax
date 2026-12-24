@@ -35,6 +35,9 @@ pub enum StoreError {
     Cancelled,
     #[error("{}", .0.iter().map(|e| e.message.as_str()).collect::<Vec<_>>().join(" "))]
     Validation(Vec<openprax_domain::patient::FieldError>),
+    /// A sheet is issued exactly as it was shown (REQ-RX-7).
+    #[error("Seit der Vorschau hat sich etwas geändert. Bitte die neue Vorschau prüfen.")]
+    PreviewOutdated,
     #[error("{0}")]
     Invalid(String),
 }
