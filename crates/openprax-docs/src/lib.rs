@@ -10,6 +10,9 @@
 pub mod compliance;
 pub mod costs;
 pub mod invoice;
+#[cfg(test)]
+mod page_text;
+pub mod prescription;
 pub mod preview;
 mod world;
 
