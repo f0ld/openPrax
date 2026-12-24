@@ -53,7 +53,7 @@ Each requirement gets a test with its ID (section 9.4). Amounts below assume a p
 
 - **REQ-ACC-1** Every receipt is kept as the file that was received or scanned, encrypted, unchanged, with a running number per year. *Accept:* the exported file has the same SHA-256 as the original; numbers have no gaps; the same file added twice is pointed out and stored once.
 - **REQ-ACC-2** Adding a receipt is a record of its own, before anything is booked (GoBD Rz. 52, 84). It cannot be deleted; it can be put aside with a reason („Aussortieren“). *Accept:* the database refuses update and delete; a receipt put aside stays findable with name, time and reason.
-- **REQ-ACC-3** openPrax reads e-invoices in the syntaxes UBL and CII, also when embedded in a PDF (ZUGFeRD/Factur-X), and shows them readably. The structured part counts, not the picture. *Accept:* sample files of both syntaxes propose payee, date, amount and tax; if the PDF text does not contain the total of the XML, a warning is shown; an unreadable file is still kept as a receipt.
+- **REQ-ACC-3** openPrax reads e-invoices in the syntaxes UBL and CII, also when embedded in a PDF (ZUGFeRD/Factur-X), and shows them readably. The structured part counts, not the picture. *Accept:* sample files of both syntaxes propose payee, date, amount and tax; if the PDF text does not contain the total of the XML, a warning is shown; an unreadable file is still kept as a receipt. No amounts are proposed, but the reason is named, if the sums do not add up, if something else is to be paid than the total, for other currencies, for rates other than 0, 7 and 19 %, for reverse charge and purchases from the EU (§ 13b, § 1a UStG), for self-billed invoices and for documents that are no invoice.
 - **REQ-ACC-4** After 10 days without a booking, a receipt is listed as „noch nicht gebucht“ (GoBD Rz. 47, 50). *Accept:* the list and the count on the tab change on day 11.
 
 **Bookings**
@@ -532,7 +532,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 - [ ] **P7-09** Page shell „Buchhaltung“ with empty tabs, navigation, commands, shortcuts.
 - [ ] **P7-10** Tab „Belege“ with preview, drop, watched folder and booking form.
 - [ ] **P7-11** Tab „Buchungen“ with search, reversal and other income.
-- [ ] **P7-12** Read e-invoices (UBL, CII) with fuzz target.
+- [x] **P7-12** Read e-invoices (UBL, CII) with fuzz target.
 - [ ] **P7-13** E-invoices embedded in PDF; readable view; warning on differences.
 - [ ] **P7-14** Debits in the bank statement reader, extended fuzz target.
 - [ ] **P7-15** Match debits with receipts and earlier bookings; section „Abbuchungen“.

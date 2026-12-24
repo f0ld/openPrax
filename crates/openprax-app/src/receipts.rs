@@ -17,6 +17,7 @@ use openprax_store::retention::today;
 
 use crate::billing::write_new;
 use crate::calendar::invalid;
+use crate::einvoice::{EInvoice, is_einvoice, read_einvoice};
 use crate::{AppError, Session};
 
 pub(crate) const HIDDEN: &str = "Nur für den Inhaber sichtbar";
@@ -86,8 +87,9 @@ impl Session {
         Ok(self.store.receipt_years()?)
     }
 
-    /// Keeps a file unchanged. `scanned` says that it is the picture of a
-    /// paper. A file that is there already is only pointed out.
+    /// Keeps a file unchanged, an e-invoice also if it cannot be read.
+    /// `scanned` says that it is the picture of a paper. A file that is there
+    /// already is only pointed out.
     pub fn add_receipt(
         &mut self,
         name: &str,
@@ -97,7 +99,9 @@ impl Session {
     ) -> Result<Added, AppError> {
         self.require(Permission::RecordExpenses)?;
         let file = NewReceipt {
-            kind: if scanned {
+            kind: if is_einvoice(data) {
+                ReceiptKind::EInvoice
+            } else if scanned {
                 ReceiptKind::Scan
             } else {
                 ReceiptKind::File
@@ -179,6 +183,16 @@ impl Session {
         Ok(self.store.receipt_data(id)?)
     }
 
+    /// What an e-invoice says, read again from the file. `None` if the receipt
+    /// is something else.
+    pub fn receipt_einvoice(&self, id: &str) -> Result<Option<EInvoice>, AppError> {
+        let (receipt, data) = self.open_receipt(id)?;
+        if receipt.kind != ReceiptKind::EInvoice {
+            return Ok(None);
+        }
+        Ok(Some(read_einvoice(&data)?))
+    }
+
     /// Writes a receipt decrypted to `dest`; the interface confirms first. It
     /// is logged before the file exists.
     pub fn export_receipt(&mut self, id: &str, dest: &Path) -> Result<(), AppError> {
@@ -254,6 +268,7 @@ mod tests {
             check("add", s.add_receipt("a.pdf", BILL, true, today()).map(drop));
             check("own", s.create_own_receipt(&own()).map(drop));
             check("open", s.open_receipt(&r.id).map(drop));
+            check("invoice", s.receipt_einvoice(&r.id).map(drop));
             let dest = tmp.path().join(format!("{login}.pdf"));
             check("export", s.export_receipt(&r.id, &dest));
             assert_eq!(dest.exists(), allowed);
@@ -280,6 +295,31 @@ mod tests {
         assert!(e.to_string().contains("existiert bereits"));
         assert_eq!(logged(&s), first);
         assert!(matches!(s.open_receipt("x"), Err(AppError::NotFound)));
+    }
+
+    /// REQ-ACC-3: the structured part is the bill, and it is kept even if it
+    /// cannot be read.
+    #[test]
+    fn req_acc_3_an_e_invoice_is_kept_and_read_again() {
+        let (_tmp, _dir, mut s, _) = setup();
+        let xml = include_bytes!("../tests/fixtures/einvoice/cii-invoice.xml");
+        let mut add = |name: &str, data: &[u8]| {
+            let added = s.add_receipt(name, data, false, today()).unwrap();
+            let Added::New(r) = added else { panic!("new") };
+            r
+        };
+        let good = add("rechnung.xml", xml);
+        let damaged = add("halb.xml", &xml[..xml.len() / 2]);
+        let pdf = add("a.pdf", BILL);
+        let kinds = [good.kind, damaged.kind, pdf.kind];
+        let (file, e_invoice) = (ReceiptKind::File, ReceiptKind::EInvoice);
+        assert_eq!(kinds, [e_invoice, e_invoice, file]);
+        assert_eq!(s.open_receipt(&good.id).unwrap().1, xml, "the same bytes");
+        let read = s.receipt_einvoice(&good.id).unwrap().unwrap();
+        assert_eq!(read.seller, "Labor Beispiel GbR");
+        let e = s.receipt_einvoice(&damaged.id).unwrap_err().to_string();
+        assert!(e.contains("lässt sich nicht lesen"), "{e}");
+        assert_eq!(s.receipt_einvoice(&pdf.id).unwrap(), None);
     }
 
     #[test]

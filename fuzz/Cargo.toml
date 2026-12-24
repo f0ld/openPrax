@@ -1,6 +1,6 @@
 [package]
 name = "openprax-fuzz"
-description = "cargo-fuzz targets for openPrax importers (spec 9.4). Needs nightly: cargo +nightly fuzz run icd|csv|access|camt"
+description = "cargo-fuzz targets for openPrax importers (spec 9.4). Needs nightly: cargo +nightly fuzz run icd|csv|access|camt|einvoice"
 version = "0.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
@@ -8,6 +8,9 @@ publish = false
 
 [package.metadata]
 cargo-fuzz = true
+
+# A workspace of its own, wherever the folder lies.
+[workspace]
 
 [dependencies]
 jiff = "0.2"
@@ -39,6 +42,13 @@ bench = false
 [[bin]]
 name = "camt"
 path = "fuzz_targets/camt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "einvoice"
+path = "fuzz_targets/einvoice.rs"
 test = false
 doc = false
 bench = false

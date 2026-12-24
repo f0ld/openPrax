@@ -190,6 +190,14 @@ fn keep_books(s: &mut Session) {
         panic!("new")
     };
     s.open_receipt(&slip.id).unwrap();
+    let bill = include_bytes!("fixtures/einvoice/ubl-invoice.xml");
+    for data in [&bill[..], &bill[..bill.len() / 2]] {
+        let Added::New(r) = s.add_receipt("Rechnung.xml", data, false, day).unwrap() else {
+            panic!("new")
+        };
+        let readable = s.receipt_einvoice(&r.id).is_ok();
+        assert_eq!(readable, data.len() == bill.len());
+    }
     let line = |key: &str, cents| {
         let answers = YearAnswers::default();
         let category = euer::category(key).unwrap();
@@ -288,6 +296,8 @@ fn no_personal_data_in_logs() {
         "52000",
         "Dankbar",
         "Kleinwagen",
+        "Musterversand",
+        "2026-4711",
         "Käuferin",
     ];
     let capture = Capture::default();

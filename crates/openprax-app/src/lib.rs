@@ -15,6 +15,7 @@ pub mod camt;
 mod costs;
 pub mod csv_import;
 mod documents;
+pub mod einvoice;
 mod export;
 pub mod fee_csv;
 pub mod logging;

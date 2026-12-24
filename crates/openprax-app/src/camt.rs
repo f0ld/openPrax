@@ -155,7 +155,7 @@ struct Entry {
 }
 
 /// `10007.60`: digits and at most two decimals that count.
-fn amount(text: &str) -> Option<Cents> {
+pub(crate) fn amount(text: &str) -> Option<Cents> {
     let (euros, cents) = text.split_once('.').unwrap_or((text, ""));
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     if euros.is_empty() || !digits(euros) || !digits(cents) {
@@ -176,7 +176,7 @@ fn amount(text: &str) -> Option<Cents> {
 }
 
 /// `2026-12-23`, also with a time or a time zone behind it.
-fn day(text: &str) -> Option<Date> {
+pub(crate) fn day(text: &str) -> Option<Date> {
     text.get(..10)?.parse().ok()
 }
 

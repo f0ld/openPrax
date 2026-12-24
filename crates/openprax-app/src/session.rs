@@ -53,6 +53,8 @@ pub enum AppError {
     Document(#[from] openprax_docs::DocError),
     #[error(transparent)]
     Statement(#[from] crate::camt::CamtError),
+    #[error(transparent)]
+    EInvoice(#[from] crate::einvoice::EInvoiceError),
 }
 
 /// What the setup wizard collects (spec 7.1, screen 1).

@@ -214,6 +214,21 @@ const MAX_LINES: usize = 50;
 const MAX_NAME: usize = 200;
 const MAX_TEXT: usize = 2_000;
 
+/// Rates a bill from Germany can have (§ 12 UStG).
+pub const VAT_RATES: [u8; 3] = [0, 7, 19];
+
+/// Whether `vat` can be the tax contained in `gross`. A bill rounds line by
+/// line, so its tax can differ a little.
+#[must_use]
+pub fn vat_fits(gross: Cents, percent: u8, vat: Cents) -> bool {
+    let tolerance = if percent == 0 {
+        0
+    } else {
+        (gross.0.abs() / 10_000).max(5)
+    };
+    (vat.0 - contained_tax(gross, percent).0).abs() <= tolerance
+}
+
 fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -342,22 +357,16 @@ impl LineData {
             }
             return Ok(());
         }
-        if ![0, 7, 19].contains(&self.vat_percent) {
+        if !VAT_RATES.contains(&self.vat_percent) {
             return wrong(
                 "Möglich sind 0 %, 7 % und 19 % Umsatzsteuer. Ausländische Steuer bitte nicht abziehen: 0 % wählen.",
             );
         }
-        // A bill rounds line by line, so its tax can differ a little.
-        let computed = contained_tax(self.gross, self.vat_percent);
-        let tolerance = if self.vat_percent == 0 {
-            0
-        } else {
-            (self.gross.0.abs() / 10_000).max(5)
-        };
-        if (self.vat.0 - computed.0).abs() > tolerance {
+        if !vat_fits(self.gross, self.vat_percent, self.vat) {
             return wrong(format!(
-                "Die Umsatzsteuer passt nicht zum Betrag. Bei {} % wären es {computed}.",
-                self.vat_percent
+                "Die Umsatzsteuer passt nicht zum Betrag. Bei {} % wären es {}.",
+                self.vat_percent,
+                contained_tax(self.gross, self.vat_percent)
             ));
         }
         Ok(())
