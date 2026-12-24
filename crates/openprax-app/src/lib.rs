@@ -14,6 +14,8 @@ mod documents;
 mod export;
 pub mod fee_csv;
 pub mod logging;
+mod prescriptions;
+mod products;
 pub mod rtf;
 mod session;
 pub mod update;
@@ -46,6 +48,8 @@ pub use openprax_store::job::{Cancel, CheckReport};
 pub use openprax_store::ledger::LatePayment;
 pub use openprax_store::patient_files::Attachment;
 pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
+pub use openprax_store::prescriptions::{Sheet, Withdrawal};
+pub use openprax_store::products::{Product, ProductVersion};
 pub use openprax_store::purge::{DeletionLogEntry, PurgeReport};
 pub use openprax_store::retention::{
     BlockedItem, RetentionExtension, RetentionInfo, ReviewItem, today,
@@ -54,6 +58,7 @@ pub use openprax_store::services::{PerformedData, PerformedService, Service, Ser
 pub use openprax_store::snippets::Snippet;
 pub use openprax_store::users::User;
 pub use openprax_store::{DataDir, PracticeInfo};
+pub use prescriptions::{ItemChange, SheetPreview, SheetProposal};
 pub use session::{
     AppError, BackupStatus, BackupTrigger, ImportRow, RESTORE_TEST_INTERVAL, Session, SetupRequest,
     daily_backup_due, recovery_sheet_pdf, setup_practice,

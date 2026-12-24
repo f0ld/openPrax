@@ -284,6 +284,7 @@ No new permission and no change to `role.rs`.
 
 - Prices and clinical fields are separate calls in the store. If a product gets a status with which it may not be sold, its price goes, without the right to set prices: nobody should hesitate to mark something as prescription-only. A user with `Billing` alone cannot change intake text or „Abgabe“.
 - Abrechnung sees sold products, because they are on invoices, but not the sheets.
+- A sheet is signed by who is logged in, with the name of that account. The setup takes over the full name of the Inhaber; for other accounts the form shows who will sign, because § 2 Abs. 1 Nr. 1 AMVV asks for first and last name.
 - Therapeut accounts sign with their own name. The practice must give that role only to people who may practise (decision 5).
 
 ---
@@ -372,7 +373,7 @@ Assumptions without a decision of the owner: A-40 to A-44 in `assumptions.md`. Q
 - [x] **P6-05** Store, products: create, change, switch off, search, history, price as a separate call. *Files:* `openprax-store/src/products.rs`, `lib.rs`. *Needs:* P6-04. ∥
 - [x] **P6-06** Store, sheets: draft, issue in one transaction, history, repeat, withdraw; failure tests for each step. *Files:* `openprax-store/src/prescriptions.rs`, `lib.rs`; calls `entries::insert_entry`. *Needs:* P6-04. ∥
 - [x] **P6-07** Template in A6, A5, A4 and „auf A4 mit Schnittmarken“; second page; tests on the PDF text. *Files:* `openprax-docs/src/prescription.rs`, `templates/rezept.typ`, `lib.rs`. *Needs:* P6-03. ∥
-- [ ] **P6-08** App layer: products, preview, issue, reprint, labels for the access log. *Files:* `openprax-app/src/products.rs`, `prescriptions.rs`, `lib.rs`, `access.rs`. *Needs:* P6-05 to P6-07.
+- [x] **P6-08** App layer: products, preview, issue, reprint, labels for the access log. *Files:* `openprax-app/src/products.rs`, `prescriptions.rs`, `lib.rs`, `access.rs`. *Needs:* P6-05 to P6-07.
 - [x] **P6-09** Wiring with empty pages: navigation „Produkte“, page „Rezept schreiben“, Strg+R, palette, lock and unlock hooks. *Files:* `openprax-ui/ui/main.slint`, `ui/shell.slint`, `ui/patients.slint`, `src/main.rs`, `src/commands.rs`; stubs `ui/rx.slint`, `ui/products.slint`, `src/rx_ui.rs`, `src/products_ui.rs`. *Needs:* – . Agree on the merge order with Phase 5.
 - [ ] **P6-10** Page „Produkte“. *Files:* `ui/products.slint`, `src/products_ui.rs`. *Needs:* P6-08, P6-09. ∥
 - [ ] **P6-11** Page „Rezept schreiben“ with preview and printing. *Files:* `ui/rx.slint`, `src/rx_ui.rs`. *Needs:* P6-08, P6-09. ∥
