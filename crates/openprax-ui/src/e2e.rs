@@ -1054,7 +1054,24 @@ fn documents(ui: &AppWindow, dir: &Path) {
 /// Export → Art. 15: a ZIP with PDF, schema-valid JSON and the attachment.
 fn patient_access_request(ui: &AppWindow, dir: &Path, attachment: &Path) {
     let r = ui.global::<Records>();
+    // The card alone, for someone else who treats the patient: only on
+    // request with what was charged.
+    let card = |name: &str, with_billing: bool| {
+        press(ui, "Karteikarte als PDF …");
+        assert!(r.get_pdf_can_billing() && !r.get_pdf_billing());
+        if with_billing {
+            press(ui, "Mit Rechnungen");
+        }
+        let dest = dir.join(name);
+        fill(ui, "Zieldatei", &dest.to_string_lossy());
+        press(ui, "Speichern");
+        std::fs::metadata(&dest).unwrap().len()
+    };
+    let without = card("karteikarte.pdf", false);
+    assert!(card("karteikarte-rechnungen.pdf", true) > without);
+
     press(ui, "Datenauskunft (Art. 15) …");
+    assert!(!r.get_pdf_can_billing(), "always complete");
     let dest = dir.join("auskunft.zip");
     fill(ui, "Zieldatei", &dest.to_string_lossy());
     press(ui, "Speichern");
@@ -1078,13 +1095,21 @@ fn patient_access_request(ui: &AppWindow, dir: &Path, attachment: &Path) {
     );
     let json: serde_json::Value = serde_json::from_slice(&read("patient.json")).unwrap();
     let schema: serde_json::Value =
-        serde_json::from_str(include_str!("../../../schema/patient-export-v1.json")).unwrap();
+        serde_json::from_str(include_str!("../../../schema/patient-export-v2.json")).unwrap();
     let errors: Vec<String> = jsonschema::validator_for(&schema)
         .unwrap()
         .iter_errors(&json)
         .map(|e| e.to_string())
         .collect();
     assert!(errors.is_empty(), "{errors:#?}");
+
+    // Every invoice is there, with the document as it was issued.
+    let invoices = json["invoices"].as_array().unwrap();
+    assert!(invoices.iter().any(|i| i["kind"] == "cancellation"));
+    for i in invoices {
+        assert!(read(i["file"].as_str().unwrap()).starts_with(b"%PDF-"));
+    }
+    assert!(!json["services"].as_array().unwrap().is_empty());
 
     // Diagnosis with ICD: code, catalogue version and text are stored together.
     let dx = json["entries"]

@@ -153,7 +153,11 @@ openPrax das und löscht sie nicht.
   Frist. Gesperrte Akten verschwinden aus allen Listen.
 - **Akte löschen**: erst nach Fristablauf, nur durch die Praxisleitung.
 - **Datenauskunft** (Art. 15 DSGVO): Karteikarte → „Datenauskunft“ erzeugt
-  eine ZIP-Datei mit allem, was gespeichert ist.
+  eine ZIP-Datei mit allem, was gespeichert ist, auch mit Rechnungen,
+  Zahlungen und den Zeitpunkten der Zugriffe (ohne Namen). Bitte vor der
+  Übergabe prüfen, ob darin andere Personen genannt sind.
+- **Karteikarte als PDF**: ohne Rechnungen; „Mit Rechnungen“ nimmt Leistungen
+  und Rechnungen dazu.
 - **Unterlagen** (Seitenleiste „Datenschutz“, nur Praxisinhaber): Angaben der
   Praxis eintragen, dann Patienteninformation, Verarbeitungsverzeichnis,
   Schutzmaßnahmen, Folgenabschätzung und Verfahrensdokumentation als PDF

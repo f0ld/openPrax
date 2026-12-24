@@ -99,8 +99,9 @@ prüft die Praxis, ob sie zu schwärzen sind.
 == Aufbewahrung
 Rechnungen und Zahlungen: acht Jahre ab Ende des Kalenderjahres (§ 147 Abs. 3 AO, § 14b UStG);
 Behandlungsunterlagen: zehn Jahre nach Abschluss der Behandlung (§ 630f Abs. 3 BGB). openPrax löscht
-Rechnungen nur zusammen mit der Akte und frühestens, wenn beide Fristen abgelaufen sind. Vorher prüft
-die Praxis, ob noch eine Steuerfestsetzung offen ist.
+Rechnungen nur zusammen mit der Akte und frühestens, wenn beide Fristen abgelaufen sind. Vorher weist
+openPrax darauf hin, dass die Steuer für diese Jahre nicht mehr änderbar sein darf (§ 147 Abs. 3 AO);
+das prüft die Praxis.
 == Programmwechsel
 Ändert eine neue Version den Aufbau der Datenbank, sichert openPrax sie vorher vollständig. Die
 Prüfung über alle früheren Einträge bleibt danach möglich.

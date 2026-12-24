@@ -45,6 +45,33 @@ pub struct EntryLine {
     pub note: String,
 }
 
+/// A service done for the patient.
+#[derive(Debug, Clone, Serialize)]
+pub struct ServiceLine {
+    /// "06.11.2026"
+    pub day: String,
+    /// Number in a list of fees, or empty.
+    pub number: String,
+    pub title: String,
+    pub quantity: u32,
+    pub amount: String,
+    /// "2026-00042", or empty.
+    pub invoice: String,
+}
+
+/// An invoice or its cancellation.
+#[derive(Debug, Clone, Serialize)]
+pub struct InvoiceLine {
+    pub number: String,
+    pub date: String,
+    pub recipient: String,
+    pub amount: String,
+    /// Empty on a cancellation.
+    pub paid: String,
+    /// "Bezahlt", "Storno zu 2026-00042"
+    pub state: String,
+}
+
 /// Everything printed on a Karteikarte PDF. All texts are pre-formatted.
 #[derive(Debug, Clone, Serialize)]
 pub struct CardDoc {
@@ -59,6 +86,9 @@ pub struct CardDoc {
     pub status: String,
     pub consents: Vec<String>,
     pub entries: Vec<EntryLine>,
+    /// Empty lists print nothing.
+    pub services: Vec<ServiceLine>,
+    pub invoices: Vec<InvoiceLine>,
     /// "Gedruckt am 06.11.2026, 11:30 Uhr von Erika Musterfrau"
     pub printed: String,
     /// Audit chain head in hex, printed as an anchor outside the database
@@ -126,6 +156,32 @@ mod tests {
                     author: "Erika Musterfrau".into(),
                     body: "RR 130/80 mmHg".into(),
                     note: "geändert am 06.11.2026 (Version 2)".into(),
+                },
+            ],
+            services: vec![ServiceLine {
+                day: "06.11.2026".into(),
+                number: "5".into(),
+                title: "Eingehende #strong[Beratung] (analog berechnet)".into(),
+                quantity: 2,
+                amount: "52,00 €".into(),
+                invoice: "2026-00042".into(),
+            }],
+            invoices: vec![
+                InvoiceLine {
+                    number: "2026-00042".into(),
+                    date: "06.11.2026".into(),
+                    recipient: "Anna Maria Müller".into(),
+                    amount: "52,00 €".into(),
+                    paid: "0,00 €".into(),
+                    state: "Storniert".into(),
+                },
+                InvoiceLine {
+                    number: "2026-00043".into(),
+                    date: "07.11.2026".into(),
+                    recipient: "Anna Maria Müller".into(),
+                    amount: "-52,00 €".into(),
+                    paid: String::new(),
+                    state: "Storno zu 2026-00042".into(),
                 },
             ],
             printed: "Gedruckt am 06.11.2026 von Erika Musterfrau".into(),

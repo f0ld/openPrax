@@ -271,7 +271,7 @@ The MVP (v0.1) lets one Heilpraktiker run all patient documentation in openPrax,
 
 **Closing treatment.** „Behandlung abschließen“ sets the Behandlungsende and shows the retention date. Reopening is allowed and logged.
 
-**Patient access request.** Export → Art. 15 produces a ZIP with a readable PDF, a JSON file following the published schema, and all attachments, and writes an access-log entry. *Accept:* JSON validates against `schema/patient-export-v1.json`.
+**Patient access request.** Export → Art. 15 produces a ZIP with a readable PDF, a JSON file following the published schema, and all attachments, and writes an access-log entry. *Accept:* JSON validates against `schema/patient-export-v2.json`.
 
 **Search everything.** Ctrl+Shift+F searches all entries (FTS5, German stemming via unicode61 + custom umlaut folding). Results open the card at the matching entry.
 
@@ -567,7 +567,7 @@ Started on 23 Dec 2026, before the Phase 3 gate: the parts of Phase 3 still open
 - [x] **P4-16** Buchungsstapel for DATEV.
 - [x] **P4-17** Cost information with fee agreement (§ 630c Abs. 3 BGB), printable price list (§ 12 PAngV).
 - [x] **P4-18** Verfahrensdokumentation, patient notice, records of processing and DSFA extended for billing; statement on REQ-KASSE-3.
-- [ ] **P4-19** Invoices in the Art. 15 export (schema v2) and in the record PDF.
+- [x] **P4-19** Invoices in the Art. 15 export (schema v2) and in the record PDF.
 
 **Gate**
 

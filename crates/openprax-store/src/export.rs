@@ -1,9 +1,9 @@
-//! Complete export of one patient's record (P2-22, Art. 15/20 DSGVO).
+//! Complete export of one patient's record (P2-22, P4-19, Art. 15/20 DSGVO).
 //!
-//! The structure is `schema/patient-export-v1.json`. It holds every stored
+//! The structure is `schema/patient-export-v2.json`. It holds every stored
 //! version, not only the current one: all master-data versions, every entry
-//! version with its diagnoses, consents, attachment metadata and the
-//! retention state. Codes are the stored codes (e.g. `insurance_kind:
+//! version with its diagnoses, consents, attachment metadata, the retention
+//! state, services, invoices, accesses and drafts. Codes are the stored codes (e.g. `insurance_kind:
 //! "privat"`), names of authors are resolved.
 
 use std::collections::HashMap;
@@ -12,11 +12,14 @@ use openprax_domain::PatientId;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
+use crate::export_billing::{
+    self as billing, ExportAccess, ExportDraft, ExportInvoice, ExportService,
+};
 use crate::{Store, StoreError};
 
 /// Identifies the format in the exported JSON.
 pub const FORMAT: &str = "openprax-patient-export";
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PatientExport {
@@ -30,7 +33,12 @@ pub struct PatientExport {
     pub retention: ExportRetention,
     pub consents: Vec<ExportConsent>,
     pub entries: Vec<ExportEntry>,
+    pub services: Vec<ExportService>,
+    pub invoices: Vec<ExportInvoice>,
     pub attachments: Vec<ExportAttachment>,
+    pub access: Vec<ExportAccess>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub drafts: Vec<ExportDraft>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -154,7 +162,7 @@ pub struct ExportAttachment {
     pub file: String,
 }
 
-fn rows<T>(
+pub(crate) fn rows<T>(
     conn: &Connection,
     sql: &str,
     p: impl rusqlite::Params,
@@ -409,7 +417,11 @@ impl Store {
             retention: retention(conn, &id)?,
             consents,
             entries: entries(conn, &id)?,
+            services: billing::services(conn, &id)?,
+            invoices: billing::invoices(conn, &id)?,
             attachments,
+            access: billing::access(conn, &id)?,
+            drafts: billing::drafts(conn, &id)?,
         }))
     }
 }

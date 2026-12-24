@@ -20,6 +20,7 @@ use openprax_store::consents::Consent;
 use openprax_store::entries::{EntryVersion, TimelineEntry};
 use openprax_store::fulltext::FulltextHit;
 use openprax_store::icd::IcdHit;
+use openprax_store::invoices::InvoiceFilter;
 use openprax_store::job::{Cancel, CheckJob, CheckReport};
 use openprax_store::patient_files::Attachment;
 use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
@@ -754,20 +755,38 @@ impl Session {
 
     /// Writes the Karteikarte PDF to `dest`, never overwriting a file. The
     /// UI confirms first: the copy is not encrypted (REQ-SEC-1).
-    pub fn save_card_pdf(&mut self, patient: PatientId, dest: &Path) -> Result<(), AppError> {
+    pub fn save_card_pdf(
+        &mut self,
+        patient: PatientId,
+        with_billing: bool,
+        dest: &Path,
+    ) -> Result<(), AppError> {
         if dest.exists() {
             return Err(AppError::Store(StoreError::Invalid(format!(
                 "{} existiert bereits",
                 dest.display()
             ))));
         }
-        let pdf = self.card_pdf(patient)?;
+        let pdf = self.card_pdf(patient, with_billing)?;
         std::fs::write(dest, pdf).map_err(|e| AppError::Store(StoreError::Invalid(e.to_string())))
     }
 
     /// The whole Karteikarte as PDF: master data, status, consents and the
-    /// current version of every entry. Logged as an export.
-    pub fn card_pdf(&mut self, patient: PatientId) -> Result<Vec<u8>, AppError> {
+    /// current version of every entry; if wanted also services and invoices,
+    /// which are nobody's business when the card goes to someone else who
+    /// treats the patient. Logged as an export.
+    pub fn card_pdf(
+        &mut self,
+        patient: PatientId,
+        with_billing: bool,
+    ) -> Result<Vec<u8>, AppError> {
+        if with_billing {
+            self.require(Permission::Billing)?;
+        }
+        self.render_card(patient, with_billing)
+    }
+
+    fn render_card(&mut self, patient: PatientId, with_billing: bool) -> Result<Vec<u8>, AppError> {
         self.require(Permission::ExportRecords)?;
         self.require(Permission::ReadClinical)?;
         self.check_readable(patient)?;
@@ -776,6 +795,18 @@ impl Session {
         let consents = self.store.consents(patient)?;
         let count = self.store.entry_count(patient)?;
         let entries = self.store.timeline(patient, count.max(1), None)?;
+        let (services, invoices) = if with_billing {
+            let filter = InvoiceFilter {
+                patient: Some(patient),
+                ..InvoiceFilter::default()
+            };
+            (
+                self.store.performed_services(patient)?,
+                self.store.invoices(&filter)?,
+            )
+        } else {
+            (Vec::new(), Vec::new())
+        };
         let practice = self.store.practice()?;
         let doc = crate::export::card_doc(&crate::export::CardParts {
             practice: &practice,
@@ -783,6 +814,8 @@ impl Session {
             retention: &retention,
             consents: &consents,
             entries: &entries,
+            services: &services,
+            invoices: &invoices,
             printed_by: &self.user.display_name,
             now: jiff::Zoned::now(),
             chain_head: self.store.chain_head()?,
@@ -795,8 +828,9 @@ impl Session {
     }
 
     /// Datenauskunft (Art. 15 DSGVO, P2-22): one ZIP with the Karteikarte
-    /// PDF, `patient.json` with every stored version (schema v1), the schema
-    /// itself and all attachments decrypted. Never overwrites; logged.
+    /// PDF, `patient.json` with every stored version (schema v2), the schema
+    /// itself, all attachments and invoices decrypted. Always complete, also
+    /// for a role that does not work with invoices. Never overwrites; logged.
     pub fn export_patient(&mut self, patient: PatientId, dest: &Path) -> Result<(), AppError> {
         self.require(Permission::ExportRecords)?;
         self.require(Permission::ReadClinical)?;
@@ -812,17 +846,23 @@ impl Session {
             .store
             .patient_export(patient, &self.user.display_name)?
             .ok_or(AppError::NotFound)?;
-        let files = export
-            .attachments
-            .iter()
-            .map(|a| Ok(self.store.attachment_data(&a.id)?.1))
-            .collect::<Result<Vec<_>, StoreError>>()?;
-        let pdf = self.card_pdf(patient)?;
+        crate::export::complete(&mut export);
+        let mut files = Vec::new();
+        for a in &export.attachments {
+            files.push((a.file.clone(), self.store.attachment_data(&a.id)?.1));
+        }
+        for i in &export.invoices {
+            files.push((i.file.clone(), self.store.get_blob(&i.pdf)?));
+            for r in &i.reminders {
+                files.push((r.file.clone(), self.store.get_blob(&r.pdf)?));
+            }
+        }
+        let pdf = self.render_card(patient, true)?;
         // Write next to the target, then rename: no half-written exports.
         let part = dest.with_extension("zip.part");
         let file = std::fs::File::create(&part).map_err(io)?;
         let written =
-            crate::export::write_zip(std::io::BufWriter::new(file), &mut export, &pdf, &files)
+            crate::export::write_zip(std::io::BufWriter::new(file), &export, &pdf, &files)
                 .map_err(|e| io(std::io::Error::other(e)))
                 .and_then(|()| std::fs::rename(&part, dest).map_err(io));
         if written.is_err() {
@@ -1753,7 +1793,7 @@ mod tests {
             .unwrap();
         s.add_quick_entry(p.id, "A: Kopfschmerz seit Montag")
             .unwrap();
-        let pdf = s.card_pdf(p.id).unwrap();
+        let pdf = s.card_pdf(p.id, false).unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
         let log = s.store.access_log(openprax_store::access::AccessQuery {
             limit: 10,
@@ -1765,7 +1805,10 @@ mod tests {
             .unwrap();
         let _ = s.lock();
         let mut eva = Session::unlock_with_kdf(&dir, "eva", "noch-ein-passwort", KDF).unwrap();
-        assert!(matches!(eva.card_pdf(p.id), Err(AppError::Forbidden)));
+        assert!(matches!(
+            eva.card_pdf(p.id, false),
+            Err(AppError::Forbidden)
+        ));
     }
 
     #[test]
@@ -1819,7 +1862,7 @@ mod tests {
                 "anhaenge/01-befund_.txt",
                 "karteikarte.pdf",
                 "patient.json",
-                "schema/patient-export-v1.json"
+                "schema/patient-export-v2.json"
             ]
         );
         let mut read = |n: &str| {

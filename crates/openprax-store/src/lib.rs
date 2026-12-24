@@ -15,6 +15,7 @@ pub mod details;
 pub mod entries;
 mod error;
 pub mod export;
+pub mod export_billing;
 pub mod fulltext;
 pub mod icd;
 pub mod import;

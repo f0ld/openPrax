@@ -247,7 +247,7 @@ fn main() {
     check("Full-text search, slowest query", Some(300), fulltext);
 
     // Not budgeted in spec 4; reported so regressions are visible.
-    let pdf = measure(3, || drop(s.card_pdf(ids[0]).unwrap()));
+    let pdf = measure(3, || drop(s.card_pdf(ids[0], true).unwrap()));
     check("Karteikarte PDF, 2,000 entries", None, pdf);
     let export_dir = tempfile::TempDir::new().unwrap();
     let mut n = 0;

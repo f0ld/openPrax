@@ -262,7 +262,7 @@ fn number_at(r: &Row<'_>, column: usize) -> rusqlite::Result<Option<InvoiceNumbe
     )
 }
 
-fn hash_at(r: &Row<'_>, column: usize) -> rusqlite::Result<ContentHash> {
+pub(crate) fn hash_at(r: &Row<'_>, column: usize) -> rusqlite::Result<ContentHash> {
     ContentHash::parse(&r.get::<_, String>(column)?).map_err(|e| bad_column(column, e))
 }
 

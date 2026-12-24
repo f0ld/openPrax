@@ -783,8 +783,22 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 150 => {
                     snapshot(&ui, &dir, "88-preisliste");
+                    open_mueller(&ui);
+                    let r = ui.global::<Records>();
+                    r.invoke_pdf_prepare(false);
+                    r.set_pdf_billing(true);
+                    let _ = std::fs::remove_file(dir.join("karteikarte-rechnungen.pdf"));
+                    let dest = dir.join("karteikarte-rechnungen.pdf");
+                    r.set_pdf_path(dest.to_string_lossy().into_owned().into());
+                    // The dialog is far down in the left column.
+                    ui.window().set_size(slint::PhysicalSize::new(1100, 2100));
                 }
                 151 => {
+                    snapshot(&ui, &dir, "89-karteikarte-pdf");
+                    ui.window().set_size(slint::PhysicalSize::new(1100, 720));
+                    ui.global::<Records>().invoke_pdf_save();
+                }
+                152 => {
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")

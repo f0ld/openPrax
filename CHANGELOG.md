@@ -43,7 +43,15 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   Anhänge, Exporte, PDF und Datenauskunft, CSV- und ICD-Import, Scan-Ordner
   sowie Daten- und Sicherungsverzeichnis bei der Einrichtung. Pfade lassen
   sich weiterhin eintippen.
+- Datenauskunft (Art. 15 DSGVO): enthält jetzt auch Leistungen, Rechnungen,
+  Zahlungen, Mahnungen, unfertige Entwürfe und die Zeitpunkte der Zugriffe
+  (ohne Namen). Neuer Aufbau: `schema/patient-export-v2.json`.
+- Akte löschen: openPrax weist auf enthaltene Rechnungen hin und darauf, dass
+  die Steuer für diese Jahre abgeschlossen sein muss.
+- Karteikarte als PDF: auf Wunsch mit Leistungen und Rechnungen.
 - PDF-Anhänge lassen sich direkt aus der Vorschau drucken.
+- Karteikarte: Umbrochene Zeilen bei den Einwilligungen überdecken die Anhänge
+  nicht mehr.
 - Zum Drucken geöffnete Kopien, die nicht gelöscht werden konnten, entfernt
   openPrax beim nächsten Sperren, Beenden oder Start.
 - PDF-Anhänge werden in der Karteikarte angezeigt, Seite für Seite. Die

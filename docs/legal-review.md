@@ -1,6 +1,6 @@
 # Legal review (P3-01)
 
-As of 23 December 2026 (L-14 to L-17, L-24 and L-25 rechecked for Phase 4). **This is the maintainer's own assessment, not legal or tax advice.** It goes to a lawyer, a tax advisor and a data-protection officer for confirmation before v0.2. The detailed reasoning, sources and questions for them are kept outside the repository. Decisions made while answers are open are listed in [`assumptions.md`](assumptions.md).
+As of 24 December 2026 (L-10, L-14 to L-17, L-24 and L-25 rechecked for Phase 4). **This is the maintainer's own assessment, not legal or tax advice.** It goes to a lawyer, a tax advisor and a data-protection officer for confirmation before v0.2. The detailed reasoning, sources and questions for them are kept outside the repository. Decisions made while answers are open are listed in [`assumptions.md`](assumptions.md).
 
 Confidence: **high** = clear wording or settled view; **medium** = defensible, other views exist; **low** = thin sources, must be checked.
 
@@ -15,7 +15,7 @@ Confidence: **high** = clear wording or settled view; **medium** = defensible, o
 | L-07 | DSFA (Art. 35) | Not mandatory for a single practice (recital 91). Where it is mandatory, the practice needs a data-protection officer regardless of its size (§ 38 Abs. 1 S. 2 BDSG). | medium–high | Threshold check and voluntary assessment as separate parts of the template (P3-22, done). |
 | L-08 | TOMs (Art. 32) | Template following the SDM; openPrax covers the technical part. | high | Template (P3-22, done). |
 | L-09 | Erasure during retention | Restriction (Sperrung) per Art. 17 Abs. 3 lit. b / Art. 18; deleted records remain in rotating backups for up to a year. | high | Already built; described in the TOM template. |
-| L-10 | Art. 15 copy | First copy free, full record (CJEU C-307/22). | high | Already built. |
+| L-10 | Art. 15 copy | First copy free, full record (CJEU C-307/22). The patient may also learn when and what for the record was opened, but as a rule not by whom (CJEU C-579/21, press release 107/23). | high; whether the list of accesses belongs into every answer: medium | Already built; with invoices, payments and accesses without names since P4-19 (A-26). |
 | L-11 | Other data protection | No processor relationship; update check sends the IP address to GitHub, so opt-in only; access log is employee data, kept as long as the record. | high / medium | P3-19 dialog text; VVT template entry. |
 | L-12 | Medical device? | No: administration and documentation only (MDCG 2019-11). | high | Keep REQ-MDR-2. |
 | L-13 | Ship ICD-10-GM? | Original BfArM files must not be redistributed; a derived „added-value“ dataset is probably allowed, but not under the GPL. | medium | Keep user import (REQ-CAT-1), add BfArM TXT import (P3-08); ask BfArM in writing. |
