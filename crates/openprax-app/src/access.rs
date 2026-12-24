@@ -51,6 +51,7 @@ pub fn action_label(action: &str) -> String {
         "csv_import" => {
             return format!("Patienten importiert: {}", detail.unwrap_or_default());
         }
+        "contact_sheet" => "Datenauskunft für eine Person ohne Akte erstellt",
         "retention_review" => "Aufbewahrungsfristen geprüft",
         VIEW_ACTION => "Zugriffsprotokoll angesehen",
         _ => return action.to_owned(),

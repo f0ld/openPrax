@@ -247,6 +247,13 @@ fn a_range_shows_only_what_counts() {
     );
     assert_eq!(ids(date(2027, 6, 17), date(2027, 6, 30)), [""; 0]);
 
+    let taken: Vec<_> = fx.store.bookings(DAY, next).unwrap();
+    let mut taken: Vec<_> = taken.into_iter().map(|b| b.id).collect();
+    taken.sort();
+    let mut expected = [ids(DAY, DAY), vec![moved.clone()]].concat();
+    expected.sort();
+    assert_eq!(taken, expected, "what was cancelled leaves room");
+
     let one = |day| DayCount {
         day,
         appointments: 1,
@@ -357,7 +364,8 @@ fn req_cal_8_someone_without_a_record_becomes_a_patient() {
     let mistake = fx.book_for(&NewAttendee::Contact(c.id.clone()), DAY);
     fx.change(&mistake, |a| a.state = State::Withdrawn).unwrap();
     assert_eq!(fx.store.contacts().unwrap(), std::slice::from_ref(&c));
-    assert_eq!(fx.store.contact_appointments(&c.id).unwrap().len(), 1);
+    let own = fx.store.contact_appointments(&c.id).unwrap();
+    assert_eq!(own.len(), 2, "also the one booked by mistake");
 
     let right = ContactData {
         name: "Neumann".into(),

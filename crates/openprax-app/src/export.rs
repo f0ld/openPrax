@@ -273,9 +273,10 @@ gespeichert sind:
 - patient.json: alle gespeicherten Daten maschinenlesbar, einschließlich
   aller früheren Fassungen von Stammdaten, Einträgen und Leistungen
   (Änderungen werden in openPrax nie überschrieben, sondern als neue Fassung
-  gespeichert), der Zahlungen und unfertiger Entwürfe. Unter \"access\" steht,
-  wann die Akte geöffnet oder exportiert wurde. Der Aufbau ist in
-  schema/patient-export-v3.json beschrieben (JSON Schema).
+  gespeichert), der Zahlungen, der noch nicht gelöschten Termine und
+  unfertiger Entwürfe. Unter \"access\" steht, wann die Akte geöffnet oder
+  exportiert wurde. Der Aufbau ist in schema/patient-export-v3.json
+  beschrieben (JSON Schema).
 
 Nicht jede Datei kommt immer vor: Ohne Rechnungen fehlt zum Beispiel der
 Ordner rechnungen/.

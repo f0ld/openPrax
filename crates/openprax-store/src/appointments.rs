@@ -10,6 +10,7 @@
 use jiff::Timestamp;
 use jiff::civil::Date;
 use openprax_domain::calendar::{AppointmentState, MAX_SERIES, TimeRange};
+use openprax_domain::planning::Booking;
 use openprax_domain::{PatientId, UserId};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
@@ -49,6 +50,16 @@ pub struct ContactData {
 pub struct Contact {
     pub id: String,
     pub data: ContactData,
+}
+
+/// Someone without a record, with everything that is stored about them besides
+/// their appointments.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactRecord {
+    pub data: ContactData,
+    /// Who entered it last, and when.
+    pub author: String,
+    pub changed_at: String,
 }
 
 /// The patient of an appointment, for lists.
@@ -169,7 +180,7 @@ fn unknown(column: usize, what: &str) -> rusqlite::Error {
     bad_column(column, std::io::Error::other(what.to_owned()))
 }
 
-pub(crate) fn time_at(r: &Row<'_>, column: usize) -> rusqlite::Result<TimeRange> {
+fn time_at(r: &Row<'_>, column: usize) -> rusqlite::Result<TimeRange> {
     TimeRange::lasting(r.get(column)?, r.get(column + 1)?).ok_or_else(|| unknown(column, "time"))
 }
 
@@ -345,6 +356,30 @@ impl Store {
         )
     }
 
+    /// The time taken on these days (both included), without any name.
+    pub fn bookings(&self, from: Date, to: Date) -> Result<Vec<Booking>, StoreError> {
+        let mut stmt = self.conn().prepare_cached(&format!(
+            "SELECT v.appointment_id, v.day, v.start_min, v.duration_min, v.person_id, v.room_id, \
+             v.patient_id FROM appointment_version v WHERE v.day BETWEEN ?1 AND ?2 \
+             AND v.status IN ('planned', 'arrived', 'done') AND {NEWEST}"
+        ))?;
+        Ok(stmt
+            .query_map([from.to_string(), to.to_string()], |r| {
+                Ok(Booking {
+                    id: r.get(0)?,
+                    day: date_at(r, 1)?,
+                    time: time_at(r, 2)?,
+                    person: r.get(4)?,
+                    room: r.get(5)?,
+                    patient: r
+                        .get::<_, Option<String>>(6)?
+                        .map(|p| p.parse().map_err(|e| bad_column(6, e)))
+                        .transpose()?,
+                })
+            })?
+            .collect::<Result<_, _>>()?)
+    }
+
     /// How many appointments there are per day; not counted are blocked times
     /// and what was cancelled. Days without any are left out.
     pub fn appointment_counts(&self, from: Date, to: Date) -> Result<Vec<DayCount>, StoreError> {
@@ -395,13 +430,14 @@ impl Store {
         )
     }
 
-    /// The appointments of someone without a record, oldest first.
+    /// The appointments of someone without a record, oldest first. Unlike those
+    /// of a patient also those booked by mistake: there is no other place that
+    /// would show them.
     pub fn contact_appointments(&self, contact: &str) -> Result<Vec<Appointment>, StoreError> {
         list(
             self.conn(),
             &format!(
-                "v.contact_id = ?1 AND v.status <> 'withdrawn' AND {NEWEST} \
-                 ORDER BY v.day, v.start_min, v.appointment_id"
+                "v.contact_id = ?1 AND {NEWEST} ORDER BY v.day, v.start_min, v.appointment_id"
             ),
             [contact],
         )
@@ -427,8 +463,25 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 
-    pub fn contact(&self, id: &str) -> Result<Option<Contact>, StoreError> {
-        contact(self.conn(), id)
+    pub fn contact(&self, id: &str) -> Result<Option<ContactRecord>, StoreError> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT k.name, k.phone, u.display_name, k.updated_at \
+                 FROM appointment_contact k JOIN user u ON u.id = k.author_id WHERE k.id = ?1",
+                [id],
+                |r| {
+                    Ok(ContactRecord {
+                        data: ContactData {
+                            name: r.get(0)?,
+                            phone: r.get(1)?,
+                        },
+                        author: r.get(2)?,
+                        changed_at: r.get(3)?,
+                    })
+                },
+            )
+            .optional()?)
     }
 
     /// Books appointments, all or none; more than one become a series. Returns

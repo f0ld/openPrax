@@ -8,11 +8,13 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use openprax_app::{
-    BillingSettings, DataDir, LedgerExport, PerformedData, PracticeInfo, Session, SetupRequest,
+    AppointmentData, AppointmentRef, BillingSettings, ContactData, DataDir, LedgerExport,
+    NewAttendee, PerformedData, PracticeInfo, ResourceData, ResourceKind, Session, SetupRequest,
     setup_practice, today,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::billing::VatKind;
+use openprax_domain::calendar::{AppointmentState, TimeRange};
 use openprax_domain::patient::MasterData;
 use openprax_domain::{Cents, Role};
 use tempfile::TempDir;
@@ -83,6 +85,62 @@ fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
         .unwrap();
 }
 
+/// Someone without a record, a patient, a cancellation, the sheet, and the
+/// automatic deletion.
+fn plan(s: &mut Session) {
+    let person = s
+        .save_calendar_resource(
+            None,
+            &ResourceData {
+                kind: ResourceKind::Person,
+                user: None,
+                name: "Behandlerin Berta".into(),
+                colour: 0,
+                active: true,
+            },
+        )
+        .unwrap();
+    let now: jiff::Timestamp = "2027-06-15T06:00:00Z".parse().unwrap();
+    let appointment = AppointmentData {
+        person,
+        room: None,
+        day: jiff::civil::date(2027, 6, 16),
+        time: TimeRange::lasting(600, 60).unwrap(),
+        type_id: None,
+        title: String::new(),
+        note: "Hintereingang benutzen".into(),
+    };
+    let caller = NewAttendee::NewContact(ContactData {
+        name: "Anruferin Agathe".into(),
+        phone: "0761 99887".into(),
+    });
+    let ids = s.book_appointments(&caller, std::slice::from_ref(&appointment), now);
+    let first = AppointmentRef {
+        id: ids.unwrap().remove(0),
+        version: 1,
+    };
+    let contact = s.contacts().unwrap().remove(0);
+    s.contact_sheet(&contact.id, now).unwrap();
+    s.set_appointment_state(
+        std::slice::from_ref(&first),
+        AppointmentState::CancelledByPatient,
+        Some(now),
+        now,
+    )
+    .unwrap();
+    let stale = s.change_appointments(&[(first, appointment.clone())], now);
+    assert!(stale.is_err());
+    let data = MasterData::new("Patientin", "Paula", jiff::civil::date(1980, 3, 12));
+    let patient = s.create_patient(&data).unwrap().id;
+    s.contact_to_patient(&contact.id, patient).unwrap();
+    s.check_appointments(&NewAttendee::Patient(patient), &[appointment], &[])
+        .unwrap();
+    for day in ["2027-10-01T06:00:00Z", "2027-10-02T06:00:00Z"] {
+        s.clean_up_calendar(day.parse().unwrap()).unwrap();
+    }
+    assert!(s.patient_appointments(patient).unwrap().is_empty());
+}
+
 #[test]
 fn no_personal_data_in_logs() {
     const SECRETS: &[&str] = &[
@@ -109,6 +167,12 @@ fn no_personal_data_in_logs() {
         "Mueller",
         "Weiss & Sohn",
         "Hausverwaltung",
+        // Calendar
+        "Behandlerin Berta",
+        "Anruferin",
+        "Agathe",
+        "0761 99887",
+        "Hintereingang",
     ];
     let capture = Capture::default();
     let writer = capture.clone();
@@ -145,6 +209,7 @@ fn no_personal_data_in_logs() {
         )
         .unwrap();
         treat_and_bill(&mut s, tmp.path());
+        plan(&mut s);
         let report = s.backup(&tmp.path().join("usb")).unwrap();
         s.test_restore(&report.path).unwrap();
         let _ = s.lock();
