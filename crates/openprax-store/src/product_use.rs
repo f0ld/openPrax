@@ -183,13 +183,15 @@ impl Store {
             return Ok(Vec::new());
         }
         let marks = vec!["?"; same.len()].join(", ");
+        // „<> ''“ again: only so SQLite sees that the index on batches fits, and
+        // does not read every service ever performed.
         let mut stmt = self.conn().prepare(&format!(
             "SELECT s.patient_id, pc.display_name, v.title, v.day, pc.hidden \
              FROM performed_product t JOIN performed_service s ON s.id = t.performed_id \
              JOIN performed_service_version v ON v.performed_id = s.id AND v.version = \
               (SELECT max(version) FROM performed_service_version WHERE performed_id = s.id) \
              JOIN patient_current pc ON pc.patient_id = s.patient_id \
-             WHERE t.batch IN ({marks}) AND NOT v.withdrawn"
+             WHERE t.batch IN ({marks}) AND t.batch <> '' AND NOT v.withdrawn"
         ))?;
         let rows = stmt.query_map(params_from_iter(&same), |r| {
             let patient: String = r.get(0)?;
