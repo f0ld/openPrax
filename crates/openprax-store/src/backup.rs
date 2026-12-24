@@ -821,21 +821,25 @@ impl BackupJob {
             copied.insert(b.file_name.clone());
         }
 
-        let manifest = Manifest {
+        let list = Manifest {
             format: 1,
             created_at: now.to_string(),
             schema_version: SCHEMA_VERSION,
             chain_head: chain_head.map(hex::encode),
             blobs: blobs
-                .iter()
+                .into_iter()
                 .map(|b| ManifestBlob {
-                    sha256: b.sha256.as_str().to_owned(),
-                    file_name: b.file_name.clone(),
+                    sha256: b.sha256.into_string(),
+                    file_name: b.file_name,
                     size: b.size,
                 })
                 .collect(),
         };
-        let manifest = serde_json::to_vec_pretty(&manifest).map_err(err)?;
+        // Large practices have 100,000 files here: no second copy of the list,
+        // and no line breaks in a file that nobody reads (P4-25).
+        let blobs_total = list.blobs.len();
+        let manifest = serde_json::to_vec(&list).map_err(err)?;
+        drop(list);
 
         // Written next to the database copy, so a cancelled job leaves nothing.
         let part = tmp.path().join("backup.part");
@@ -875,7 +879,7 @@ impl BackupJob {
         Ok(BackupReport {
             path,
             chain_head,
-            blobs_total: blobs.len(),
+            blobs_total,
             blobs_copied: copied.len(),
             problems,
             removed,

@@ -19,8 +19,10 @@ use crate::{DataDir, Store, StoreError, audit};
 
 /// SQLite asks this often (in virtual machine steps) whether to stop.
 const CANCEL_CHECK_STEPS: i32 = 10_000;
-/// Page cache of a job in KiB. It lives next to the main connection's.
-const CACHE_KIB: i32 = 16 * 1024;
+/// Page cache of a job in KiB. It lives next to the main connection's, and what
+/// a job leaves behind may stay with the process. The check is no faster with
+/// 16 MiB (P4-25).
+const CACHE_KIB: i32 = 2 * 1024;
 
 /// Stops a job from another thread.
 #[derive(Debug, Clone, Default)]
