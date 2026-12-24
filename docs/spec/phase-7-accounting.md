@@ -1,6 +1,6 @@
 # Phase 7: Accounting and statistics
 
-Details for section 8.4 of the specification. Nothing of it is built yet.
+Details for section 8.4 of the specification. Design: [ADR-014](../adr/0014-accounting.md). What is built is ticked in section 11.
 
 - **Nothing here is tax advice.** Points marked **[StB]** need a tax adviser before release, **[RA]** a lawyer.
 - **Numbers** for the registers are in `docs/spec/README.md`.
@@ -62,14 +62,14 @@ Each requirement gets a test with its ID (section 9.4). Amounts below assume a p
 - **REQ-ACC-6** Income from invoices comes only from `payment`. *Accept:* the income of a year equals the sum of the payments of that year to the cent, split by VAT kind; a statement entry booked as a payment cannot be booked again as other income.
 - **REQ-ACC-7** No way of payment „bar“, neither in payments nor in bookings. Ways are transfer, card, direct debit and „privat ausgelegt“. *Accept:* the CHECK constraint refuses anything else; a test searches the interface texts for a cash entry.
 - **REQ-ACC-8** Costs with special recording duties (gifts, entertainment; § 4 Abs. 7 EStG) have their own categories and required fields. *Accept:* entertainment without participants and occasion cannot be booked; 100 € appear as 70 € deductible and 30 € not deductible.
-- **REQ-ACC-9** Payments count in the year they are made. Regularly recurring ones around the turn of the year can be assigned to the year they belong to, only from 22 December to 10 January. *Accept:* the VAT prepayment for December 2026 paid on 8 January 2027 counts in 2026; for one paid on 11 January the option is not offered.
+- **REQ-ACC-9** Payments count in the year they are made. Regularly recurring ones that are due **and** paid from 22 December to 10 January count in the year they belong to; the program computes this, it is no choice. VAT by direct debit counts on the day it was due, even if the bank books it later. *Accept:* the VAT prepayment for December 2026 paid on 8 January 2027 counts in 2026; a transfer on 11 January counts in 2027; a direct debit due on 10 January and booked on 14 January counts in 2026.
 - **REQ-ACC-10** Mixed costs are split when booking; only the business share enters the EÜR. *Accept:* a telephone bill of 50.00 € with 30 % private use yields 35.00 €; both parts are visible.
 - **REQ-ACC-11** Gross or net follows the year's setting for input VAT. *Accept:* 119.00 € at 19 % yields 119.00 € in Kz 280 without deduction, and 100.00 € in Kz 280 plus 19.00 € in Kz 185 with deduction.
 
 **Assets**
 
 - **REQ-ACC-12** Depreciation is computed from the asset data and never stored before the year is closed. *Accept:* a couch for 1,200.00 € bought on 15 April 2026 with 10 years: 90.00 € in 2026 and 120.00 € in 2027 linear; 270.00 € and 279.00 € degressive at 30 %; the sum over the whole life is exactly the cost.
-- **REQ-ACC-13** The limits for low-value assets are checked against the net price, also in practices that book gross. *Accept:* 952.00 € gross at 19 % (800.00 € net) may be written off at once, 953.00 € may not.
+- **REQ-ACC-13** The limits for low-value assets are checked against the net price, also in practices that book gross. *Accept:* 952.00 € gross at 19 % (800.00 € net) may be written off at once, 953.00 € may not. If delivery and payment fall into different years, the item goes into the asset register, because it counts in the year of delivery.
 
 **Year**
 
@@ -99,11 +99,12 @@ Confidence: *high* = read in the primary source; *medium* = primary source read,
 | --- | --- | --- |
 | Heilpraktiker are named among the freelance professions, so there is no duty to keep accounts as a trader; profit is income minus expenses | [§ 18 Abs. 1 Nr. 1](https://www.gesetze-im-internet.de/estg/__18.html), [§ 4 Abs. 3 EStG](https://www.gesetze-im-internet.de/estg/__4.html) | high |
 | Income counts when received, expenses when paid. Regularly recurring ones shortly before or after the turn of the year belong to the year they concern | [§ 11 EStG](https://www.gesetze-im-internet.de/estg/__11.html) | high |
-| „Shortly“ is ten days. The instructions apply it to VAT prepayments that are both due and paid by 10 January; with a direct debit and a covered account, the due day counts | Instructions 2026, lines 18 and 59 | high for VAT; medium for other costs such as rent **[StB]** |
+| „Shortly“ is ten days, for the due day as well as for the payment. The instructions apply it to VAT prepayments due and paid by 10 January; with a direct debit and a covered account, the due day counts | Instructions 2026, lines 18 and 59; BFH 16 Feb 2022, X R 2/21 (read in a summary) | high for VAT; medium for other costs such as rent **[StB]** |
+| The due day of VAT does not move when 10 January is a weekend; the payment still has to be made by then | BFH 27 June 2018, X R 44/16; BFH 11 Nov 2014, VIII R 34/12 (read in summaries) | medium **[StB]** |
 | The Anlage EÜR must be transmitted electronically. Exemption only on request in cases of hardship | [§ 60 Abs. 4 EStDV](https://www.gesetze-im-internet.de/estdv_1955/__60.html) | high |
-| Forms and line numbers | [BMF 1 Sept 2026, Anlage EÜR 2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4), BMF 29 Aug 2025 ([copy on a tax firm's site](https://www.steuerschroeder.de/blog/wp-content/uploads/2025/09/2025-08-29-anlage-EUER-2025.pdf)) | high |
+| Forms and line numbers | [BMF 1 Sept 2026, Anlage EÜR 2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4), [BMF 29 Aug 2025, Anlage EÜR 2025](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2025-08-29-anlage-EUER-2025.pdf?__blob=publicationFile) | high |
 
-**Line numbers move every year.** A new line in 2026 moves „Waren“ from line 27 to 29 and every later line by one. The Kennzahlen stayed the same. Kz are unique only within a block, so the key is (form, block, Kz).
+**Line numbers move every year.** A new line in 2026 moves „Waren“ from line 27 to 29 and every later line by one. The Kennzahlen stayed the same. Kz are unique only within a block, so the key is (form, block, Kz). The files of the BMF also hold the forms for partnerships (Anlagen SE, AVSE), which use the same Kz with other lines.
 
 **ERiC**, the official C library for transmission ([licence text for release 41, published by a software maker](https://help.scopevisio.com/en/articles/467538-licence-agreement-eric-release-41); [developer page](https://www.elster.de/elsterweb/infoseite/entwickler)):
 
@@ -145,9 +146,14 @@ These terms do not fit GPL-3.0-or-later, under which everybody may pass on and c
 | Degressive for movable assets bought after 30 June 2025 and before 1 January 2028: up to three times the linear rate, at most 30 %. Changing to linear is allowed, back is not | § 7 Abs. 2, 3 EStG | high |
 | Electric cars bought in the same period: 75/10/5/5/3/2 % | § 7 Abs. 2a EStG | high |
 | Up to 800 € net: written off at once; above 250 € in a register | [§ 6 Abs. 2 EStG](https://www.gesetze-im-internet.de/estg/__6.html) | high |
+| Low-value assets and Sammelposten count in the year of purchase or delivery, not of payment; § 4 Abs. 3 Satz 3 EStG applies both rules and depreciation to the EÜR | § 6 Abs. 2, 2a, § 4 Abs. 3 Satz 3 EStG | high |
+| The limits use the net price, whether or not input VAT is deducted; the limit for gifts uses the price with VAT that is not deducted | R 9b Abs. 2 EStR ([handbook 2025](https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/4a-Umsatzsteuerrechtlicher-Vorsteuerabzug-9b/Paragraf-9b/inhalt.html)) | high |
+| In the year of disposal only the part of the year before it counts; the rest is deducted as remaining book value, but nothing for assets in a Sammelposten | R 7.4 Abs. 8 EStR, § 6 Abs. 2a Satz 3 EStG, instructions 2026, line 39 | high; counting full months is ours **[StB]** |
+| After a change to linear the remaining value is spread over the remaining months | § 7 Abs. 3 EStG, example in [H 7.4 EStH 2025](https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/3-Gewinn-4-7i/Paragraf-7/inhalt.html) | high |
+| Older degressive rates, for assets taken over: 25 % and 2.5 times the linear rate for 2020 to 2022, 20 % and twice for 1 April to 31 December 2024 | [Overview in the same handbook](https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-01/I-1/inhalt.html) | high |
 | Sammelposten: above 250 € to 1,000 € net, one fifth per year for five years, one choice for all such assets of a year | § 6 Abs. 2a EStG | high |
-| Computers, peripherals and software: a life of one year may be assumed, fully deductible in the year of purchase; still listed in the Anlage AVEÜR | BMF 22 Feb 2022, BStBl I S. 187, as cited in the instructions 2026 | high |
-| Special depreciation up to 40 % within five years if the previous year's profit was at most 200,000 € and business use is at least 90 % | [§ 7g Abs. 5, 6 EStG](https://www.gesetze-im-internet.de/estg/__7g.html) | high for the text; 90 % from the instructions **[StB]** |
+| Computers, peripherals and software: a life of one year may be assumed, fully deductible in the year of purchase; still listed in the Anlage AVEÜR. Low-value assets are not listed there | BMF 22 Feb 2022, BStBl I S. 187, as cited in the instructions 2026 | high |
+| Special depreciation up to 40 % (bought before 2024: 20 %) in the year of purchase and the four after it, if the previous year's profit was at most 200,000 € and business use is at least 90 % | [§ 7g Abs. 5, 6 EStG](https://www.gesetze-im-internet.de/estg/__7g.html) | high for the text; 90 % from the instructions **[StB]** |
 | An asset register is required | § 4 Abs. 3 Satz 5 EStG | high |
 | Usual lives: practice furniture 10 years, electrotherapy devices 8, sterilisers 8, ultrasound 5 | [AfA table Gesundheitswesen](https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Steuern/Weitere_Steuerthemen/Betriebspruefung/AfA-Tabellen/AfA-Tabelle_Gesundheitswesen.html) (names „Praxen von Heilpraktikern“) | high |
 | Car 6 years, office furniture 13, fridge 10, mobile phone 5, safe 23 | [AfA table AV](https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Steuern/Weitere_Steuerthemen/Betriebspruefung/AfA-Tabellen/Ergaenzende-AfA-Tabellen/AfA-Tabelle_AV.html) | high |
@@ -228,7 +234,7 @@ openPrax recommends keeping the originals of contracts, official documents and a
 - SKR03/SKR04 numbers for expenses and whether the lists may be shipped (DATEV material)
 - BSI TR-03138 (RESISCAN) and the requirements for electronic logbooks
 - Whether proposing categories or lines touches the Steuerberatungsgesetz; the BGH decision in L-21 concerns the law on legal services only
-- Court decisions on the ten-day rule and on scanned receipts
+- The full text of the court decisions on the ten-day rule (only summaries were read), and decisions on scanned receipts
 - Whether free distribution is „gewerbsmäßig“ (§ 146c AO)
 - Anlage EÜR 2027: it does not exist yet; the forms of the last two years came in August and September
 
@@ -255,22 +261,26 @@ Categories are shipped as data in `openprax-catalogs` (`data/euer/categories.tsv
 | `it` | Software, laufende EDV-Kosten | 25, 228 | 50 / 51 |
 | `supplies` | Arbeitsmittel, Bürobedarf, Porto, Fachliteratur | 25, 229 | 51 / 52 |
 | `waste` | Entsorgung | 25, 226 | 52 / 53 |
+| `shipping` | Verpackung und Transport | 25, 227 | 53 / 54 |
 | `advertising` | Werbung, Website | 25, 224 | 54 / 55 |
 | `interest_assets`, `interest_other` | Schuldzinsen | 25, 232 / 234 | 55, 56 / 56, 57 |
 | `vat_paid` | Umsatzsteuer ans Finanzamt | 25, 186 | 58 / 59 |
 | `other` | Übrige, z. B. Praxisbedarf zum Verbrauch **[StB]** | 25, 183 | 60 / 61 |
 | `gifts` | Geschenke | 25, 164 / 174 | 62 / 63 |
 | `entertainment` | Bewirtung | 25, 165 / 175 | 63 / 64 |
-| `meals` | Verpflegungsmehraufwand | 25, 171 | 64 / 65 |
 | `car_lease`, `car_fixed`, `car_other` | Kfz-Leasing; Steuer und Versicherung; sonstige Fahrtkosten | 25, 144 / 145 / 146 | 68–70 / 69–71 |
-| `asset`, `pool` | Anlage; Sammelposten (only the depreciation counts) | 25, 130, 131 / 137 | 33, 32, 37 / 34, 33, 38 |
-| `income_exempt` | Sonstige Einnahmen, z. B. Zuschüsse | 20, 103 or 111 | 16 or 12 |
+| `asset`, `pool` | Anlage; Sammelposten (only the depreciation and the input VAT count) | 25, 130, 131 / 137 | 33, 32, 37 / 34, 33, 38 |
+| `income_exempt` | Sonstige Einnahmen ohne Umsatzsteuer, z. B. Zuschüsse | 20, 103 or 111 | 16 or 12 |
+| `income_taxed` | Sonstige Einnahmen mit Umsatzsteuer | 20, 112 and 140, or 111 | 15 and 17, or 12 |
 | `vat_refund` | Umsatzsteuer vom Finanzamt | 20, 141 | 18 |
-| `asset_sale` | Verkauf einer Anlage | 20, 102 | 19 |
+| `asset_sale` | Verkauf einer Anlage | 20, 102 and 140, or 102 | 19 and 17 |
+| `withdrawal`, `deposit` | Privatentnahme; Privateinlage: neither income nor expense | 29, 122 / 123 | 106, 107 / 107, 108 |
 
 For goods the number moved by two, from „services“ to „car_other“ by one. The table files are checked against the forms in P7-02, and by a second person.
 
-Yearly items without a payment (home office Kz 162/172 and 163, private car Kz 147, commuting Kz 142/176, private car use Kz 106, withdrawals Kz 122, deposits Kz 123) are in `year_item`.
+Yearly items without a payment (home office Kz 162/172 and 163, meals Kz 171, private car Kz 147, commuting Kz 142/176, private car use Kz 106, other private use Kz 108, further withdrawals Kz 122 and deposits Kz 123) are in `year_item`. Meals were planned as a category of bookings; but only flat rates per day are deductible, never a bill (§ 4 Abs. 5 Satz 1 Nr. 5 EStG).
+
+**Private use.** A line can have a private part, also for low-value assets. A line for an asset or the Sammelposten cannot: the depreciation runs on the full cost, and private use is a yearly item (Kz 108). Otherwise the Anlage AVEÜR would not match the bill.
 
 ### 4.2 Tables
 
@@ -671,7 +681,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 **Foundations**
 
-- [ ] **P7-01** Decisions and law: ADR-014, corrections in sections 2, 3.6 and 8.4, assumptions, legal review, question list for the tax adviser.
+- [x] **P7-01** Decisions and law: ADR-014, corrections in sections 2, 3.6 and 8.4, assumptions, legal review, question list for the tax adviser.
 - [ ] **P7-02** Categories and lines 2025 and 2026 as data, with a test against the figures of the forms.
 - [ ] **P7-03** Depreciation as pure functions: linear, degressive with change, one year, electric car, Sammelposten, special depreciation, disposal.
 - [ ] **P7-04** Year rules as pure functions: ten days, private share, entertainment, gifts, home office, kilometres, meals.

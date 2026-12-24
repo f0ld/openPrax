@@ -37,8 +37,8 @@ SoliPrax is a Windows-only, on-premises program for Heilpraktiker. It costs from
 | Payments, open items, dunning | Open items included; dunning letters paid add-on | Phase 4 | 3-level dunning, all free |
 | Calendar and appointments | Included; online booking extra | Phase 5 | Online booking is out of scope for v1 |
 | Prescriptions (Rezepte) | Included, with sponsored product database | Phase 6 | User-maintained product list, no sponsored data |
-| Accounting (EÜR, Kassenbuch, AfA) | Paid add-on | Phase 7 | DATEV and GoBD export |
-| TSE for cash income | Optional extra | Phase 7, optional | Behind *Legal review*; see 3.6 |
+| Accounting (EÜR, Kassenbuch, AfA) | Paid add-on | Phase 7 | EÜR and AfA with DATEV and GoBD export; no Kassenbuch, see 3.6 |
+| TSE for cash income | Optional extra | Not planned | Would make openPrax a cash register; see 3.6 |
 | Statistics | Included | Phase 7 | Revenue, patients, services |
 | Staff, multi-user, network | Included | Phase 8 | Roles in Phase 1, network mode in Phase 8 |
 | Diagnoses catalogue | 72,000+ diagnoses incl. ICD-10 | Phase 2 | Official ICD-10-GM from BfArM |
@@ -102,7 +102,7 @@ An invoicing program that *can* record cash payments has a cash register functio
 - **REQ-KASSE-2** A TSE-backed cash module would have to be a separate program, because its mere presence would affect every user. Not planned before v1.0.
 - **REQ-KASSE-3** The Verfahrensdokumentation contains a statement that this version cannot record cash payments.
 
-The duty to use an electronic cash register ([§ 146b AO, BGBl. 2026 I Nr. 412](https://www.recht.bund.de/bgbl/1/2026/412/VO.html), from 1 Jan 2028 at the earliest) starts above €100,000 of turnover under § 19 Abs. 2 UStG, which leaves out exempt treatments, and not below €12,000 in cash. Few practices will reach that.
+The duty to use an electronic cash register ([§ 146b AO, BGBl. 2026 I Nr. 412](https://www.recht.bund.de/bgbl/1/2026/412/VO.html), from 1 Jan 2028 at the earliest) starts above €100,000 of turnover under § 19 Abs. 2 UStG, which leaves out exempt treatments, and not below €12,000 in cash. Few practices will reach that. The same law moves the ban on distributing non-compliant cash systems commercially to § 146c AO, and the Kassen-Nachschau gets a new number in 2027 and again in 2029; documents name it without one.
 
 ### 3.7 Medical Device Regulation (EU 2017/745)
 
@@ -350,11 +350,13 @@ Details, tickets and decisions: [`docs/spec/phase-6-prescriptions.md`](docs/spec
 
 ### 8.4 Accounting and statistics (Phase 7)
 
-Details, tickets and decisions: [`docs/spec/phase-7-accounting.md`](docs/spec/phase-7-accounting.md).
+Details, tickets and decisions: [`docs/spec/phase-7-accounting.md`](docs/spec/phase-7-accounting.md), design: [ADR-014](docs/adr/0014-accounting.md).
 
 - EÜR (Einnahmen-Überschuss-Rechnung), expense receipts with attachments and e-invoices, AfA list, private-share calculation, export for DATEV.
-- No cash book. Cash income is added by hand on the printed year sheet: a program that also writes invoices would otherwise be a cash register (REQ-KASSE-1). Monthly totals from a paper cash book only after a written yes of a tax adviser.
-- Year-end EÜR summary that matches the Anlage EÜR line items, as a helper for the tax return (no ELSTER submission).
+- **No cash book,** also not of daily totals. Cash income is added by hand on the printed year sheet: a program that also writes invoices would otherwise be a cash register (REQ-KASSE-1). Monthly totals from a paper cash book only after a written yes of a tax adviser.
+- **Year-end summary** with line, Kennzahl and amount of the Anlage EÜR, as a help for filling it in. openPrax transmits nothing to ELSTER.
+- **No figure where a case is not covered:** openPrax names the case and refers to the tax adviser.
+- **Rights:** Inhaber everything, Abrechnung records expenses but sees neither wages nor the year page.
 - Statistics: revenue by month, service and payer type; new versus returning patients.
 
 ### 8.5 Multi-workstation (Phase 8)

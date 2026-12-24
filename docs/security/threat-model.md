@@ -120,6 +120,25 @@ Reviewed again with P6-19. Items marked *planned* belong to later tickets.
 | T61 | – | Slow drift into a medical device | A test for REQ-RX-5, ADR-013, the table of what is allowed in the specification of phase 6 | Done; feature requests get a no |
 | T62 | I | Names of patients in the product list survive a deletion | The help of the field says so; products are outside the record on purpose | Up to the practice; free text cannot be checked |
 
+### Accounting (P7-01)
+
+To be reviewed with P7-28. Items marked *planned* belong to later tickets.
+
+| # | STRIDE | Threat | Mitigation | Status |
+| --- | --- | --- | --- | --- |
+| T63 | D/E | A crafted e-invoice or PDF attacks the reader | Safe Rust; a DTD or an unknown entity ends the reading; limits for size, depth and number of elements; fuzz target `einvoice`. A file that cannot be read is still kept as a receipt. Invoices inside a PDF with limits for unpacked streams (*planned*, P7-13) | Done for XML files (P7-12) |
+| T64 | S/T | A forged bill: XML and picture differ, or the bank account was exchanged | openPrax pays nothing. Readable view and warning on a different total (*planned*, P7-13). A changed IBAN of a known payee is **not** noticed, because IBANs are not stored | *planned*; residue: forged bills have to be noticed by people |
+| T65 | T/R | Expenses are changed, back-dated or invented | Append-only with running numbers for receipts, day of entry next to the day of payment, reversal compared by the database, lock, audit chain. List of bookings without a receipt (*planned*, P7-18) | Done in store and database (P7-06 to P7-08) |
+| T66 | I | Private debits and wages become visible to staff | Wages and withdrawals are masked in the session, with their receipts; nothing unbooked is stored. Debits behind a click (*planned*, P7-15) | Done for bookings (P7-08). Residue: whoever reads the bank statement sees the names of all debits, and a payslip can be seen until it is booked |
+| T67 | D | Originals are thrown away although the scan is unreadable | Preview before saving and a working instruction (*planned*, P7-10, P7-27); backups include receipts | *planned* |
+| T68 | T | Wrong tax figures through an outdated table or an error in the program | Tables per year, tested against figures taken from the forms; no line numbers for unknown years; no figure for cases that are not covered; property tests for every split. Frozen results, sheet marked „Vorschau“ (*planned*, P7-20, P7-21) | Done for tables and rules (P7-02 to P7-04); a tax adviser has checked nothing yet |
+| T69 | I | Receipts contain data of patients (laboratory bills) | Encrypted like attachments, readable only with `RecordExpenses`. Hint when adding, warning before receipt files are exported (*planned*, P7-10, P7-22) | Done for storage (P7-07) |
+| T70 | I | Exported year data lies unencrypted on the disk | Log entry before writing, hint in the dialog, no names of patients in the journal | *planned*, P7-20 to P7-22 |
+| T71 | I | Statistics reveal individuals | REQ-STAT-1 to -3; no filter by features of patients | *planned*, P7-24 |
+| T72 | R | openPrax is used as a cash register through a free-text field | No way „bar“, and the database refuses it. Hint in the form and declaration in the documents of the practice (*planned*, P7-10, P7-27) | Done for the data; text cannot be prevented completely |
+| T73 | T/E | Text from bills acts as code in PDF, CSV or DATEV | Text of an e-invoice is cut to length and freed of control characters. The protections of T36 for the new files (*planned*, P7-20, P7-22) | Done for reading (P7-12) |
+| T74 | D | Deleting a tax year or a record removes files still used elsewhere | The database refuses to delete a file that is still in `blob_use`; tested with one file as attachment and as receipt. Deletion of a tax year (*planned*, P7-23) | Done for records (P7-06) |
+
 ## Open points
 
 - Shortcuts depend on the keyboard focus. When the focused element disappears,

@@ -15,3 +15,4 @@
 | [0011](0011-billing.md) | Billing without a cash register, with frozen invoices | Accepted |
 | [0012](0012-calendar.md) | Appointments in practice time, versioned, deleted soon | Accepted |
 | [0013](0013-prescriptions.md) | Prescriptions without a medical device | Accepted; owner's decisions open |
+| [0014](0014-accounting.md) | Accounting for the Einnahmenüberschussrechnung | Accepted; owner's decisions open |
