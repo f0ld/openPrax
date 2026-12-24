@@ -14,6 +14,7 @@ take 50 years). What is fast here stays fast.
 | --- | --- |
 | Unlock, search, open card, save, full-text, billing (fails on breach; runs in CI) | `cargo bench -p openprax-app --features demo --bench budgets` |
 | The same with a PDF of its own for each invoice (4 GB, for the check and the backup) | with `OPENPRAX_BUDGETS_PDFS=100000`; `TMPDIR` and `OPENPRAX_BUDGETS_DIR` on a disk with 15 GB free |
+| Calendar, with 20,000 appointments and 150,000 deleted ones (fails on breach; not in CI yet) | `cargo bench -p openprax-app --bench calendar` |
 | Store-level micro-benchmarks | `cargo bench -p openprax-store` |
 | Cold start to unlock screen | `OPENPRAX_STARTUP_PROBE=1 target/release/openprax` |
 | Idle memory on the reference dataset | `OPENPRAX_BUDGETS_DIR=/tmp/ref/praxis cargo bench -p openprax-app --features demo --bench budgets`, then a config in a folder of its own with `"data_dir": "/tmp/ref/praxis", "recovery_confirmed": true` (backups go beside the config) and `OPENPRAX_CONFIG=… OPENPRAX_STARTUP_PROBE=1 OPENPRAX_PROBE_LOGIN=bench OPENPRAX_PROBE_PASSWORD=referenz-passwort-123 target/release/openprax` |
@@ -58,6 +59,25 @@ Of the idle memory, 67 MB are graphics drivers and system libraries, 32 MB the
 program file and 50 MB what openPrax allocates (6 MB of it the page cache of the
 database). After a first backup of 100,000 PDF files, 215 MB stay in use until
 the program is closed.
+
+Calendar (phase 5), on a dataset of its own: 3 practitioners, 2 rooms, 60
+appointments a day kept for 12 months, 5,000 of them ahead, 20,000 patients; in
+the audit log also ten years of deleted ones (225,000 versions):
+
+| Metric | Budget | Measured |
+| --- | --- | --- |
+| Open a week with 300 appointments, incl. conflicts and places | < 100 ms | 0.9 ms (the first one 1.7 ms) |
+| Open a month | < 100 ms | 0.6 ms |
+| Book or move, incl. the conflict check; change the state | < 30 ms | 0.8 ms; 0.3 ms |
+| Save a series of 52, incl. the check | < 200 ms | 15 ms |
+| Conflicts while typing | < 50 ms | 0.3 ms |
+| Next free time over six months | < 100 ms | 5 ms |
+| Open a Karteikarte, now with appointments | < 100 ms | 0.8 ms (short record) |
+| Daily deletion (60 appointments) | < 200 ms | 3 ms |
+
+This is without drawing: there is no page yet. The check of the audit log, in
+the background, takes 6 s on this dataset, where 450,000 events belong to
+deleted appointments.
 
 Not budgeted, tracked for regressions: Karteikarte PDF with 2,000 entries and
 250 invoices 350 ms; Art. 15 export of that record 480 ms; audit data of ten
