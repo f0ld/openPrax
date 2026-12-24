@@ -345,7 +345,7 @@ The last column is an assumption **[StB]**. A change of the regime within a year
 
 Today only credits are returned, everything else is counted (assumption A-19). Phase 7 changes this:
 
-- `camt.rs` returns debits too: day, amount, payee, reference, key. The payee is the creditor, not the own account.
+- `camt.rs` returns debits too: day, amount, payee, reference, key. The payee is the creditor, not the own account. A debit has the key of its amount with a minus, so it never has the key of a credit. Debits without a day or not in euros are only counted. What the reader says about credits stays the same, because their keys are stored with the payments.
 - **The rule stays: only what is booked is stored.** An unbooked debit is never written anywhere, not even as a hash. It therefore appears again when the same statement is read again.
 - Debits appear in a section of their own, only for people with `RecordExpenses`. They start collapsed behind „12 Abbuchungen anzeigen“, because a mixed account also shows private life.
 - Category and private share are proposed from the last booking with the same payee. That is a query, not a stored rule.
@@ -534,7 +534,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 - [ ] **P7-11** Tab „Buchungen“ with search, reversal and other income.
 - [x] **P7-12** Read e-invoices (UBL, CII) with fuzz target.
 - [ ] **P7-13** E-invoices embedded in PDF; readable view; warning on differences.
-- [ ] **P7-14** Debits in the bank statement reader, extended fuzz target.
+- [x] **P7-14** Debits in the bank statement reader, extended fuzz target.
 - [ ] **P7-15** Match debits with receipts and earlier bookings; section „Abbuchungen“.
 
 **Assets and year**
