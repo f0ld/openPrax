@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::StoreError;
 use crate::attachments::ContentHash;
 use crate::export::rows;
+use crate::export_prescriptions::{self as prescriptions, ExportSoldProduct};
 use crate::invoices::hash_at;
 
 #[derive(Debug, Clone, Serialize)]
@@ -17,6 +18,9 @@ pub struct ExportService {
     pub id: String,
     pub created_at: String,
     pub author: String,
+    /// Set if it was no treatment but a sale.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product: Option<ExportSoldProduct>,
     pub versions: Vec<ExportServiceVersion>,
 }
 
@@ -141,11 +145,13 @@ pub(crate) fn services(conn: &Connection, id: &str) -> Result<Vec<ExportService>
                 id: r.get(0)?,
                 created_at: r.get(1)?,
                 author: r.get(2)?,
+                product: None,
                 versions: Vec::new(),
             })
         },
     )?;
     for s in &mut out {
+        s.product = prescriptions::sold_product(conn, &s.id)?;
         s.versions = rows(
             conn,
             "SELECT v.version, v.valid_from, u.display_name, v.day, v.number, v.title, \
@@ -372,6 +378,7 @@ pub(crate) fn drafts(conn: &Connection, id: &str) -> Result<Vec<ExportDraft>, St
             })
         },
     )?);
+    out.extend(prescriptions::drafts(conn, id)?);
     Ok(out)
 }
 
@@ -401,8 +408,13 @@ mod tests {
         "patient",
         "patient_version",
         "payment",
+        "performed_product",
         "performed_service",
         "performed_service_version",
+        "prescription",
+        "prescription_draft",
+        "prescription_item",
+        "prescription_withdrawal",
         "retention",
         "retention_extension",
     ];
@@ -418,11 +430,6 @@ mod tests {
         "invoice_series",
         "patient_current",    // the newest patient_version
         "patient_name_token", // search index of the names
-        "performed_product",  // these five follow with P6-16
-        "prescription",
-        "prescription_draft",
-        "prescription_item",
-        "prescription_withdrawal",
         "practice",
         "practice_detail",
         "product", // the practice's own list; what a sheet took from it is on the sheet

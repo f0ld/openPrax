@@ -387,7 +387,7 @@ Assumptions without a decision of the owner: A-40 to A-44 in `assumptions.md`. Q
 
 **Exports and compliance**
 
-- [ ] **P6-16** Export v3 and record PDF. *Files:* `openprax-store/src/export_prescriptions.rs`, `export.rs`, `schema/patient-export-v3.json`, `openprax-app/src/export.rs`, `templates/karteikarte.typ`. *Needs:* P6-06. ∥
+- [x] **P6-16** Export v3 and record PDF. *Files:* `openprax-store/src/export_prescriptions.rs`, `export.rs`, `schema/patient-export-v3.json`, `openprax-app/src/export.rs`, `templates/karteikarte.typ`. *Needs:* P6-06. ∥
 - [ ] **P6-17** Verfahrensdokumentation, patient notice (recipient: pharmacy, through the patient), records of processing, DSFA, TOM. A changed patient notice turns an approved one into a draft: bundle with Phase 5 in one release. *Files:* five templates in `openprax-docs/templates/`, `openprax-app/src/documents.rs`. *Needs:* P6-11. ∥
 - [ ] **P6-18** Demo data, end-to-end run, accessibility check, no personal data in logs. *Files:* `openprax-ui/src/demo.rs`, `e2e.rs`, `a11y_check.rs`, `openprax-app/tests/no_personal_data_in_logs.rs`. *Needs:* P6-12.
 

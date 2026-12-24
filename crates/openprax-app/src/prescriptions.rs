@@ -399,7 +399,7 @@ impl Session {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use openprax_domain::billing::VatKind;
     use openprax_domain::entry::EntryKind;
     use openprax_domain::prescription::{Hint, Paper, hints};
@@ -423,13 +423,13 @@ mod tests {
         s.store.set_details(me, &[("phone", phone)]).unwrap();
     }
 
-    fn setup() -> (TempDir, DataDir, Session, PatientId) {
+    pub(crate) fn setup() -> (TempDir, DataDir, Session, PatientId) {
         let (tmp, dir, mut s, patient) = billing_setup();
         set_phone(&mut s, "0123 45678");
         (tmp, dir, s, patient)
     }
 
-    fn data(name: &str, supply: Supply) -> ProductData {
+    pub(crate) fn data(name: &str, supply: Supply) -> ProductData {
         ProductData {
             name: name.into(),
             form: "Tropfen".into(),

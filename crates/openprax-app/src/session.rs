@@ -770,8 +770,8 @@ impl Session {
         std::fs::write(dest, pdf).map_err(|e| AppError::Store(StoreError::Invalid(e.to_string())))
     }
 
-    /// The whole Karteikarte as PDF: master data, status, consents and the
-    /// current version of every entry; if wanted also services and invoices,
+    /// The whole Karteikarte as PDF: master data, status, consents, the current
+    /// version of every entry and the prescriptions; if wanted also services and invoices,
     /// which are nobody's business when the card goes to someone else who
     /// treats the patient. Logged as an export.
     pub fn card_pdf(
@@ -794,6 +794,7 @@ impl Session {
         let consents = self.store.consents(patient)?;
         let count = self.store.entry_count(patient)?;
         let entries = self.store.timeline(patient, count.max(1), None)?;
+        let sheets = self.store.sheets(patient, None)?;
         let (services, invoices) = if with_billing {
             let filter = InvoiceFilter {
                 patient: Some(patient),
@@ -813,6 +814,7 @@ impl Session {
             retention: &retention,
             consents: &consents,
             entries: &entries,
+            sheets: &sheets,
             services: &services,
             invoices: &invoices,
             printed_by: &self.user.display_name,
@@ -827,8 +829,8 @@ impl Session {
     }
 
     /// Datenauskunft (Art. 15 DSGVO, P2-22): one ZIP with the Karteikarte
-    /// PDF, `patient.json` with every stored version (schema v2), the schema
-    /// itself, all attachments and invoices decrypted. Always complete, also
+    /// PDF, `patient.json` with every stored version (schema v3), the schema
+    /// itself, all attachments, invoices and prescriptions decrypted. Always complete, also
     /// for a role that does not work with invoices. Never overwrites; logged.
     pub fn export_patient(&mut self, patient: PatientId, dest: &Path) -> Result<(), AppError> {
         self.require(Permission::ExportRecords)?;
@@ -855,6 +857,9 @@ impl Session {
             for r in &i.reminders {
                 files.push((r.file.clone(), self.store.get_blob(&r.pdf)?));
             }
+        }
+        for s in &export.prescriptions {
+            files.push((s.file.clone(), self.store.get_blob(&s.pdf)?));
         }
         let pdf = self.render_card(patient, true)?;
         // Write next to the target, then rename: no half-written exports.
