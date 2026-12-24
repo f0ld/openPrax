@@ -1037,6 +1037,15 @@ pub(crate) mod tests {
         for bad in ["", "  ", &"x".repeat(201)] {
             assert!(s.rename_user(me, bad).is_err());
         }
+
+        // Both or neither.
+        s.set_name_and_profession(me, "Erika Neu", "Heilpraktikerin")
+            .unwrap();
+        for (name, profession) in [("", "Arzt"), ("Anders", &*"x".repeat(201))] {
+            assert!(s.set_name_and_profession(me, name, profession).is_err());
+        }
+        assert_eq!(s.user().display_name, "Erika Neu");
+        assert_eq!(s.user_profession(me).unwrap(), "Heilpraktikerin");
         assert!(s.store.verify_chain(None).unwrap().is_ok());
     }
 

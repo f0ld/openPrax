@@ -33,6 +33,16 @@ use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
 /// It is printed in one line below the name.
 const MAX_PROFESSION: usize = 200;
 
+fn checked_profession(text: &str) -> Result<String, AppError> {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.chars().count() > MAX_PROFESSION {
+        return Err(AppError::Store(StoreError::Invalid(format!(
+            "Die Berufsbezeichnung darf höchstens {MAX_PROFESSION} Zeichen lang sein."
+        ))));
+    }
+    Ok(text)
+}
+
 /// Key of an account's own profession in the details of the practice.
 fn profession_key(user: UserId) -> String {
     format!("profession:{user}")
@@ -267,16 +277,25 @@ impl Session {
         if self.store.user(user)?.is_none() {
             return Err(AppError::NotFound);
         }
-        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        if text.chars().count() > MAX_PROFESSION {
-            return Err(AppError::Store(StoreError::Invalid(format!(
-                "Die Berufsbezeichnung darf höchstens {MAX_PROFESSION} Zeichen lang sein."
-            ))));
-        }
+        let text = checked_profession(text)?;
         let me = self.me();
         Ok(self
             .store
             .set_details(me, &[(&profession_key(user), &text)])?)
+    }
+
+    /// Both at once, as the form shows them: if one is refused, the other is
+    /// not changed either.
+    pub fn set_name_and_profession(
+        &mut self,
+        user: UserId,
+        name: &str,
+        profession: &str,
+    ) -> Result<(), AppError> {
+        self.require(Permission::ManageUsers)?;
+        checked_profession(profession)?;
+        self.rename_user(user, name)?;
+        self.set_user_profession(user, profession)
     }
 
     /// The profession of who is logged in, or the one of the practice.

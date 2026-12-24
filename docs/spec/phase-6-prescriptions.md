@@ -58,7 +58,7 @@ Each gets one test that names the ID.
 | **REQ-RX-15** | Selling products is a practice setting, off by default. A sold product becomes a performed service with 19 % or 7 %, never „Heilbehandlung“. Items that are *apothekenpflichtig*, *verschreibungspflichtig* or *unbekannt* cannot have a price. | The database refuses a price for these statuses and the VAT kind `healing`. The existing invoice tests pass unchanged with a product line at 7 %. |
 | **REQ-RX-16** | Rights as in section 6. | One test per role and action. |
 | **REQ-RX-17** | Sheets, withdrawals and sold products are in the Art. 15 export and in the record PDF, and are removed with the record after retention. | The export validates against schema v3. After deletion no row, blob or full-text hit of the patient is left. |
-| **REQ-RX-18** | No pharmacy field, no advertising, no ranking other than alphabetical or by last use for this patient. | No such field in schema, template or export. |
+| **REQ-RX-18** | No pharmacy field, no advertising, no ranking other than alphabetical, by where the typed words stand in the name, or by last use for this patient. | No such field in schema, template or export. |
 | **REQ-RX-19** | All of it works with the keyboard alone and at 100, 150 and 200 % font size. | The accessibility check covers both pages; no text overlaps or disappears at 200 %. |
 
 ---
@@ -124,7 +124,7 @@ No rule was found that prescribes the content of an HP's sheet. [§ 2 AMVV](http
 | Hint because the **product** is flagged Rx by the user | Hint because of age, pregnancy, allergy, diagnosis or another product |
 | Copy the practice's own intake text | Compute, scale, convert or check a dose, also „mg pro kg“ |
 | Show the patient's existing „Warnhinweise“ unchanged on the page, as on every page of the card | Compare a warning with an item, highlight a match, block because of it |
-| Sort by name or by last use for this patient | Rank or propose products for a diagnosis or symptom |
+| Sort by name, by where the typed words stand in it, or by last use for this patient | Rank or propose products for a diagnosis or symptom |
 | List who got a batch | „Reicht bis …“, reminders to stop or renew, duplicates of an active substance |
 | Mark on repeating that the **product data** changed | Mark that the text is unusual for this patient |
 

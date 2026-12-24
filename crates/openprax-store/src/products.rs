@@ -146,6 +146,23 @@ fn sort_key(p: &Product) -> (String, String, String, String) {
     )
 }
 
+/// 0 if the name begins with the words as typed, 1 if every one of them begins
+/// a word of the name, 2 if they are somewhere in it, 3 if they are not.
+fn rank(words: &[&str], name: &str) -> u8 {
+    if name.starts_with(&words.join(" ")) {
+        0
+    } else if words
+        .iter()
+        .all(|w| name.split(' ').any(|n| n.starts_with(w)))
+    {
+        1
+    } else if words.iter().all(|w| name.contains(w)) {
+        2
+    } else {
+        3
+    }
+}
+
 impl Store {
     /// The list by name.
     pub fn products(&self, with_inactive: bool) -> Result<Vec<Product>, StoreError> {
@@ -160,9 +177,10 @@ impl Store {
     }
 
     /// Products in use that contain every word of `query` in name, maker, form
-    /// or package, or whose PZN begins with it; by name. An empty query finds
-    /// all. Knows no patient, so the answer is the same for everybody
-    /// (REQ-RX-5).
+    /// or package, or whose PZN begins with it. Names come first, as Enter
+    /// takes the first hit: „mus“ means „Musterkraut“ and not everything of
+    /// the maker „Musterfirma“. Within that by name. An empty query finds all.
+    /// Knows no patient, so the answer is the same for everybody (REQ-RX-5).
     pub fn search_products(&self, query: &str, limit: usize) -> Result<Vec<Product>, StoreError> {
         let words = search_key(query);
         let words: Vec<&str> = words.split(' ').filter(|w| !w.is_empty()).collect();
@@ -176,6 +194,8 @@ impl Store {
                 .iter()
                 .all(|w| text.contains(w) || d.pzn.starts_with(w) || short.starts_with(w))
         });
+        // Stable: products of the same rank stay sorted by name.
+        list.sort_by_cached_key(|p| rank(&words, &search_key(&p.data.name)));
         list.truncate(limit);
         Ok(list)
     }
