@@ -100,7 +100,13 @@ Consequence: phase 5 records the facts (state, time of the cancellation, notice 
 
 ### 3.6 Holidays
 
-Source for the rules so far is only the overview in [Wikipedia](https://de.wikipedia.org/wiki/Gesetzliche_Feiertage_in_Deutschland), for 17 June 2028 also [berlin.de](https://www.berlin.de/aktuelles/9188766-958090-einmaliger-feiertag-am-8-mai-2025.html). P5-03 must check every row against the act of the state and keep the link next to it. Traps: 8 March in Berlin since 2019 and Mecklenburg-Vorpommern since 2023; 20 September in Thüringen since 2019; 31 October in the northern states since 2017/2018; Buß- und Bettag only in Sachsen; Fronleichnam in parts of Sachsen and Thüringen; Mariä Himmelfahrt in the Saarland and most municipalities of Bavaria; 8 August only in the city of Augsburg; Easter and Whit Sunday are holidays by law only in some states (shown everywhere anyway).
+The rules, the act and the link for each state are in [`docs/holidays.md`](../holidays.md) (P5-03, read on 2026-12-24); the table in the program is `domain/src/holiday.rs`. The full text of the act could be read on an official page for six states (Bayern, Brandenburg, Bremen, Niedersachsen, Nordrhein-Westfalen, Sachsen); for the others only in a copy or from the laws that changed it, for Mecklenburg-Vorpommern not at all.
+
+- **Traps:** 8 March in Berlin since 2019 and in Mecklenburg-Vorpommern since 2023; 20 September in Thüringen since 2019; 31 October in all states in 2017 and in the four northern states every year since 2018; Buß- und Bettag only in Sachsen; Berlin once on 8 May 2020, 8 May 2025 and 17 June 2028.
+- **Only in some places:** Fronleichnam in Sachsen and Thüringen, Mariä Himmelfahrt in Bayern (in the Saarland everywhere), 8 August in the city of Augsburg. Bayern has two such days with different places, so `calendar.local_holidays` has to name the days; one switch for all is not enough.
+- **Easter and Whit Sunday** are listed for Brandenburg (named in the act) and Hessen (the act makes every Sunday a holiday), not for the others. The calendar marks Sundays anyway.
+- **Years:** the table begins in 2017. For earlier years it returns nothing, which means „not known“; the calendar must not show that as „no holidays“.
+- **Two holidays on one day** stay two entries (1 May and Christi Himmelfahrt, next in 2160).
 
 ## 4. Data model (schema v15)
 
@@ -325,6 +331,6 @@ New files belong to phase 5 alone: `domain/src/calendar.rs`, `domain/src/holiday
 - VAT on the „Ausfallhonorar“ and the validity of 24-hour clauses: open, see 3.4.
 - Court decisions on reminders by email or SMS: none found. The recommendations of the Bundesärztekammer could not be downloaded.
 - LG Berlin 55 S 310/04 and OLG Stuttgart 1 U 154/06: only as reported by the Verbraucherzentrale.
-- Holiday rules against the acts of the 16 states (P5-03).
+- Holidays: the acts that could be read only in a copy, and the list in the act of Mecklenburg-Vorpommern (rows marked „not verified“ in `docs/holidays.md`).
 - Employment law on absences.
 - Memory and speed figures for the new parts are estimates; nothing was built or measured. The German labels of Slint's date picker were not checked.
