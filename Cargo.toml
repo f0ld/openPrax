@@ -11,7 +11,6 @@ edition = "2024"
 rust-version = "1.92"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/f0ld/openPrax"
-authors = ["openPrax contributors"]
 publish = false
 
 [workspace.dependencies]
@@ -41,6 +40,12 @@ typst-layout = "0.15.1"
 typst-assets = "0.15.1"
 hayro = { version = "0.7.1", default-features = false }
 sha2 = "0.11"
+# Signed update notices (P3-19, ADR-010).
+minisign-verify = "0.3.2"
+semver = { version = "1", features = ["serde"] }
+# TLS of the operating system on Windows and macOS, OpenSSL (already in the
+# tree for SQLCipher) on Linux.
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 hex = { version = "0.4", features = ["serde"] }
 getrandom = "0.3"
 zeroize = { version = "1", features = ["derive"] }
@@ -62,8 +67,13 @@ directories = "6"
 # descenders in wrapped text. Compare `cargo xtask screenshots` before raising.
 slint = { version = "~1.18.1", features = ["unstable-winit-030"] }
 slint-build = "~1.18.1"
+# Icon and version details in the Windows programs (P3-14).
+winresource = { version = "0.1.34", default-features = false }
 # UI end-to-end tests (P3-11); same version as slint.
 i-slint-backend-testing = "~1.18.1"
+# Internal crate, for one question the public API does not answer: does
+# anything have the keyboard focus? Same version as slint.
+i-slint-core = "~1.18.1"
 rpassword = "7"
 rfd = "0.18"
 # Lock before sleep (P3-10, ADR-005); all already in the tree via slint/winit/rfd.
@@ -88,3 +98,9 @@ assert_is_empty = "allow"
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# `jetdb` calculates with page numbers from the file it reads. In a damaged
+# file they can overflow; that must be reported, not end in reading another
+# page than the one that was meant.
+[profile.release.package.jetdb]
+overflow-checks = true

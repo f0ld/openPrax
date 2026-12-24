@@ -16,14 +16,19 @@ use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
+use i_slint_core::accessibility::AccessibleStringProperty;
 use openprax_app::DataDir;
+use openprax_app::update::Release;
 use openprax_crypto::KdfParams;
 use sha2::{Digest, Sha256};
-use slint::platform::{Key, WindowEvent};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
 
 use crate::config::Config;
-use crate::{AppWindow, Dx, Import, Patients, Phase, Records, Session, with_app};
+use crate::{
+    AppWindow, Commands, Consents, Documents, Dx, Import, Patients, Phase, Records, Session,
+    Updates, with_app,
+};
 
 const PASSWORD: &str = "ein-langes-passwort";
 /// Longest wait for a background task or a timer.
@@ -80,12 +85,51 @@ fn press(ui: &AppWindow, label: &str) {
     e.invoke_accessible_default_action();
 }
 
+/// Clicks the middle of an element with the mouse.
+fn click(ui: &AppWindow, label: &str) {
+    let e = el(ui, label);
+    let (at, size) = (e.absolute_position(), e.size());
+    let position = slint::LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0);
+    let button = PointerEventButton::Left;
+    for event in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+}
+
+/// Presses Tab until the element with this label has the focus.
+fn tab_to(ui: &AppWindow, label: &str) {
+    let focused = || {
+        let window = i_slint_core::window::WindowInner::from_pub(ui.window());
+        let item = window.focus_item.borrow().upgrade();
+        item.and_then(|i| {
+            std::iter::successors(Some(i), |i| {
+                i.parent_item(i_slint_core::item_tree::ParentItemTraversalMode::StopAtPopups)
+            })
+            .take(3)
+            .find_map(|i| i.accessible_string_property(AccessibleStringProperty::Label))
+        })
+    };
+    for _ in 0..100 {
+        if focused().is_some_and(|l| l == label) {
+            return;
+        }
+        shortcut(ui, &[], Key::Tab);
+    }
+    panic!("„{label}“ is not reachable with Tab, last: {:?}", focused());
+}
+
 fn key_event(ui: &AppWindow, text: SharedString, pressed: bool) {
     let event = if pressed {
         WindowEvent::KeyPressed { text }
     } else {
         WindowEvent::KeyReleased { text }
     };
+    // As the window's event hook does in the real app.
+    crate::keep_focus(ui);
     ui.window().dispatch_event(event);
 }
 
@@ -192,7 +236,8 @@ fn workflows_of_spec_7_2() {
         KdfParams::insecure_for_tests(),
     )
     .unwrap();
-    ui.window().set_size(slint::LogicalSize::new(1280.0, 900.0));
+    ui.window()
+        .set_size(slint::LogicalSize::new(1280.0, 1200.0));
 
     let done = Rc::new(Cell::new(false));
     let finished = done.clone();
@@ -210,6 +255,8 @@ fn workflows_of_spec_7_2() {
         let attachment = attachments(&ui, &dir);
         closing_treatment(&ui);
         patient_access_request(&ui, &dir, &attachment);
+        documents(&ui, &dir);
+        new_version(&ui, &dir);
         search_everything(&ui).await;
         import_from_access(&ui);
         automatic_backup(&ui, &dir).await;
@@ -430,6 +477,13 @@ fn diagnosis_with_icd(ui: &AppWindow) {
     shortcut(ui, &[Key::Control], "d");
     assert!(d.get_open(), "Ctrl+D opens the diagnosis panel");
     fill(ui, "ICD-Suche", "durchschlafstorung");
+    // With the mouse: the hit disappears, and the focus must not go with it.
+    click(ui, "G47.0 Ein- und Durchschlafstörungen");
+    assert_eq!(d.get_items().row_count(), 1);
+    shortcut(ui, &[], Key::Escape);
+    assert!(!d.get_open(), "keys reach the panel after a click on a hit");
+    shortcut(ui, &[Key::Control], "d");
+    fill(ui, "ICD-Suche", "durchschlafstorung");
     el(ui, "G47.0 Ein- und Durchschlafstörungen").invoke_accessible_default_action();
     fill(ui, "ICD-Suche", "KREUZ");
     el(ui, "M54.5 Kreuzschmerz");
@@ -516,7 +570,18 @@ fn closing_treatment(ui: &AppWindow) {
     let r = ui.global::<Records>();
     let events = || session(|s| s.verify(None)).unwrap().0.events;
     let before = events();
-    press(ui, "Behandlung abschließen");
+    // Without a mouse: the button goes away with the focus on it; the
+    // shortcuts must not.
+    tab_to(ui, "Behandlung abschließen");
+    shortcut(ui, &[], Key::Return);
+    assert!(r.get_closing());
+    shortcut(ui, &[Key::Control], "d");
+    assert!(ui.global::<Dx>().get_open(), "shortcut of the card");
+    shortcut(ui, &[], Key::Escape);
+    shortcut(ui, &[Key::Control], "k");
+    assert!(ui.global::<Commands>().get_open(), "global shortcut");
+    shortcut(ui, &[], Key::Escape);
+    assert!(!ui.global::<Commands>().get_open());
     let today = jiff::Zoned::now().date();
     fill(
         ui,
@@ -540,10 +605,106 @@ fn closing_treatment(ui: &AppWindow) {
     let closed = events();
     assert!(closed > before, "closing is in the audit chain");
 
-    press(ui, "Behandlung wieder aufnehmen");
+    // Keeping the record longer needs a date and a reason (P3-30).
+    let later = today.checked_add(jiff::Span::new().years(12)).unwrap();
+    let later = later.strftime("%d.%m.%Y").to_string();
+    press(ui, "Länger aufbewahren …");
+    fill(ui, "Aufbewahren bis", &later);
+    press(ui, "Verlängern");
+    assert_eq!(r.get_error(), "Bitte einen Grund angeben.");
+    fill(ui, "Grund der Verlängerung", "laufendes Verfahren");
+    press(ui, "Verlängern");
+    assert_eq!(
+        r.get_info(),
+        format!("Aufzubewahren bis {later} (verlängert: laufendes Verfahren).")
+    );
+    let extended = events();
+    assert!(extended > closed, "the extension is in the audit chain");
+    press(ui, "Verlängerung aufheben …");
+    fill(ui, "Grund der Aufhebung", "Verfahren beendet");
+    press(ui, "Aufheben");
+    assert!(r.get_info().contains(&year), "{}", r.get_info());
+    assert!(events() > extended);
+
+    press(ui, "Wieder aufnehmen");
     assert!(!r.get_closed());
     assert_eq!(r.get_status(), "In Behandlung");
     assert!(events() > closed, "reopening is in the audit chain");
+}
+
+/// A signed notice shows up on the start page; a download that is not part of
+/// the release is refused (P3-19). Signed with the test key, without a network.
+fn new_version(ui: &AppWindow, dir: &Path) {
+    let u = ui.global::<Updates>();
+    assert!(u.get_can_change() && !u.get_enabled(), "off unless chosen");
+    let release = Release::verify(
+        include_bytes!("../../openprax-app/tests/data/update/update.json"),
+        include_str!("../../openprax-app/tests/data/update/update.json.minisig"),
+        &[
+            include_str!("../../openprax-app/tests/data/update/test.pub")
+                .lines()
+                .nth(1)
+                .unwrap(),
+        ],
+    )
+    .unwrap();
+    crate::updates_ui::finished(ui, Ok(release));
+    press(ui, "Start");
+    assert!(u.get_found().contains("0.2.0"), "{}", u.get_found());
+    assert!(u.get_security());
+
+    let file = dir.join("openprax.msi");
+    std::fs::write(&file, "openPrax Testdatei\n").unwrap();
+    u.invoke_check_file(file.to_str().unwrap().into());
+    assert!(u.get_file_ok(), "{}", u.get_file_status());
+    std::fs::write(&file, "etwas anderes").unwrap();
+    u.invoke_check_file(file.to_str().unwrap().into());
+    assert!(!u.get_file_ok());
+
+    // Without a network nothing changes but the message.
+    crate::updates_ui::finished(ui, Err("kein Netz".into()));
+    assert!(u.get_status_is_error());
+    assert!(u.get_found().contains("0.2.0"));
+}
+
+/// Answers → approval → patient information; the card notes the day it was
+/// handed out (P3-22, P3-23).
+fn documents(ui: &AppWindow, dir: &Path) {
+    let d = ui.global::<Documents>();
+    let c = ui.global::<Consents>();
+    assert!(c.get_notice_due() && !c.get_notice_printable());
+    // Buttons further down the page are out of the testing backend's reach,
+    // so the callbacks are called directly.
+    press(ui, "Datenschutz");
+    assert_eq!(ui.get_page(), "documents");
+    assert!(!d.get_notice_complete(), "{}", d.get_notice_status());
+    fill(ui, "Anschrift", "Lindenstraße 1, 12345 Musterstadt");
+    d.set_phone("0761 123456".into());
+    d.invoke_pick_state(2);
+    assert!(d.get_authority().starts_with("Bayerisches Landesamt"));
+    d.set_recipients("Labor Muster".into());
+    d.invoke_save_answers();
+    assert!(!d.get_status_is_error(), "{}", d.get_status());
+    assert!(d.get_notice_complete() && !d.get_notice_approved());
+    d.invoke_approve();
+    assert!(d.get_notice_approved(), "{}", d.get_notice_status());
+
+    for i in 0..5 {
+        d.invoke_prepare(i);
+        let file = dir.join(format!("unterlage-{i}.pdf"));
+        d.set_path(file.to_string_lossy().into_owned().into());
+        d.invoke_save_document();
+        assert!(!d.get_save_error(), "{}", d.get_save_status());
+        assert!(std::fs::read(&file).unwrap().starts_with(b"%PDF-"));
+    }
+
+    ui.set_page("card".into());
+    crate::consents_ui::refresh(ui);
+    assert!(c.get_notice_printable());
+    press(ui, "Heute ausgehändigt");
+    assert!(!c.get_notice_due(), "{}", c.get_error());
+    let row = slint::Model::row_data(&c.get_rows(), 0).unwrap();
+    assert!(row.info.starts_with("ausgehändigt am"), "{}", row.info);
 }
 
 /// Export → Art. 15: a ZIP with PDF, schema-valid JSON and the attachment.
@@ -685,6 +846,17 @@ async fn automatic_backup(ui: &AppWindow, dir: &Path) {
         info.check
     );
     assert_ne!(info.last_backup, "noch nie");
+
+    // Locking must not hide what the check found: it runs once a day, and
+    // there are no automatic backups until somebody has seen to it.
+    with_app(|app| app.jobs.checked(vec!["Kette unterbrochen (Test)".into()]));
+    lock_and_unlock(ui).await;
+    let info = ui.get_backup();
+    assert_eq!(
+        (info.problems, info.check),
+        ("• Kette unterbrochen (Test)".into(), "".into())
+    );
+    with_app(|app| app.jobs.checked(Vec::new()));
 
     press(ui, "Start");
     press(ui, "Jetzt sichern");

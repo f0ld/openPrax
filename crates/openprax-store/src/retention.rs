@@ -6,6 +6,10 @@
 //! every such change, so it can never fall behind the record. What was taken
 //! over from another program (P3-21) counts from its date there, not from the
 //! day of the import; without such a date, from the import.
+//!
+//! A single record may be kept longer with a reason (P3-30, legal review
+//! L-03). `retain_until` is then the later of both dates: an extension never
+//! shortens what the law requires.
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -19,11 +23,28 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use crate::audit::{self, Op};
 use crate::{Store, StoreError};
 
+/// The longest extension, counted from the day it is decided. Claims for
+/// injury end at the latest 30 years after the act (§ 199 Abs. 2 BGB), so
+/// there is no reason to keep a record longer than that.
+pub const MAX_EXTENSION_YEARS: i16 = 30;
+
+/// Why and until when one record is kept longer than the law requires.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RetentionExtension {
+    pub until: Date,
+    pub reason: String,
+    pub author: String,
+    pub created_at: String,
+}
+
 /// A record's retention row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RetentionInfo {
     pub treatment_end: Option<Date>,
+    /// The deadline that counts, including the extension.
     pub retain_until: Option<Date>,
+    /// The extension in force, also while the treatment is still ongoing.
+    pub extension: Option<RetentionExtension>,
     pub blocked: bool,
     pub blocked_reason: String,
     pub deleted_at: Option<String>,
@@ -39,6 +60,12 @@ impl RetentionInfo {
             self.deleted_at.is_some(),
             today,
         )
+    }
+
+    /// Whether the extension, not the law, sets the deadline.
+    #[must_use]
+    pub fn is_extended(&self) -> bool {
+        self.retain_until.is_some() && self.extension.as_ref().map(|e| e.until) == self.retain_until
     }
 }
 
@@ -126,6 +153,31 @@ pub(crate) fn rules(conn: &Connection) -> Result<Vec<RetentionRule>, StoreError>
     Ok(out)
 }
 
+/// The extension in force: the newest decision, unless it took one back.
+fn extension(conn: &Connection, id: PatientId) -> Result<Option<RetentionExtension>, StoreError> {
+    let row: Option<(String, String, String, String)> = conn
+        .prepare_cached(
+            "SELECT e.until, e.reason, u.display_name, e.created_at \
+             FROM retention_extension e JOIN user u ON u.id = e.author_id \
+             WHERE e.patient_id = ?1 ORDER BY e.rowid DESC LIMIT 1",
+        )?
+        .query_row([id.to_string()], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
+        .optional()?;
+    let Some((until, reason, author, created_at)) = row else {
+        return Ok(None);
+    };
+    Ok(
+        parse_date(Some(until).filter(|u| !u.is_empty()))?.map(|until| RetentionExtension {
+            until,
+            reason,
+            author,
+            created_at,
+        }),
+    )
+}
+
 /// Recomputes `retain_until` for a closed record after a change. Does
 /// nothing while the treatment is ongoing.
 pub(crate) fn refresh(
@@ -167,7 +219,9 @@ pub(crate) fn refresh(
             let rule = applicable_rule(&rules, RecordClass::TreatmentRecord, trigger).ok_or_else(
                 || StoreError::Invalid("Keine Aufbewahrungsregel für Behandlungsakten".into()),
             )?;
-            Some(rule.retain_until(trigger).to_string())
+            let required = rule.retain_until(trigger);
+            let until = extension(tx, id)?.map_or(required, |e| e.until.max(required));
+            Some(until.to_string())
         }
     };
     if until != old_until {
@@ -209,6 +263,7 @@ impl Store {
             Ok(RetentionInfo {
                 treatment_end: parse_date(end)?,
                 retain_until: parse_date(until)?,
+                extension: extension(self.conn(), id)?,
                 blocked,
                 blocked_reason,
                 deleted_at,
@@ -240,6 +295,79 @@ impl Store {
             }
             audit::record_row(tx, Some(actor), "retention", &id.to_string(), Op::Update)?;
             refresh(tx, Some(actor), id)
+        })?;
+        Ok(self.retention(id)?.expect("exists"))
+    }
+
+    /// Keeps one record until `until`, longer than the law requires, or takes
+    /// the extension back (`None`). Both need a reason (legal review L-03).
+    pub fn extend_retention(
+        &mut self,
+        actor: UserId,
+        id: PatientId,
+        until: Option<Date>,
+        reason: &str,
+    ) -> Result<RetentionInfo, StoreError> {
+        let reason = reason.trim();
+        let invalid = |m: &str| Err(StoreError::Invalid(m.into()));
+        if reason.is_empty() {
+            return invalid("Bitte einen Grund angeben.");
+        }
+        let info = self
+            .retention(id)?
+            .filter(|i| i.deleted_at.is_none())
+            .ok_or_else(|| StoreError::Invalid("Patient nicht gefunden".into()))?;
+        let today = today();
+        match until {
+            None if info.extension.is_none() => {
+                return invalid("Die Aufbewahrung ist nicht verlängert.");
+            }
+            Some(d) if d <= today => {
+                return invalid("Das neue Fristende muss in der Zukunft liegen.");
+            }
+            Some(d)
+                if d > today
+                    .checked_add(jiff::Span::new().years(MAX_EXTENSION_YEARS))
+                    .expect("date in range") =>
+            {
+                return invalid(
+                    "Länger als 30 Jahre ab heute ist nicht möglich: Ansprüche wegen \
+                     Gesundheitsschäden verjähren spätestens dann (§ 199 Abs. 2 BGB).",
+                );
+            }
+            _ => {}
+        }
+        self.write(Some(actor), |tx| {
+            let row = uuid::Uuid::now_v7().to_string();
+            tx.execute(
+                "INSERT INTO retention_extension (id, patient_id, until, reason, created_at, author_id) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    row,
+                    id.to_string(),
+                    until.map(|d| d.to_string()).unwrap_or_default(),
+                    reason,
+                    crate::now(),
+                    actor.to_string()
+                ],
+            )?;
+            audit::record_row(tx, Some(actor), "retention_extension", &row, Op::Insert)?;
+            refresh(tx, Some(actor), id)?;
+            let now: Option<String> = tx.query_row(
+                "SELECT retain_until FROM retention WHERE patient_id = ?1",
+                [id.to_string()],
+                |r| r.get(0),
+            )?;
+            // Not an extension at all: the law already requires as long.
+            if let (Some(new), Some(now)) = (until, parse_date(now)?)
+                && new < now
+            {
+                return Err(StoreError::Invalid(format!(
+                    "Die Akte ist ohnehin bis {} aufzubewahren.",
+                    now.strftime("%d.%m.%Y")
+                )));
+            }
+            Ok(())
         })?;
         Ok(self.retention(id)?.expect("exists"))
     }

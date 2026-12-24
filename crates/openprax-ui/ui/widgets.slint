@@ -48,7 +48,9 @@ export component Pressable inherits FocusScope {
     callback activated();
     accessible-role: button;
     accessible-enabled: root.enabled;
-    accessible-action-default => { if root.enabled { root.activated(); } }
+    // Focus as after a click: otherwise it stays on a page that is gone, and
+    // the shortcuts stop working for screen-reader users.
+    accessible-action-default => { if root.enabled { root.focus(); root.activated(); } }
     key-pressed(event) => {
         if (root.enabled && (event.text == Key.Return || event.text == Key.Space)) {
             root.activated();

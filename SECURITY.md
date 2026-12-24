@@ -7,7 +7,6 @@ We take vulnerabilities seriously.
 
 Please **do not open a public issue**. Report privately via GitHub's
 "Report a vulnerability" button in the Security tab of the repository.
-<!-- TODO(maintainer): add a dedicated security contact address. -->
 Include the affected version, steps to reproduce and the impact.
 
 Never include real patient data in a report.

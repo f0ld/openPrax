@@ -1,0 +1,3 @@
+# The same bytes on every system: signed test data, and templates whose hash
+# decides whether an approval still holds (P3-23).
+* text=auto eol=lf

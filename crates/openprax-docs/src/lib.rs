@@ -7,6 +7,7 @@
 //! `DejaVu Sans Mono`) are compiled in; nothing is read from the system, so a
 //! PDF looks the same on every machine.
 
+pub mod compliance;
 pub mod preview;
 mod world;
 

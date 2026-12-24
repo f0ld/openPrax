@@ -1,0 +1,225 @@
+//! Templates for the practice's own data-protection and `GoBD` documents
+//! (P3-22 to P3-24, REQ-DS-5, REQ-GOBD-5).
+//!
+//! The German text is in the Typst templates; the practice's data goes in as
+//! JSON like everywhere else. Values that are missing are printed as lines to
+//! fill in by hand, never as a sentence that looks complete.
+
+use serde::Serialize;
+
+use crate::{DocError, world};
+
+/// Which document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ComplianceDoc {
+    /// Information for patients (Art. 13 DSGVO).
+    PatientNotice,
+    /// Records of processing activities (Art. 30 DSGVO).
+    ProcessingRecords,
+    /// Technical and organisational measures (Art. 32 DSGVO).
+    Measures,
+    /// Impact assessment (Art. 35 DSGVO).
+    ImpactAssessment,
+    /// Verfahrensdokumentation (`GoBD`).
+    ProcedureDocumentation,
+}
+
+impl ComplianceDoc {
+    pub const ALL: [ComplianceDoc; 5] = [
+        ComplianceDoc::PatientNotice,
+        ComplianceDoc::ProcessingRecords,
+        ComplianceDoc::Measures,
+        ComplianceDoc::ImpactAssessment,
+        ComplianceDoc::ProcedureDocumentation,
+    ];
+
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            ComplianceDoc::PatientNotice => "Informationen zum Datenschutz für Patienten",
+            ComplianceDoc::ProcessingRecords => "Verzeichnis von Verarbeitungstätigkeiten",
+            ComplianceDoc::Measures => "Technische und organisatorische Maßnahmen",
+            ComplianceDoc::ImpactAssessment => "Datenschutz-Folgenabschätzung",
+            ComplianceDoc::ProcedureDocumentation => "Verfahrensdokumentation",
+        }
+    }
+
+    /// File name without date and extension.
+    #[must_use]
+    pub const fn file_stem(self) -> &'static str {
+        match self {
+            ComplianceDoc::PatientNotice => "Patienteninformation-Datenschutz",
+            ComplianceDoc::ProcessingRecords => "Verarbeitungsverzeichnis",
+            ComplianceDoc::Measures => "Technische-organisatorische-Massnahmen",
+            ComplianceDoc::ImpactAssessment => "Datenschutz-Folgenabschaetzung",
+            ComplianceDoc::ProcedureDocumentation => "Verfahrensdokumentation",
+        }
+    }
+
+    const fn template(self) -> &'static str {
+        match self {
+            ComplianceDoc::PatientNotice => include_str!("../templates/patienteninformation.typ"),
+            ComplianceDoc::ProcessingRecords => {
+                include_str!("../templates/verarbeitungsverzeichnis.typ")
+            }
+            ComplianceDoc::Measures => include_str!("../templates/tom.typ"),
+            ComplianceDoc::ImpactAssessment => include_str!("../templates/dsfa.typ"),
+            ComplianceDoc::ProcedureDocumentation => {
+                include_str!("../templates/verfahrensdokumentation.typ")
+            }
+        }
+    }
+
+    /// The template's full source. Whoever approves a text approves this
+    /// wording, so a changed template needs a new approval.
+    #[must_use]
+    pub fn source(self) -> String {
+        format!(
+            "{}\n{}",
+            include_str!("../templates/_vorlage.typ"),
+            self.template()
+        )
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Practice {
+    pub name: String,
+    pub owner: String,
+    pub address: String,
+    pub tax_number: String,
+    pub permit_authority: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Account {
+    pub name: String,
+    pub role: String,
+    pub active: bool,
+}
+
+/// Everything the templates can use. Texts are pre-formatted; empty means
+/// „not known, to be filled in“.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ComplianceData {
+    pub practice: Practice,
+    pub phone: String,
+    pub email: String,
+    /// Data-protection officer with contact, if the practice has one.
+    pub officer: String,
+    /// Supervisory authority with contact.
+    pub authority: String,
+    /// One recipient of patient data per line.
+    pub recipients: String,
+    /// Where the backups are kept, in the practice's words.
+    pub backup_place: String,
+    /// Who looks after the computers.
+    pub it_support: String,
+    pub users: Vec<Account>,
+    pub data_dir: String,
+    pub backup_dir: String,
+    pub backup_hour: u32,
+    pub idle_minutes: u64,
+    /// openPrax looks for new versions on the internet.
+    pub update_check: bool,
+    pub last_backup: String,
+    pub last_test: String,
+    pub version: String,
+    pub schema: u32,
+    /// "23.12.2026"
+    pub date: String,
+    /// Date the practice approved the patient information; empty prints it
+    /// as a draft.
+    pub approved: String,
+}
+
+/// Renders one document as PDF.
+pub fn pdf(doc: ComplianceDoc, data: &ComplianceData) -> Result<Vec<u8>, DocError> {
+    world::render(&doc.source(), &serde_json::to_vec(data)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> ComplianceData {
+        ComplianceData {
+            practice: Practice {
+                name: "Naturheilpraxis Sonnenblume".into(),
+                owner: "Erika Musterfrau, Heilpraktikerin".into(),
+                address: "Lindenstraße 1, 12345 Musterstadt".into(),
+                tax_number: "12/345/67890".into(),
+                permit_authority: "Gesundheitsamt Musterstadt".into(),
+            },
+            phone: "0761 123456".into(),
+            email: "praxis@example.org".into(),
+            officer: String::new(),
+            authority: "Landesbeauftragte für den Datenschutz Musterland, www.example.org".into(),
+            // Markup and code must print literally.
+            recipients: "Labor Muster GmbH\nSteuerberatung *Beispiel* #panic(\"x\")".into(),
+            backup_place: "USB-Laufwerk im Tresor".into(),
+            it_support: String::new(),
+            users: vec![
+                Account {
+                    name: "Erika Musterfrau".into(),
+                    role: "Inhaber".into(),
+                    active: true,
+                },
+                Account {
+                    name: "Tom Test".into(),
+                    role: "Empfang".into(),
+                    active: false,
+                },
+            ],
+            data_dir: "/home/praxis/openprax".into(),
+            backup_dir: "/media/usb/openprax".into(),
+            backup_hour: 12,
+            idle_minutes: 5,
+            update_check: true,
+            last_backup: "23.12.2026, 12:00 Uhr".into(),
+            last_test: "noch nie".into(),
+            version: "0.2.0".into(),
+            schema: 11,
+            date: "23.12.2026".into(),
+            approved: "23.12.2026".into(),
+        }
+    }
+
+    #[test]
+    fn req_ds_5_all_documents_render() {
+        for doc in ComplianceDoc::ALL {
+            for (name, data) in [("", sample()), ("-leer", ComplianceData::default())] {
+                let pdf = pdf(doc, &data).unwrap_or_else(|e| panic!("{doc:?}{name}: {e}"));
+                assert!(pdf.starts_with(b"%PDF-"), "{doc:?}");
+                // For a look at the result: OPENPRAX_DOCS_OUT=/some/dir cargo test
+                if let Some(dir) = std::env::var_os("OPENPRAX_DOCS_OUT") {
+                    let file = format!("{}{name}.pdf", doc.file_stem());
+                    std::fs::write(std::path::Path::new(&dir).join(file), &pdf).unwrap();
+                }
+            }
+        }
+    }
+
+    /// Legal review L-21: every template says that it is one.
+    #[test]
+    fn every_template_carries_the_disclaimer() {
+        for doc in ComplianceDoc::ALL {
+            assert!(
+                doc.source().contains("Muster – keine Rechtsberatung"),
+                "{doc:?}"
+            );
+        }
+    }
+
+    /// Legal review L-04: no promise about seizure or the right to remain
+    /// silent, and nobody is told that § 203 `StGB` applies.
+    #[test]
+    fn no_promises_about_professional_secrecy() {
+        for doc in ComplianceDoc::ALL {
+            let text = doc.source().to_lowercase();
+            for word in ["203 stgb", "beschlagnahm", "zeugnisverweigerung"] {
+                assert!(!text.contains(word), "{doc:?}: {word}");
+            }
+        }
+    }
+}

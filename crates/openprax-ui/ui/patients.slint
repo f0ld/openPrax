@@ -296,10 +296,10 @@ export component PatientFormPage inherits ScrollView {
     }
 }
 
-export component CardPage inherits FocusScope {
-    in property <bool> can-edit;
-    in property <bool> can-correct;
-    capture-key-pressed(event) => {
+/// Shortcuts of the record card. Also called by the main window when nothing
+/// on the card has the focus any more.
+export global CardKeys {
+    public function handle(event: KeyEvent, can-correct: bool) -> bool {
         if (event.text == Key.Escape) {
             if (Patients.preview-open) {
                 Patients.close-preview();
@@ -312,11 +312,11 @@ export component CardPage inherits FocusScope {
             } else {
                 Patients.back();
             }
-            return accept;
+            return true;
         }
-        if (event.modifiers.control && (event.text == "d" || event.text == "D") && root.can-correct && Patients.clinical-allowed) {
+        if (event.modifiers.control && (event.text == "d" || event.text == "D") && can-correct && Patients.clinical-allowed) {
             Dx.open = true;
-            return accept;
+            return true;
         }
         if (event.modifiers.control && event.text == Key.Return) {
             if (Dx.open) {
@@ -326,9 +326,17 @@ export component CardPage inherits FocusScope {
             } else {
                 Patients.save-quick-entry();
             }
-            return accept;
+            return true;
         }
-        return reject;
+        return false;
+    }
+}
+
+export component CardPage inherits FocusScope {
+    in property <bool> can-edit;
+    in property <bool> can-correct;
+    capture-key-pressed(event) => {
+        return CardKeys.handle(event, root.can-correct) ? accept : reject;
     }
     function scroll-to-end() {
         timeline.content-y = min(0px, timeline.visible-height - timeline.content-height);
@@ -429,6 +437,7 @@ export component CardPage inherits FocusScope {
                                 dialog-title: "Datei anhängen";
                                 placeholder: "/pfad/zur/datei.pdf";
                                 label: "Datei";
+                                stacked: true;
                                 accepted => { Patients.attach-from-path(); }
                             }
                             Button { text: "Anhängen"; clicked => { Patients.attach-from-path(); } }

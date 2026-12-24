@@ -30,14 +30,16 @@ The full specification and roadmap is in
 
 ## Download
 
-Unsigned alpha builds for Windows, macOS and Linux (from the next release on
-also as `.deb`, AppImage and Flatpak) are attached to the GitHub releases.
+Unsigned alpha builds are attached to the GitHub releases: `.msi` for Windows,
+`.dmg` for macOS, `.deb`, AppImage and Flatpak for Linux (from the next release
+on; x86_64 and ARM64).
 Start with the German quick-start guide
 [`docs/schnellstart.md`](docs/schnellstart.md) and read the known issues in
 [`docs/bekannte-probleme.md`](docs/bekannte-probleme.md). Test data only.
 
 A release is made by pushing a tag `v<version>`: the `Release` workflow tests
-and builds all three platforms and creates a draft release for review.
+and builds all platforms with the scripts in `packaging/`, attaches a bill of
+materials and creates a draft release for review.
 
 ## Building
 

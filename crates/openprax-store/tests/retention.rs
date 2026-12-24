@@ -187,6 +187,116 @@ fn review_lists_only_records_past_their_deadline() {
     );
 }
 
+// --- P3-30: keeping a record longer (legal review L-03) ---
+
+#[test]
+fn an_extension_needs_a_reason_and_postpones_deletion() {
+    let mut fx = setup();
+    let p = fx
+        .store
+        .create_patient(fx.user, &MasterData::new("Muster", "Max", date(1970, 1, 1)))
+        .unwrap()
+        .id;
+    fx.store
+        .set_treatment_end(fx.user, p, Some(date(2012, 5, 31)))
+        .unwrap();
+    assert_eq!(fx.store.retention_review(today()).unwrap().len(), 1);
+
+    let until = today().checked_add(jiff::Span::new().years(3)).unwrap();
+    let mut extend = |d, why: &str| fx.store.extend_retention(fx.user, p, d, why);
+    assert!(extend(Some(until), "  ").is_err(), "no reason");
+    assert!(extend(Some(today()), "Verfahren").is_err(), "not later");
+    let too_long = today()
+        .checked_add(jiff::Span::new().years(30).days(1))
+        .unwrap();
+    assert!(extend(Some(too_long), "Verfahren").is_err(), "§ 199 BGB");
+    assert!(
+        extend(None, "Verfahren beendet").is_err(),
+        "nothing to lift"
+    );
+
+    let r = extend(Some(until), " laufendes Verfahren ").unwrap();
+    assert_eq!(r.retain_until, Some(until));
+    assert!(r.is_extended());
+    let e = r.extension.as_ref().unwrap();
+    assert_eq!(
+        (e.reason.as_str(), e.author.as_str()),
+        ("laufendes Verfahren", "Erika")
+    );
+    assert_eq!(r.state(today()), RetentionState::Abgeschlossen);
+    assert!(fx.store.retention_review(today()).unwrap().is_empty());
+    assert!(fx.store.purge_patient(fx.user, p, today()).is_err());
+
+    // Reopening keeps the decision; it counts again after the next end.
+    let r = fx.store.set_treatment_end(fx.user, p, None).unwrap();
+    assert_eq!(r.retain_until, None);
+    assert_eq!(r.extension.as_ref().map(|e| e.until), Some(until));
+    let r = fx
+        .store
+        .set_treatment_end(fx.user, p, Some(date(2012, 5, 31)))
+        .unwrap();
+    assert_eq!(r.retain_until, Some(until));
+
+    let r = fx
+        .store
+        .extend_retention(fx.user, p, None, "Verfahren beendet")
+        .unwrap();
+    assert_eq!(r.retain_until, Some(date(2022, 5, 31)));
+    assert!(r.extension.is_none() && !r.is_extended());
+    let export = fx.store.patient_export(p, "Erika").unwrap().unwrap();
+    let kept: Vec<_> = export
+        .retention
+        .extensions
+        .iter()
+        .map(|e| (e.until.is_some(), e.reason.as_str()))
+        .collect();
+    assert_eq!(
+        kept,
+        [(true, "laufendes Verfahren"), (false, "Verfahren beendet")]
+    );
+    let report = fx.store.verify_chain(None).unwrap();
+    assert!(report.is_ok(), "{:?}", report.problems);
+}
+
+#[test]
+fn req_doc_3_an_extension_never_shortens_the_legal_period() {
+    let mut fx = setup();
+    let p = fx
+        .store
+        .create_patient(fx.user, &MasterData::new("Muster", "Max", date(1970, 1, 1)))
+        .unwrap()
+        .id;
+    fx.store
+        .set_treatment_end(fx.user, p, Some(today()))
+        .unwrap();
+    let years = |n| today().checked_add(jiff::Span::new().years(n)).unwrap();
+    let e = fx
+        .store
+        .extend_retention(fx.user, p, Some(years(5)), "Verfahren")
+        .unwrap_err();
+    assert!(e.to_string().contains("ohnehin bis"), "{e}");
+    // The refused decision left nothing behind.
+    let r = fx.store.retention(p).unwrap().unwrap();
+    assert_eq!((r.retain_until, r.extension), (Some(years(10)), None));
+
+    // Append-only like all other documentation.
+    fx.store
+        .extend_retention(fx.user, p, Some(years(12)), "Verfahren")
+        .unwrap();
+    for sql in [
+        "UPDATE retention_extension SET reason = 'x'",
+        "DELETE FROM retention_extension",
+    ] {
+        assert!(
+            fx.store
+                .write(Some(fx.user), |tx| Ok(tx.execute(sql, [])?))
+                .is_err(),
+            "{sql}"
+        );
+    }
+    assert!(fx.store.verify_chain(None).unwrap().is_ok());
+}
+
 // --- P2-19: Sperrung and deletion (REQ-DS-4) ---
 
 use openprax_domain::consent::ConsentKind;
@@ -251,6 +361,17 @@ fn full_record(fx: &mut Fx, surname: &str) -> openprax_domain::PatientId {
         .unwrap();
     fx.store
         .set_treatment_end(fx.user, p.id, Some(today()))
+        .unwrap();
+    fx.store
+        .extend_retention(
+            fx.user,
+            p.id,
+            Some(after_retention()),
+            &format!("Verfahren {surname}"),
+        )
+        .unwrap();
+    fx.store
+        .extend_retention(fx.user, p.id, None, &format!("{surname} erledigt"))
         .unwrap();
     p.id
 }

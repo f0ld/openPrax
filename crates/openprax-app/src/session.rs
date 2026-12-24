@@ -86,7 +86,7 @@ pub fn setup_practice(
 /// An unlocked practice with a signed-in user.
 #[derive(Debug)]
 pub struct Session {
-    store: Store,
+    pub(crate) store: Store,
     user: User,
     last_activity: Instant,
     idle_timeout: Duration,
@@ -169,7 +169,7 @@ impl Session {
         dir
     }
 
-    fn require(&self, permission: Permission) -> Result<(), AppError> {
+    pub(crate) fn require(&self, permission: Permission) -> Result<(), AppError> {
         if self.user.role.allows(permission) {
             Ok(())
         } else {
@@ -177,7 +177,7 @@ impl Session {
         }
     }
 
-    fn me(&self) -> UserId {
+    pub(crate) fn me(&self) -> UserId {
         self.user.id
     }
 
@@ -637,9 +637,31 @@ impl Session {
     // --- Retention (P2-18, spec 6.3) ---
 
     /// Treatment end, retention deadline and blocking state of a record.
+    /// The reason for an extension may say something about the treatment, so
+    /// only roles that may read entries see it.
     pub fn retention(&self, patient: PatientId) -> Result<RetentionInfo, AppError> {
         self.require(Permission::ReadMasterData)?;
-        self.store.retention(patient)?.ok_or(AppError::NotFound)
+        let mut info = self.store.retention(patient)?.ok_or(AppError::NotFound)?;
+        if !self.user.role.allows(Permission::ReadClinical)
+            && let Some(e) = &mut info.extension
+        {
+            e.reason.clear();
+        }
+        Ok(info)
+    }
+
+    /// Keeps one record longer than the law requires, or takes that back
+    /// (`None`); always with a reason (P3-30). Whoever decides about deleting
+    /// decides this too: Inhaber only.
+    pub fn extend_retention(
+        &mut self,
+        patient: PatientId,
+        until: Option<Date>,
+        reason: &str,
+    ) -> Result<RetentionInfo, AppError> {
+        self.require(Permission::DeleteRecords)?;
+        let me = self.me();
+        Ok(self.store.extend_retention(me, patient, until, reason)?)
     }
 
     /// Sets the Behandlungsende (`Some`) or reopens the treatment (`None`).
@@ -1136,6 +1158,41 @@ mod tests {
         assert!(st.last_backup.is_some() && !st.restore_test_due);
         let later = Timestamp::now() + SignedDuration::from_hours(91 * 24);
         assert!(s.backup_status(later).unwrap().restore_test_due);
+    }
+
+    /// P3-30: only the Inhaber keeps a record longer, and only roles that may
+    /// read entries see why.
+    #[test]
+    fn retention_extension_needs_the_owner() {
+        let (_t, dir, mut s) = setup();
+        for (login, role) in [("eva", Role::Empfang), ("tom", Role::Therapeut)] {
+            s.create_user(login, login, role, "noch-ein-passwort")
+                .unwrap();
+        }
+        let p = s
+            .create_patient(&MasterData::new(
+                "Muster",
+                "Max",
+                jiff::civil::date(1970, 1, 1),
+            ))
+            .unwrap()
+            .id;
+        let until = openprax_store::retention::today()
+            .checked_add(jiff::Span::new().years(11))
+            .unwrap();
+        s.extend_retention(p, Some(until), "laufendes Verfahren")
+            .unwrap();
+        let _ = s.lock();
+        for (login, reason) in [("eva", ""), ("tom", "laufendes Verfahren")] {
+            let mut u = Session::unlock_with_kdf(&dir, login, "noch-ein-passwort", KDF).unwrap();
+            assert!(matches!(
+                u.extend_retention(p, None, "erledigt"),
+                Err(AppError::Forbidden)
+            ));
+            let e = u.retention(p).unwrap().extension.unwrap();
+            assert_eq!((e.until, e.reason.as_str()), (until, reason), "{login}");
+            let _ = u.lock();
+        }
     }
 
     #[test]

@@ -1,0 +1,182 @@
+import { Button, CheckBox, ComboBox, GroupBox, ScrollView, TextEdit } from "std-widgets.slint";
+import { PathInput, PathKind } from "files.slint";
+import { ErrorText, Field, Heading, Hint } from "widgets.slint";
+
+export struct DocumentRow {
+    title: string,
+    about: string,
+}
+
+/// The practice's data-protection and GoBD documents (P3-22 to P3-24).
+export global Documents {
+    in-out property <bool> can-manage;
+
+    // Answers
+    in-out property <string> name;
+    in-out property <string> owner;
+    in-out property <string> address;
+    in-out property <string> phone;
+    in-out property <string> email;
+    in-out property <string> tax-number;
+    in-out property <string> permit-authority;
+    in-out property <string> officer;
+    in-out property <[string]> states;
+    in-out property <string> authority;
+    in-out property <string> recipients;
+    in-out property <string> backup-place;
+    in-out property <string> it-support;
+    in-out property <string> status;
+    in-out property <bool> status-is-error;
+
+    // Patient information
+    in-out property <string> notice-status;
+    in-out property <bool> notice-approved;
+    in-out property <bool> notice-complete;
+    in-out property <bool> notice-checked;
+
+    // Documents; `open` is the row being saved, -1 none
+    in-out property <[DocumentRow]> rows;
+    in-out property <int> open: -1;
+    in-out property <string> path;
+    in-out property <string> saved;
+    in-out property <string> save-status;
+    in-out property <bool> save-error;
+
+    callback load();
+    callback pick-state(int);
+    callback save-answers();
+    callback approve();
+    callback prepare(int);
+    callback save-document();
+    callback show-saved();
+}
+
+component Answer inherits VerticalLayout {
+    in property <string> label;
+    in property <string> note;
+    in property <string> placeholder;
+    in-out property <string> text;
+    spacing: 4px;
+    Field { label: root.label; placeholder: root.placeholder; text <=> root.text; }
+    if root.note != "": Hint { text: root.note; font-size: 0.85rem; }
+}
+
+export component DocumentsPage inherits ScrollView {
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        alignment: start;
+        Heading { text: "Datenschutz-Unterlagen"; }
+        Hint { text: "openPrax füllt Muster mit den Angaben Ihrer Praxis. Sie sind keine Rechtsberatung: Bitte prüfen und ergänzen Sie jede Unterlage, bevor Sie sie verwenden. Was openPrax nicht weiß, steht als Linie zum Ausfüllen darin."; }
+
+        GroupBox {
+            title: "Angaben der Praxis";
+            VerticalLayout {
+                spacing: 10px;
+                Answer { label: "Name der Praxis"; text <=> Documents.name; }
+                Answer { label: "Inhaberin oder Inhaber"; text <=> Documents.owner; }
+                Answer { label: "Anschrift"; text <=> Documents.address; placeholder: "Straße, PLZ Ort"; }
+                Answer { label: "Telefon"; text <=> Documents.phone; }
+                Answer { label: "E-Mail"; text <=> Documents.email; }
+                Answer { label: "Steuernummer"; text <=> Documents.tax-number; }
+                Answer { label: "Heilpraktikererlaubnis erteilt von"; text <=> Documents.permit-authority; placeholder: "z. B. Gesundheitsamt Musterstadt"; }
+                Answer {
+                    label: "Datenschutzbeauftragte Person mit Kontakt";
+                    text <=> Documents.officer;
+                    note: "Leer lassen, wenn niemand benannt ist.";
+                }
+                Text { text: "Aufsichtsbehörde für den Datenschutz"; }
+                ComboBox {
+                    model: Documents.states;
+                    current-index: 0;
+                    accessible-label: "Bundesland der Aufsichtsbehörde";
+                    selected => { Documents.pick-state(self.current-index); }
+                }
+                Answer {
+                    label: "Name und Internetadresse der Aufsichtsbehörde";
+                    text <=> Documents.authority;
+                    note: "Vorschlag nach Bundesland, bitte prüfen.";
+                }
+                Text { text: "Wer erhält regelmäßig Patientendaten? Eine Stelle je Zeile."; wrap: word-wrap; }
+                TextEdit {
+                    text <=> Documents.recipients;
+                    height: 6rem;
+                    accessible-label: "Empfänger von Patientendaten";
+                }
+                Hint { text: "Zum Beispiel Labore, Steuerberatung, Abrechnungsstelle. Wenn niemand: „keine“ eintragen. Der Text erscheint in der Patienteninformation."; font-size: 0.85rem; }
+                Answer { label: "Aufbewahrungsort der Sicherungen"; text <=> Documents.backup-place; placeholder: "z. B. USB-Laufwerk im Tresor"; }
+                Answer { label: "Betreuung der Rechner"; text <=> Documents.it-support; placeholder: "z. B. selbst oder Name der Firma"; }
+                HorizontalLayout {
+                    alignment: start;
+                    Button { text: "Angaben speichern"; primary: true; clicked => { Documents.save-answers(); } }
+                }
+                if Documents.status != "" && Documents.status-is-error: ErrorText { text: Documents.status; }
+                if Documents.status != "" && !Documents.status-is-error: Text { text: Documents.status; wrap: word-wrap; }
+            }
+        }
+
+        GroupBox {
+            title: "Patienteninformation freigeben";
+            VerticalLayout {
+                spacing: 8px;
+                Text { text: Documents.notice-status; wrap: word-wrap; }
+                if Documents.notice-complete && !Documents.notice-approved: Hint {
+                    text: "Speichern Sie den Entwurf unten als PDF und lesen Sie ihn ganz. Achten Sie besonders auf die Empfänger, auf Dienste außerhalb der EU (z. B. E-Mail, Online-Termine) und auf die Aufbewahrung. Trifft etwas nicht zu, verwenden Sie einen eigenen Text.";
+                }
+                if Documents.notice-complete && !Documents.notice-approved: CheckBox {
+                    text: "Gelesen, der Text trifft auf meine Praxis zu";
+                    checked <=> Documents.notice-checked;
+                }
+                if Documents.notice-complete && !Documents.notice-approved: HorizontalLayout {
+                    alignment: start;
+                    Button { text: "Freigeben"; enabled: Documents.notice-checked; clicked => { Documents.approve(); } }
+                }
+            }
+        }
+
+        GroupBox {
+            title: "Unterlagen";
+            VerticalLayout {
+                spacing: 12px;
+                for r[i] in Documents.rows: VerticalLayout {
+                    spacing: 4px;
+                    accessible-role: list-item;
+                    accessible-label: r.title;
+                    Text { text: r.title; font-weight: 700; wrap: word-wrap; }
+                    Hint { text: r.about; font-size: 0.9rem; }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: "Als PDF speichern …";
+                            accessible-label: r.title + " als PDF speichern";
+                            clicked => { Documents.prepare(i); }
+                        }
+                    }
+                }
+                // Below the list: wrapped text inside repeated rows gets its height wrong.
+                if Documents.open >= 0: Text { text: Documents.rows[Documents.open].title + " speichern unter:"; font-weight: 700; wrap: word-wrap; }
+                if Documents.open >= 0: PathInput {
+                    kind: PathKind.save-file;
+                    text <=> Documents.path;
+                    dialog-title: "Unterlage speichern";
+                    filter-name: "PDF-Dokument";
+                    extensions: "pdf";
+                    placeholder: "Zieldatei";
+                    label: "Zieldatei der Unterlage";
+                }
+                if Documents.open >= 0: HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button { text: "Abbrechen"; clicked => { Documents.open = -1; } }
+                    Button { text: "Unterlage speichern"; primary: true; clicked => { Documents.save-document(); } }
+                }
+                if Documents.save-status != "" && Documents.save-error: ErrorText { text: Documents.save-status; }
+                if Documents.save-status != "" && !Documents.save-error: Text { text: Documents.save-status; wrap: word-wrap; }
+                if Documents.saved != "": HorizontalLayout {
+                    alignment: start;
+                    Button { text: "Unterlage öffnen"; clicked => { Documents.show-saved(); } }
+                }
+            }
+        }
+    }
+}

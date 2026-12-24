@@ -117,6 +117,19 @@ fn remove_content(
         "DELETE FROM consent WHERE id = ?1",
     )?;
 
+    let extensions = ids(
+        tx,
+        "SELECT id FROM retention_extension WHERE patient_id = ?1",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "retention_extension",
+        &extensions,
+        "DELETE FROM retention_extension WHERE id = ?1",
+    )?;
+
     let origins = ids(tx, "SELECT id FROM import_origin WHERE patient_id = ?1", id)?;
     purge_rows(
         tx,

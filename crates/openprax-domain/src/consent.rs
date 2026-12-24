@@ -48,6 +48,15 @@ impl ConsentKind {
         }
     }
 
+    /// What the date stands for: a consent is given, a notice handed out.
+    #[must_use]
+    pub const fn date_label(self) -> &'static str {
+        match self {
+            ConsentKind::Datenschutzhinweis => "ausgehändigt am",
+            _ => "erteilt am",
+        }
+    }
+
     /// What revoking means in practice; shown in the confirmation (spec 4, UX 5).
     #[must_use]
     pub const fn revoke_consequence(self) -> &'static str {

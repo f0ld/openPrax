@@ -16,6 +16,7 @@ mod config;
 mod consents_ui;
 #[cfg(feature = "demo")]
 mod demo;
+mod documents_ui;
 mod dx_ui;
 #[cfg(test)]
 mod e2e;
@@ -27,6 +28,7 @@ mod power;
 mod records_ui;
 mod scan_inbox;
 mod snippets_ui;
+mod updates_ui;
 mod users_ui;
 mod wizard;
 
@@ -60,27 +62,54 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AppWindow, AttachmentRow, BackupInfo, CommandRow, Commands, ConsentRow,
-    Consents, Dx, DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn,
-    ImportPreviewRow, PatientForm, PatientRow, Patients, Records, ReviewRow, ShortcutRow,
-    SnippetRow, Snippets, UserRow, Users,
+    Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, Files, FulltextRow, HistoryRow, IcdRow,
+    Import, ImportColumn, ImportPreviewRow, PatientForm, PatientRow, Patients, Records, ReviewRow,
+    ShortcutRow, SnippetRow, Snippets, Updates, UserRow, Users,
 };
+
+/// Before a key is delivered: if the element with the focus has disappeared,
+/// the main window takes over, so that shortcuts keep working (Ctrl+L above
+/// all).
+pub(crate) fn keep_focus(ui: &AppWindow) {
+    let window = i_slint_core::window::WindowInner::from_pub(ui.window());
+    let focused = window.focus_item.borrow().upgrade();
+    if !focused.is_some_and(|item| item.is_visible()) {
+        ui.invoke_restore_focus();
+    }
+}
 
 /// Opens a file with the system's default program (PDF viewer for printing).
 pub(crate) fn open_with_system(path: &std::path::Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     let mut cmd = {
+        use std::os::windows::process::CommandExt as _;
+        // No console window flashing up in front of the app.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", ""]);
+        c.raw_arg(start_command(path))
+            .creation_flags(CREATE_NO_WINDOW);
         c
     };
     #[cfg(target_os = "macos")]
     let mut cmd = std::process::Command::new("open");
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let mut cmd = std::process::Command::new("xdg-open");
-    cmd.arg(path)
-        .spawn()
+    #[cfg(not(target_os = "windows"))]
+    cmd.arg(path);
+    cmd.spawn()
         .map(drop)
         .map_err(|e| format!("Konnte die Datei nicht öffnen: {e}"))
+}
+
+/// Arguments for `cmd` that open `path`. Always in quotes: Rust adds them only
+/// around spaces, and `cmd` would run what follows an `&` in a folder name as
+/// a command. Windows paths cannot contain quotes themselves.
+#[cfg(any(target_os = "windows", test))]
+fn start_command(path: &std::path::Path) -> std::ffi::OsString {
+    let mut args = std::ffi::OsString::from("/C start \"\" \"");
+    args.push(path);
+    args.push("\"");
+    args
 }
 
 /// Memory of this process in MB (Linux only; for the performance probes):
@@ -194,6 +223,8 @@ pub(crate) struct App {
     pub(crate) access_log: accesslog_ui::AccessLogState,
     pub(crate) import: import_ui::ImportState,
     pub(crate) users: users_ui::UsersState,
+    pub(crate) documents: documents_ui::DocumentsState,
+    pub(crate) updates: updates_ui::UpdatesState,
     pub(crate) jobs: jobs::JobState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
@@ -289,6 +320,8 @@ fn start(
             access_log: accesslog_ui::AccessLogState::default(),
             import: import_ui::ImportState::default(),
             users: users_ui::UsersState::default(),
+            documents: documents_ui::DocumentsState::default(),
+            updates: updates_ui::UpdatesState::default(),
             jobs: jobs::JobState::default(),
             pending_recovery: None,
             recovery_pdf: None,
@@ -310,6 +343,8 @@ fn start(
     import_ui::wire(&ui);
     files_ui::wire(&ui);
     users_ui::wire(&ui);
+    documents_ui::wire(&ui);
+    updates_ui::wire(&ui);
     jobs::wire(&ui);
     let idle_timer = start_idle_timer(&ui);
     Ok((ui, idle_timer))
@@ -333,6 +368,11 @@ fn main() -> Result<()> {
         {
             patients_ui::attach_file(&ui, path);
             return EventResult::Propagate;
+        }
+        if matches!(event, E::KeyboardInput { .. })
+            && let Some(ui) = drop_target.upgrade()
+        {
+            keep_focus(&ui);
         }
         if matches!(
             event,
@@ -421,6 +461,7 @@ fn start_idle_timer(ui: &AppWindow) -> slint::Timer {
             lock(&ui);
         } else {
             jobs::tick(&ui);
+            updates_ui::tick(&ui);
         }
     });
     timer
@@ -624,6 +665,17 @@ fn on_unlock(ui: &AppWindow) {
     );
 }
 
+/// Shows the practice name and keeps it for the unlock screen.
+pub(crate) fn practice_renamed(ui: &AppWindow, name: &str) {
+    with_app(|app| {
+        if app.config.practice_name != name {
+            name.clone_into(&mut app.config.practice_name);
+            let _ = app.config.save(&app.config_path);
+        }
+    });
+    ui.set_practice_name(name.into());
+}
+
 fn enter_main(ui: &AppWindow) {
     let info = with_app(|app| match &app.phase {
         Phase::Unlocked(s) => Some((
@@ -644,18 +696,14 @@ fn enter_main(ui: &AppWindow) {
             accesslog_ui::on_unlocked(ui, s, &mut app.access_log);
             import_ui::on_unlocked(ui, s);
             users_ui::on_unlocked(ui, s);
+            documents_ui::on_unlocked(ui, s);
+            updates_ui::on_unlocked(ui, s, app.config.update_check);
         }
     });
     snippets_ui::refresh(ui);
     ui.set_user_name(name.into());
     ui.set_user_role(role.into());
-    with_app(|app| {
-        if app.config.practice_name != practice {
-            app.config.practice_name.clone_from(&practice);
-            let _ = app.config.save(&app.config_path);
-        }
-    });
-    ui.set_practice_name(practice.into());
+    practice_renamed(ui, &practice);
     ui.set_page("start".into());
     ui.set_error("".into());
     ui.set_backup(BackupInfo::default());
@@ -703,6 +751,7 @@ fn lock(ui: &AppWindow) {
         accesslog_ui::clear(ui);
         import_ui::clear(ui);
         users_ui::clear(ui);
+        documents_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
         ui.set_recovery_confirm("".into());
@@ -805,4 +854,15 @@ fn on_settings_changed(ui: &AppWindow) {
             s.set_idle_timeout(Duration::from_mins(u64::from(minutes)));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_paths_are_always_quoted() {
+        let args = start_command(std::path::Path::new(r"C:\A&calc\Akte.pdf"));
+        assert_eq!(args, r#"/C start "" "C:\A&calc\Akte.pdf""#);
+    }
 }

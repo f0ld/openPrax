@@ -26,9 +26,33 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   oder eine fehlgeschlagene Sicherung wird gemeldet.
 - openPrax prüft Datenbank und Änderungsprotokoll täglich nach der Anmeldung
   und zeigt Auffälligkeiten auf der Startseite.
+- Akte länger aufbewahren (nur Praxisinhaber): im Einzelfall und mit Grund,
+  z. B. bei einem laufenden Verfahren, höchstens 30 Jahre im Voraus. Die
+  Karteikarte zeigt das neue Fristende; eine Verlängerung lässt sich mit Grund
+  wieder aufheben.
+- Datenschutz-Unterlagen (nur Praxisinhaber, Seitenleiste „Datenschutz“):
+  Patienteninformation, Verzeichnis von Verarbeitungstätigkeiten, technische
+  und organisatorische Maßnahmen, Datenschutz-Folgenabschätzung und
+  Verfahrensdokumentation als PDF, vorbefüllt mit den Angaben der Praxis. Es
+  sind Muster, keine Rechtsberatung. Die Patienteninformation bleibt als
+  Entwurf gekennzeichnet, bis die Praxisleitung den Text freigibt.
+- Karteikarte: Hinweis, wenn die Patienteninformation noch nicht ausgehändigt
+  ist; „Heute ausgehändigt“ vermerkt das Datum.
+- Name, Anschrift und weitere Angaben der Praxis lassen sich nach der
+  Einrichtung ändern (Seitenleiste „Datenschutz“).
 - Patienten lassen sich auch direkt aus einer Access-Datenbank (`.mdb`,
   `.accdb`) übernehmen, nicht nur aus CSV. Die Datei wird nur gelesen; ein
   Kennwort wird abgefragt.
+- Installationsprogramm für Windows (`.msi`) mit Eintrag im Startmenü und
+  Programmsymbol, Datenträgerabbild für macOS (`.dmg`), beides auch zum
+  Aktualisieren. Praxisdaten bleiben beim Aktualisieren und Deinstallieren
+  unberührt.
+- openPrax gibt es auch für Rechner mit ARM-Prozessor (Windows und Linux).
+- Vorbereitet, aber noch nicht eingeschaltet: eine freiwillige Suche nach neuen
+  Versionen. Sie zeigt nur einen unterschriebenen Hinweis an und installiert
+  nichts von selbst.
+- Jeder Veröffentlichung liegt eine Stückliste der verwendeten Bibliotheken bei
+  (CycloneDX).
 - `openprax-cli access-struktur` beschreibt den Aufbau der Access-Datenbank
   eines anderen Praxisprogramms, ohne Inhalte auszugeben.
 
@@ -45,6 +69,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   passen, meldet Abweichungen und bewahrt diese Sicherungen auf.
 
 ### Verbessert
+- Tastenkürzel wirken jetzt auch nach dem Anklicken eines ICD-Treffers (vorher
+  blieben Strg+Enter und Esc ohne Wirkung) und bei Bedienung ohne Maus, wenn der
+  zuletzt ausgelöste Knopf verschwindet. Dort war auch Strg+L zum Sperren
+  betroffen.
 - Große Schrift (150–200 %): Seitenleiste, Karteikarte, Diagnosen,
   Benutzer, CSV-Import, Zugriffsprotokoll, Befehlspalette und
   Tastenkürzel-Übersicht passen sich an, statt Text abzuschneiden. Diagnosen
@@ -52,12 +80,16 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   Benutzer-Aktionen unter den Namen.
 - Tastenkürzel (Strg+N, Strg+K, Strg+L, Strg+Umschalt+F) wirken sofort nach
   dem Entsperren, ohne vorher in das Fenster klicken zu müssen.
+- Die linke Spalte der Karteikarte war in Fenstern mit Standardgröße rechts
+  abgeschnitten. „Durchsuchen …“ steht dort jetzt unter dem Eingabefeld.
 - Der Cursor steht dort, wo man als Nächstes schreibt: im Passwortfeld beim
   Entsperren (auch direkt nach der Einrichtung), im Feld „Nachname“ bei
   Strg+N, im Schnelleintrag beim Öffnen der Karteikarte, im Korrekturtext und
   in der ICD-Suche.
 
 ### Behoben
+- openPrax startet unter Windows auch auf einem frisch eingerichteten Rechner.
+  Bisher fehlte dort unter Umständen `VCRUNTIME140.dll`.
 - Eine Diagnose nach dem Behandlungsende verlängert jetzt wie jeder andere
   Eintrag die Aufbewahrungsfrist. Vor dem Löschen einer Akte wird die Frist
   außerdem neu berechnet, damit auch ältere Daten geschützt sind.

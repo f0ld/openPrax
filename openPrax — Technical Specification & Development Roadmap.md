@@ -199,6 +199,7 @@ All clinical and financial facts are stored append-only: a change writes a new v
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | `practice` | name, owner, address, tax\_number, Heilpraktiker-Erlaubnis authority, logo | One row; used on documents |
+| `practice_detail` | key, value, updated\_at, author\_id | Answers the practice's documents need (P3-22): contact, authority, recipients, approval of the patient notice |
 | `user` | id, display\_name, role, password\_hash (Argon2id), active, created\_at | Roles: Inhaber, Therapeut, Empfang, Abrechnung |
 | `patient` | id (UUIDv7), patient\_no, status, created\_at | Stable identity only |
 | `patient_version` | patient\_id, version, surname, given\_names, birth\_date, sex, address, phone, email, insurance\_kind, insurer, billing\_recipient\_id, notes, valid\_from, author\_id | Master-data history (append-only) |
@@ -210,6 +211,7 @@ All clinical and financial facts are stored append-only: a change writes a new v
 | `consent` | patient\_id, kind, granted\_at, revoked\_at, document\_id | Email contact, reminders, data sharing |
 | `snippet` | shortcut, text, owner\_id | Textbausteine |
 | `retention` | patient\_id, treatment\_end, retain\_until, state | States below |
+| `retention_extension` | id, patient\_id, until, reason, created\_at, author\_id | Decisions to keep one record longer (6.3); an empty `until` takes one back |
 | `access_log` | user\_id, patient\_id, action, at | Who viewed or exported what (REQ-DS-2) |
 | `audit_event` | seq, at, user\_id, table, row\_id, op, payload\_hash, prev\_hash, hash | Hash chain (6.2) |
 
@@ -230,6 +232,8 @@ Database triggers reject `UPDATE` and `DELETE` on version tables and on `audit_e
 5. **Gelöscht** — content purged; a tombstone keeps patient\_no, the deletion date and the user, but no personal data.
 
 Retention periods live in a versioned `retention_rule` table, so a law change is a data update, not a code change.
+
+The Inhaber may extend the period of a single record with a mandatory reason, at most 30 years ahead (§ 199 Abs. 2 BGB). `retain_until` is then the later of both dates, so an extension never shortens the legal period. There is no practice-wide extension: keeping everything longer is not necessary and so not allowed (legal review L-03).
 
 ## 7. Module spec: Patient cards (Karteikarte) — MVP
 
@@ -462,13 +466,13 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 **Installers and release pipeline**
 
-- [ ] **P3-13** Linux packages: AppImage and .deb with desktop entry and icon; Flatpak manifest.
-- [ ] **P3-14** Windows MSI via `cargo-wix` with Start-menu entry and icon.
-- [ ] **P3-15** macOS .dmg with app bundle icon.
+- [x] **P3-13** Linux packages: AppImage and .deb with desktop entry and icon; Flatpak manifest.
+- [x] **P3-14** Windows MSI via `cargo-wix` with Start-menu entry and icon. Built in the release workflow on 2026-12-23; not yet installed on a real PC.
+- [x] **P3-15** macOS .dmg with app bundle icon. Built in the release workflow on 2026-12-23; not yet opened on a real Mac.
 - [ ] **P3-16** Signing in the release workflow: SignPath for Windows, codesign + notarization for macOS, minisign signatures for all artifacts; publish the public key in `SECURITY.md`.
 - [ ] **P3-17** Supply chain: CycloneDX SBOM per release, Renovate weekly updates, reproducible-build check in CI (spec 9.3).
 - [ ] **P3-18** ARM64 builds for Linux and Windows (section 4).
-- [ ] **P3-19** Opt-in update check with signature verification (REQ-DS-3); ADR choosing Velopack or a minisign-verified download.
+- [x] **P3-19** Opt-in update check with signature verification (REQ-DS-3); ADR choosing Velopack or a minisign-verified download. Built as a signed notice without a download (ADR-010); inactive until the release key of P3-16 is in `RELEASE_KEYS`.
 
 **SoliPrax import** (needs P3-04)
 
@@ -477,14 +481,14 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 **Compliance templates** (REQ-DS-5, REQ-GOBD-5)
 
-- [ ] **P3-22** Typst templates prefilled with practice data: records of processing (Art. 30), TOMs and DSFA (Art. 35).
-- [ ] **P3-23** Patient information notice (Art. 13) as a printable template; record on the card that it was handed out.
-- [ ] **P3-24** Verfahrensdokumentation template for the documentation module, extended in Phase 4 for billing.
+- [x] **P3-22** Typst templates prefilled with practice data: records of processing (Art. 30), TOMs and DSFA (Art. 35).
+- [x] **P3-23** Patient information notice (Art. 13) as a printable template; record on the card that it was handed out.
+- [x] **P3-24** Verfahrensdokumentation template for the documentation module, extended in Phase 4 for billing.
 
 **From the legal review** (`docs/legal-review.md`)
 
 - [x] **P3-29** Chain-head anchoring (L-01): write the audit chain head hash into every backup manifest and every PDF export; `verify` reports when an older anchor no longer matches the chain.
-- [ ] **P3-30** Retention extension (L-03): extend a patient's retention deadline case by case with a mandatory reason, logged in the audit chain and shown on the card.
+- [x] **P3-30** Retention extension (L-03): extend a patient's retention deadline case by case with a mandatory reason, logged in the audit chain and shown on the card.
 
 **Gaps found in review** (`docs/assumptions.md`)
 
@@ -494,7 +498,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 
 **Gate**
 
-- [ ] **P3-25** Threat model review for Phase 3 changes (installers, signing, update check, importers).
+- [ ] **P3-25** Threat model review for Phase 3 changes (installers, signing, update check, importers). Done on 2026-12-23 for everything but signing (P3-16) and the SoliPrax mapping (P3-20/21).
 - [ ] **P3-26** Measure all section 4 budgets on the reference laptop; update `docs/performance.md`.
 - [ ] **P3-27** Moderated usability test with ≥ 3 Heilpraktiker (task success ≥ 90%, SUS ≥ 75); fix the findings.
 - [ ] **P3-28** Release v0.2 beta: signed installers on all 3 OSes, migration test from 0.1 data, German changelog, updated quick-start guide and known-issues list.

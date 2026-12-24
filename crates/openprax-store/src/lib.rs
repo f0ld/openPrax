@@ -11,6 +11,7 @@ pub mod audit;
 pub mod backup;
 pub mod consents;
 mod datadir;
+pub mod details;
 pub mod entries;
 mod error;
 pub mod export;

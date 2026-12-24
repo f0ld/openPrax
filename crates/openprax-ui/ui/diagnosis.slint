@@ -65,7 +65,9 @@ export component DiagnosisPanel inherits VerticalLayout {
             height: 2.15rem;
             accessible-role: list-item;
             accessible-label: h.code + " " + h.title;
-            activated => { Dx.add(i); }
+            // The list goes away with the hit that has the focus: without this,
+            // Ctrl+Enter and Esc would no longer reach the card.
+            activated => { Dx.add(i); search.focus(); }
             Rectangle { background: hit.hovered ? Palette.foreground.with-alpha(0.06) : transparent; }
             HorizontalLayout {
                 padding-left: 6px;

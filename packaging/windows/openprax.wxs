@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Windows installer (P3-14, ADR-009). Built by msi.ps1 with WiX 3.14.
+
+  Installs for all users into "Program Files". It never touches practice data,
+  neither on an update nor when uninstalling: that lives where the setup
+  wizard put it.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <!-- The UpgradeCode must never change: it is how an update finds the
+       installed version. -->
+  <Product Id="*" Name="openPrax" Language="1031" Codepage="1252"
+           Version="$(var.Version)" Manufacturer="openPrax contributors"
+           UpgradeCode="8F2C29B4-0642-4380-B381-0760888B4879">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine"
+             Languages="1031" SummaryCodepage="1252"
+             Description="openPrax $(var.DisplayVersion)"
+             Comments="Praxisverwaltung für Heilpraktiker" />
+
+    <!-- Windows Installer compares only x.y.z, so alpha.2 has the same
+         version as alpha.1 and must be allowed to replace it. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="Eine neuere Version von openPrax ist bereits installiert." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Named .exe although it is an .ico: Windows Installer wants the icon of
+         a shortcut to have the extension of its target (ICE50). -->
+    <Icon Id="openpraxIcon.exe" SourceFile="$(var.Root)\packaging\icons\openprax.ico" />
+    <Property Id="ARPPRODUCTICON" Value="openpraxIcon.exe" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/f0ld/openPrax" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="openPrax" />
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+    </Directory>
+
+    <Feature Id="Main" Title="openPrax" Level="1" Absent="disallow">
+      <ComponentGroupRef Id="Files" />
+    </Feature>
+
+    <ComponentGroup Id="Files" Directory="INSTALLFOLDER">
+      <Component Win64="yes">
+        <File Id="openprax.exe" Source="$(var.Bin)\openprax.exe" KeyPath="yes">
+          <Shortcut Id="StartMenu" Name="openPrax" Directory="ProgramMenuFolder"
+                    Description="Praxisverwaltung für Heilpraktiker"
+                    WorkingDirectory="INSTALLFOLDER" Icon="openpraxIcon.exe" Advertise="yes" />
+        </File>
+      </Component>
+      <Component Win64="yes">
+        <File Source="$(var.Bin)\openprax-cli.exe" KeyPath="yes" />
+      </Component>
+      <Component Win64="yes">
+        <File Source="$(var.Root)\LICENSE" Name="LICENSE.txt" KeyPath="yes" />
+      </Component>
+      <Component Win64="yes">
+        <File Source="$(var.Root)\docs\schnellstart.md" KeyPath="yes" />
+      </Component>
+      <Component Win64="yes">
+        <File Source="$(var.Root)\docs\bekannte-probleme.md" KeyPath="yes" />
+      </Component>
+      <Component Win64="yes">
+        <File Source="$(var.Root)\CHANGELOG.md" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Welcome, folder, install. Without the licence page: the GPL does not
+         have to be accepted to use the program. -->
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <UI>
+      <UIRef Id="WixUI_InstallDir" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2">1</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2">1</Publish>
+    </UI>
+  </Product>
+</Wix>

@@ -1,2 +1,9 @@
 [alias]
 xtask = "run --package xtask --"
+
+# Links the C runtime into the Windows programs. Otherwise they need
+# VCRUNTIME140.dll, which a fresh Windows does not have, and do not start.
+# A RUSTFLAGS environment variable replaces this setting, so the release
+# workflow must not set one.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
