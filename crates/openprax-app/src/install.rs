@@ -553,7 +553,7 @@ mod tests {
 
         let mut c = Command::new("cmd");
         hidden(&mut c, &installer_command(&installer, &msi, &folder));
-        c.spawn().unwrap();
+        let mut running = c.spawn().unwrap();
         let written = |by: &Path| {
             (0..600).find_map(|_| {
                 std::thread::sleep(std::time::Duration::from_millis(50));
@@ -569,5 +569,6 @@ mod tests {
             )
         );
         assert_eq!(written(&openprax).expect("openPrax was not started"), "");
+        assert!(running.wait().unwrap().success());
     }
 }
