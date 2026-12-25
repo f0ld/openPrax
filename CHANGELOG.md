@@ -5,6 +5,18 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Karteikarten aus SoliPrax:** openPrax liest jetzt die „Patientenakte … .rps“
+  eines Patienten mit allen Einträgen des Journals und die Auskunft nach DSGVO
+  (PDF) mit Anamnese, Befunden, Therapien, Medikation und Dauerdiagnose. Beides
+  ergänzt Patienten, die schon in openPrax stehen, einzeln oder ein ganzer
+  Ordner auf einmal. Vorher ist zu sehen, zu wem eine Datei gehört und was neu
+  ist; nichts kommt doppelt, nichts wird überschrieben. Fehlen Geburtsdatum,
+  Anschrift oder Versicherung, kommen sie aus der Auskunft.
+
+### Geändert
+- Einträge aus einem Import ohne Uhrzeit zeigen nur noch das Datum.
+
 ## [0.1.0-alpha.3] – 2026-12-25
 
 Vorabversion (nur Testdaten). Diese Version muss noch einmal von Hand

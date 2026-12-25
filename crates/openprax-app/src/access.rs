@@ -24,6 +24,12 @@ pub fn action_label(action: &str) -> String {
         "attachment_print" => "Anhang zum Drucken geöffnet",
         "export_pdf" => "Karteikarte als PDF exportiert",
         "export_art15" => "Datenauskunft exportiert (Art. 15 DSGVO)",
+        "record_import" => {
+            return format!(
+                "Datei aus SoliPrax übernommen (neue Einträge: {})",
+                detail.unwrap_or_default()
+            );
+        }
         "fulltext_search" => "Volltextsuche",
         "invoice_write" => "Rechnung geschrieben (Leistungen angesehen)",
         "invoice_open" => return format!("Rechnung {} geöffnet", detail.unwrap_or_default()),

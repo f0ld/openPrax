@@ -5,7 +5,7 @@
 //! import stays visible as the time of their first version, so nobody can
 //! mistake them for entries written here at the time (REQ-DOC-2).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
 use openprax_domain::diagnosis::Diagnosis;
@@ -166,6 +166,21 @@ impl Store {
             Ok((key, parse_patient(&id)?))
         })
         .collect()
+    }
+
+    /// The keys of the entries that earlier imports from `source` took over
+    /// for a patient.
+    pub fn imported_entry_keys(
+        &self,
+        source: &str,
+        patient: PatientId,
+    ) -> Result<HashSet<String>, StoreError> {
+        let mut stmt = self.conn().prepare(
+            "SELECT source_key FROM import_origin \
+             WHERE source = ?1 AND target = 'entry' AND patient_id = ?2",
+        )?;
+        let rows = stmt.query_map([source, &patient.to_string()], |r| r.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Takes over patients and entries in one transaction: all or nothing.

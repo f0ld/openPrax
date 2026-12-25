@@ -1,5 +1,6 @@
 import { Button, LineEdit, ComboBox, CheckBox, GroupBox, ScrollView, Palette } from "std-widgets.slint";
-import { PathInput, PathKind } from "files.slint";
+import { Files, PathInput, PathKind } from "files.slint";
+import { RecordFiles, RecordFilesPart } from "record-files.slint";
 import { Heading, Hint, ErrorText } from "widgets.slint";
 
 export struct ImportColumn {
@@ -46,10 +47,10 @@ export global Import {
 
 /// Entry point in the settings.
 export component ImportSettings inherits GroupBox {
-    title: "Patienten importieren";
+    title: "Patienten und Karteikarten importieren";
     VerticalLayout {
         spacing: 8px;
-        Hint { text: "Stammdaten aus SoliPrax (Export „Patientendaten.xls“), einer anderen Excel- oder CSV-Datei oder einer Access-Datenbank (.mdb, .accdb) übernehmen."; }
+        Hint { text: "Stammdaten aus SoliPrax (Export „Patientendaten.xls“), einer anderen Excel- oder CSV-Datei oder einer Access-Datenbank (.mdb, .accdb) übernehmen. Danach die Karteikarten aus SoliPrax."; }
         HorizontalLayout {
             alignment: start;
             Button { text: "Import öffnen"; clicked => { Import.open-page(); } }
@@ -62,21 +63,35 @@ export component ImportPage inherits ScrollView {
         padding: 24px;
         spacing: 12px;
         alignment: start;
-        Heading { text: "Patienten importieren"; }
-        Hint { text: "SoliPrax: Dort die Patientendaten exportieren und hier die Datei „Patientendaten.xls“ wählen. Sie wird erkannt, es ist nichts zuzuordnen."; }
-        Hint { text: "Andere Excel- und CSV-Dateien: Die erste Zeile enthält die Spaltennamen, Trennzeichen und Zeichensatz werden erkannt. Access: Die Datei wird nur gelesen; bitte das andere Programm vorher schließen oder eine Kopie verwenden. Übernommen werden nur Stammdaten; jede Zeile wird geprüft, bevor etwas gespeichert wird."; }
+        Heading { text: "Patienten und Karteikarten importieren"; }
+        Hint { text: "SoliPrax, 1. Schritt: Dort die Patientendaten exportieren und hier die Datei „Patientendaten.xls“ wählen. Sie wird erkannt, es ist nichts zuzuordnen."; }
+        Hint { text: "SoliPrax, 2. Schritt: Die Karteikarten ergänzen. Das Journal eines Patienten steht in der Datei „Patientenakte … .rps“. Anamnese, Befunde, Medikation und Dauerdiagnose stehen nur in der Auskunft nach DSGVO (PDF). Beide Dateien ergänzen den Patienten in openPrax; was schon da ist, kommt nicht doppelt. Für viele Patienten alle Dateien in einen Ordner legen und den Ordner wählen."; }
+        Hint { text: "Andere Excel- und CSV-Dateien: Die erste Zeile enthält die Spaltennamen, Trennzeichen und Zeichensatz werden erkannt. Access: Die Datei wird nur gelesen; bitte das andere Programm vorher schließen oder eine Kopie verwenden. Aus diesen Dateien werden nur Stammdaten übernommen. Alles wird geprüft und angezeigt, bevor etwas gespeichert wird."; }
         HorizontalLayout {
             spacing: 8px;
             PathInput {
                 text <=> Import.path;
                 dialog-title: "Datei wählen";
-                filter-name: "Excel-, CSV- und Access-Dateien";
-                extensions: "xls,xlsx,csv,txt,mdb,accdb";
+                filter-name: "Dateien aus SoliPrax, Excel, CSV, Access";
+                extensions: "rps,pdf,xls,xlsx,csv,txt,mdb,accdb";
                 placeholder: "/pfad/zur/patienten.csv";
                 label: "Importdatei";
                 accepted => { Import.load(); }
             }
             Button { text: "Datei lesen"; horizontal-stretch: 0; clicked => { Import.load(); } }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Ordner mit Karteikarten wählen …";
+                clicked => {
+                    let folder = Files.choose-folder("Ordner mit Karteikarten aus SoliPrax", Import.path);
+                    if (folder != "") {
+                        Import.path = folder;
+                        Import.load();
+                    }
+                }
+            }
         }
         if Import.needs-password: HorizontalLayout {
             spacing: 8px;
@@ -104,6 +119,7 @@ export component ImportPage inherits ScrollView {
             }
         }
         if Import.file-info != "": Hint { text: Import.file-info; }
+        if RecordFiles.files.length > 0 || RecordFiles.progress != "": RecordFilesPart { page-width: root.visible-width - 48px; }
 
         if Import.columns.length > 0: Text { text: "Spalten zuordnen"; font-weight: 700; font-size: 1.1rem; }
         // Columns shrink with the page at large font sizes (P3-09).

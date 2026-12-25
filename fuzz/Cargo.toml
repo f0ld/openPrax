@@ -14,6 +14,7 @@ jiff = "0.2"
 libfuzzer-sys = "0.4"
 openprax-app = { path = "../crates/openprax-app" }
 openprax-catalogs = { path = "../crates/openprax-catalogs" }
+openprax-docs = { path = "../crates/openprax-docs" }
 
 [[bin]]
 name = "icd"
@@ -46,6 +47,13 @@ bench = false
 [[bin]]
 name = "excel"
 path = "fuzz_targets/excel.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "record_files"
+path = "fuzz_targets/record_files.rs"
 test = false
 doc = false
 bench = false

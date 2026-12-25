@@ -22,6 +22,29 @@ fn date(d: Date) -> String {
     d.strftime("%d.%m.%Y").to_string()
 }
 
+/// When an entry was documented, as shown. An imported one from a file that
+/// knows only days stands at noon and is shown without a time.
+#[must_use]
+pub fn entry_time(e: &TimelineEntry) -> String {
+    if e.imported_from.is_some() {
+        time_of(&e.created_at)
+    } else {
+        local(&e.created_at, "%d.%m.%Y %H:%M")
+    }
+}
+
+/// The same for a time alone.
+#[must_use]
+pub fn time_of(created_at: &str) -> String {
+    let day_only = local(created_at, "%T%.f") == "12:00:00";
+    let format = if day_only {
+        "%d.%m.%Y"
+    } else {
+        "%d.%m.%Y %H:%M"
+    };
+    local(created_at, format)
+}
+
 /// A stored UTC timestamp in local time, or the raw text if unparsable.
 pub(crate) fn local(ts: &str, fmt: &str) -> String {
     ts.parse::<jiff::Timestamp>().map_or_else(
@@ -222,7 +245,7 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
         .entries
         .iter()
         .map(|e| EntryLine {
-            date: local(&e.created_at, "%d.%m.%Y %H:%M"),
+            date: entry_time(e),
             kind: e.kind.label().into(),
             author: e.author_name.clone(),
             body: e.body.clone(),

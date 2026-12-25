@@ -29,6 +29,7 @@ mod jobs;
 mod patients_ui;
 mod power;
 mod printing;
+mod record_files_ui;
 mod records_ui;
 mod scan_inbox;
 mod services_ui;
@@ -69,9 +70,9 @@ pub use crate::ui::{
     AccessLog, AccessRow, AccountRow, AppWindow, AttachmentRow, BackupInfo, BankRow, Billing,
     ChoiceRow, CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem,
     EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn, ImportPreviewRow,
-    InvoiceRow, PatientForm, PatientRow, Patients, PaymentRow, PriceRow, Records, ReviewRow,
-    ServiceHit, ServiceItem, ServiceRow, ShortcutRow, SnippetRow, Snippets, SumLine, Svc,
-    UnbilledRow, Updates, UserRow, Users,
+    InvoiceRow, PatientForm, PatientRow, Patients, PaymentRow, PriceRow, RecordEntryRow,
+    RecordFileRow, RecordFiles, Records, ReviewRow, ServiceHit, ServiceItem, ServiceRow,
+    ShortcutRow, SnippetRow, Snippets, SumLine, Svc, UnbilledRow, Updates, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -229,6 +230,7 @@ pub(crate) struct App {
     pub(crate) records: records_ui::RecordsState,
     pub(crate) access_log: accesslog_ui::AccessLogState,
     pub(crate) import: import_ui::ImportState,
+    pub(crate) record_files: record_files_ui::RecordFilesState,
     pub(crate) users: users_ui::UsersState,
     pub(crate) documents: documents_ui::DocumentsState,
     pub(crate) services: services_ui::ServicesState,
@@ -332,6 +334,7 @@ fn start(
             records: records_ui::RecordsState::default(),
             access_log: accesslog_ui::AccessLogState::default(),
             import: import_ui::ImportState::default(),
+            record_files: record_files_ui::RecordFilesState::default(),
             users: users_ui::UsersState::default(),
             documents: documents_ui::DocumentsState::default(),
             services: services_ui::ServicesState::default(),
@@ -358,6 +361,7 @@ fn start(
     records_ui::wire(&ui);
     accesslog_ui::wire(&ui);
     import_ui::wire(&ui);
+    record_files_ui::wire(&ui);
     files_ui::wire(&ui);
     users_ui::wire(&ui);
     documents_ui::wire(&ui);

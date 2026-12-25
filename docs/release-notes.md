@@ -14,7 +14,8 @@ Neu in dieser Version:
   mehr.
 - **Umstieg von SoliPrax:** Die Datei „Patientendaten.xls“ aus SoliPrax wird
   erkannt, alle Patienten werden mit Geburtsdatum, Anschrift, Telefon, E-Mail
-  und Warnhinweisen angelegt.
+  und Warnhinweisen angelegt. Neu: Auch die Karteikarten lassen sich übernehmen,
+  je Patient aus der „Patientenakte … .rps“ und der Auskunft nach DSGVO (PDF).
 - **Abrechnung:** Preisliste, Leistungen, Rechnungen mit Vorschau und
   QR-Code, Zahlungen, Kontoauszug (CAMT), Mahnungen, Exporte für die
   Steuerberatung.

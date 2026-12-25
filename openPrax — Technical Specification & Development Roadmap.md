@@ -525,7 +525,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 **SoliPrax import** (needs P3-04)
 
 - [x] **P3-20** SoliPrax patient master data importer: parser for the formats found in P3-04, reusing the P2-23 column-mapping dialog; dry-run report; fuzz target. Reads the export `Patientendaten.xls`; other Excel, CSV and Access files go through the mapping dialog.
-- [ ] **P3-21** SoliPrax record import: entries and diagnoses keep their original dates, are marked „importiert“ and are authored by the importing user (REQ-DOC-1/2 tests); attachments where the format allows. Prepared: storage with origin and original dates (schema v9), RTF to text; the mapping, the check run and the dialog are missing.
+- [x] **P3-21** SoliPrax record import: entries keep their original dates, are marked „importiert“ and are authored by the importing user (REQ-DOC-1/2 tests). Reads the two files SoliPrax writes for one patient: the timeline (`.rps`) and the report according to Art. 15 DSGVO (PDF), one by one or a folder; compares them with the record and adds what is missing. Diagnoses come as text; the files hold no attachments, services or invoices.
 
 **Compliance templates** (REQ-DS-5, REQ-GOBD-5)
 
@@ -606,7 +606,7 @@ Started on 23 Dec 2026, before the Phase 3 gate: the parts of Phase 3 still open
 - [ ] Do the BfArM ICD-10-GM usage terms allow bundling the catalogue in GPL releases?
 - [ ] Is the hash-chain design sufficient as tamper evidence under § 630f Abs. 1 S. 3 BGB and the GoBD? Lawyer + tax advisor.
 - [ ] Which DSFA template and TOM list should ship, and does the project need its own data-protection statement for the website? Data-protection officer.
-- [x] Can SoliPrax data be exported in a usable format (CSV, database file)? Master data yes, as Excel file (`docs/import/soliprax.md`). Record entries: still open, the database is encrypted.
+- [x] Can SoliPrax data be exported in a usable format (CSV, database file)? Master data yes, as Excel file (`docs/import/soliprax.md`). Record entries yes, one patient at a time (P3-21); services and invoices no.
 
 ### 12.2 Risks
 

@@ -77,7 +77,9 @@ impl Action {
             Action::RetentionReview => "Aufbewahrung prüfen",
             Action::AccessLog => "Zugriffsprotokoll",
             Action::Documents => "Datenschutz-Unterlagen",
-            Action::Import => "Patienten importieren (CSV, Access)",
+            Action::Import => {
+                "Patienten und Karteikarten importieren (SoliPrax, Excel, CSV, Access)"
+            }
             Action::Backup => "Jetzt sichern",
             Action::RestoreTest => "Wiederherstellung testen",
             Action::Settings => "Einstellungen",

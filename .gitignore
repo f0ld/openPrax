@@ -12,6 +12,11 @@
 
 # Exports of SoliPrax hold real patients. The test files are lower case.
 Patientendaten*
+Patientenakte*
+*.[rR][pP][sS]
+!/crates/openprax-app/tests/fixtures/soliprax/akte.rps
+*DSGVO*.[pP][dD][fF]
+Auskunft*.[pP][dD][fF]
 Behandlungen*.csv
 Behandlungsleistungen*.csv
 Buchungen*.csv

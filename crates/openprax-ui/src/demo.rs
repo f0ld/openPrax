@@ -517,6 +517,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     snapshot(&ui, &dir, "50a-soliprax-pruefen");
                     im.invoke_run();
                     snapshot(&ui, &dir, "50a-soliprax-importiert");
+                    records_from_soliprax(&ui, &dir);
                     im.set_path(
                         concat!(
                             env!("CARGO_MANIFEST_DIR"),
@@ -843,6 +844,11 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 155 => {
                     snapshot(&ui, &dir, "92-angaben-ganz");
+                    folder_of_records(&ui, &dir);
+                }
+                // The files are read one per tick.
+                158 => {
+                    snapshot(&ui, &dir, "93-karteikarten-ordner");
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")
@@ -973,4 +979,54 @@ fn lab_report_pdf() -> Vec<u8> {
         .as_bytes(),
     );
     out
+}
+
+/// Records of single patients (P3-21), with an invented one.
+fn records_from_soliprax(ui: &AppWindow, dir: &std::path::Path) {
+    const FILES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../openprax-app/tests/fixtures/soliprax/"
+    );
+    crate::with_app(|app| {
+        if let crate::Phase::Unlocked(s) = &mut app.phase {
+            let erika = openprax_domain::patient::MasterData::new(
+                "Müller-Lüdenscheidt",
+                "Erika",
+                None::<jiff::civil::Date>,
+            );
+            s.create_patient(&erika).unwrap();
+        }
+    });
+    let im = ui.global::<Import>();
+    im.set_path(format!("{FILES}akte.rps").into());
+    im.invoke_load();
+    snapshot(ui, dir, "50a-karteikarte-pruefen");
+    ui.global::<crate::RecordFiles>().invoke_run();
+    snapshot(ui, dir, "50a-karteikarte-uebernommen");
+    im.set_path(format!("{FILES}auskunft.pdf").into());
+    im.invoke_load();
+    snapshot(ui, dir, "50a-auskunft-pruefen");
+    ui.global::<crate::RecordFiles>().invoke_run();
+    ui.global::<crate::RecordFiles>().invoke_open_card();
+    snapshot(ui, dir, "50a-karteikarte-offen");
+    im.invoke_open_page();
+}
+
+/// Many patients at once: here the same record again and again, and one
+/// damaged file.
+fn folder_of_records(ui: &AppWindow, dir: &std::path::Path) {
+    const FILE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../openprax-app/tests/fixtures/soliprax/akte.rps"
+    );
+    let folder = dir.join("karteikarten");
+    std::fs::create_dir_all(&folder).unwrap();
+    for n in 1..=7 {
+        std::fs::copy(FILE, folder.join(format!("Patientenakte {n}.rps"))).unwrap();
+    }
+    std::fs::write(folder.join("Patientenakte 8.rps"), "beschädigt").unwrap();
+    let im = ui.global::<Import>();
+    im.invoke_open_page();
+    im.set_path(folder.to_string_lossy().into_owned().into());
+    im.invoke_load();
 }

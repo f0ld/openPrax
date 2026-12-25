@@ -288,7 +288,7 @@ fn recipient<'a>(cell: &impl Fn(&str) -> &'a str, notes: &mut Notes) {
 
 /// Country, postcode and town: „12345 Musterstadt“, „A-1010 Wien“. `None`
 /// for four digits without a country: Austria, Switzerland and others.
-fn place(text: &str) -> Option<(&'static str, &str, &str)> {
+pub(crate) fn place(text: &str) -> Option<(&'static str, &str, &str)> {
     let (code, city) = text.split_once(' ')?;
     let (country, digits) = match code.split_once('-') {
         Some(("D" | "DE", digits)) => ("DE", digits),
