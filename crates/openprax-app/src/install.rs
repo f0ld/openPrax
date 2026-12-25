@@ -517,36 +517,57 @@ mod tests {
         assert!(!here.can_be_replaced(Path::new("C:/Users/%TEMP%")));
     }
 
-    /// The real `cmd` with an installer that only writes down its arguments.
+    /// The real `cmd` with a program that writes down its arguments, once as
+    /// the installer and once as openPrax. No batch file: `start` opens it in
+    /// a window that stays.
     #[cfg(windows)]
     #[test]
     fn cmd_understands_the_command() {
         let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("arguments.rs");
+        let program = dir.path().join("arguments.exe");
+        fs::write(
+            &source,
+            r#"fn main() {
+                let a: Vec<String> = std::env::args().skip(1).collect();
+                let me = std::env::current_exe().unwrap();
+                std::fs::write(me.with_extension("tmp"), a.join("|")).unwrap();
+                std::fs::rename(me.with_extension("tmp"), me.with_extension("txt")).unwrap();
+            }"#,
+        )
+        .unwrap();
+        let built = Command::new("rustc")
+            .arg(&source)
+            .arg("-o")
+            .arg(&program)
+            .status()
+            .unwrap();
+        assert!(built.success());
         let folder = dir.path().join("E & K (neu)");
         fs::create_dir(&folder).unwrap();
-        let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
-        fs::copy(system.join("whoami.exe"), folder.join("openprax.exe")).unwrap();
-        let proof = dir.path().join("proof.txt");
-        let installer = dir.path().join("install & more.cmd");
-        let script = format!("@echo %* > \"{}\"\r\n@exit\r\n", proof.display());
-        fs::write(&installer, script).unwrap();
+        let openprax = folder.join("openprax.exe");
+        let installer = dir.path().join("install & more.exe");
+        fs::copy(&program, &openprax).unwrap();
+        fs::copy(&program, &installer).unwrap();
         let msi = folder.join("openprax.msi");
 
         let mut c = Command::new("cmd");
         hidden(&mut c, &installer_command(&installer, &msi, &folder));
-        let mut running = c.spawn().unwrap();
-        let ended = (0..600).any(|_| {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            running.try_wait().unwrap().is_some()
-        });
-        assert!(ended, "cmd is waiting for something");
+        c.spawn().unwrap();
+        let written = |by: &Path| {
+            (0..600).find_map(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                fs::read_to_string(by.with_extension("txt")).ok()
+            })
+        };
         assert_eq!(
-            fs::read_to_string(&proof).unwrap().trim(),
+            written(&installer).expect("the installer was not started"),
             format!(
-                "/i \"{}\" /passive /norestart INSTALLFOLDER=\"{}\"",
+                "/i|{}|/passive|/norestart|INSTALLFOLDER={}",
                 msi.display(),
                 folder.display()
             )
         );
+        assert_eq!(written(&openprax).expect("openPrax was not started"), "");
     }
 }
