@@ -1,0 +1,138 @@
+import { Button, GroupBox, Palette } from "std-widgets.slint";
+import { ErrorText, Hint, Pressable, Screen } from "widgets.slint";
+import { ActionRow, Calendar, Colours, ListRow } from "calendar.slint";
+
+export struct TodayRow {
+    row: ListRow,
+    // Not over yet, although its time is.
+    late: bool,
+    // The next steps, at most two.
+    steps: [ActionRow],
+}
+
+/// „Heute“ on the start page (P5-16); Rust fills it while the page is shown.
+export global Today {
+    in-out property <bool> shown;
+    in-out property <string> title;
+    in-out property <string> note; // holiday or closure, or that there is nothing
+    in-out property <[TodayRow]> rows;
+    in-out property <int> row: -1;
+    // „3 erledigte zeigen“, or nothing
+    in-out property <string> earlier;
+    // „Alle Behandler“ or „Nur meine“, or nothing
+    in-out property <string> other-people;
+    in-out property <string> message;
+    in-out property <bool> message-is-error;
+    in-out property <bool> can-undo;
+    in-out property <string> spoken;
+    callback key(string);
+    callback pick(int);
+    callback step(int, string);
+    callback toggle-earlier();
+    callback toggle-people();
+    callback undo();
+}
+
+// Not a stop of its own for Tab: the list has keys for the same.
+component StepButton inherits Pressable {
+    in property <string> text;
+    focus-on-tab-navigation: false;
+    accessible-label: root.text;
+    width: label.preferred-width + 20px;
+    height: 2rem;
+    Rectangle {
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: Palette.border;
+        background: root.hovered ? Palette.accent-background.with-alpha(0.18) : Palette.control-background;
+    }
+    label := Text { text: root.text; accessible-role: none; }
+}
+
+component Rows inherits FocusScope {
+    property <length> steps: 2.6rem;
+    height: rows.preferred-height;
+    accessible-role: AccessibleRole.list;
+    accessible-label: "Termine heute";
+    accessible-description: Today.spoken;
+    key-pressed(event) => {
+        if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+            return reject;
+        }
+        let name = event.text == Key.UpArrow ? "up"
+            : event.text == Key.DownArrow ? "down"
+            : event.text == Key.Return || event.text == Key.Space ? "open"
+            : event.text == "a" || event.text == "A" ? "arrived"
+            : event.text == "e" || event.text == "E" ? "done"
+            : event.text == "n" || event.text == "N" ? "names"
+            : "";
+        if (name == "") {
+            return reject;
+        }
+        Today.key(name);
+        return accept;
+    }
+    rows := VerticalLayout {
+        for t[i] in Today.rows: Rectangle {
+            property <bool> chosen: i == Today.row && root.has-focus;
+            // Narrow, the buttons are below the name.
+            property <bool> below: Screen.narrow && t.steps.length > 0;
+            height: 3.3rem + (self.below ? root.steps : 0px);
+            accessible-role: list-item;
+            accessible-label: t.row.label;
+            accessible-item-selected: i == Today.row;
+            accessible-action-default => { root.focus(); Today.pick(i); Today.key("open"); }
+            Rectangle {
+                border-radius: 4px;
+                background: parent.chosen ? Palette.accent-background.with-alpha(0.18) : touch.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
+                border-width: parent.chosen ? 2px : 0px;
+                border-color: Palette.accent-background;
+            }
+            // keyboard: the arrows choose, Enter opens.
+            touch := TouchArea {
+                clicked => { root.focus(); Today.pick(i); Today.key("open"); }
+            }
+            if t.row.colour >= 0: Rectangle { x: 6px; y: 6px; width: 6px; height: parent.height - 12px; border-radius: 3px; background: Colours.text(t.row.colour); }
+            Text { x: 20px; y: 4px; width: 7rem; text: t.row.time; font-weight: t.late ? 700 : 400; accessible-role: none; }
+            name := Text {
+                x: 20px + 7rem;
+                y: 4px;
+                width: parent.width - self.x - 10px - (parent.below ? 0px : buttons.width);
+                text: t.row.title;
+                font-weight: 600;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if t.row.over: Rectangle { x: name.x; y: name.y + name.height / 2; width: min(name.preferred-width, name.width); height: 1.5px; background: Palette.foreground; }
+            Hint { x: name.x; y: name.y + name.height + 1px; width: name.width; text: t.row.info; font-size: 0.9rem; wrap: no-wrap; overflow: elide; accessible-role: none; }
+            buttons := HorizontalLayout {
+                x: parent.below ? name.x : parent.width - self.width - 6px;
+                y: parent.below ? 3.3rem : 0.65rem;
+                width: self.preferred-width;
+                height: 2rem;
+                spacing: 6px;
+                for s in t.steps: StepButton { text: s.text; activated => { root.focus(); Today.step(i, s.id); } }
+            }
+        }
+    }
+}
+
+export component TodayBox inherits GroupBox {
+    title: Today.title;
+    VerticalLayout {
+        spacing: 8px;
+        if Today.note != "": Text { text: Today.note; wrap: word-wrap; }
+        if Today.rows.length > 0: Rows { }
+        if Today.message != "" && Today.message-is-error: ErrorText { text: Today.message; accessible-live-region: polite; }
+        if Today.message != "" && !Today.message-is-error: Text { text: Today.message; wrap: word-wrap; font-weight: 600; accessible-live-region: polite; }
+        FlexboxLayout {
+            spacing: 6px;
+            if Today.can-undo: Button { text: "Rückgängig"; clicked => { Today.undo(); } }
+            if Today.earlier != "": Button { text: Today.earlier; clicked => { Today.toggle-earlier(); } }
+            if Today.other-people != "": Button { text: Today.other-people; clicked => { Today.toggle-people(); } }
+            if Today.rows.length > 0: Button { text: Calendar.hide-names ? "Namen zeigen" : "Namen verbergen"; clicked => { Calendar.toggle-names(); } }
+            Button { text: "Zum Kalender"; clicked => { Calendar.load(); } }
+        }
+        if Today.rows.length > 0 && !Screen.narrow: Hint { text: "In der Liste: Pfeiltasten wählen, Enter öffnet die Karteikarte, A heißt angekommen, E erledigt."; font-size: 0.85rem; }
+    }
+}

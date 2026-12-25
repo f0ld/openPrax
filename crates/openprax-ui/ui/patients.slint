@@ -7,6 +7,7 @@ import { TreatmentPanel, PrintPanel, Records } from "records.slint";
 import { Svc, ServicesPanel, ServicesOverview } from "services.slint";
 import { Used, UsedPanel } from "productuse.slint";
 import { Sheets, SheetsOverview, SheetNotice } from "rx.slint";
+import { CardAppointments, AppointmentsPanel } from "card-appointments.slint";
 
 export struct PatientRow {
     id: string,
@@ -91,6 +92,9 @@ export global Patients {
     in-out property <string> quick-text;
     in-out property <string> card-error;
     in-out property <int> scroll-request;
+    // „Termin am Montag, 3. Mai 2027“: what is written is about that day.
+    in-out property <string> entry-about;
+    callback entry-today();
     callback save-quick-entry();
     callback quick-edited(string);
 
@@ -432,6 +436,7 @@ export component CardPage inherits FocusScope {
                     Text { text: "Stammdaten"; font-weight: 700; }
                     for line in Patients.card-master: Text { text: line; wrap: word-wrap; }
                     if root.can-edit: Button { text: "Bearbeiten"; clicked => { Patients.edit(); } }
+                    if CardAppointments.allowed: AppointmentsPanel { }
                     if Svc.allowed: ServicesOverview { can-record: root.can-record; }
                     if Sheets.allowed: SheetsOverview { can-write: root.can-correct; }
                     TreatmentPanel { }
@@ -589,6 +594,12 @@ export component CardPage inherits FocusScope {
                     }
                     if Patients.export-status != "": Hint { text: Patients.export-status; }
                 }
+                if Patients.entry-about != "" && root.can-correct && !Patients.preview-open && !Svc.open && Used.open == "" && Patients.selected-entry < 0: HorizontalLayout {
+                    spacing: 8px;
+                    vertical-stretch: 0;
+                    Text { text: Patients.entry-about + ": Neue Einträge bekommen dieses Datum."; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; accessible-live-region: polite; }
+                    Button { text: "Datum von heute"; horizontal-stretch: 0; clicked => { Patients.entry-today(); } }
+                }
                 if Dx.open && !Patients.preview-open: DiagnosisPanel { vertical-stretch: 0; }
                 if Svc.open && !Dx.open && !Patients.preview-open: ServicesPanel { vertical-stretch: 4; }
                 if Used.open != "" && !Dx.open && !Svc.open && !Patients.preview-open: UsedPanel { vertical-stretch: Screen.narrow ? 4 : 0; }
@@ -655,7 +666,8 @@ export component CardPage inherits FocusScope {
                         edited(text) => { Patients.quick-edited(text); }
                         accessible-label: "Neuer Eintrag";
                         // Open card: type right away, Ctrl+Enter saves (spec 7.2).
-                        init => { self.focus(); }
+                        // A draft goes on where it ends (the offset is capped).
+                        init => { self.focus(); self.set-selection-offsets(10000000, 10000000); }
                         wrap: word-wrap;
                     }
                     VerticalLayout {

@@ -1,4 +1,4 @@
-//! The calendar in the walk-through (P5-10 to P5-13): a made-up week of a
+//! The calendar in the walk-through (P5-10 to P5-19): a made-up week of a
 //! practice with two practitioners, a room, a holiday and an absence. The clock
 //! is set to a Tuesday in that week, so that the pictures do not depend on the
 //! day they are made.
@@ -22,7 +22,8 @@ use slint::ComponentHandle;
 
 use crate::demo::{font_scale, snapshot};
 use crate::{
-    AppWindow, Booking, Calendar, CalendarPaper, CalendarSetup, CleanUp, calendar_ui, clean_up_ui,
+    AppWindow, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointments, CleanUp,
+    Patients, Records, Today, calendar_ui, clean_up_ui, patients_ui,
 };
 
 const MONDAY: Date = date(2027, 5, 3);
@@ -488,7 +489,74 @@ fn setup_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
             snapshot(ui, dir, "c27-datum");
             ui.global::<CleanUp>().invoke_deny();
         }
-        34 => snapshot(ui, dir, "c28-datum-falsch"),
+        34 => {
+            snapshot(ui, dir, "c28-datum-falsch");
+            calendar_ui::with_session(|s, _| s.confirm_date(calendar_ui::now()).unwrap());
+            clean_up_ui::run(ui);
+            tab_to(ui, "Termine heute");
+        }
+        35.. => return card_step(ui, dir, n),
+        _ => return false,
+    }
+    true
+}
+
+/// „Heute“ on the start page, and the appointments on the card.
+fn card_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
+    let p = ui.global::<Patients>();
+    let r = ui.global::<Records>();
+    let open = |surname: &str| {
+        let found = calendar_ui::with_session(|s, _| {
+            let hits = s.search_patients(surname, 1).unwrap().hits;
+            let id = hits.first()?.id;
+            Some((id, s.patient_appointments(id).unwrap()))
+        });
+        let (id, all) = found.flatten().unwrap();
+        patients_ui::open_patient(ui, id);
+        all
+    };
+    match n {
+        35 => {
+            snapshot(ui, dir, "c30-heute");
+            ui.global::<Today>().invoke_key("arrived".into());
+            ui.global::<Today>().invoke_toggle_earlier();
+        }
+        36 => {
+            snapshot(ui, dir, "c31-heute-angekommen");
+            open("Nowak");
+        }
+        37 => {
+            snapshot(ui, dir, "c32-karte-termine");
+            // The one of yesterday that he did not come to.
+            let all = open("Yılmaz");
+            calendar_ui::show_appointment(ui, &all[0]);
+            ui.global::<Calendar>().invoke_act("note".into());
+            ui.global::<CardAppointments>().invoke_toggle_all();
+        }
+        38 => {
+            snapshot(ui, dir, "c33-karte-vermerk");
+            p.invoke_save_quick_entry();
+            r.set_closing(true);
+        }
+        39 => {
+            snapshot(ui, dir, "c34-behandlung-abschliessen");
+            r.set_cancel_coming(true);
+            r.invoke_close_treatment();
+        }
+        40 => {
+            snapshot(ui, dir, "c35-abgeschlossen");
+            ui.global::<CardAppointments>().invoke_book();
+            line(ui, "fr 14.5. 9:00");
+        }
+        41 => {
+            snapshot(ui, dir, "c36-behandlung-beendet");
+            ui.global::<Booking>().invoke_reopen();
+        }
+        42 => {
+            snapshot(ui, dir, "c37-wieder-aufgenommen");
+            ui.global::<Booking>().invoke_cancel();
+            ui.set_page("start".into());
+        }
         _ => return false,
     }
     true

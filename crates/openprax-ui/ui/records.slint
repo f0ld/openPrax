@@ -1,6 +1,6 @@
 import { Button, LineEdit, ScrollView, Palette, Switch } from "std-widgets.slint";
 import { PathInput, PathKind } from "files.slint";
-import { Heading, Hint, ErrorText, Pressable } from "widgets.slint";
+import { Heading, Hint, ErrorText, LongCheckBox, Pressable } from "widgets.slint";
 import { AccessLog } from "accesslog.slint";
 
 export struct ReviewRow {
@@ -21,6 +21,10 @@ export global Records {
     in-out property <string> end-date;
     in-out property <string> error;
     callback close-treatment();
+    // Appointments that are still ahead, in words, and whether the practice
+    // cancels them together with the end or the block (P5-16).
+    in-out property <string> coming;
+    in-out property <bool> cancel-coming;
     // Keeping the record longer than required (P3-30, Inhaber)
     in-out property <bool> can-extend;
     in-out property <bool> extended;
@@ -58,6 +62,8 @@ export global Records {
 
     // Deletion after retention (Inhaber)
     in-out property <bool> deletable;
+    // Why it cannot be deleted yet although the period has ended.
+    in-out property <string> delete-hindered;
     in-out property <bool> delete-confirm;
     in-out property <string> delete-text;
     callback delete-record();
@@ -88,7 +94,12 @@ export component TreatmentPanel inherits VerticalLayout {
     if Records.info != "": Hint { text: Records.info; font-size: 0.85rem; }
     if Records.can-close && !Records.closed && !Records.closing: HorizontalLayout {
         alignment: start;
-        Button { text: "Behandlung abschließen"; clicked => { Records.closing = true; } }
+        Button { text: "Behandlung abschließen"; clicked => { Records.blocking = false; Records.closing = true; } }
+    }
+    if Records.can-close && Records.closing && Records.coming != "": Text { text: Records.coming; wrap: word-wrap; }
+    if Records.can-close && Records.closing && Records.coming != "": LongCheckBox {
+        text: "Kommende Termine absagen";
+        checked <=> Records.cancel-coming;
     }
     if Records.can-close && Records.closing: VerticalLayout {
         spacing: 4px;
@@ -154,11 +165,19 @@ export component TreatmentPanel inherits VerticalLayout {
     // Sperrung
     if Records.can-block && !Records.blocked && !Records.blocking && !Records.delete-confirm: HorizontalLayout {
         alignment: start;
-        Button { text: "Akte sperren …"; clicked => { Records.blocking = true; } }
+        Button { text: "Akte sperren …"; clicked => { Records.closing = false; Records.blocking = true; } }
     }
     if Records.can-block && Records.blocking: Hint {
         text: "Gesperrte Akten erscheinen nicht mehr in Listen und Suchen und können nur von der Praxisleitung mit Angabe eines Grundes geöffnet werden. Änderungen sind nicht mehr möglich.";
         font-size: 0.85rem;
+    }
+    if Records.can-block && Records.blocking && Records.coming != "": Text {
+        text: Records.coming + " Im Kalender steht dann nur noch „Gesperrte Akte“.";
+        wrap: word-wrap;
+    }
+    if Records.can-block && Records.blocking && Records.coming != "": LongCheckBox {
+        text: "Kommende Termine absagen";
+        checked <=> Records.cancel-coming;
     }
     if Records.can-block && Records.blocking: VerticalLayout {
         spacing: 4px;
@@ -182,7 +201,7 @@ export component TreatmentPanel inherits VerticalLayout {
     // Deletion
     if Records.deletable && !Records.delete-confirm && !Records.blocking: HorizontalLayout {
         alignment: start;
-        Button { text: "Akte endgültig löschen …"; clicked => { Records.delete-confirm = true; } }
+        Button { text: "Akte endgültig löschen …"; clicked => { if (Records.delete-hindered != "") { Records.error = Records.delete-hindered; } else { Records.delete-confirm = true; } } }
     }
     // Direct children, not nested: wrapped text in a nested block gets its
     // height wrong in Slint layouts and overlaps what follows.

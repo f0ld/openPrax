@@ -2,6 +2,7 @@ import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palett
 import { PathInput, PathKind } from "files.slint";
 import { Users, UsersPage } from "users.slint";
 import { Documents, DocumentsPage } from "documents.slint";
+import { Today, TodayBox } from "today.slint";
 import { Updates, UpdateNotice, UpdateSettings } from "updates.slint";
 import { Heading, Hint, ErrorText, Pressable, Screen } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.slint";
@@ -67,7 +68,7 @@ component StartPage inherits ScrollView {
         spacing: 16px;
         alignment: start;
         Heading { text: "Guten Tag, " + root.user-name; }
-        Hint { text: "Vorabversion: Patientensuche und Karteikarte mit Schnelleintrag sind verfügbar. Bitte nur mit Testdaten arbeiten."; }
+        Hint { text: "Vorabversion: Bitte nur mit Testdaten arbeiten."; }
         if root.backup.problems != "": GroupBox {
             title: "Auffälligkeiten in den Daten";
             VerticalLayout {
@@ -82,6 +83,7 @@ component StartPage inherits ScrollView {
             UpdateNotice { }
         }
         if CleanUp.text != "" || CleanUp.after != "": CleanUpNotice { }
+        if Today.shown: TodayBox { }
         if Records.review-due: GroupBox {
             title: "Aufbewahrungsfristen";
             ReviewReminder { }
@@ -90,10 +92,10 @@ component StartPage inherits ScrollView {
             title: "Datensicherung";
             VerticalLayout {
                 spacing: 8px;
-                Text { text: "Letzte Sicherung: " + root.backup.last-backup; }
+                Text { text: "Letzte Sicherung: " + root.backup.last-backup; wrap: word-wrap; }
                 if root.backup.warning != "": ErrorText { text: root.backup.warning; }
                 Hint { text: "openPrax sichert einmal am Tag und beim Schließen."; }
-                Text { text: "Letzter erfolgreicher Wiederherstellungstest: " + root.backup.last-test; }
+                Text { text: "Letzter erfolgreicher Wiederherstellungstest: " + root.backup.last-test; wrap: word-wrap; }
                 if root.backup.test-due: ErrorText {
                     text: "Bitte testen Sie die Wiederherstellung – nur eine getestete Sicherung ist eine Sicherung.";
                 }

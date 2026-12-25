@@ -18,10 +18,10 @@ use slint::{ComponentHandle, ModelRc, SharedString};
 
 use crate::billing_ui::model;
 use crate::calendar_page::{Cursor, Ghost, Page};
-use crate::calendar_ui::{self, Waiting, attempt, index};
+use crate::calendar_ui::{self, Against, Waiting, attempt, index};
 use crate::calendar_view::{count, place_of};
 use crate::services_ui::german;
-use crate::{AppWindow, Booking, Calendar, PersonHit, with_app};
+use crate::{AppWindow, Booking, Calendar, PersonHit, records_ui, with_app};
 
 const PATIENT_LIMIT: usize = 6;
 const CONTACT_LIMIT: usize = 3;
@@ -60,6 +60,9 @@ pub struct Form {
     /// Entered in a field and not in the line.
     by_hand: HashSet<Part>,
     who: Option<NewAttendee>,
+    /// Chosen otherwise than by the line, such as on the card. Holds as long as
+    /// the line names nobody.
+    given: Option<Hit>,
     hits: Vec<Hit>,
     /// Where the calendar was before it followed the form.
     before: Cursor,
@@ -105,6 +108,7 @@ pub fn wire(ui: &AppWindow) {
     on!(on_without_record, without_record);
     on!(on_new_patient, new_patient);
     on!(on_set_blocked, set_blocked, blocked);
+    on!(on_reopen, reopen);
     on!(on_save, save, force);
     on!(on_cancel, cancel);
 }
@@ -147,6 +151,7 @@ fn form(page: &Page, change: Option<AppointmentView>) -> Form {
         line: QuickLine::default(),
         by_hand: HashSet::new(),
         who: None,
+        given: None,
         hits: Vec::new(),
         before: page.cursor.clone(),
         change,
@@ -328,6 +333,7 @@ pub fn clear(ui: &AppWindow) {
     b.set_hit(-1);
     b.set_questions(ModelRc::default());
     b.set_conflicts(ModelRc::default());
+    b.set_can_reopen(false);
     b.set_types(ModelRc::default());
     b.set_persons(ModelRc::default());
     b.set_rooms(ModelRc::default());
@@ -516,6 +522,11 @@ fn who_typed(ui: &AppWindow, who: &str) {
     if b.get_mode() == "blocked" {
         return b.set_blocked_title(who.into());
     }
+    if who.is_empty()
+        && let Some(given) = with_form(|f| f.given.clone()).flatten()
+    {
+        return take(ui, given);
+    }
     b.set_mode("search".into());
     b.set_query(who.into());
     if search(ui, who) == Some(true) {
@@ -601,23 +612,33 @@ fn move_hit(ui: &AppWindow, by: i32) {
 }
 
 fn pick(ui: &AppWindow, i: i32) {
-    let b = ui.global::<Booking>();
     let hit = with_form(|f| {
         let hit = f.hits.get(index(i))?.clone();
-        f.who = Some(hit.who.clone());
+        if f.line.who.is_empty() {
+            f.given = Some(hit.clone());
+        }
         Some(hit)
     });
-    let Some(hit) = hit.flatten() else { return };
+    if let Some(hit) = hit.flatten() {
+        take(ui, hit);
+        refresh(ui);
+    }
+}
+
+/// The appointment is for this one.
+fn take(ui: &AppWindow, hit: Hit) {
+    let b = ui.global::<Booking>();
+    with_form(|f| f.who = Some(hit.who));
     b.set_person(hit.name.into());
     b.set_person_info(hit.info.into());
     b.set_mode("chosen".into());
     b.set_error("".into());
     b.set_hits(ModelRc::default());
-    refresh(ui);
 }
 
 fn other_person(ui: &AppWindow) {
     let b = ui.global::<Booking>();
+    with_form(|f| f.given = None);
     if b.get_mode() == "contact" && b.get_query().is_empty() {
         b.set_query(b.get_contact_name());
     }
@@ -635,7 +656,7 @@ fn without_record(ui: &AppWindow) {
     b.set_contact_name(data.name.into());
     b.set_contact_phone(data.phone.into());
     b.set_mode("contact".into());
-    with_form(|f| f.who = None);
+    with_form(|f| (f.who, f.given) = (None, None));
     b.set_error("".into());
     refresh(ui);
 }
@@ -691,15 +712,17 @@ fn new_patient(ui: &AppWindow) {
     calendar_ui::create_record(ui, Waiting::Booking, &data);
 }
 
-/// Back from there: the appointment is for the new patient.
-pub fn patient_created(ui: &AppWindow, id: PatientId, data: &MasterData) {
-    let b = ui.global::<Booking>();
-    with_form(|f| f.who = Some(NewAttendee::Patient(id)));
-    b.set_person(format!("{}, {}", data.surname, data.given_names).into());
-    b.set_person_info(born(data.birth_date).into());
-    b.set_mode("chosen".into());
-    b.set_hits(ModelRc::default());
-    b.set_error("".into());
+/// The appointment is for this patient: back from there, or from the card.
+pub fn choose_patient(ui: &AppWindow, id: PatientId, data: &MasterData) {
+    let hit = Hit {
+        who: NewAttendee::Patient(id),
+        name: format!("{}, {}", data.surname, data.given_names),
+        info: born(data.birth_date),
+    };
+    if with_form(|f| f.given = Some(hit.clone())).is_none() {
+        return; // nobody to make appointments with yet
+    }
+    take(ui, hit);
     refresh(ui);
 }
 
@@ -709,7 +732,7 @@ fn set_blocked(ui: &AppWindow, blocked: bool) {
         let who = with_form(|f| f.line.who.clone()).unwrap_or_default();
         b.set_blocked_title(typed_contact(&who).name.into());
         b.set_mode("blocked".into());
-        with_form(|f| f.who = None);
+        with_form(|f| (f.who, f.given) = (None, None));
         refresh(ui);
     } else {
         other_person(ui);
@@ -804,8 +827,9 @@ pub fn refresh(ui: &AppWindow) {
         format!("bis {} Uhr", clock(d.time.end()))
     });
     b.set_end_text(end.into());
-    let conflicts = data.as_ref().map_or_else(|_| Vec::new(), |d| hints(ui, d));
-    b.set_conflicts(model(conflicts.into_iter().map(Into::into).collect()));
+    let against = data.as_ref().map(|d| hints(ui, d)).unwrap_or_default();
+    b.set_can_reopen(against.treatment_ended && ui.get_can_write_clinical());
+    b.set_conflicts(model(against.texts.into_iter().map(Into::into).collect()));
     with_app(|app| {
         let form = app.calendar.booking.as_ref();
         let Some(page) = &mut app.calendar.page else {
@@ -845,9 +869,9 @@ pub fn refresh(ui: &AppWindow) {
 }
 
 /// What speaks against it. Nothing if an appointment stays where it is.
-fn hints(ui: &AppWindow, data: &AppointmentData) -> Vec<String> {
+fn hints(ui: &AppWindow, data: &AppointmentData) -> Against {
     if with_form(|f| f.stays(data)) != Some(false) {
-        return Vec::new();
+        return Against::default();
     }
     let (old, who) = with_form(|f| (f.change.clone(), f.who.clone())).unwrap_or_default();
     let moved: Vec<_> = old.iter().map(AppointmentView::reference).collect();
@@ -856,8 +880,26 @@ fn hints(ui: &AppWindow, data: &AppointmentData) -> Vec<String> {
         Ok(hints) => hints,
         Err(e) => {
             ui.global::<Booking>().set_error(e.into());
-            Vec::new()
+            Against::default()
         }
+    }
+}
+
+/// The patient comes again after the end of the treatment: the end is taken
+/// back, which also stops the retention period. The appointment is not saved yet.
+fn reopen(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    let Some(NewAttendee::Patient(patient)) = with_form(|f| f.who.clone()).flatten() else {
+        return;
+    };
+    match attempt(|s, _| s.set_treatment_end(patient, None)) {
+        Ok(_) => {
+            b.set_error("".into());
+            records_ui::refresh_due(ui);
+            refresh(ui);
+            b.set_confirm_request(b.get_confirm_request() + 1);
+        }
+        Err(e) => b.set_error(e.into()),
     }
 }
 
@@ -875,7 +917,7 @@ fn save(ui: &AppWindow, force: bool) {
     };
     let shown = b.get_conflicts();
     let conflicts: ModelRc<SharedString> =
-        model(hints(ui, &data).into_iter().map(Into::into).collect());
+        model(hints(ui, &data).texts.into_iter().map(Into::into).collect());
     let same = slint::Model::iter(&shown).eq(slint::Model::iter(&conflicts));
     let none = slint::Model::row_count(&conflicts) == 0;
     b.set_conflicts(conflicts);

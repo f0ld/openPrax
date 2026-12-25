@@ -6,6 +6,7 @@ import { CardKeys, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Atta
 import { Snippets, SnippetRow } from "snippets.slint";
 import { Dx, IcdRow, DxItem } from "diagnosis.slint";
 import { Consents, ConsentRow } from "consents.slint";
+import { CardAppointments, CardAppointment } from "card-appointments.slint";
 import { Commands, CommandRow, ShortcutRow, CommandPalette, ShortcutHelp } from "commands.slint";
 import { Records, ReviewRow } from "records.slint";
 import { AccessLog, AccessRow } from "accesslog.slint";
@@ -15,6 +16,7 @@ import { Users, UserRow } from "users.slint";
 import { Documents, DocumentRow } from "documents.slint";
 import { Svc, ServiceHit, ServiceItem, ServiceRow } from "services.slint";
 import { Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow } from "billing.slint";
+import { Today, TodayRow } from "today.slint";
 import { Updates } from "updates.slint";
 import { Calendar, GridColumn, GridShade, GridBlock, ListRow, MonthCell, ActionRow, HistoryLine } from "calendar.slint";
 import { Booking, PersonHit } from "appointment.slint";
@@ -27,7 +29,7 @@ import { Screen } from "widgets.slint";
 import { Used, UseHit } from "productuse.slint";
 
 export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow, Updates, Svc, ServiceHit, ServiceItem, ServiceRow, Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow }
-export { ActionRow, BatchRow, Booking, Calendar, CalendarPaper, CalendarSetup, CleanUp, GridBlock, GridColumn, GridShade, HistoryLine, HoursRow, ImportQuestion, ListRow, MonthCell, PersonHit, ProductColumn, ProductRow, Products, Rx, RxHit, RxItem, Screen, SetupRow, SheetRow, Sheets, SwitchRow, UseHit, Used }
+export { ActionRow, BatchRow, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointment, CardAppointments, CleanUp, GridBlock, GridColumn, GridShade, HistoryLine, HoursRow, ImportQuestion, ListRow, MonthCell, PersonHit, ProductColumn, ProductRow, Products, Rx, RxHit, RxItem, Screen, SetupRow, SheetRow, Sheets, SwitchRow, Today, TodayRow, UseHit, Used }
 
 export component AppWindow inherits Window {
     title: "openPrax";

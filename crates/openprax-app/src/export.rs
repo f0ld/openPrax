@@ -72,14 +72,19 @@ pub(crate) fn retention_status(r: &RetentionInfo, today: Date) -> String {
     }
 }
 
-/// What else to know about an entry: taken over from another program,
-/// corrected later. Empty for an ordinary entry.
+/// What else to know about an entry: taken over from another program, written
+/// on a later day than the one it is about, corrected later. Empty for an
+/// ordinary entry.
 #[must_use]
 pub fn entry_note(e: &TimelineEntry) -> String {
+    const DAY: &str = "%d.%m.%Y";
     let imported = e
         .imported_from
         .as_deref()
         .map(|source| format!("importiert aus {source}"));
+    let written = local(&e.recorded_at, DAY);
+    let later = (imported.is_none() && written != local(&e.created_at, DAY))
+        .then(|| format!("eingetragen am {written}"));
     let changed = e.changed_at.as_deref().map(|c| {
         format!(
             "geändert am {} (Version {})",
@@ -89,6 +94,7 @@ pub fn entry_note(e: &TimelineEntry) -> String {
     });
     imported
         .into_iter()
+        .chain(later)
         .chain(changed)
         .collect::<Vec<_>>()
         .join(" · ")

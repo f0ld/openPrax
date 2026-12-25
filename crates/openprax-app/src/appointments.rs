@@ -312,6 +312,28 @@ impl Session {
         self.views(self.store.patient_appointments(patient)?)
     }
 
+    /// Those of one patient that have not begun and that nobody cancelled.
+    pub fn coming_appointments(
+        &self,
+        patient: PatientId,
+        now: Timestamp,
+    ) -> Result<Vec<AppointmentView>, AppError> {
+        let now = self.calendar_settings()?.zone.wall_clock(now);
+        let mut all = self.patient_appointments(patient)?;
+        all.retain(|a| a.state.is_open() && (a.data.day, a.data.time.start()) > now);
+        Ok(all)
+    }
+
+    /// Why the record cannot be deleted yet because of its appointments, if so.
+    pub fn appointments_keep_record(
+        &self,
+        patient: PatientId,
+        today: Date,
+    ) -> Result<Option<&'static str>, AppError> {
+        self.require(Permission::DeleteRecords)?;
+        Ok(self.store.appointments_keep_record(patient, today)?)
+    }
+
     /// Opens the record behind „Gesperrte Akte“: with a reason, logged, and for
     /// the Inhaber only, like every other way to a blocked record.
     pub fn open_blocked_appointment(
@@ -632,6 +654,19 @@ impl Session {
         }
         let me = self.me();
         Ok(self.store.change_appointments(me, &changed)?)
+    }
+
+    /// The practice cancels everything that is still ahead, because the
+    /// treatment has ended or the record is blocked. Returns how many.
+    pub fn cancel_coming_appointments(
+        &mut self,
+        patient: PatientId,
+        now: Timestamp,
+    ) -> Result<usize, AppError> {
+        let coming = self.coming_appointments(patient, now)?;
+        let coming: Vec<_> = coming.iter().map(AppointmentView::reference).collect();
+        self.set_appointment_state(&coming, AppointmentState::CancelledByPractice, None, now)?;
+        Ok(coming.len())
     }
 
     /// Keeps a missed or cancelled appointment for a claim, or no longer.

@@ -9,6 +9,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use openprax_app::{AppointmentView, DayListOptions, ResourceKind, Who};
+use openprax_domain::PatientId;
 use openprax_domain::typed::{Towards, parse_day};
 use slint::{ComponentHandle, ModelRc, SharedString};
 
@@ -113,15 +114,17 @@ pub fn print_slip(ui: &AppWindow, a: &AppointmentView) {
     let Who::Patient(patient) = &a.who else {
         return;
     };
-    let printed = match attempt(|s, _| s.appointment_slip(patient.id, now())) {
-        Ok(Some(pdf)) => printing::print_pdf(&pdf),
-        Ok(None) => Err("Es gibt keine kommenden Termine.".into()),
-        Err(e) => Err(e),
-    };
-    match printed {
-        Ok(()) => say(ui, printing::NOTE, false),
+    match print_slip_of(patient.id) {
+        Ok(note) => say(ui, note, false),
         Err(e) => say(ui, &e, true),
     }
+}
+
+/// Returns what to say about the open file.
+pub fn print_slip_of(patient: PatientId) -> Result<&'static str, String> {
+    let pdf = attempt(|s, _| s.appointment_slip(patient, now()))?;
+    let pdf = pdf.ok_or("Es gibt keine kommenden Termine.")?;
+    printing::print_pdf(&pdf).map(|()| printing::NOTE)
 }
 
 fn finished(ui: &AppWindow, message: &str) {

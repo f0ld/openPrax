@@ -59,6 +59,9 @@ export global Booking {
     in-out property <string> note;
 
     in-out property <[string]> conflicts;
+    // The treatment has ended, and the user may take it up again.
+    in-out property <bool> can-reopen;
+    callback reopen();
     in-out property <string> error;
     in-out property <int> confirm-request; // the button gets the focus
     callback save(bool); // true: in spite of the conflicts
@@ -277,6 +280,10 @@ export component BookingPanel inherits FocusScope {
             padding-left: 14px;
             spacing: 6px;
             for c in Booking.conflicts: Text { text: "• " + c; wrap: word-wrap; font-weight: 600; }
+            if Booking.can-reopen: HorizontalLayout {
+                alignment: start;
+                Button { text: "Behandlung wieder aufnehmen"; clicked => { Booking.reopen(); } }
+            }
             if Booking.error != "": ErrorText { text: Booking.error; accessible-live-region: polite; }
             HorizontalLayout {
                 spacing: 8px;

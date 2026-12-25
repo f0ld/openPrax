@@ -1,18 +1,20 @@
-//! The calendar (P5-08 to P5-13), used without a mouse. The clock stands on
+//! The calendar (P5-08 to P5-19), used without a mouse. The clock stands on
 //! Tuesday, 4 May 2027, 10:20.
 
 use jiff::civil::{Date, date};
-use openprax_app::{AppointmentView, CleanUp as Step};
+use openprax_app::{AppointmentData, AppointmentView, CleanUp as Step, NewAttendee};
 use openprax_domain::PatientId;
 use openprax_domain::Role;
-use openprax_domain::calendar::AppointmentState as State;
+use openprax_domain::calendar::{AppointmentState as State, TimeRange};
 use openprax_domain::patient::MasterData;
 
 use super::*;
 use crate::{
-    Booking, Calendar, CalendarPaper, CalendarSetup, CleanUp, OPENED, calendar_ui, clean_up_ui,
+    Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointments, CleanUp, OPENED, Today,
+    calendar_ui, clean_up_ui, patients_ui, today_ui,
 };
 
+const MONDAY: Date = date(2027, 5, 3);
 const TUESDAY: Date = date(2027, 5, 4);
 const WEDNESDAY: Date = date(2027, 5, 5);
 
@@ -37,6 +39,10 @@ pub async fn all(ui: &AppWindow) {
     somebody_else_was_faster(ui);
     on_paper(ui).await;
     a_blocked_record(ui, people[0]).await;
+    today_on_the_start_page(ui, people).await;
+    on_the_card(ui, people[2]).await;
+    about_an_earlier_day(ui, people[2]);
+    before_the_treatment_ends(ui, people).await;
     nothing_stays_on_screen(ui).await;
     at_large_text(ui).await;
     a_wrong_date_is_noticed(ui).await;
@@ -59,6 +65,25 @@ fn appointment(day: Date, who: &str) -> AppointmentView {
     let view = session(|s| s.calendar(day, day, calendar_ui::now()).unwrap());
     let found = view.appointments.into_iter().find(|a| a.who.label() == who);
     found.unwrap_or_else(|| panic!("nobody called {who} on {day}: {:?}", booked(day)))
+}
+
+/// Written elsewhere: straight into the data, half an hour long.
+fn book(who: PatientId, day: Date, start: u16) -> String {
+    session(|s| {
+        let person = s.calendar_resources().unwrap().remove(0).id;
+        let data = AppointmentData {
+            day,
+            time: TimeRange::lasting(start, 30).unwrap(),
+            person,
+            room: None,
+            type_id: None,
+            title: String::new(),
+            note: String::new(),
+        };
+        s.book_appointments(&NewAttendee::Patient(who), &[data], calendar_ui::now())
+            .unwrap()
+            .remove(0)
+    })
 }
 
 /// Waits until the focus is where the next key belongs: it moves only after the
@@ -595,11 +620,249 @@ async fn a_blocked_record(ui: &AppWindow, berta: PatientId) {
     press(ui, "Start");
 }
 
+/// Who comes today, and one key for each step. What was wrong is taken back.
+async fn today_on_the_start_page(ui: &AppWindow, [berta, bruno, _]: [PatientId; 3]) {
+    let t = ui.global::<Today>();
+    book(berta, TUESDAY, 10 * 60);
+    book(bruno, TUESDAY, 11 * 60);
+    ui.set_page("settings".into());
+    until("an empty start page", || t.get_rows().row_count() == 0).await;
+    press(ui, "Start");
+    until("today", || t.get_rows().row_count() > 0).await;
+    let title = t.get_title();
+    assert_eq!(title, "Heute, Dienstag, 4. Mai 2027 · noch 2 Termine");
+    // Two that are open, and the one that was cancelled for this afternoon.
+    assert_eq!(t.get_rows().row_count(), 3);
+
+    tab_to(ui, "Termine heute");
+    assert!(t.get_spoken().contains("Berta"), "{}", t.get_spoken());
+    type_text(ui, "a");
+    let state = |who| appointment(TUESDAY, who).state;
+    assert_eq!(
+        state("Kaiser, Berta"),
+        State::Arrived,
+        "{}",
+        t.get_message()
+    );
+    type_text(ui, "e");
+    assert_eq!(state("Kaiser, Berta"), State::Done);
+    assert!(t.get_title().contains("noch 1 Termin"), "{}", t.get_title());
+    press(ui, "Rückgängig");
+    assert_eq!(
+        state("Kaiser, Berta"),
+        State::Arrived,
+        "{}",
+        t.get_message()
+    );
+    assert!(!t.get_can_undo(), "once");
+
+    // Bruno has not arrived yet: only that is offered.
+    press(ui, "Angekommen");
+    assert_eq!(
+        state("Kaiser, Bruno"),
+        State::Arrived,
+        "{}",
+        t.get_message()
+    );
+
+    tab_to(ui, "Termine heute");
+    type_text(ui, "n");
+    let seen = on_screen(ui);
+    assert!(
+        !seen.contains("Kaiser") && seen.contains("K., B."),
+        "{seen}"
+    );
+    type_text(ui, "n");
+    assert!(on_screen(ui).contains("Kaiser, Bruno"));
+
+    // An hour later nobody has said that they are done.
+    clock("2027-05-04T09:45:00Z");
+    today_ui::refresh(ui);
+    el_containing(ui, "Kaiser, Bruno").invoke_accessible_default_action();
+    assert_eq!(ui.get_page(), "card");
+    let p = ui.global::<Patients>();
+    assert!(p.get_card_name().contains("Bruno"));
+    assert_eq!(p.get_entry_about(), "", "today needs no other date");
+    until("an empty start page", || t.get_rows().row_count() == 0).await;
+    press(ui, "Start");
+    until("today", || t.get_rows().row_count() > 0).await;
+    assert!(on_screen(ui).contains("noch offen"));
+    for who in ["Kaiser, Berta", "Kaiser, Bruno"] {
+        let a = appointment(TUESDAY, who);
+        session(|s| {
+            s.set_appointment_state(&[a.reference()], State::Done, None, calendar_ui::now())
+                .unwrap();
+        });
+    }
+    today_ui::refresh(ui);
+    // What is over is out of the way, but not gone.
+    assert_eq!(t.get_rows().row_count(), 1);
+    press(ui, "Vergangene zeigen (2)");
+    assert_eq!(t.get_rows().row_count(), 3);
+    press(ui, "Vergangene ausblenden");
+    clock("2027-05-04T08:20:00Z");
+}
+
+/// The next appointment is on the card, and a new one is one line away.
+async fn on_the_card(ui: &AppWindow, clara: PatientId) {
+    let c = ui.global::<CardAppointments>();
+    let b = ui.global::<Booking>();
+    patients_ui::open_patient(ui, clara);
+    assert_eq!(ui.get_page(), "card");
+    assert_eq!(c.get_rows().row_count(), 1);
+    el_containing(ui, "Mittwoch, 5. Mai 2027, 09:30 bis 10:15");
+    press(ui, "Neuer Termin …");
+    assert_eq!(ui.get_page(), "calendar");
+    assert_eq!(b.get_person(), "Voss, Clara");
+    focus_on(ui, "Termin in einer Zeile").await;
+    type_text(ui, "do 20.5. 9:00 30");
+    shortcut(ui, &[], Key::Return);
+    assert!(!b.get_open(), "{}", b.get_error());
+    assert_eq!(booked(date(2027, 5, 20))[0].0, "Voss, Clara");
+
+    patients_ui::open_patient(ui, clara);
+    assert_eq!(c.get_rows().row_count(), 2);
+    // What was cancelled is there on demand.
+    assert!(!on_screen(ui).contains("Kurzfristig abgesagt"));
+    let all = c.get_more();
+    assert!(all.starts_with("Alle anzeigen"), "{all}");
+    press(ui, &all);
+    assert!(c.get_rows().row_count() > 2);
+    press(ui, "Nur die nächsten zeigen");
+    el_containing(ui, "Donnerstag, 20. Mai 2027").invoke_accessible_default_action();
+    assert_eq!(ui.get_page(), "calendar");
+    let calendar = ui.global::<Calendar>();
+    assert_eq!(calendar.get_who(), "Voss, Clara");
+    let facts = texts(&calendar.get_facts());
+    assert!(facts.contains("20. Mai 2027"), "{facts}");
+}
+
+/// Written today about yesterday: the entry has the date of the appointment,
+/// and nothing about it is saved without the user.
+fn about_an_earlier_day(ui: &AppWindow, clara: PatientId) {
+    let p = ui.global::<Patients>();
+    let id = book(clara, MONDAY, 10 * 60);
+    let a = appointment(MONDAY, "Voss, Clara");
+    assert_eq!(a.id, id);
+    session(|s| {
+        s.set_appointment_state(&[a.reference()], State::Missed, None, calendar_ui::now())
+            .unwrap();
+    });
+    let entries = || session(|s| s.timeline(clara, 50, None).unwrap());
+    let before = entries().len();
+    calendar_ui::show_appointment(ui, &a);
+    press(ui, "In Karteikarte vermerken …");
+    assert_eq!(ui.get_page(), "card");
+    let note = "Termin am 03.05.2027, 10:00 Uhr: nicht erschienen.";
+    assert_eq!(p.get_quick_text(), format!("N: {note}"));
+    assert_eq!(p.get_entry_about(), "Termin am Montag, 3. Mai 2027");
+    assert_eq!(entries().len(), before, "only a draft");
+
+    press(ui, "Speichern\n(Strg+Enter)");
+    assert_eq!(p.get_card_error(), "");
+    let new = entries().into_iter().find(|e| e.body == note).unwrap();
+    assert_eq!(new.created_at, "2027-05-03T08:00:00Z");
+    assert_ne!(new.recorded_at, new.created_at, "when it was written stays");
+    el_containing(ui, "eingetragen am");
+
+    // The next entry is about the same day, until the user says otherwise.
+    assert_ne!(p.get_entry_about(), "");
+    press(ui, "Datum von heute");
+    assert_eq!(p.get_entry_about(), "");
+    fill(ui, "Neuer Eintrag", "N: angerufen");
+    press(ui, "Speichern\n(Strg+Enter)");
+    let new = entries()
+        .into_iter()
+        .find(|e| e.body == "angerufen")
+        .unwrap();
+    assert_eq!(new.recorded_at[..10], new.created_at[..10]);
+
+    // Another card starts without it.
+    calendar_ui::show_appointment(ui, &a);
+    press(ui, "Karteikarte öffnen (Enter)");
+    assert_ne!(p.get_entry_about(), "");
+    patients_ui::open_patient(ui, clara);
+    assert_eq!(p.get_entry_about(), "");
+}
+
+/// Nobody ends a treatment, blocks or deletes a record and forgets that the
+/// patient still has an appointment.
+async fn before_the_treatment_ends(ui: &AppWindow, [berta, bruno, _]: [PatientId; 3]) {
+    let r = ui.global::<Records>();
+    let b = ui.global::<Booking>();
+    let state = |day, who| appointment(day, who).state;
+    patients_ui::open_patient(ui, bruno);
+    press(ui, "Behandlung abschließen");
+    el_containing(
+        ui,
+        "noch ein Termin eingetragen, am Mittwoch, 5. Mai 2027 um 17:00 Uhr",
+    );
+    press(ui, "Abschließen");
+    assert_eq!(r.get_error(), "");
+    let bruno_comes = || state(WEDNESDAY, "Kaiser, Bruno");
+    assert_eq!(bruno_comes(), State::Planned, "only if the user wants that");
+    press(ui, "Wieder aufnehmen");
+    press(ui, "Behandlung abschließen");
+    press(ui, "Kommende Termine absagen");
+    press(ui, "Abschließen");
+    assert_eq!(r.get_error(), "");
+    assert_eq!(bruno_comes(), State::CancelledByPractice);
+    el_containing(ui, "Kein kommender Termin");
+
+    // Bruno comes again after all.
+    new_line(ui, "do 20.5. 10:00 bruno 30").await;
+    let against = texts(&b.get_conflicts());
+    assert!(against.contains("beendet"), "{against}");
+    press(ui, "Behandlung wieder aufnehmen");
+    assert_eq!(texts(&b.get_conflicts()), "", "{}", b.get_error());
+    assert!(b.get_open(), "the appointment is not saved by that");
+    focus_on(ui, "Eintragen").await;
+    shortcut(ui, &[], Key::Return);
+    assert!(!b.get_open(), "{}", b.get_error());
+    let kept = session(|s| s.retention(bruno).unwrap());
+    assert_eq!(kept.treatment_end, None);
+
+    patients_ui::open_patient(ui, berta);
+    press(ui, "Akte sperren …");
+    el_containing(ui, "Im Kalender steht dann nur noch");
+    press(ui, "Kommende Termine absagen");
+    fill(ui, "Grund der Sperrung", "Löschwunsch");
+    press(ui, "Sperren");
+    assert_eq!(r.get_error(), "");
+    session(|s| s.set_blocked(berta, false, "Versehen").unwrap());
+    let coming = session(|s| s.coming_appointments(berta, calendar_ui::now()).unwrap());
+    assert!(coming.is_empty(), "{coming:?}");
+
+    // The treatment is long over, but there is still an appointment.
+    let rosa = session(|s| {
+        let data = MasterData::new("Alt", "Rosa", date(1950, 1, 1));
+        s.create_patient(&data).unwrap().id
+    });
+    let day = date(2027, 5, 20);
+    book(rosa, day, 12 * 60);
+    session(|s| s.set_treatment_end(rosa, Some(date(2010, 6, 30))).unwrap());
+    patients_ui::open_patient(ui, rosa);
+    assert!(r.get_deletable(), "the period of the record itself is over");
+    press(ui, "Akte endgültig löschen …");
+    assert!(!r.get_delete_confirm());
+    assert!(r.get_error().contains("Termine zuerst absagen"));
+    let a = appointment(day, "Alt, Rosa");
+    let practice = State::CancelledByPractice;
+    session(|s| {
+        s.set_appointment_state(&[a.reference()], practice, None, calendar_ui::now())
+            .unwrap();
+    });
+    patients_ui::open_patient(ui, rosa);
+    press(ui, "Akte endgültig löschen …");
+    assert!(r.get_delete_confirm(), "{}", r.get_error());
+    press(ui, "Start");
+}
+
 /// Nobody who comes to the desk later sees who was on the phone.
 async fn nothing_stays_on_screen(ui: &AppWindow) {
     let b = ui.global::<Booking>();
     let c = ui.global::<Calendar>();
-    let empty = |after: &str| {
+    let empty = |after: &str, names: bool| {
         assert!(!b.get_open(), "{after}");
         assert_eq!(b.get_line(), "", "{after}");
         assert_eq!(b.get_person(), "", "{after}");
@@ -614,28 +877,36 @@ async fn nothing_stays_on_screen(ui: &AppWindow) {
         }
         assert_eq!(c.get_facts().row_count(), 0, "{after}");
         let seen = on_screen(ui);
-        for name in ["Voss", "Kaiser", "Bruno", "Befunde"] {
-            assert!(!seen.contains(name), "{name} {after}: {seen}");
+        assert!(!seen.contains("Befunde"), "{after}: {seen}");
+        for name in ["Voss", "Kaiser", "Bruno"] {
+            assert!(names || !seen.contains(name), "{name} {after}: {seen}");
         }
     };
     open_calendar(ui).await;
     assert!(on_screen(ui).contains("Voss"), "the check would find it");
     new_line(ui, "mi 9:30 voss 30").await;
     fill(ui, "Notiz", "bringt Befunde mit");
-    press(ui, "Start");
+    press(ui, "Einstellungen");
     sleep(Duration::from_millis(50)).await;
-    empty("on another page");
+    empty("on another page", false);
 
     open_calendar(ui).await;
     new_line(ui, "mi 9:30 voss 30").await;
     fill(ui, "Notiz", "bringt Befunde mit");
+    press(ui, "Start");
+    until("today", || ui.global::<Today>().get_rows().row_count() > 0).await;
     shortcut(ui, &[Key::Control], "l");
     assert_eq!(ui.get_screen(), "unlock");
-    empty("after locking");
+    empty("after locking", false);
+    let card = ui.global::<CardAppointments>();
+    assert_eq!(card.get_rows().row_count(), 0);
+    assert_eq!(ui.global::<Patients>().get_entry_about(), "");
+    assert_eq!(ui.global::<Today>().get_rows().row_count(), 0);
     type_text(ui, PASSWORD);
     shortcut(ui, &[], Key::Return);
     until("unlocking", || ui.get_screen() == "main").await;
-    empty("after unlocking");
+    // The names of today are on the start page again.
+    empty("after unlocking", true);
 
     // Hidden names: initials only, also for the screen reader.
     open_calendar(ui).await;
@@ -677,6 +948,18 @@ async fn at_large_text(ui: &AppWindow) {
     shortcut(ui, &[], Key::Return);
     assert!(!b.get_open(), "{}", b.get_error());
     assert_eq!(booked(date(2027, 5, 11))[0].0, "Voss, Clara");
+
+    // The start page is as wide as the window, and its list can be reached.
+    press(ui, "Start");
+    let t = ui.global::<Today>();
+    until("today", || t.get_rows().row_count() > 0).await;
+    tab_to(ui, "Termine heute");
+    let rows = el(ui, "Termine heute");
+    let right = rows.absolute_position().x + rows.size().width;
+    assert!(right <= 1100.0, "the list ends at {right}");
+    let top = rows.absolute_position().y;
+    assert!((0.0..window).contains(&top), "the list begins at {top}");
+    open_calendar(ui).await;
 
     // The long page of the settings follows the focus, too.
     press(ui, "Mehr …");

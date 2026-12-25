@@ -1,0 +1,68 @@
+import { Button, Palette } from "std-widgets.slint";
+import { Hint, Pressable } from "widgets.slint";
+
+// An appointment of the open card.
+export struct CardAppointment {
+    when: string,
+    info: string,
+    over: bool, // cancelled or missed
+    label: string, // for the screen reader
+}
+
+/// „Termine“ on the card (P5-16); Rust fills it.
+export global CardAppointments {
+    in-out property <bool> allowed;
+    in-out property <bool> can-book;
+    in-out property <[CardAppointment]> rows;
+    in-out property <string> info;
+    // There are more than those that come next: a button with this text.
+    in-out property <string> more;
+    // Something comes that can be printed for the patient.
+    in-out property <bool> can-print;
+    in-out property <string> message;
+    callback open(int);
+    callback book();
+    callback toggle-all();
+    callback print();
+}
+
+export component AppointmentsPanel inherits VerticalLayout {
+    spacing: 4px;
+    padding-top: 12px;
+    Text { text: "Termine"; font-weight: 700; }
+    if CardAppointments.info != "": Hint { text: CardAppointments.info; font-size: 0.85rem; }
+    for a[i] in CardAppointments.rows: row := Pressable {
+        height: text.preferred-height + 6px;
+        accessible-role: list-item;
+        accessible-label: a.label;
+        activated => { CardAppointments.open(i); }
+        Rectangle {
+            border-radius: 4px;
+            background: row.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+        }
+        text := VerticalLayout {
+            padding: 3px;
+            Text {
+                text: a.when;
+                color: a.over ? Palette.foreground.with-alpha(0.75) : Palette.accent-background;
+                overflow: elide;
+                preferred-width: 0px;
+                accessible-role: none;
+            }
+            Hint { text: a.info; font-size: 0.85rem; accessible-role: none; }
+        }
+    }
+    if CardAppointments.more != "": HorizontalLayout {
+        alignment: start;
+        Button { text: CardAppointments.more; clicked => { CardAppointments.toggle-all(); } }
+    }
+    if CardAppointments.can-book: HorizontalLayout {
+        alignment: start;
+        Button { text: "Neuer Termin …"; clicked => { CardAppointments.book(); } }
+    }
+    if CardAppointments.can-print: HorizontalLayout {
+        alignment: start;
+        Button { text: "Terminzettel drucken"; clicked => { CardAppointments.print(); } }
+    }
+    if CardAppointments.message != "": Hint { text: CardAppointments.message; font-size: 0.85rem; }
+}

@@ -55,6 +55,9 @@ pub struct PatientScreens {
     scan_timer: slint::Timer,
     ft_hits: Vec<FulltextHit>,
     ft_timer: slint::Timer,
+    /// The appointment of an earlier day from which the card was opened:
+    /// entries get its time.
+    about: Option<Timestamp>,
     /// Text of the last saved draft for the open card.
     last_draft: String,
     draft_timer: slint::Timer,
@@ -135,6 +138,8 @@ pub fn wire(ui: &AppWindow) {
     let w = ui.as_weak();
     p.on_save_quick_entry(move || save_quick_entry(&w.unwrap()));
     let w = ui.as_weak();
+    p.on_entry_today(move || entry_today(&w.unwrap()));
+    let w = ui.as_weak();
     p.on_load_older(move || load_older(&w.unwrap()));
     let w = ui.as_weak();
     p.on_back(move || show_list(&w.unwrap()));
@@ -208,6 +213,7 @@ pub fn clear(ui: &AppWindow) {
         app.patients.card = None;
         app.patients.entries.clear();
         app.patients.last_draft.clear();
+        app.patients.about = None;
         app.patients.attachments.clear();
         app.patients.preview_id = None;
         app.patients.preview_pdf = None;
@@ -227,6 +233,7 @@ pub fn clear(ui: &AppWindow) {
     p.set_card_warnings("".into());
     p.set_card_master(ModelRc::default());
     p.set_quick_text("".into());
+    p.set_entry_about("".into());
     p.set_form(PatientForm::default());
     p.set_duplicates(ModelRc::default());
     p.set_form_error("".into());
@@ -326,12 +333,15 @@ pub fn forget_card(ui: &AppWindow) {
         app.patients.entries_model.set_vec(Vec::new());
         app.patients.attachments.clear();
         app.patients.last_draft.clear();
+        app.patients.about = None;
         app.patients.preview_id = None;
         app.patients.preview_pdf = None;
         app.patients.preview_gen += 1;
     });
+    crate::card_appointments_ui::clear(ui);
     let p = ui.global::<Patients>();
     p.set_quick_text("".into());
+    p.set_entry_about("".into());
     p.set_card_name("".into());
     p.set_card_facts("".into());
     p.set_card_warnings("".into());
@@ -384,6 +394,7 @@ fn open_with(
         let more = total > entries.len();
         screens.entries = entries;
         screens.card = Some(record.clone());
+        screens.about = None;
         screens.last_draft.clone_from(&draft);
         Ok::<_, AppError>((record, more, draft))
     });
@@ -393,6 +404,7 @@ fn open_with(
             show_card_header(ui, &record);
             p.set_more_entries(more);
             p.set_quick_text(draft.into());
+            p.set_entry_about("".into());
             cancel_edit(ui);
             close_preview(ui);
             show_attachments(ui);
@@ -401,6 +413,7 @@ fn open_with(
             crate::consents_ui::refresh(ui);
             crate::records_ui::clear(ui);
             crate::records_ui::refresh(ui);
+            crate::card_appointments_ui::card_opened(ui);
             crate::services_ui::card_opened(ui);
             crate::sheets_ui::card_opened(ui);
             crate::product_use_ui::card_opened(ui);
@@ -486,17 +499,50 @@ fn save_quick_entry(ui: &AppWindow) {
             .as_ref()
             .map(|c| c.id)
             .ok_or(AppError::NotFound)?;
-        let e = s.add_quick_entry(id, &text)?;
-        screens.entries_model.push(entry_row(&e));
-        screens.entries.push(e);
+        let e = match screens.about {
+            Some(at) => s.add_quick_entry_about(id, &text, at, crate::calendar_ui::now())?,
+            None => s.add_quick_entry(id, &text)?,
+        };
         s.save_draft(id, "")?;
         screens.last_draft.clear();
-        Ok::<_, AppError>(())
+        Ok::<_, AppError>(e)
     });
     match result {
-        Some(Ok(())) => {
+        Some(Ok(e)) => {
             p.set_quick_text("".into());
             p.set_card_error("".into());
+            place_entry(ui, e);
+        }
+        Some(Err(e)) => p.set_card_error(e.to_string().into()),
+        None => {}
+    }
+}
+
+/// Shows a new entry where its date belongs: one about an earlier day is not
+/// always the last one.
+fn place_entry(ui: &AppWindow, entry: TimelineEntry) {
+    let p = ui.global::<Patients>();
+    let more = p.get_more_entries();
+    let placed = with_session(|s, screens| {
+        let older = |e: &TimelineEntry| e.created_at <= entry.created_at;
+        let i = screens.entries.partition_point(older);
+        let last = i == screens.entries.len();
+        if i == 0 && more {
+            // Its neighbours are not loaded yet.
+            let patient = screens.card.as_ref().map(|c| c.id);
+            screens.entries = s.timeline_since(patient.ok_or(AppError::NotFound)?, entry.id)?;
+            let rows: Vec<_> = screens.entries.iter().map(entry_row).collect();
+            screens.entries_model.set_vec(rows);
+        } else {
+            screens.entries_model.insert(i, entry_row(&entry));
+            screens.entries.insert(i, entry);
+        }
+        Ok::<_, AppError>((i, last))
+    });
+    match placed {
+        Some(Ok((i, last))) => {
+            let row = i32::try_from(i).unwrap_or(-1);
+            p.set_highlight_entry(if last { -1 } else { row });
             p.set_scroll_request(p.get_scroll_request() + 1);
         }
         Some(Err(e)) => p.set_card_error(e.to_string().into()),
@@ -1293,6 +1339,48 @@ pub fn open_patient(ui: &AppWindow, id: openprax_domain::PatientId) {
     open(ui, id);
 }
 
+/// Opens the card for an appointment. `about` is one of an earlier day, by its
+/// time and in words: entries written now get that date. Returns whether the
+/// card is open.
+pub fn open_for_appointment(
+    ui: &AppWindow,
+    id: openprax_domain::PatientId,
+    about: Option<(Timestamp, String)>,
+) -> bool {
+    open(ui, id);
+    if ui.get_page() != "card" || current_patient() != Some(id) {
+        return false;
+    }
+    if let Some((at, text)) = about.filter(|_| ui.get_can_write_clinical()) {
+        with_app(|app| app.patients.about = Some(at));
+        ui.global::<Patients>().set_entry_about(text.into());
+    }
+    true
+}
+
+/// The time that entries on the open card get, if it is not now.
+pub fn entry_about() -> Option<Timestamp> {
+    with_app(|app| app.patients.about)
+}
+
+/// Entries are about today again.
+fn entry_today(ui: &AppWindow) {
+    with_app(|app| app.patients.about = None);
+    ui.global::<Patients>().set_entry_about("".into());
+}
+
+/// Adds to what is being written on the open card, for the user to go on with.
+pub fn add_to_draft(ui: &AppWindow, text: &str) {
+    let p = ui.global::<Patients>();
+    let old = p.get_quick_text();
+    let text = if old.trim().is_empty() {
+        format!("N: {text}")
+    } else {
+        format!("{}\n{text}", old.trim_end())
+    };
+    p.set_quick_text(text.into());
+}
+
 /// Opens a card at an entry, or at its newest one. Returns the error text.
 pub fn open_entry(
     ui: &AppWindow,
@@ -1360,14 +1448,14 @@ pub fn current_patient() -> Option<openprax_domain::PatientId> {
     with_app(|app| app.patients.card.as_ref().map(|c| c.id))
 }
 
+/// Whose card is open, with the master data.
+pub fn current_data() -> Option<(openprax_domain::PatientId, MasterData)> {
+    with_app(|app| app.patients.card.as_ref().map(|c| (c.id, c.data.clone())))
+}
+
 /// Adds a saved entry to the open timeline and scrolls to it.
 pub fn append_entry(ui: &AppWindow, entry: TimelineEntry) {
-    with_app(|app| {
-        app.patients.entries_model.push(entry_row(&entry));
-        app.patients.entries.push(entry);
-    });
-    let p = ui.global::<Patients>();
-    p.set_scroll_request(p.get_scroll_request() + 1);
+    place_entry(ui, entry);
     crate::records_ui::refresh(ui);
 }
 

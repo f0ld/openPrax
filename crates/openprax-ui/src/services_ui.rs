@@ -346,7 +346,9 @@ fn start(ui: &AppWindow, planning: bool) {
         let informed = s.has_consent(patient, ConsentKind::Kosteninformation)?;
         Ok::<_, AppError>((state.prices.is_empty(), last.len(), day, informed))
     });
-    v.set_day(german(today()).into());
+    // The card was opened from an appointment of an earlier day.
+    let day = patients_ui::entry_about().and_then(crate::calendar_ui::practice_day);
+    v.set_day(german(day.unwrap_or_else(today)).into());
     with_app(|app| v.set_items(app.services.model.clone().into()));
     match result {
         Some(Ok((no_prices, count, day, informed))) => {

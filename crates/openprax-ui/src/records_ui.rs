@@ -8,10 +8,14 @@ use openprax_app::{
 use openprax_domain::patient::born;
 use openprax_domain::retention::RetentionState;
 use openprax_domain::search::parse_german_date;
+use openprax_domain::typed::long_day;
 use openprax_domain::{PatientId, Permission};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::{AppWindow, Phase, Records, ReviewRow, patients_ui, with_app};
+use crate::{
+    AppWindow, Phase, Records, ReviewRow, calendar_paper_ui, calendar_ui, card_appointments_ui,
+    patients_ui, with_app,
+};
 
 #[derive(Default)]
 pub struct RecordsState {
@@ -149,6 +153,45 @@ fn invoice_count(patient: PatientId) -> usize {
     with_session(|s, _| s.invoices(&filter).map_or(0, |i| i.len())).unwrap_or(0)
 }
 
+/// „Noch 2 Termine eingetragen, der nächste am …“; empty if there is none, or
+/// if the user has nothing to do with the calendar.
+fn coming(patient: PatientId) -> String {
+    let coming = with_session(|s, _| s.coming_appointments(patient, calendar_ui::now()));
+    let Some(Ok(coming)) = coming else {
+        return String::new();
+    };
+    let Some(next) = coming.first() else {
+        return String::new();
+    };
+    let day = long_day(next.data.day);
+    let start = openprax_domain::calendar::clock(next.data.time.start());
+    match coming.len() {
+        1 => format!("Es ist noch ein Termin eingetragen, am {day} um {start} Uhr."),
+        n => format!("Es sind noch {n} Termine eingetragen, der nächste am {day} um {start} Uhr."),
+    }
+}
+
+/// Cancels what is still ahead, if the user wants that. The error is a text.
+fn cancel_coming(ui: &AppWindow, patient: PatientId) -> Option<String> {
+    if !ui.global::<Records>().get_cancel_coming() {
+        return None;
+    }
+    let done = with_session(|s, _| s.cancel_coming_appointments(patient, calendar_ui::now()))?;
+    calendar_paper_ui::keep_up_to_date(ui);
+    let e = done.err()?;
+    Some(format!("Die Termine wurden nicht abgesagt: {e}"))
+}
+
+/// After the end of the treatment or a block has changed.
+fn changed(ui: &AppWindow, error: Option<String>) {
+    clear(ui);
+    refresh(ui);
+    refresh_due(ui);
+    card_appointments_ui::refresh(ui);
+    ui.global::<Records>()
+        .set_error(error.unwrap_or_default().into());
+}
+
 /// What the Inhaber confirms before a record is deleted for good.
 fn delete_text(person: &str, invoices: usize) -> String {
     let billing = match invoices {
@@ -205,6 +248,10 @@ pub fn refresh(ui: &AppWindow) {
             r.set_extended(info.extension.is_some());
             let deletable = can_delete && info.state(day).may_delete();
             r.set_deletable(deletable);
+            r.set_coming(coming(patient).into());
+            let kept = with_session(|s, _| s.appointments_keep_record(patient, day));
+            let kept = kept.filter(|_| deletable).and_then(|k| k.ok().flatten());
+            r.set_delete_hindered(kept.unwrap_or_default().into());
             r.set_can_print(can_print);
             let p = ui.global::<crate::Patients>();
             // Asked only when it can be needed.
@@ -241,6 +288,9 @@ pub fn clear(ui: &AppWindow) {
     r.set_extend_date("".into());
     r.set_extend_reason("".into());
     r.set_deletable(false);
+    r.set_delete_hindered("".into());
+    r.set_coming("".into());
+    r.set_cancel_coming(false);
     r.set_delete_confirm(false);
     r.set_delete_text("".into());
     r.set_can_print(false);
@@ -283,9 +333,8 @@ fn set_end(ui: &AppWindow, end: Option<jiff::civil::Date>) {
     let r = ui.global::<Records>();
     match result {
         Some(Ok(_)) => {
-            clear(ui);
-            refresh(ui);
-            refresh_due(ui);
+            let error = end.and_then(|_| cancel_coming(ui, patient));
+            changed(ui, error);
         }
         Some(Err(e)) => r.set_error(e.to_string().into()),
         None => {}
@@ -391,8 +440,8 @@ fn block(ui: &AppWindow, blocked: bool) {
     let result = with_session(|s, _| s.set_blocked(patient, blocked, &reason));
     match result {
         Some(Ok(())) => {
-            clear(ui);
-            refresh(ui);
+            let error = blocked.then(|| cancel_coming(ui, patient)).flatten();
+            changed(ui, error);
             crate::consents_ui::refresh(ui);
         }
         Some(Err(e)) => r.set_error(e.to_string().into()),

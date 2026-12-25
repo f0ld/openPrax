@@ -691,6 +691,57 @@ fn an_ended_treatment_is_a_hint() {
 
 // --- Free times --------------------------------------------------------------
 
+/// P5-16: ending the treatment or blocking the record asks about what is still
+/// ahead, and cancels only that.
+#[test]
+fn only_what_is_still_ahead_is_cancelled_with_the_treatment() {
+    let mut fx = setup();
+    let over = fx.book(DAY.yesterday().unwrap(), 10 * 60);
+    let running = fx.book(DAY, 7 * 60 + 30);
+    let today = fx.book(DAY, 10 * 60);
+    let later = fx.book(DAY.tomorrow().unwrap(), 9 * 60);
+    let gone = fx.book(DAY.tomorrow().unwrap(), 11 * 60);
+    fx.set(&gone, State::CancelledByPatient, Some(now()))
+        .unwrap();
+    let coming = fx.s.coming_appointments(fx.patient, now()).unwrap();
+    let ids: Vec<&str> = coming.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(ids, [&today, &later]);
+    let kept = fx.s.appointments_keep_record(fx.patient, DAY).unwrap();
+    assert!(kept.unwrap().contains("zuerst absagen"));
+
+    fx.s.set_blocked(fx.patient, true, "Test").unwrap();
+    assert_eq!(
+        fx.s.cancel_coming_appointments(fx.patient, now()).unwrap(),
+        2
+    );
+    let states: Vec<State> = [&over, &running, &today, &later, &gone]
+        .map(|id| fx.get(id).state)
+        .to_vec();
+    let (planned, practice) = (State::Planned, State::CancelledByPractice);
+    assert_eq!(
+        states,
+        [
+            planned,
+            planned,
+            practice,
+            practice,
+            State::CancelledByPatient
+        ]
+    );
+    assert_eq!(
+        fx.s.cancel_coming_appointments(fx.patient, now()).unwrap(),
+        0
+    );
+    // What nobody has finished today still belongs to a person.
+    let kept = |fx: &Fx, day| fx.s.appointments_keep_record(fx.patient, day).unwrap();
+    assert!(kept(&fx, DAY).is_some());
+    assert!(kept(&fx, DAY.tomorrow().unwrap()).is_none());
+
+    fx.assert_chain();
+    let fx = fx.sign_in("empfang");
+    assert!(forbidden(&fx.s.appointments_keep_record(fx.patient, DAY)));
+}
+
 #[test]
 fn free_times_begin_now_and_need_hours() {
     let mut fx = setup();

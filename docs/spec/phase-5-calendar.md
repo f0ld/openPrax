@@ -316,7 +316,7 @@ New files belong to phase 5 alone: `domain/src/calendar.rs`, `domain/src/holiday
 | **P5-14** | Series with preview. | domain, app, ui | P5-12 | yes | K C |
 | **P5-15** | „Nächster freier Termin“. | app, ui | P5-12 | yes | K C |
 | **Connections** | | | | | |
-| **P5-16** | Card panel „Termine“, start page „Heute“, note into the record, warnings on ending, blocking, deleting. | app, ui | P5-13 | yes | U K P C |
+| **P5-16** | Card panel „Termine“, start page „Heute“, note into the record, warnings on ending, blocking, deleting. **Done.** | app, ui | P5-13 | yes | U K P C |
 | **P5-17** | „Erledigt“ → services; lists of open ends (REQ-CAL-12). | app, ui | P5-16 | yes | U C |
 | **P5-18** | „Tagesliste“ and „Terminzettel“. **Done.** | docs, app, ui | P5-07 | yes | C |
 | **P5-19** | Calendar file. **Done.** | domain, app, ui | P5-07 | yes | C |

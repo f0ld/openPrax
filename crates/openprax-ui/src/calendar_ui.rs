@@ -21,7 +21,9 @@ use crate::billing_ui::model;
 use crate::calendar_page::{Cursor, Ghost, Moving, Page};
 use crate::calendar_setup_ui::{self, Setup};
 use crate::calendar_view::{self as view, View, count};
+use crate::card_appointments_ui::{self, OfCard};
 use crate::services_ui::german;
+use crate::today_ui::{self, TodayState};
 use crate::{
     ActionRow, AppWindow, Calendar, HistoryLine, Phase, Screen, calendar_paper_ui, clean_up_ui,
     patients_ui, with_app,
@@ -61,6 +63,10 @@ pub struct CalendarState {
     timer: slint::Timer,
     /// The day the open question about the computer's date is about.
     pub asked: Option<Date>,
+    /// Those of the open card.
+    pub card: OfCard,
+    /// Those on the start page.
+    pub today: TodayState,
 }
 
 #[cfg(any(test, feature = "demo"))]
@@ -187,6 +193,8 @@ pub fn wire(ui: &AppWindow) {
     on!(on_assign_new, assign_new);
     appointment_ui::wire(ui);
     calendar_paper_ui::wire(ui);
+    card_appointments_ui::wire(ui);
+    today_ui::wire(ui);
     calendar_setup_ui::wire(ui);
     clean_up_ui::wire(ui);
 }
@@ -212,6 +220,8 @@ pub fn clear(ui: &AppWindow) {
     with_app(|app| app.calendar = CalendarState::default());
     appointment_ui::clear(ui);
     calendar_setup_ui::clear(ui);
+    card_appointments_ui::clear(ui);
+    today_ui::clear(ui);
     clean_up_ui::clear(ui);
     forget_page(ui);
     let c = ui.global::<Calendar>();
@@ -258,6 +268,16 @@ fn forget_page(ui: &AppWindow) {
 
 // --- Opening and leaving -----------------------------------------------------
 
+/// What the practice has set, for texts about appointments anywhere.
+pub fn stock(s: &Session, hide_names: bool) -> Result<view::Stock, AppError> {
+    Ok(view::Stock {
+        settings: s.calendar_settings()?,
+        resources: s.calendar_resources()?,
+        types: s.appointment_types()?,
+        hide_names,
+    })
+}
+
 /// „Kalender“ in the navigation, Strg+T. A second time it goes to today.
 fn load(ui: &AppWindow) {
     if is_open() && ui.get_page() == "calendar" {
@@ -269,12 +289,7 @@ fn load(ui: &AppWindow) {
     let narrow = ui.global::<Screen>().get_narrow();
     let hide_names = ui.global::<Calendar>().get_hide_names();
     let opened = attempt(|s, state| {
-        let stock = view::Stock {
-            settings: s.calendar_settings()?,
-            resources: s.calendar_resources()?,
-            types: s.appointment_types()?,
-            hide_names,
-        };
+        let stock = stock(s, hide_names)?;
         let me = s.user().id;
         let mut page = Page::new(stock, (Date::default(), 0));
         page.data.now = page.stock.settings.zone.wall_clock(now());
@@ -305,6 +320,40 @@ fn load(ui: &AppWindow) {
     focus(ui);
 }
 
+/// The day on the clock of the practice.
+pub fn practice_day(at: Timestamp) -> Option<Date> {
+    attempt(|s, _| Ok(s.calendar_settings()?.zone.today(at))).ok()
+}
+
+/// Opens the calendar where this appointment is.
+pub fn show_appointment(ui: &AppWindow, a: &AppointmentView) {
+    load(ui);
+    with_page(|p| {
+        if p.view == View::Month {
+            p.view = View::Day;
+        }
+        if p.only.as_ref().is_some_and(|r| !view::belongs(a, r)) {
+            p.only = None;
+        }
+        p.point_at(a);
+        // The week as a grid is that of one of them.
+        if p.needs_one() && !p.shown().is_some_and(|r| view::belongs(a, r)) {
+            p.only = Some(a.data.person.clone());
+        }
+    });
+    show(ui);
+    if ui.global::<Screen>().get_narrow() {
+        ui.global::<Calendar>().set_panel_open(true);
+    }
+}
+
+/// Opens the form for a new appointment of this patient.
+pub fn book_for(ui: &AppWindow, id: PatientId, data: &MasterData) {
+    load(ui);
+    appointment_ui::open(ui, false);
+    appointment_ui::choose_patient(ui, id, data);
+}
+
 /// The grid or list gets the focus back.
 pub fn focus(ui: &AppWindow) {
     let c = ui.global::<Calendar>();
@@ -316,6 +365,11 @@ pub fn focus(ui: &AppWindow) {
 fn page_changed(ui: &AppWindow, page: &str) {
     if page != "calendar-setup" && with_app(|app| app.calendar.setup.take().is_some()) {
         calendar_setup_ui::clear(ui);
+    }
+    if page == "start" {
+        today_ui::open(ui);
+    } else {
+        today_ui::clear(ui);
     }
     if page == "calendar" {
         return;
@@ -580,9 +634,18 @@ fn action(id: &str, text: &str) -> ActionRow {
     }
 }
 
+/// What the user may do with an appointment.
+#[derive(Clone, Copy)]
+struct Rights {
+    write: bool,
+    /// Open the record behind „Gesperrte Akte“.
+    open_blocked: bool,
+    write_record: bool,
+}
+
 /// What can be done with an appointment. A step that the rules do not allow is
 /// not offered.
-fn actions(a: &AppointmentView, now: (Date, u16), write: bool, blocked: bool) -> Vec<ActionRow> {
+fn actions(a: &AppointmentView, now: (Date, u16), can: Rights) -> Vec<ActionRow> {
     use AppointmentState as S;
     let mut out = Vec::new();
     // What Enter does comes first.
@@ -593,15 +656,15 @@ fn actions(a: &AppointmentView, now: (Date, u16), write: bool, blocked: bool) ->
     };
     match a.who {
         Who::Patient(_) => out.push(action("open", "Karteikarte öffnen (Enter)")),
-        Who::Hidden if blocked => out.push(action("blocked", "Akte öffnen … (Enter)")),
+        Who::Hidden if can.open_blocked => out.push(action("blocked", "Akte öffnen … (Enter)")),
         Who::Hidden => {}
-        _ if write => out.push(action("edit", &format!("{change} … (Enter)"))),
+        _ if can.write => out.push(action("edit", &format!("{change} … (Enter)"))),
         _ => {}
     }
     if let Some(first) = out.first_mut() {
         first.primary = true;
     }
-    if write {
+    if can.write {
         let when = (a.data.day, a.data.time.start());
         let someone = a.who != Who::Nobody;
         let hidden = a.who == Who::Hidden;
@@ -637,6 +700,9 @@ fn actions(a: &AppointmentView, now: (Date, u16), write: bool, blocked: bool) ->
         if view::is_over(a.state) {
             out.push(action("new", "Neuer Termin zu dieser Zeit"));
         }
+        if can.write_record && matches!(a.who, Who::Patient(_)) && view::is_over(a.state) {
+            out.push(action("note", "In Karteikarte vermerken …"));
+        }
         let remove = if someone {
             "Fehleingabe entfernen …"
         } else {
@@ -655,7 +721,12 @@ fn draw_panel(ui: &AppWindow) {
     let write = c.get_can_write();
     let drawn = with_session(|s, state| {
         let p = state.page.as_ref()?;
-        let blocked = s.user().role.allows(Permission::ReadBlocked);
+        let role = s.user().role;
+        let rights = Rights {
+            write,
+            open_blocked: role.allows(Permission::ReadBlocked),
+            write_record: role.allows(Permission::WriteClinical),
+        };
         let c = ui.global::<Calendar>();
         // The panel is about the appointment of the open question.
         let a = state.about.as_ref().or_else(|| p.chosen());
@@ -673,7 +744,7 @@ fn draw_panel(ui: &AppWindow) {
             let (text, alert) = view::state_line(a, &p.stock);
             c.set_state(text.into());
             c.set_state_alert(alert);
-            rows = actions(a, p.data.now, write, blocked);
+            rows = actions(a, p.data.now, rights);
             view::spoken(a, &p.stock)
         } else {
             // Not shown, but nobody's name stays behind.
@@ -819,6 +890,7 @@ fn toggle_names(ui: &AppWindow) {
     show(ui);
     show_moving(ui);
     appointment_ui::refresh(ui);
+    today_ui::names_toggled(ui);
 }
 
 fn pick_slot(ui: &AppWindow, column: i32, minute: i32) {
@@ -923,10 +995,9 @@ fn act(ui: &AppWindow, id: &str) {
     say(ui, "", false);
     match id {
         "open" => {
-            if let Who::Patient(p) = &a.who {
-                patients_ui::open_patient(ui, p.id);
-            }
+            let _ = open_card(ui, &a);
         }
+        "note" => note_in_record(ui, &a),
         "arrived" => set_state(ui, &a, AppointmentState::Arrived, None),
         "done" => set_state(ui, &a, AppointmentState::Done, None),
         "missed" => set_state(ui, &a, AppointmentState::Missed, None),
@@ -945,6 +1016,34 @@ fn act(ui: &AppWindow, id: &str) {
         "slip" => calendar_paper_ui::print_slip(ui, &a),
         "cancel" | "withdraw" | "assign" | "contact" | "blocked" => ask(ui, a, id),
         _ => {}
+    }
+}
+
+/// Opens the card. What is written there about an appointment of an earlier day
+/// gets that day as its date. Returns whether there is a card.
+pub fn open_card(ui: &AppWindow, a: &AppointmentView) -> bool {
+    let Who::Patient(p) = &a.who else {
+        return false;
+    };
+    let zone = attempt(|s, _| Ok(s.calendar_settings()?.zone)).ok();
+    let about = zone.filter(|z| a.data.day < z.today(now())).map(|zone| {
+        let at = zone.instant(a.data.day, a.data.time.start());
+        (at, format!("Termin am {}", long_day(a.data.day)))
+    });
+    patients_ui::open_for_appointment(ui, p.id, about)
+}
+
+/// A draft for the record of the patient, who did not come or cancelled.
+fn note_in_record(ui: &AppWindow, a: &AppointmentView) {
+    let note = attempt(|s, _| Ok(view::record_note(a, &stock(s, false)?)));
+    match note {
+        Ok(Some(note)) => {
+            if open_card(ui, a) {
+                patients_ui::add_to_draft(ui, &note);
+            }
+        }
+        Ok(None) => {}
+        Err(e) => say(ui, &e, true),
     }
 }
 
@@ -1259,7 +1358,7 @@ fn finish_moving(ui: &AppWindow) {
         return back(ui);
     }
     let hints = match hints(&attendee(&a.who), &data, &[a.reference()]) {
-        Ok(hints) => hints,
+        Ok(hints) => hints.texts,
         Err(e) => return say(ui, &e, true),
     };
     let confirmed = moving.warned.as_ref() == Some(&target);
@@ -1304,29 +1403,40 @@ pub fn attendee(who: &Who) -> NewAttendee {
 }
 
 /// What speaks against an appointment, as sentences.
+#[derive(Default)]
+pub struct Against {
+    pub texts: Vec<String>,
+    pub treatment_ended: bool,
+}
+
+/// Checks a place in the calendar that nothing was written to yet.
 pub fn hints(
     who: &NewAttendee,
     data: &openprax_app::AppointmentData,
     moved: &[AppointmentRef],
-) -> Result<Vec<String>, String> {
+) -> Result<Against, String> {
     attempt(|s, state| {
         let found = s.check_appointments(who, std::slice::from_ref(data), moved)?;
         let page = state.page.as_ref();
         let hide = page.is_some_and(|p| p.stock.hide_names);
-        let mut out = Vec::new();
+        let mut out = Against::default();
         let zone = s.calendar_settings()?.zone;
         if (data.day, data.time.end()) <= zone.wall_clock(now()) {
-            out.push("Diese Zeit ist schon vorbei.".to_owned());
+            out.texts.push("Diese Zeit ist schon vorbei.".to_owned());
         }
         for Hints {
             conflicts,
             treatment_ended,
         } in found
         {
-            out.extend(conflicts.into_iter().map(|c| hidden(c, hide)));
-            out.extend(
-                treatment_ended.map(|d| format!("Die Behandlung wurde am {} beendet.", german(d))),
-            );
+            out.texts
+                .extend(conflicts.into_iter().map(|c| hidden(c, hide)));
+            if let Some(day) = treatment_ended {
+                out.treatment_ended = true;
+                let day = german(day);
+                out.texts
+                    .push(format!("Die Behandlung wurde am {day} beendet."));
+            }
         }
         Ok(out)
     })
@@ -1425,7 +1535,7 @@ pub fn patient_ready(ui: &AppWindow, id: PatientId, data: &MasterData) -> bool {
     };
     load(ui);
     match waiting {
-        Waiting::Booking => appointment_ui::patient_created(ui, id, data),
+        Waiting::Booking => appointment_ui::choose_patient(ui, id, data),
         Waiting::Contact(contact) => assign_to(ui, &contact, id),
     }
     true

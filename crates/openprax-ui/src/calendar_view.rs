@@ -13,7 +13,7 @@ use openprax_domain::planning::{Block, blocks};
 use openprax_domain::typed::{long_day, month_name, weekday_name};
 
 use crate::services_ui::german;
-use crate::{GridBlock, GridColumn, GridShade, ListRow, MonthCell};
+use crate::{CardAppointment, GridBlock, GridColumn, GridShade, ListRow, MonthCell};
 
 /// The colour of a blocked time.
 const GREY: i32 = 7;
@@ -744,6 +744,55 @@ fn moment(at: Timestamp, stock: &Stock) -> String {
     format!("{}, {} Uhr", german(day), clock(minute))
 }
 
+/// A row on the card of the patient: „Mo 28.12.2026, 10:00–11:00“ and the rest.
+pub fn card_row(a: &AppointmentView, stock: &Stock) -> CardAppointment {
+    let over = is_over(a.state);
+    let state = match a.state {
+        AppointmentState::Planned => String::new(),
+        _ => state_text(a),
+    };
+    let day = format!("{}{}", short_day(a.data.day), a.data.day.year());
+    let place = stock.other_place(a, None);
+    CardAppointment {
+        when: format!("{day}, {}", short_time(a.data.time)).into(),
+        info: joined(&[&state, kind(a), &place, stock.note(a)], " · ").into(),
+        over,
+        label: joined(
+            &[
+                &long_day(a.data.day),
+                &a.data.time.to_string(),
+                kind(a),
+                &place.replace(" · ", ", "),
+                &state,
+                stock.note(a),
+            ],
+            ", ",
+        )
+        .into(),
+    }
+}
+
+/// What can go into the record about an appointment that did not take place, as
+/// a draft: whether it matters for the treatment is for the practice to say.
+pub fn record_note(a: &AppointmentView, stock: &Stock) -> Option<String> {
+    use AppointmentState as S;
+    let what = match a.state {
+        S::Missed => "nicht erschienen".to_owned(),
+        S::CancelledByPatient => {
+            let when = a.cancelled_at.map_or_else(
+                || ", Zeitpunkt der Absage nicht bekannt".to_owned(),
+                |at| format!(" am {}", moment(at, stock)),
+            );
+            let late = if a.late { " (kurzfristig)" } else { "" };
+            format!("abgesagt{when}{late}")
+        }
+        S::CancelledByPractice => "von der Praxis abgesagt".to_owned(),
+        _ => return None,
+    };
+    let (day, start) = (german(a.data.day), clock(a.data.time.start()));
+    Some(format!("Termin am {day}, {start} Uhr: {what}."))
+}
+
 /// What happened to an appointment, newest first: when and by whom, and what.
 pub fn history(versions: &[AppointmentView], stock: &Stock) -> Vec<(String, String)> {
     let mut lines: Vec<(String, String)> = versions
@@ -936,6 +985,50 @@ pub(crate) mod tests {
 
     fn day_columns(data: &CalendarView) -> Vec<Column> {
         columns(View::Day, MONDAY, None, &stock(), data)
+    }
+
+    #[test]
+    fn a_draft_only_about_what_did_not_take_place() {
+        let mut a = appointment("a", MONDAY, 600, 60, "eva");
+        let note = |a: &AppointmentView| record_note(a, &stock());
+        for state in [
+            AppointmentState::Planned,
+            AppointmentState::Arrived,
+            AppointmentState::Done,
+            AppointmentState::Withdrawn,
+        ] {
+            a.state = state;
+            assert_eq!(note(&a), None, "{state:?}");
+        }
+        a.state = AppointmentState::Missed;
+        let text = note(&a).unwrap();
+        assert_eq!(text, "Termin am 28.12.2026, 10:00 Uhr: nicht erschienen.");
+        a.state = AppointmentState::CancelledByPatient;
+        a.cancelled_at = "2026-12-28T07:10:00Z".parse().ok();
+        a.late = true;
+        let text = note(&a).unwrap();
+        // The clock of the practice, not that of Greenwich.
+        assert!(text.contains("08:10"), "{text}");
+        assert!(text.ends_with("(kurzfristig)."), "{text}");
+        // Nobody claims more than is known.
+        a.cancelled_at = None;
+        a.late = false;
+        let text = note(&a).unwrap();
+        assert!(text.contains("nicht bekannt"), "{text}");
+        assert!(!text.contains("kurzfristig"), "{text}");
+    }
+
+    #[test]
+    fn a_row_on_the_card() {
+        let mut a = appointment("a", MONDAY, 600, 60, "eva");
+        let row = card_row(&a, &stock());
+        assert_eq!(row.when, "Mo 28.12.2026, 10:00–11:00");
+        assert!(!row.over && row.info.contains("Eva Beispiel"), "{row:?}");
+        a.state = AppointmentState::Missed;
+        let row = card_row(&a, &stock());
+        // Not only the colour says it.
+        assert!(row.over && row.info.contains("icht erschienen"), "{row:?}");
+        assert!(row.label.contains("icht erschienen"), "{row:?}");
     }
 
     #[test]

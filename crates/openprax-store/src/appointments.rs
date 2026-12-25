@@ -430,6 +430,15 @@ impl Store {
         )
     }
 
+    /// Why a record cannot be deleted yet because of its appointments, if so.
+    pub fn appointments_keep_record(
+        &self,
+        patient: PatientId,
+        today: Date,
+    ) -> Result<Option<&'static str>, StoreError> {
+        keeps_record(self.conn(), patient, today)
+    }
+
     /// The appointments of someone without a record, oldest first. Unlike those
     /// of a patient also those booked by mistake: there is no other place that
     /// would show them.

@@ -116,6 +116,16 @@ pub struct Session {
     blocked_open: Option<PatientId>,
 }
 
+/// An entry is about something that has happened.
+fn check_past(at: Timestamp, now: Timestamp) -> Result<(), AppError> {
+    if at <= now {
+        return Ok(());
+    }
+    Err(AppError::Store(StoreError::Invalid(
+        "Ein Eintrag kann nicht in der Zukunft liegen.".into(),
+    )))
+}
+
 impl Session {
     fn new(store: Store, user: User) -> Self {
         Self {
@@ -441,6 +451,20 @@ impl Session {
         self.add_entry(patient, kind, &body, None)
     }
 
+    /// The same about something that happened before, such as an appointment
+    /// yesterday. When it was written stays visible (§ 630f BGB).
+    pub fn add_quick_entry_about(
+        &mut self,
+        patient: PatientId,
+        text: &str,
+        at: Timestamp,
+        now: Timestamp,
+    ) -> Result<TimelineEntry, AppError> {
+        check_past(at, now)?;
+        let (kind, body) = parse_quick_entry(&self.expand_snippets(text));
+        self.add_entry(patient, kind, &body, Some(at))
+    }
+
     pub fn add_entry(
         &mut self,
         patient: PatientId,
@@ -581,7 +605,22 @@ impl Session {
         self.require(Permission::WriteClinical)?;
         self.check_not_blocked(patient)?;
         let me = self.me();
-        Ok(self.store.add_diagnoses(me, patient, items)?)
+        Ok(self.store.add_diagnoses(me, patient, items, None)?)
+    }
+
+    /// The same made on an earlier day, see [`Session::add_quick_entry_about`].
+    pub fn add_diagnoses_about(
+        &mut self,
+        patient: PatientId,
+        items: &[Diagnosis],
+        at: Timestamp,
+        now: Timestamp,
+    ) -> Result<TimelineEntry, AppError> {
+        self.require(Permission::WriteClinical)?;
+        self.check_not_blocked(patient)?;
+        check_past(at, now)?;
+        let me = self.me();
+        Ok(self.store.add_diagnoses(me, patient, items, Some(at))?)
     }
 
     // --- Attachments (P2-14) ---
@@ -1504,6 +1543,58 @@ mod tests {
             eva.add_quick_entry(p.id, "x"),
             Err(AppError::Forbidden)
         ));
+    }
+
+    /// REQ-DOC-2: an entry about yesterday has that date, and says when it was
+    /// written.
+    #[test]
+    fn an_entry_about_an_earlier_day_says_when_it_was_written() {
+        let (_t, _d, mut s) = setup();
+        let anna = MasterData::new("Müller", "Anna", jiff::civil::date(1980, 3, 12));
+        let p = s.create_patient(&anna).unwrap();
+        let first = s.add_quick_entry(p.id, "heute").unwrap();
+        assert_eq!(crate::entry_note(&first), "");
+        let before = Timestamp::now() - jiff::Span::new().hours(72);
+        let e = s
+            .add_quick_entry_about(p.id, "N: nicht erschienen", before, Timestamp::now())
+            .unwrap();
+        assert_eq!(
+            (e.kind, e.created_at.as_str()),
+            (EntryKind::Notiz, before.to_string().as_str())
+        );
+        let today = Timestamp::now()
+            .to_zoned(jiff::tz::TimeZone::system())
+            .strftime("%d.%m.%Y");
+        assert_eq!(crate::entry_note(&e), format!("eingetragen am {today}"));
+        // It stands before what was written about today.
+        let bodies: Vec<String> = s
+            .timeline(p.id, 10, None)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.body)
+            .collect();
+        assert_eq!(bodies, ["nicht erschienen", "heute"]);
+        // Corrected later: both can be read.
+        let e = s.correct_entry(e.id, "kam zu spät", "").unwrap();
+        let note = crate::entry_note(&e);
+        assert!(
+            note.starts_with(&format!("eingetragen am {today} · geändert am")),
+            "{note}"
+        );
+        let tomorrow = Timestamp::now() + jiff::Span::new().hours(24);
+        let now = Timestamp::now();
+        assert!(s.add_quick_entry_about(p.id, "x", tomorrow, now).is_err());
+        let back = openprax_domain::diagnosis::Diagnosis {
+            icd_code: None,
+            icd_version: None,
+            text: "Kreuzschmerz".into(),
+            certainty: openprax_domain::diagnosis::Certainty::Keine,
+            laterality: openprax_domain::diagnosis::Laterality::Keine,
+        };
+        let items = [back];
+        assert!(s.add_diagnoses_about(p.id, &items, tomorrow, now).is_err());
+        let e = s.add_diagnoses_about(p.id, &items, before, now).unwrap();
+        assert_eq!(e.created_at, before.to_string());
     }
 
     #[test]

@@ -21,6 +21,16 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     Terminzettel zum Mitgeben.
   - Kalenderdatei (`.ics`) für das Handy, auf Wunsch nach jeder Änderung
     aktualisiert. Sie enthält nur belegte Zeiten, keine Namen.
+  - „Heute“ auf der Startseite: wer kommt, mit Tasten für „angekommen“,
+    „erledigt“ und die Karteikarte. Ein falscher Schritt lässt sich dort
+    zurücknehmen.
+  - Termine auf der Karteikarte: die nächsten, auf Wunsch alle, dazu neuer
+    Termin und Terminzettel.
+  - Wer die Karteikarte von einem früheren Termin aus öffnet, dokumentiert mit
+    dessen Datum; „eingetragen am“ steht dabei. „Nicht erschienen“ und Absagen
+    lassen sich als Entwurf in die Karteikarte übernehmen.
+  - Beim Abschließen einer Behandlung, Sperren und Löschen weist openPrax auf
+    kommende Termine hin und sagt sie auf Wunsch ab.
   - „Namen verbergen“ zeigt nur Anfangsbuchstaben, wenn andere auf den
     Bildschirm sehen können.
   - „Kalender einrichten“ (nur Praxisinhaber): Behandler, Räume,
