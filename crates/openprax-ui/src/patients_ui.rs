@@ -353,11 +353,19 @@ fn open_at(
         } else {
             (Vec::new(), 0)
         };
-        screens.attachments = if clinical {
+        let attachments = if clinical {
             s.attachments(id)?
         } else {
             Vec::new()
         };
+        let draft = if s.user().role.allows(Permission::WriteClinical) {
+            s.draft(id)?.unwrap_or_default()
+        } else {
+            String::new()
+        };
+        // Everything is read: only now does the card change. If something
+        // failed before, the old one stays as a whole.
+        screens.attachments = attachments;
         screens.preview_id = None;
         screens.preview_pdf = None;
         screens.preview_gen += 1;
@@ -367,11 +375,6 @@ fn open_at(
         let more = total > entries.len();
         screens.entries = entries;
         screens.card = Some(record.clone());
-        let draft = if s.user().role.allows(Permission::WriteClinical) {
-            s.draft(id)?.unwrap_or_default()
-        } else {
-            String::new()
-        };
         screens.last_draft.clone_from(&draft);
         Ok::<_, AppError>((record, more, draft))
     });

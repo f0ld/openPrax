@@ -261,9 +261,12 @@ pub fn refresh(ui: &AppWindow) {
     }
 }
 
-/// A card was opened: start with the newest services.
+/// A card was opened: start with the newest services. Those of the card before
+/// go first, so that none is left if loading fails.
 pub fn card_opened(ui: &AppWindow) {
     close(ui);
+    with_app(|app| app.services.recorded.clear());
+    show_recorded(ui);
     ui.global::<Svc>().set_show_all(false);
     refresh(ui);
 }

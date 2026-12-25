@@ -83,9 +83,14 @@ pub fn clear(ui: &AppWindow) {
     notice(ui, "", false);
 }
 
-/// A card was opened: start with the newest sheets.
+/// A card was opened: start with the newest sheets. Those of the card before
+/// go first, so that none is left if loading fails.
 pub fn card_opened(ui: &AppWindow) {
+    with_app(|app| app.sheets = SheetsState::default());
     let v = ui.global::<Sheets>();
+    v.set_rows(ModelRc::default());
+    v.set_has_more(false);
+    v.set_draft(false);
     v.set_show_all(false);
     notice(ui, "", false);
     refresh(ui);
