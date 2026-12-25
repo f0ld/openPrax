@@ -266,6 +266,7 @@ fn refused(fx: &mut Fx, id: &str) -> Vec<&'static str> {
     let absence = Fx::absence(None, DAY);
     let name = ContactData::default();
     let (patient, search) = (fx.patient, fx.search());
+    let person = fx.person.clone();
     let s = &mut fx.s;
     let states = [State::Arrived];
     let checks = [
@@ -281,6 +282,7 @@ fn refused(fx: &mut Fx, id: &str) -> Vec<&'static str> {
         ("history", forbidden(&s.appointment_history(id))),
         ("of patient", forbidden(&s.patient_appointments(patient))),
         ("free", forbidden(&s.free_times(&search, now()))),
+        ("file", forbidden(&s.calendar_file(&person, now()))),
         ("contacts", forbidden(&s.contacts())),
         ("of contact", forbidden(&s.contact_appointments("x"))),
         // Writing
@@ -352,7 +354,7 @@ fn req_cal_9_rights_of_every_role() {
     let expected = [&["sheet"][..], &PRACTICE_ONLY].concat();
     assert_eq!(refused(&mut fx, &id), expected);
     let mut fx = fx.sign_in("abrechnung");
-    assert_eq!(refused(&mut fx, &id).len(), 31, "nothing at all");
+    assert_eq!(refused(&mut fx, &id).len(), 32, "nothing at all");
 }
 
 // --- Blocked records (REQ-CAL-10) --------------------------------------------
@@ -1193,4 +1195,114 @@ fn req_cal_15_the_export_matches_the_published_schema() {
     assert_eq!(versions.len(), 3);
     assert_eq!(versions[0]["contact"]["name"], "Neumann");
     assert_eq!(versions[2]["cancelled_at"], "2027-06-15T04:00:00Z");
+}
+
+// --- The file for other programs (REQ-CAL-14) --------------------------------
+
+/// Appointments full of texts that may not get out, read with a parser that
+/// is not ours.
+#[test]
+fn req_cal_14_the_file_says_when_and_nothing_else() {
+    use icalendar::{Calendar, CalendarDateTime, Component, DatePerhapsTime, EventLike};
+
+    let mut fx = setup();
+    let mut practice = fx.s.practice().unwrap();
+    practice.name = "Geheimpraxis".into();
+    practice.address = "Geheimweg 1".into();
+    fx.s.update_practice(&practice).unwrap();
+    let person = resource(ResourceKind::Person, "Geheimbehandler");
+    fx.person = fx.s.save_calendar_resource(None, &person).unwrap();
+    let room = resource(ResourceKind::Room, "Geheimraum");
+    fx.room = fx.s.save_calendar_resource(None, &room).unwrap();
+    let kind = AppointmentTypeData {
+        title: "Geheimart".into(),
+        minutes: 60,
+        colour: 0,
+        active: true,
+        services: vec![],
+    };
+    let kind = fx.s.save_appointment_type(None, &kind).unwrap();
+    let secret = |d: &AppointmentData| AppointmentData {
+        type_id: Some(kind.clone()),
+        note: "Geheimnotiz".into(),
+        ..d.clone()
+    };
+    let name = MasterData::new("Geheimname", "Gabi", date(1970, 1, 1));
+    fx.patient = fx.s.create_patient(&name).unwrap().id;
+
+    // In winter, on the day summer time begins, someone without a record,
+    // blocked time.
+    let days = [date(2027, 12, 1), date(2028, 3, 26), date(2027, 7, 1)];
+    let own = days.map(|day| secret(&fx.data(day, 600)));
+    let mut ids = fx.s.book_appointments(&fx.who(), &own, now()).unwrap();
+    let data = secret(&fx.data(date(2027, 7, 2), 600));
+    ids.extend(
+        fx.s.book_appointments(&contact("Geheimkontakt"), &[data], now())
+            .unwrap(),
+    );
+    let mut data = fx.data(date(2027, 7, 3), 600);
+    data.title = "Geheimtitel".into();
+    ids.extend(
+        fx.s.book_appointments(&NewAttendee::Nobody, &[data], now())
+            .unwrap(),
+    );
+    // Not in it: cancelled, booked by mistake, yesterday, somebody else's.
+    let gone = fx.book(date(2027, 7, 5), 600);
+    fx.set(&gone, State::CancelledByPractice, None).unwrap();
+    let gone = fx.book(date(2027, 7, 6), 600);
+    fx.set(&gone, State::Withdrawn, None).unwrap();
+    let mut other = fx.data(date(2027, 7, 7), 600);
+    other.person =
+        fx.s.save_calendar_resource(None, &resource(ResourceKind::Person, "Tom"))
+            .unwrap();
+    fx.s.book_appointments(&fx.who(), &[other], now()).unwrap();
+    let patient = fx.patient;
+    fx.s.set_blocked(patient, true, "Geheimgrund").unwrap();
+
+    let file = fx.s.calendar_file(&fx.person, now()).unwrap();
+    let mut private = vec!["geheim".to_owned(), "gabi".into(), "030 1234".into()];
+    private.extend(ids.iter().cloned());
+    private.extend([patient.to_string(), fx.person.clone(), fx.room.clone()]);
+    let lower = file.to_lowercase();
+    for text in &private {
+        assert!(!lower.contains(&text.to_lowercase()), "{text} in {file}");
+    }
+    assert!(file.split("\r\n").all(|line| line.len() <= 75));
+
+    let calendar: Calendar = file.parse().unwrap();
+    let time = |t: Option<DatePerhapsTime>| match t {
+        Some(DatePerhapsTime::DateTime(CalendarDateTime::Utc(t))) => t.to_rfc3339(),
+        other => panic!("{other:?}"),
+    };
+    let mut found: Vec<_> = calendar
+        .iter()
+        .filter_map(|c| c.as_event())
+        .map(|e| {
+            assert_eq!(e.get_summary(), Some("Belegt"));
+            assert_eq!((e.get_description(), e.get_location()), (None, None));
+            (time(e.get_start()), time(e.get_end()))
+        })
+        .collect();
+    found.sort();
+    let expected = [
+        ("2027-07-01T08", "2027-07-01T09"),
+        ("2027-07-02T08", "2027-07-02T09"),
+        ("2027-07-03T08", "2027-07-03T09"),
+        ("2027-12-01T09", "2027-12-01T10"),
+        ("2028-03-26T08", "2028-03-26T09"),
+    ];
+    let full = |t: &str| format!("{t}:00:00+00:00");
+    assert_eq!(found, expected.map(|(a, b)| (full(a), full(b))));
+
+    // The same appointment has the same name in the next file.
+    let names = |file: &str| -> Vec<String> {
+        let lines = file.split("\r\n").filter(|l| l.starts_with("UID:"));
+        lines.map(Into::into).collect()
+    };
+    let next = fx.s.calendar_file(&fx.person, at(DAY, 9, 0)).unwrap();
+    assert_eq!(names(&file), names(&next));
+    assert!(matches!(
+        fx.s.calendar_file(&fx.room, now()),
+        Err(AppError::NotFound)
+    ));
 }

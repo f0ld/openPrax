@@ -9,6 +9,7 @@ mod bank_import;
 mod billing;
 mod bookkeeping;
 mod calendar;
+mod calendar_file;
 pub mod camt;
 mod costs;
 pub mod csv_import;

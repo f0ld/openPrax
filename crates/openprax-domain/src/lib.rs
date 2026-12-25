@@ -14,6 +14,7 @@ pub mod diagnosis;
 pub mod diff;
 pub mod entry;
 pub mod holiday;
+pub mod ics;
 pub mod ids;
 pub mod interest;
 pub mod money;

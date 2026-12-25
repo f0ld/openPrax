@@ -43,6 +43,7 @@ tracing-subscriber = { workspace = true, features = ["fmt"] }
 tracing.workspace = true
 openprax-crypto.workspace = true
 openprax-domain.workspace = true
+icalendar = { version = "0.17", default-features = false, features = ["parser"] }
 
 [[bench]]
 name = "calendar"
