@@ -154,7 +154,7 @@ pub struct Hints {
 
 /// Where an appointment is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Place {
+pub(crate) enum Place {
     Calendar,
     /// With the record it belongs to, after [`Session::check_readable`].
     Record,
@@ -177,7 +177,7 @@ fn patient_of(a: &Appointment) -> Option<PatientId> {
     }
 }
 
-fn view(settings: &CalendarSettings, a: Appointment, place: Place) -> AppointmentView {
+pub(crate) fn view(settings: &CalendarSettings, a: Appointment, place: Place) -> AppointmentView {
     let who = who(a.attendee, place);
     let mut data = a.data;
     if who == Who::Hidden {

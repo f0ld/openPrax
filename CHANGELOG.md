@@ -24,6 +24,14 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   - „Heute“ auf der Startseite: wer kommt, mit Tasten für „angekommen“,
     „erledigt“ und die Karteikarte. Ein falscher Schritt lässt sich dort
     zurücknehmen.
+  - „Erledigt“ öffnet die Karteikarte und schlägt die Leistungen der
+    Terminart vor. Erfasst wird erst, was Sie speichern. Sind die Namen
+    verborgen, öffnet sich nichts von selbst.
+  - „Nachbereitung“: Termine früherer Tage, die noch offen sind, und erledigte,
+    zu denen in der Karteikarte weder ein Eintrag noch eine Leistung steht.
+    Die Startseite nennt, wie viele es sind. Dazu die Liste der versäumten und
+    kurzfristig abgesagten Termine; wer eine Forderung hat, kann sie dort
+    behalten. Bei jedem steht, wann er gelöscht wird.
   - Termine auf der Karteikarte: die nächsten, auf Wunsch alle, dazu neuer
     Termin und Terminzettel.
   - Wer die Karteikarte von einem früheren Termin aus öffnet, dokumentiert mit

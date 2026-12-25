@@ -82,6 +82,7 @@ export global Calendar {
     callback new-appointment();
     callback start-with-me();
     callback setup();
+    callback follow-up();
     callback page-changed(string);
     // Another width or font size: a grid becomes a list, and the other way round.
     callback layout-changed();
@@ -257,6 +258,7 @@ component Head inherits VerticalLayout {
         if (!Screen.narrow || Calendar.show-more) && Calendar.view != "month": WhoChoice { }
         if !Screen.narrow || Calendar.show-more: Button { text: Calendar.hide-names ? "Namen zeigen" : "Namen verbergen"; clicked => { Calendar.toggle-names(); } }
         if !Booking.open && (!Screen.narrow || Calendar.show-more): Button { text: "Drucken …"; clicked => { CalendarPaper.open(); } }
+        if !Booking.open && (!Screen.narrow || Calendar.show-more): Button { text: "Nachbereitung"; clicked => { Calendar.follow-up(); } }
         if Calendar.can-manage && (!Screen.narrow || Calendar.show-more): Button { text: "Einrichten"; accessible-label: "Kalender einrichten"; clicked => { Calendar.setup(); } }
     }
     if Calendar.day-error != "": ErrorText { text: Calendar.day-error; }

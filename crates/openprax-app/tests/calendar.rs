@@ -6,15 +6,17 @@ use jiff::civil::{Date, Weekday, date};
 use jiff::{Timestamp, ToSpan};
 use openprax_app::{
     AppError, AppointmentData, AppointmentRef, AppointmentTypeData, AppointmentView,
-    CalendarSettings, CleanUp, ContactData, DataDir, DayListOptions, NewAttendee, PracticeInfo,
-    ResourceData, ResourceKind, Session, SetupRequest, Who, setup_practice,
+    CalendarSettings, CleanUp, ContactData, DataDir, DayListOptions, NewAttendee, PerformedData,
+    PracticeInfo, ResourceData, ResourceKind, ServiceData, ServiceProposal, Session, SetupRequest,
+    TypeService, Unfinished, Who, setup_practice,
 };
 use openprax_crypto::KdfParams;
+use openprax_domain::billing::VatKind;
 use openprax_domain::calendar::{AppointmentState as State, PracticeZone, TimeRange};
 use openprax_domain::holiday::State as Land;
 use openprax_domain::patient::MasterData;
 use openprax_domain::planning::{Absence, DayPart, FreeSearch, WorkHours, WorkSlot};
-use openprax_domain::{PatientId, Role};
+use openprax_domain::{Cents, PatientId, Role};
 use tempfile::TempDir;
 
 const KDF: KdfParams = KdfParams::insecure_for_tests();
@@ -956,6 +958,332 @@ fn req_cal_11_done_writes_nothing_into_the_record() {
     fx.set(&id, State::Done, None).unwrap();
     assert_eq!(fx.s.entry_count(fx.patient).unwrap(), 0);
     assert_eq!(fx.s.performed_services(fx.patient).unwrap(), []);
+}
+
+// --- What is left to do (P5-17, P5-20) ----------------------------------------
+
+/// Weeks after [`DAY`].
+fn later() -> Timestamp {
+    at(date(2027, 7, 1), 8, 0)
+}
+
+fn open_ends(fx: &Fx) -> Vec<(String, Unfinished)> {
+    let ends = fx.s.open_ends(later()).unwrap().into_iter();
+    ends.map(|e| (e.appointment.id, e.missing)).collect()
+}
+
+fn service(fx: &mut Fx, number: &str, euros: i64, active: bool) -> openprax_app::Service {
+    let data = ServiceData {
+        number: number.into(),
+        title: format!("Leistung {number}"),
+        fee: Cents(euros * 100),
+        vat: VatKind::Healing,
+        active,
+    };
+    fx.s.save_service(None, &data).unwrap()
+}
+
+/// Services cannot be recorded ahead of the real clock.
+const PAST: Date = date(2026, 6, 16);
+
+impl Fx {
+    fn book_in_the_past(&mut self) -> String {
+        let (who, data) = (self.who(), [self.data(PAST, 420)]);
+        let ids = self.s.book_appointments(&who, &data, at(PAST, 6, 0));
+        ids.unwrap().remove(0)
+    }
+}
+
+fn performed(day: Date) -> PerformedData {
+    PerformedData {
+        day,
+        service_id: None,
+        number: "1".into(),
+        title: "Beratung".into(),
+        by_analogy: false,
+        quantity: 1,
+        fee: Cents(1000),
+        vat: VatKind::Healing,
+    }
+}
+
+/// REQ-CAL-12: each case, and what ends it.
+#[test]
+fn req_cal_12_what_is_not_finished() {
+    let mut fx = setup();
+    let open = fx.book(DAY, 420);
+    let with_entry = fx.book(DAY.tomorrow().unwrap(), 420);
+    let with_service = fx.book(date(2027, 6, 17), 420);
+    let missed = fx.book(date(2027, 6, 18), 420);
+    // Of today, and still ahead.
+    fx.book(date(2027, 7, 1), 420);
+    fx.book(date(2027, 7, 2), 420);
+    // Nobody ever says that a break is done.
+    let data = [fx.data(DAY, 720)];
+    fx.s.book_appointments(&NewAttendee::Nobody, &data, now())
+        .unwrap();
+    let all = [&open, &with_entry, &with_service, &missed];
+    let states = all.map(|id| (id.clone(), Unfinished::State));
+    assert_eq!(open_ends(&fx), states, "oldest first");
+
+    let set = |fx: &mut Fx, id: &str, next| {
+        let r = fx.get(id).reference();
+        fx.s.set_appointment_state(&[r], next, None, later())
+            .unwrap();
+    };
+    set(&mut fx, &with_entry, State::Done);
+    set(&mut fx, &with_service, State::Done);
+    set(&mut fx, &missed, State::Missed);
+    let entry = |id: &String| (id.clone(), Unfinished::Entry);
+    let rest = [
+        (open.clone(), Unfinished::State),
+        entry(&with_entry),
+        entry(&with_service),
+    ];
+    assert_eq!(open_ends(&fx), rest);
+
+    // Until midnight on the clock of the practice, not in UTC. The next day is
+    // not enough: the date of the treatment would be lost.
+    let patient = fx.patient;
+    let add = |fx: &mut Fx, day, hour, minute| {
+        let when = at(day, hour, minute);
+        fx.s.add_quick_entry_about(patient, "B: gut", when, later())
+            .unwrap();
+    };
+    add(&mut fx, date(2027, 6, 15), 23, 59);
+    add(&mut fx, date(2027, 6, 17), 0, 0);
+    assert_eq!(open_ends(&fx), rest[..2], "the 17th has one, the 16th not");
+    add(&mut fx, date(2027, 6, 16), 0, 0);
+    assert_eq!(open_ends(&fx), rest[..1]);
+
+    set(&mut fx, &open, State::Done);
+    assert_eq!(open_ends(&fx), [], "there is an entry of late that evening");
+    fx.assert_chain();
+}
+
+#[test]
+fn a_service_of_the_day_is_enough_until_it_is_taken_back() {
+    let mut fx = setup();
+    let id = fx.book_in_the_past();
+    fx.set(&id, State::Done, None).unwrap();
+    let patient = fx.patient;
+    let mut data = performed(PAST.tomorrow().unwrap());
+    fx.s.record_services(patient, std::slice::from_ref(&data))
+        .unwrap();
+    let missing = [(id, Unfinished::Entry)];
+    assert_eq!(open_ends(&fx), missing, "that of another day");
+    let recorded = fx.s.performed_services(patient).unwrap().remove(0);
+    data.day = PAST;
+    fx.s.change_service(&recorded.id, &data, false).unwrap();
+    assert_eq!(open_ends(&fx), []);
+    fx.s.change_service(&recorded.id, &data, true).unwrap();
+    assert_eq!(open_ends(&fx), missing);
+}
+
+/// Each role sees what it can do something about, and no more about a record
+/// than it may read.
+#[test]
+fn req_cal_12_who_sees_what_is_missing() {
+    let mut fx = setup();
+    let open = fx.book(DAY, 420);
+    let done = fx.book(DAY, 440);
+    fx.set(&done, State::Done, None).unwrap();
+    let data = [fx.data(DAY, 460)];
+    let guest = fx.s.book_appointments(&contact("Neumann"), &data, now());
+    let guest = guest.unwrap().remove(0);
+    fx.set(&guest, State::Done, None).unwrap();
+    let all = [
+        (open.clone(), Unfinished::State),
+        (done, Unfinished::Entry),
+        (guest, Unfinished::Record),
+    ];
+    assert_eq!(open_ends(&fx), all);
+    let mut fx = fx.sign_in("therapeut");
+    assert_eq!(open_ends(&fx), all);
+    fx = fx.sign_in("empfang");
+    assert_eq!(open_ends(&fx), all[..1], "nothing about entries");
+    fx = fx.sign_in("abrechnung");
+    assert!(forbidden(&fx.s.open_ends(later())));
+    assert!(forbidden(&fx.s.missed_appointments(later())));
+
+    // Nothing may be added to a blocked record, so there is nothing to do.
+    fx = fx.sign_in("inhaber");
+    let patient = fx.patient;
+    fx.s.set_blocked(patient, true, "Widerspruch").unwrap();
+    assert_eq!(open_ends(&fx), all[2..]);
+}
+
+/// The day that is named is the day on which it goes.
+#[test]
+fn req_cal_12_both_lists_name_the_day_of_deletion() {
+    let mut fx = setup();
+    fx.book(DAY, 420);
+    let missed = fx.book(DAY, 440);
+    fx.set(&missed, State::Missed, None).unwrap();
+    let gone = fx.s.open_ends(later()).unwrap()[0].deleted_on;
+    assert_eq!(gone, date(2027, 9, 16));
+    let list = fx.s.missed_appointments(later()).unwrap();
+    assert_eq!(list[0].deleted_on, gone);
+    // One that should be gone already goes with the next run.
+    let after = date(2027, 10, 1);
+    let list = fx.s.missed_appointments(at(after, 8, 0)).unwrap();
+    assert_eq!(list[0].deleted_on, after);
+
+    let r = fx.get(&missed).reference();
+    fx.s.hold_appointment(&r, true).unwrap();
+    let list = fx.s.missed_appointments(later()).unwrap();
+    assert_eq!(list[0].deleted_on, date(2031, 1, 1));
+
+    run(&mut fx, gone.yesterday().unwrap().yesterday().unwrap());
+    assert_eq!(deleted(run(&mut fx, gone.yesterday().unwrap())), 0);
+    assert_eq!(deleted(run(&mut fx, gone)), 1, "the other one is kept");
+}
+
+#[test]
+fn missed_late_or_kept_for_a_claim() {
+    let mut fx = setup();
+    let day = date(2027, 6, 21);
+    let ids: Vec<_> = (0..5).map(|i| fx.book(day, 420 + 60 * i)).collect();
+    let cancel = State::CancelledByPatient;
+    let in_time = Some(at(date(2027, 6, 14), 8, 0));
+    fx.set(&ids[0], cancel, in_time).unwrap();
+    fx.set(&ids[1], cancel, in_time).unwrap();
+    let r = fx.get(&ids[1]).reference();
+    fx.s.hold_appointment(&r, true).unwrap();
+    let list = |fx: &Fx| {
+        let list = fx.s.missed_appointments(later()).unwrap().into_iter();
+        list.map(|m| m.appointment.id).collect::<Vec<_>>()
+    };
+    assert_eq!(list(&fx), [ids[1].clone()], "in time, but kept");
+
+    let evening = at(day.yesterday().unwrap(), 20, 0);
+    let mut state = |i: usize, next, when| {
+        let r = fx.get(&ids[i]).reference();
+        fx.s.set_appointment_state(&[r], next, when, later())
+            .unwrap();
+    };
+    state(2, cancel, Some(evening));
+    state(3, State::Missed, None);
+    state(4, State::CancelledByPractice, None);
+    let expected: Vec<_> = [3, 2, 1].map(|i| ids[i].clone()).into();
+    assert_eq!(list(&fx), expected, "the newest first");
+
+    // The name of a blocked record stays hidden here as well.
+    let patient = fx.patient;
+    fx.s.set_blocked(patient, true, "Widerspruch").unwrap();
+    let shown = format!("{:?}", fx.s.missed_appointments(later()).unwrap());
+    assert!(!shown.contains("Muster"), "{shown}");
+}
+
+/// A claim depends on when the patient agreed to this time.
+#[test]
+fn booked_since_the_last_time_it_was_moved() {
+    let mut fx = setup();
+    let id = fx.book(DAY, 600);
+    let written = |fx: &Fx, version: usize| -> Timestamp {
+        let history = fx.s.appointment_history(&id).unwrap();
+        history[version - 1].changed_at.parse().unwrap()
+    };
+    fx.change(&id, |d| d.note = "Hintereingang".into()).unwrap();
+    fx.set(&id, State::Missed, None).unwrap_err();
+    let missed = |fx: &mut Fx| {
+        let r = fx.get(&id).reference();
+        fx.s.set_appointment_state(&[r], State::Missed, None, later())
+            .unwrap();
+        fx.s.missed_appointments(later()).unwrap()[0].booked_at
+    };
+    assert_eq!(missed(&mut fx), written(&fx, 1), "a note changes nothing");
+    fx.set(&id, State::Planned, None).unwrap();
+    fx.change(&id, |d| d.time = TimeRange::lasting(660, 60).unwrap())
+        .unwrap();
+    assert_eq!(missed(&mut fx), written(&fx, 5), "moved to eleven");
+}
+
+/// P5-17: what is proposed is what the type says, at the prices of today, and
+/// never twice.
+#[test]
+fn the_services_of_the_type_are_proposed() {
+    let mut fx = setup();
+    let none = |fx: &Fx, id: &str| fx.s.services_to_record(&fx.get(id)).unwrap();
+    let id = fx.book_in_the_past();
+    assert_eq!(none(&fx, &id), None, "without a price list");
+
+    let first = service(&mut fx, "21.1", 25, true);
+    let second = service(&mut fx, "4", 20, true);
+    let proposal = none(&fx, &id).unwrap();
+    assert_eq!((proposal.services.len(), proposal.gone), (0, 0), "no type");
+
+    let wanted = |s: &openprax_app::Service, quantity| TypeService {
+        service_id: s.id.clone(),
+        quantity,
+    };
+    let kind = AppointmentTypeData {
+        title: "Akupunktur".into(),
+        minutes: 45,
+        colour: 0,
+        active: true,
+        services: vec![wanted(&first, 1), wanted(&second, 2)],
+    };
+    let kind = fx.s.save_appointment_type(None, &kind).unwrap();
+    let a = fx.get(&id);
+    let mut data = a.data.clone();
+    data.type_id = Some(kind);
+    fx.s.change_appointments(&[(a.reference(), data)], at(PAST, 7, 0))
+        .unwrap();
+    let mut cheaper = first.data.clone();
+    cheaper.fee = Cents(2300);
+    fx.s.save_service(Some(&first.id), &cheaper).unwrap();
+    let ServiceProposal { services, gone } = none(&fx, &id).unwrap();
+    let shown = |p: &PerformedData| (p.day, p.number.clone(), p.quantity, p.fee);
+    assert_eq!(
+        services.iter().map(shown).collect::<Vec<_>>(),
+        [
+            (PAST, "21.1".into(), 1, Cents(2300)),
+            (PAST, "4".into(), 2, Cents(2000)),
+        ]
+    );
+    assert_eq!(gone, 0);
+
+    // No longer offered.
+    let mut old = second.data.clone();
+    old.active = false;
+    fx.s.save_service(Some(&second.id), &old).unwrap();
+    let proposal = none(&fx, &id).unwrap();
+    assert_eq!((proposal.services.len(), proposal.gone), (1, 1));
+
+    // Looking at it has recorded nothing (REQ-CAL-11). Once there is something
+    // of that day, a second click must not lead to a second bill.
+    let patient = fx.patient;
+    assert_eq!(fx.s.performed_services(patient).unwrap(), []);
+    fx.s.record_services(patient, &[performed(PAST.yesterday().unwrap())])
+        .unwrap();
+    assert!(none(&fx, &id).is_some(), "of the day before");
+    fx.s.record_services(patient, &proposal.services).unwrap();
+    assert_eq!(none(&fx, &id), None);
+}
+
+#[test]
+fn services_are_proposed_to_those_who_record_them() {
+    let mut fx = setup();
+    service(&mut fx, "21.1", 25, true);
+    let id = fx.book(DAY, 420);
+    let data = [fx.data(DAY, 460)];
+    let guest = fx.s.book_appointments(&contact("Neumann"), &data, now());
+    let guest = guest.unwrap().remove(0);
+    let ask = |fx: &Fx, id: &str| fx.s.services_to_record(&fx.get(id)).unwrap();
+    assert!(ask(&fx, &id).is_some());
+    assert_eq!(ask(&fx, &guest), None, "without a record");
+    let missed = fx.book(DAY, 440);
+    fx.set(&missed, State::Missed, None).unwrap();
+    assert_eq!(ask(&fx, &missed), None, "nobody was treated");
+    fx = fx.sign_in("therapeut");
+    assert!(ask(&fx, &id).is_some());
+    fx = fx.sign_in("empfang");
+    assert_eq!(ask(&fx, &id), None);
+    fx = fx.sign_in("inhaber");
+    let patient = fx.patient;
+    fx.s.set_blocked(patient, true, "Widerspruch").unwrap();
+    assert_eq!(ask(&fx, &id), None, "nothing is added to a blocked record");
 }
 
 // --- Persons without a record ------------------------------------------------

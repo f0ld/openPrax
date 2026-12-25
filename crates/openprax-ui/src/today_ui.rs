@@ -3,7 +3,6 @@
 
 use std::time::Duration;
 
-use jiff::Timestamp;
 use jiff::civil::Date;
 use openprax_app::{AppointmentRef, AppointmentView, ResourceKind, Who};
 use openprax_domain::calendar::AppointmentState as State;
@@ -13,7 +12,9 @@ use slint::{ComponentHandle, ModelRc, SharedString};
 use crate::billing_ui::model;
 use crate::calendar_ui::{self, attempt, index, now};
 use crate::calendar_view::{self as view, Row, count};
-use crate::{ActionRow, AppWindow, Calendar, Today, TodayRow, calendar_paper_ui, with_app};
+use crate::{
+    ActionRow, AppWindow, Calendar, StepRow, Today, calendar_paper_ui, follow_up_ui, with_app,
+};
 
 /// How often it is read again while the start page is open: what is late
 /// changes with the time.
@@ -62,6 +63,7 @@ pub fn open(ui: &AppWindow) {
     if !ui.global::<Today>().get_shown() {
         return;
     }
+    follow_up_ui::show_due(ui);
     let w = ui.as_weak();
     with_app(|app| {
         let timer = &app.calendar.today.timer;
@@ -135,7 +137,7 @@ fn steps(a: &AppointmentView, now: (Date, u16)) -> Vec<ActionRow> {
 struct Read {
     title: String,
     note: String,
-    rows: Vec<TodayRow>,
+    rows: Vec<StepRow>,
     earlier: String,
     other_people: &'static str,
     used: bool,
@@ -207,8 +209,9 @@ fn read(hide: bool, write: bool) -> Result<Read, String> {
                 line.info = format!("noch offen · {}", line.info).into();
                 line.label = format!("{}, noch offen", line.label).into();
             }
-            rows.push(TodayRow {
+            rows.push(StepRow {
                 row: line,
+                note: "".into(),
                 late,
                 steps: model(if write { steps(a, data.now) } else { vec![] }),
             });
@@ -331,27 +334,23 @@ fn undo(ui: &AppWindow) {
     }
 }
 
-/// One step, which can be taken back if the state `before` is given.
+/// One step, which can be taken back if the state `before` is given. „Erledigt“
+/// goes on to the services, for whoever records them.
 fn change(ui: &AppWindow, r: &AppointmentRef, next: State, before: Option<State>) {
     let hide = ui.global::<Calendar>().get_hide_names();
-    let at: Timestamp = now();
-    let changed = attempt(|s, state| {
-        s.set_appointment_state(std::slice::from_ref(r), next, None, at)?;
-        let newest = s.appointment_history(&r.id)?.pop();
-        let stock = calendar_ui::stock(s, hide)?;
-        state.today.undo = before
-            .zip(newest.as_ref().map(AppointmentView::reference))
-            .map(|(before, r)| (r, before));
-        Ok(newest.map(|a| format!("{}: {}.", stock.who(&a), view::state_text(&a))))
-    });
+    let changed = follow_up_ui::take_step(r, next, hide);
     refresh(ui);
-    match changed {
-        Ok(text) => {
-            say(ui, &text.unwrap_or_default(), false);
-            ui.global::<Today>().set_can_undo(before.is_some());
-            calendar_paper_ui::keep_up_to_date(ui);
-        }
-        Err(e) => say(ui, &e, true),
+    let further = changed.and_then(|(a, text)| {
+        say(ui, &text, false);
+        ui.global::<Today>().set_can_undo(before.is_some());
+        with_app(|app| {
+            app.calendar.today.undo = before.map(|before| (a.reference(), before));
+        });
+        calendar_paper_ui::keep_up_to_date(ui);
+        follow_up_ui::go_on(ui, &a)
+    });
+    if let Err(e) = further {
+        say(ui, &e, true);
     }
 }
 

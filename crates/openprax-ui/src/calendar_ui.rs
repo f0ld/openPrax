@@ -22,6 +22,7 @@ use crate::calendar_page::{Cursor, Ghost, Moving, Page};
 use crate::calendar_setup_ui::{self, Setup};
 use crate::calendar_view::{self as view, View, count};
 use crate::card_appointments_ui::{self, OfCard};
+use crate::follow_up_ui::{self, FollowUpState};
 use crate::services_ui::german;
 use crate::today_ui::{self, TodayState};
 use crate::{
@@ -67,6 +68,8 @@ pub struct CalendarState {
     pub card: OfCard,
     /// Those on the start page.
     pub today: TodayState,
+    /// Those of earlier days with something left to do.
+    pub follow_up: FollowUpState,
 }
 
 #[cfg(any(test, feature = "demo"))]
@@ -195,6 +198,7 @@ pub fn wire(ui: &AppWindow) {
     calendar_paper_ui::wire(ui);
     card_appointments_ui::wire(ui);
     today_ui::wire(ui);
+    follow_up_ui::wire(ui);
     calendar_setup_ui::wire(ui);
     clean_up_ui::wire(ui);
 }
@@ -222,6 +226,7 @@ pub fn clear(ui: &AppWindow) {
     calendar_setup_ui::clear(ui);
     card_appointments_ui::clear(ui);
     today_ui::clear(ui);
+    follow_up_ui::clear(ui);
     clean_up_ui::clear(ui);
     forget_page(ui);
     let c = ui.global::<Calendar>();
@@ -365,6 +370,9 @@ pub fn focus(ui: &AppWindow) {
 fn page_changed(ui: &AppWindow, page: &str) {
     if page != "calendar-setup" && with_app(|app| app.calendar.setup.take().is_some()) {
         calendar_setup_ui::clear(ui);
+    }
+    if page != "follow-up" {
+        follow_up_ui::clear(ui);
     }
     if page == "start" {
         today_ui::open(ui);
@@ -891,6 +899,7 @@ fn toggle_names(ui: &AppWindow) {
     show_moving(ui);
     appointment_ui::refresh(ui);
     today_ui::names_toggled(ui);
+    follow_up_ui::names_toggled(ui);
 }
 
 fn pick_slot(ui: &AppWindow, column: i32, minute: i32) {
@@ -1025,16 +1034,19 @@ pub fn open_card(ui: &AppWindow, a: &AppointmentView) -> bool {
     let Who::Patient(p) = &a.who else {
         return false;
     };
-    let zone = attempt(|s, _| Ok(s.calendar_settings()?.zone)).ok();
-    let about = zone.filter(|z| a.data.day < z.today(now())).map(|zone| {
+    let Ok(zone) = attempt(|s, _| Ok(s.calendar_settings()?.zone)) else {
+        return false;
+    };
+    let today = zone.today(now());
+    let about = (a.data.day < today).then(|| {
         let at = zone.instant(a.data.day, a.data.time.start());
         (at, format!("Termin am {}", long_day(a.data.day)))
     });
-    patients_ui::open_for_appointment(ui, p.id, about)
+    patients_ui::open_for_appointment(ui, p.id, a, about, today)
 }
 
 /// A draft for the record of the patient, who did not come or cancelled.
-fn note_in_record(ui: &AppWindow, a: &AppointmentView) {
+pub fn note_in_record(ui: &AppWindow, a: &AppointmentView) {
     let note = attempt(|s, _| Ok(view::record_note(a, &stock(s, false)?)));
     match note {
         Ok(Some(note)) => {
@@ -1180,6 +1192,13 @@ fn set_state(
         AppointmentState::Withdrawn => "entfernt",
     };
     done(ui, &format!("{who}: {what}."));
+    if next == AppointmentState::Done {
+        let newest = attempt(|s, _| Ok(s.appointment_history(&a.id)?.pop()));
+        let further = newest.and_then(|a| a.map_or(Ok(false), |a| follow_up_ui::go_on(ui, &a)));
+        if let Err(e) = further {
+            say(ui, &e, true);
+        }
+    }
 }
 
 fn cancel(ui: &AppWindow, a: &AppointmentView) {

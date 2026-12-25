@@ -4,8 +4,9 @@
 
 use std::cell::RefCell;
 
+use i_slint_core::accessibility::AccessibleStringProperty;
 use i_slint_core::item_tree::{ItemRc, ItemWeak, ParentItemTraversalMode};
-use i_slint_core::items::Flickable;
+use i_slint_core::items::{AccessibleRole, Flickable};
 use i_slint_core::lengths::{LogicalLength, LogicalRect};
 use i_slint_core::window::WindowInner;
 use slint::ComponentHandle;
@@ -89,13 +90,31 @@ pub fn to_focus(ui: &AppWindow) {
     let Some((item, around)) = around_focus(ui) else {
         return;
     };
-    let mut wanted = in_window(&item);
+    // A list has the focus as a whole; what counts is the row the arrows chose.
+    let mut wanted = in_window(&chosen_row(&item).unwrap_or(item));
     for area in around {
         let view = in_window(&area);
         scroll_by(&area, distance(wanted, view));
         // Further out, all of this one is to be seen.
         wanted = view;
     }
+}
+
+/// The selected row of a list that takes the arrow keys itself.
+fn chosen_row(list: &ItemRc) -> Option<ItemRc> {
+    fn find(parent: &ItemRc) -> Option<ItemRc> {
+        std::iter::successors(parent.first_child(), ItemRc::next_sibling).find_map(|i| {
+            let selected = i.accessible_string_property(AccessibleStringProperty::ItemSelected);
+            if selected.is_some() {
+                // Nothing inside a row is a row.
+                return selected.filter(|s| s == "true").map(|_| i);
+            }
+            find(&i)
+        })
+    }
+    (list.accessible_role() == AccessibleRole::List)
+        .then(|| find(list))
+        .flatten()
 }
 
 /// Moves the content down (up, if negative), and returns where it was.

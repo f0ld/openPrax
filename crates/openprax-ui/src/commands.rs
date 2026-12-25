@@ -18,6 +18,7 @@ pub enum Action {
     PriceList,
     Calendar,
     NewAppointment,
+    FollowUp,
     CalendarSetup,
     WritePrescription,
     ApplyProduct,
@@ -48,7 +49,7 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 25] = [
+    pub const ALL: [Action; 26] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
@@ -60,6 +61,7 @@ impl Action {
         Action::PriceList,
         Action::Calendar,
         Action::NewAppointment,
+        Action::FollowUp,
         Action::CalendarSetup,
         Action::WritePrescription,
         Action::ApplyProduct,
@@ -90,6 +92,7 @@ impl Action {
             Action::PriceList => "Preisliste",
             Action::Calendar => "Kalender",
             Action::NewAppointment => "Neuer Termin",
+            Action::FollowUp => "Termine nachbereiten",
             Action::CalendarSetup => "Kalender einrichten",
             Action::WritePrescription => "Rezept schreiben",
             Action::ApplyProduct => "Mittel angewendet",
@@ -121,6 +124,7 @@ impl Action {
             Action::PriceList => "gebührenverzeichnis gebüh beihilfe honorar",
             Action::Calendar => "termine woche tag heute",
             Action::NewAppointment => "vereinbaren buchen kalender",
+            Action::FollowUp => "offen erledigt nicht erschienen versäumt abgesagt forderung",
             Action::CalendarSetup => {
                 "behandler räume arbeitszeiten urlaub abwesenheit terminarten feiertage bundesland"
             }
@@ -158,6 +162,7 @@ impl Action {
             | Action::OpenInvoices
             | Action::Unbilled
             | Action::PriceList
+            | Action::FollowUp
             | Action::CalendarSetup
             | Action::FindBatch
             | Action::Products
@@ -183,7 +188,7 @@ impl Action {
             Action::OpenInvoices | Action::Unbilled | Action::PriceList => {
                 ctx.can(Permission::Billing)
             }
-            Action::Calendar => ctx.can(Permission::ReadCalendar),
+            Action::Calendar | Action::FollowUp => ctx.can(Permission::ReadCalendar),
             Action::NewAppointment => ctx.can(Permission::WriteAppointments),
             Action::WritePrescription | Action::ApplyProduct => {
                 ctx.card_open && ctx.can(Permission::WriteClinical)
@@ -274,7 +279,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
         "Kalender: angekommen, erledigt, verschieben, absagen",
     ),
     ("N", "Kalender: Namen verbergen oder zeigen"),
-    ("Esc", "Schließen bzw. zurück zur Liste"),
+    ("Esc", "Schließen bzw. zurück"),
 ];
 
 #[cfg(test)]

@@ -371,6 +371,15 @@ pub fn deletion_cutoff(months: u8, today: Date) -> Date {
     day
 }
 
+/// The day on which an appointment of `day` is deleted, if openPrax is used on
+/// it: the first one after its months.
+#[must_use]
+pub fn deletion_day(day: Date, months: u8) -> Date {
+    day.saturating_add(Span::new().months(i32::from(months)))
+        .tomorrow()
+        .unwrap_or(Date::MAX)
+}
+
 /// The first day whose appointments may still be kept for a claim.
 #[must_use]
 pub fn claim_cutoff(today: Date) -> Date {
@@ -688,6 +697,9 @@ mod tests {
             prop_assert!(is_deletion_due(cutoff.yesterday().unwrap(), months, today));
             let day = today.checked_sub(off.days()).unwrap();
             prop_assert_eq!(is_deletion_due(day, months, today), day < cutoff);
+            let gone = deletion_day(day, months);
+            prop_assert!(is_deletion_due(day, months, gone));
+            prop_assert!(!is_deletion_due(day, months, gone.yesterday().unwrap()));
             prop_assert_eq!(claim_until(day) < today, day < claim_cutoff(today));
         }
 

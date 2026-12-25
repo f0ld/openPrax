@@ -13,7 +13,10 @@ use openprax_domain::planning::{Block, blocks};
 use openprax_domain::typed::{long_day, month_name, weekday_name};
 
 use crate::services_ui::german;
-use crate::{CardAppointment, GridBlock, GridColumn, GridShade, ListRow, MonthCell};
+use crate::{
+    ActionRow, CardAppointment, GridBlock, GridColumn, GridShade, ListRow, MonthCell, StepRow,
+};
+use slint::ModelRc;
 
 /// The colour of a blocked time.
 const GREY: i32 = 7;
@@ -769,6 +772,40 @@ pub fn card_row(a: &AppointmentView, stock: &Stock) -> CardAppointment {
             ", ",
         )
         .into(),
+    }
+}
+
+/// A row of „Nachbereitung“, with its day. Those that are cancelled say when.
+pub fn follow_row(
+    a: &AppointmentView,
+    note: &str,
+    steps: ModelRc<ActionRow>,
+    stock: &Stock,
+) -> StepRow {
+    let state = match a.state {
+        AppointmentState::Missed | AppointmentState::CancelledByPatient => state_line(a, stock).0,
+        _ => String::new(),
+    };
+    let without = matches!(a.who, Who::Contact(_)).then_some("ohne Akte");
+    let without = without.unwrap_or_default();
+    let place = stock.other_place(a, None);
+    let time = short_time(a.data.time);
+    let label = joined(
+        &[&spoken(a, stock), &state, &note.replace(" · ", ", ")],
+        ", ",
+    );
+    StepRow {
+        row: ListRow {
+            time: format!("{}{}", short_day(a.data.day), a.data.day.year()).into(),
+            title: stock.who(a).into(),
+            info: joined(&[&state, &time, kind(a), without, &place], " · ").into(),
+            colour: stock.colour(a),
+            label: label.into(),
+            ..ListRow::default()
+        },
+        note: note.into(),
+        late: false,
+        steps,
     }
 }
 

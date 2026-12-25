@@ -2,7 +2,10 @@
 //! Tuesday, 4 May 2027, 10:20.
 
 use jiff::civil::{Date, date};
-use openprax_app::{AppointmentData, AppointmentView, CleanUp as Step, NewAttendee};
+use openprax_app::{
+    AppointmentData, AppointmentTypeData, AppointmentView, CleanUp as Step, NewAttendee,
+    TypeService,
+};
 use openprax_domain::PatientId;
 use openprax_domain::Role;
 use openprax_domain::calendar::{AppointmentState as State, TimeRange};
@@ -10,8 +13,8 @@ use openprax_domain::patient::MasterData;
 
 use super::*;
 use crate::{
-    Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointments, CleanUp, OPENED, Today,
-    calendar_ui, clean_up_ui, patients_ui, today_ui,
+    Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointments, CleanUp, FollowUp, OPENED,
+    Today, calendar_ui, clean_up_ui, patients_ui, today_ui,
 };
 
 const MONDAY: Date = date(2027, 5, 3);
@@ -42,6 +45,8 @@ pub async fn all(ui: &AppWindow) {
     today_on_the_start_page(ui, people).await;
     on_the_card(ui, people[2]).await;
     about_an_earlier_day(ui, people[2]);
+    done_leads_to_the_services(ui, people[2]).await;
+    what_is_left_of_earlier_days(ui, people[2]).await;
     before_the_treatment_ends(ui, people).await;
     nothing_stays_on_screen(ui).await;
     at_large_text(ui).await;
@@ -69,6 +74,10 @@ fn appointment(day: Date, who: &str) -> AppointmentView {
 
 /// Written elsewhere: straight into the data, half an hour long.
 fn book(who: PatientId, day: Date, start: u16) -> String {
+    book_as(who, day, start, None)
+}
+
+fn book_as(who: PatientId, day: Date, start: u16, type_id: Option<String>) -> String {
     session(|s| {
         let person = s.calendar_resources().unwrap().remove(0).id;
         let data = AppointmentData {
@@ -76,7 +85,7 @@ fn book(who: PatientId, day: Date, start: u16) -> String {
             time: TimeRange::lasting(start, 30).unwrap(),
             person,
             room: None,
-            type_id: None,
+            type_id,
             title: String::new(),
             note: String::new(),
         };
@@ -644,17 +653,17 @@ async fn today_on_the_start_page(ui: &AppWindow, [berta, bruno, _]: [PatientId; 
         "{}",
         t.get_message()
     );
-    type_text(ui, "e");
-    assert_eq!(state("Kaiser, Berta"), State::Done);
-    assert!(t.get_title().contains("noch 1 Termin"), "{}", t.get_title());
     press(ui, "Rückgängig");
     assert_eq!(
         state("Kaiser, Berta"),
-        State::Arrived,
+        State::Planned,
         "{}",
         t.get_message()
     );
     assert!(!t.get_can_undo(), "once");
+    tab_to(ui, "Termine heute");
+    type_text(ui, "a");
+    assert_eq!(state("Kaiser, Berta"), State::Arrived);
 
     // Bruno has not arrived yet: only that is offered.
     press(ui, "Angekommen");
@@ -785,6 +794,195 @@ fn about_an_earlier_day(ui: &AppWindow, clara: PatientId) {
     assert_eq!(p.get_entry_about(), "");
 }
 
+/// „Erledigt“ goes on to the card with the services of the type. They are
+/// recorded when the user saves them, and offered once.
+async fn done_leads_to_the_services(ui: &AppWindow, clara: PatientId) {
+    let t = ui.global::<Today>();
+    let v = ui.global::<Svc>();
+    let c = ui.global::<Calendar>();
+    // Nothing can be recorded ahead of the real clock.
+    clock("2026-05-05T08:20:00Z");
+    let day = date(2026, 5, 5);
+    let kind = session(|s| {
+        let price = s.services(false).unwrap().remove(0);
+        let data = AppointmentTypeData {
+            title: "Nadeln".into(),
+            minutes: 30,
+            colour: 1,
+            active: true,
+            services: vec![TypeService {
+                service_id: price.id,
+                quantity: 2,
+            }],
+        };
+        s.save_appointment_type(None, &data).unwrap()
+    });
+    for start in [540, 570, 600] {
+        book_as(clara, day, start, Some(kind.clone()));
+    }
+    let recorded = || {
+        let mut all = session(|s| s.performed_services(clara).unwrap());
+        all.retain(|p| p.data.day == day);
+        all.iter().map(|p| p.data.quantity).collect::<Vec<_>>()
+    };
+    let done = || {
+        let all = booked(day);
+        all.iter().filter(|a| a.2 == State::Done).count()
+    };
+    let start_page = async || {
+        ui.set_page("settings".into());
+        until("an empty start page", || t.get_rows().row_count() == 0).await;
+        press(ui, "Start");
+        until("today", || t.get_rows().row_count() > 0).await;
+        tab_to(ui, "Termine heute");
+    };
+
+    // Others can see the screen: no record opens by itself.
+    start_page().await;
+    type_text(ui, "n");
+    type_text(ui, "e");
+    assert_eq!((ui.get_page().as_str(), done()), ("start", 1));
+    assert!(t.get_can_undo(), "{}", t.get_message());
+    type_text(ui, "n");
+    assert!(!c.get_hide_names());
+
+    type_text(ui, "e");
+    assert_eq!(done(), 2, "{}", t.get_message());
+    assert_eq!(ui.get_page(), "card");
+    assert!(v.get_open());
+    assert_eq!(v.get_day(), "05.05.2026");
+    let items: Vec<_> = v.get_items().iter().map(|i| i.quantity).collect();
+    assert_eq!(items, ["2"]);
+    assert!(v.get_info().contains("Vorschlag für „Nadeln“"));
+    assert_eq!(recorded(), [] as [u32; 0], "only a proposal");
+    fill(
+        ui,
+        &el_containing(ui, "Anzahl ").accessible_label().unwrap(),
+        "3",
+    );
+    press(ui, "Speichern (Strg+Enter)");
+    assert_eq!(v.get_error(), "");
+    assert!(!v.get_open());
+    assert_eq!(recorded(), [3]);
+    press(ui, "← Start (Esc)");
+    assert_eq!(ui.get_page(), "start");
+
+    // The third one of that day: a second bill for the same is not offered.
+    start_page().await;
+    type_text(ui, "e");
+    assert_eq!((ui.get_page().as_str(), done()), ("start", 3));
+    assert_eq!(recorded(), [3]);
+    clock("2027-05-04T08:20:00Z");
+}
+
+/// Everything on „Nachbereitung“ with the keyboard alone (REQ-CAL-12).
+async fn what_is_left_of_earlier_days(ui: &AppWindow, clara: PatientId) {
+    let f = ui.global::<FollowUp>();
+    let group = |n: usize| f.get_groups().row_data(n).unwrap();
+    let rows = |n: usize| group(n).rows.row_count();
+    let page = async || {
+        shortcut(ui, &[Key::Control], "k");
+        type_text(ui, "nachbereiten");
+        shortcut(ui, &[], Key::Return);
+        assert_eq!(ui.get_page(), "follow-up");
+        // The list exists after the page was drawn.
+        until("the page", || find(ui, "Noch offen").is_some()).await;
+    };
+    let kind = session(|s| {
+        let types = s.appointment_types().unwrap();
+        types.into_iter().find(|t| t.data.title == "Nadeln")
+    });
+    let kind = kind.map(|t| t.id);
+    for start in [7 * 60, 8 * 60, 9 * 60] {
+        book_as(clara, date(2027, 4, 30), start, kind.clone());
+    }
+    press(ui, "Einstellungen");
+    sleep(Duration::from_millis(30)).await;
+    press(ui, "Start");
+    let due = "Von früheren Tagen: 3 Termine noch offen.";
+    until("what is due", || f.get_due() == due).await;
+    press(ui, "Nachbereiten …");
+    assert_eq!(ui.get_page(), "follow-up");
+    // One that she missed, and one that was cancelled too late.
+    assert_eq!((rows(0), rows(1), rows(2)), (3, 0, 2));
+    el_containing(ui, "Wird am 31.07.2027 gelöscht");
+
+    tab_to(ui, "Noch offen");
+    assert!(group(0).spoken.contains("07:00"), "{}", group(0).spoken);
+    shortcut(ui, &[], Key::DownArrow);
+    assert!(group(0).spoken.contains("08:00"), "{}", group(0).spoken);
+    type_text(ui, "e");
+    assert_eq!((rows(0), rows(1)), (2, 1), "{}", f.get_message());
+    assert_eq!(ui.get_page(), "follow-up", "there may be more of them");
+    assert_eq!(f.get_message(), "Voss, Clara: erledigt.");
+    assert!(group(0).spoken.contains("09:00"), "the next one is chosen");
+    press(ui, "Rückgängig");
+    assert_eq!((rows(0), rows(1)), (3, 0));
+
+    // The buttons of the chosen row can be reached, and the focus stays.
+    tab_to(ui, "Noch offen");
+    tab_to(ui, "Nicht erschienen");
+    shortcut(ui, &[], Key::Return);
+    assert_eq!((rows(0), rows(2)), (2, 3), "{}", f.get_message());
+    assert_eq!(focused(ui).as_deref(), Some("Noch offen"));
+    type_text(ui, "ee");
+    assert_eq!((rows(0), rows(1), rows(2)), (0, 2, 3));
+    el_containing(ui, "Es ist kein früherer Termin offen.");
+
+    // From there to the card: the entry gets the day of the appointment.
+    let unrecorded = "Erledigt, aber nicht in der Karteikarte";
+    until("the second list", || find(ui, unrecorded).is_some()).await;
+    tab_to(ui, unrecorded);
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(ui.get_page(), "card");
+    let p = ui.global::<Patients>();
+    assert_eq!(p.get_entry_about(), "Termin am Freitag, 30. April 2027");
+    // The services of the type are one key away, and come once.
+    let v = ui.global::<Svc>();
+    assert!(!v.get_open(), "the entry comes first");
+    for _ in 0..2 {
+        shortcut(ui, &[Key::Control], "g");
+        assert!(v.get_open());
+        assert_eq!(v.get_items().row_count(), 1);
+    }
+    assert_eq!(v.get_day(), "30.04.2027");
+    press(ui, "Abbrechen (Esc)");
+    fill(ui, "Neuer Eintrag", "B: Nacken weicher");
+    press(ui, "Speichern\n(Strg+Enter)");
+    assert_eq!(p.get_card_error(), "");
+    shortcut(ui, &[], Key::Escape);
+    assert_eq!(ui.get_page(), "follow-up", "back to where it began");
+    assert_eq!((rows(0), rows(1), rows(2)), (0, 0, 3), "one for both");
+    press(ui, "Einstellungen");
+    sleep(Duration::from_millis(30)).await;
+    page().await;
+    assert_eq!(rows(2), 3);
+
+    let missed = "Nicht erschienen und kurzfristig abgesagt";
+    tab_to(ui, missed);
+    tab_to(ui, "Behalten");
+    shortcut(ui, &[], Key::Return);
+    assert!(f.get_message().contains("längstens bis 31.12.2030"));
+    el_containing(ui, "wird behalten, längstens bis 31.12.2030");
+    tab_to(ui, "Nicht behalten");
+    shortcut(ui, &[], Key::Return);
+    assert!(find(ui, "Nicht behalten").is_none());
+
+    assert!(on_screen(ui).contains("Voss"), "the check would find it");
+    tab_to(ui, missed);
+    type_text(ui, "n");
+    let seen = on_screen(ui);
+    assert!(!seen.contains("Voss") && seen.contains("V., C."), "{seen}");
+    type_text(ui, "n");
+    let g = group(2);
+    let chosen = usize::try_from(g.row).unwrap();
+    let name = g.rows.row_data(chosen).unwrap().row.title;
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(ui.get_page(), "calendar");
+    assert_eq!(ui.global::<Calendar>().get_who(), name);
+    until("an empty page", || f.get_groups().row_count() == 0).await;
+}
+
 /// Nobody ends a treatment, blocks or deletes a record and forgets that the
 /// patient still has an appointment.
 async fn before_the_treatment_ends(ui: &AppWindow, [berta, bruno, _]: [PatientId; 3]) {
@@ -902,6 +1100,11 @@ async fn nothing_stays_on_screen(ui: &AppWindow) {
     assert_eq!(card.get_rows().row_count(), 0);
     assert_eq!(ui.global::<Patients>().get_entry_about(), "");
     assert_eq!(ui.global::<Today>().get_rows().row_count(), 0);
+    let follow_up = ui.global::<FollowUp>();
+    assert_eq!(
+        (follow_up.get_groups().row_count(), follow_up.get_due()),
+        (0, "".into())
+    );
     type_text(ui, PASSWORD);
     shortcut(ui, &[], Key::Return);
     until("unlocking", || ui.get_screen() == "main").await;

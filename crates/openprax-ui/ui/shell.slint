@@ -2,6 +2,7 @@ import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palett
 import { PathInput, PathKind } from "files.slint";
 import { Users, UsersPage } from "users.slint";
 import { Documents, DocumentsPage } from "documents.slint";
+import { FollowUpPage } from "follow-up.slint";
 import { Today, TodayBox } from "today.slint";
 import { Updates, UpdateNotice, UpdateSettings } from "updates.slint";
 import { Heading, Hint, ErrorText, Pressable, Screen } from "widgets.slint";
@@ -288,7 +289,7 @@ export component Shell inherits Rectangle {
                 NavButton { text: "Start"; active: root.page == "start"; clicked => { root.page = "start"; } }
                 if Calendar.allowed: NavButton {
                     text: "Kalender";
-                    active: root.page == "calendar" || root.page == "calendar-setup";
+                    active: root.page == "calendar" || root.page == "calendar-setup" || root.page == "follow-up";
                     clicked => { Calendar.load(); }
                 }
                 NavButton {
@@ -364,6 +365,7 @@ export component Shell inherits Rectangle {
             if root.page == "invoice": InvoicePage { }
             if root.page == "calendar": CalendarPage { }
             if root.page == "calendar-setup": CalendarSetupPage { }
+            if root.page == "follow-up": FollowUpPage { }
             if root.page == "products": ProductsPage { }
             if root.page == "rx": RxPage { }
             if root.page == "users": UsersPage { }

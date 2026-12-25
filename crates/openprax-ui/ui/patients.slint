@@ -147,6 +147,8 @@ export global Patients {
     callback cancel-edit();
     callback open-history();
     callback load-older();
+    // Where the card was opened from.
+    in-out property <string> back-to: "Liste";
     callback back();
 
     // Pickers
@@ -380,7 +382,7 @@ export component CardPage inherits FocusScope {
             HorizontalLayout {
                 padding: 12px;
                 spacing: 12px;
-                Button { text: "← Liste (Esc)"; horizontal-stretch: 0; clicked => { Patients.back(); } }
+                Button { text: "← " + Patients.back-to + " (Esc)"; horizontal-stretch: 0; clicked => { Patients.back(); } }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     Text { text: Patients.card-name; font-size: 1.3rem; font-weight: 700; }

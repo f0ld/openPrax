@@ -18,6 +18,7 @@ mod documents;
 pub mod excel;
 mod export;
 pub mod fee_csv;
+mod follow_up;
 pub mod logging;
 mod prescriptions;
 pub mod product_csv;
@@ -41,6 +42,7 @@ pub use calendar::{CalendarSettings, CleanUp, GRID_MINUTES, MonthDay, local_holi
 pub use calendar_print::DayListOptions;
 pub use documents::{NoticeStatus, Workstation};
 pub use export::entry_note;
+pub use follow_up::{MissedAppointment, OpenEnd, ServiceProposal, Unfinished};
 pub use openprax_catalogs::beihilfe::AS_OF as BEIHILFE_AS_OF;
 pub use openprax_docs::compliance::ComplianceDoc;
 pub use openprax_docs::preview;

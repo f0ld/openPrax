@@ -188,7 +188,7 @@ The form is part of the page and not a window in front of it: the calendar stays
 - **From the appointment to the record.** Enter opens the card (logged as today). The new entry gets the day of the appointment as its date. „Erledigt“ opens the panel „Leistungen“ with the services of the type, or of the last visit as now, unsaved.
 - **On the card:** „Termine“ with the next ones and those not deleted yet, „Neuer Termin“, „Termine drucken“.
 - **Missed.** List „Nicht erschienen und kurzfristig abgesagt“ with day, booked since, time of the cancellation, „Für Forderung behalten“, „In Karteikarte vermerken“, and with P5-21 „Ausfallhonorar“.
-- **Open ends** (REQ-CAL-12): a count on the start page, only if there are any.
+- **Open ends** (REQ-CAL-12): a count on the start page, only if there are any. *As built:* both lists are on one page, „Nachbereitung“, with appointments before today; those of today are in „Heute“. A finished one is listed if there is *neither* an entry *nor* a service of its day, because one of them is enough to keep the date of the treatment. So a treatment without a fee does not stay on the list for months, but a forgotten fee is not found here either. Appointments of blocked records are left out, because nothing may be added to them. The Empfang does not see which finished ones lack an entry.
 
 ### 5.4 Printing and files
 
@@ -317,10 +317,10 @@ New files belong to phase 5 alone: `domain/src/calendar.rs`, `domain/src/holiday
 | **P5-15** | „Nächster freier Termin“. | app, ui | P5-12 | yes | K C |
 | **Connections** | | | | | |
 | **P5-16** | Card panel „Termine“, start page „Heute“, note into the record, warnings on ending, blocking, deleting. **Done.** | app, ui | P5-13 | yes | U K P C |
-| **P5-17** | „Erledigt“ → services; lists of open ends (REQ-CAL-12). | app, ui | P5-16 | yes | U C |
+| **P5-17** | „Erledigt“ → services; lists of open ends (REQ-CAL-12). **Done.** | app, ui | P5-16 | yes | U C |
 | **P5-18** | „Tagesliste“ and „Terminzettel“. **Done.** | docs, app, ui | P5-07 | yes | C |
 | **P5-19** | Calendar file. **Done.** | domain, app, ui | P5-07 | yes | C |
-| **P5-20** | List of missed appointments, keeping for a claim. | app, ui | P5-13 | yes | C |
+| **P5-20** | List of missed appointments, keeping for a claim. **Done.** | app, ui | P5-13 | yes | C |
 | **P5-21** | **Blocked by the tax adviser (Q5-2).** „Ausfallhonorar“: recorded agreement, amount by hand with a hint at § 615 S. 2, own invoice without diagnosis. If it is not taxable: a new VAT kind. The `CHECK` on `vat` is unnamed in three tables, so they are rebuilt in a **migration of its own** (snapshots must stay the same byte for byte); exports follow. | all | P5-20, answer | alone | M V X D C |
 | **Compliance** | | | | | |
 | **P5-22** | Appointments in the Art. 15 export (v3) and sheet for persons without a record. | store, app | P5-07 | yes | X C |

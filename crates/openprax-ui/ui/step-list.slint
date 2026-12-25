@@ -1,0 +1,111 @@
+import { Palette } from "std-widgets.slint";
+import { Hint, Pressable, Screen } from "widgets.slint";
+import { ActionRow, Colours, ListRow } from "calendar.slint";
+
+export struct StepRow {
+    row: ListRow,
+    // A second line of its own, such as when it is deleted; or nothing.
+    note: string,
+    // Not over yet, although its time is.
+    late: bool,
+    // The next steps, at most two.
+    steps: [ActionRow],
+}
+
+// A stop for Tab only in the chosen row: the arrows go through the list.
+component StepButton inherits Pressable {
+    in property <string> text;
+    accessible-label: root.text;
+    width: label.preferred-width + 20px;
+    height: 2rem;
+    Rectangle {
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: Palette.border;
+        background: root.hovered ? Palette.accent-background.with-alpha(0.18) : Palette.control-background;
+    }
+    label := Text { text: root.text; accessible-role: none; }
+}
+
+/// Appointments with the next steps for each: „Heute“ and „Nachbereitung“.
+export component StepList inherits FocusScope {
+    in property <[StepRow]> rows;
+    in property <int> current: -1;
+    in property <string> name;
+    in property <string> spoken;
+    in property <length> time-width: 7rem;
+    callback key(string);
+    callback pick(int);
+    callback step(int, string);
+    height: list.preferred-height;
+    accessible-role: AccessibleRole.list;
+    accessible-label: root.name;
+    accessible-description: root.spoken;
+    key-pressed(event) => {
+        if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+            return reject;
+        }
+        let name = event.text == Key.UpArrow ? "up"
+            : event.text == Key.DownArrow ? "down"
+            : event.text == Key.Return || event.text == Key.Space ? "open"
+            : event.text == "a" || event.text == "A" ? "arrived"
+            : event.text == "e" || event.text == "E" ? "done"
+            : event.text == "n" || event.text == "N" ? "names"
+            : "";
+        if (name == "") {
+            return reject;
+        }
+        root.key(name);
+        return accept;
+    }
+    list := VerticalLayout {
+        for t[i] in root.rows: Rectangle {
+            property <bool> chosen: i == root.current && root.has-focus;
+            // Narrow, the buttons are below the name.
+            property <bool> below: Screen.narrow && t.steps.length > 0;
+            property <length> text-height: t.note == "" ? 3.3rem : 4.5rem;
+            height: self.text-height + (self.below ? 2.6rem : 0px);
+            accessible-role: list-item;
+            accessible-label: t.row.label;
+            accessible-item-selected: i == root.current;
+            accessible-action-default => { root.focus(); root.pick(i); root.key("open"); }
+            Rectangle {
+                border-radius: 4px;
+                background: parent.chosen ? Palette.accent-background.with-alpha(0.18) : touch.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
+                border-width: parent.chosen ? 2px : 0px;
+                border-color: Palette.accent-background;
+            }
+            // keyboard: the arrows choose, Enter opens.
+            touch := TouchArea {
+                clicked => { root.focus(); root.pick(i); root.key("open"); }
+            }
+            if t.row.colour >= 0: Rectangle { x: 6px; y: 6px; width: 6px; height: parent.height - 12px; border-radius: 3px; background: Colours.text(t.row.colour); }
+            Text { x: 20px; y: 4px; width: root.time-width; text: t.row.time; font-weight: t.late ? 700 : 400; accessible-role: none; }
+            title := Text {
+                x: 20px + root.time-width;
+                y: 4px;
+                width: parent.width - self.x - 10px - (parent.below ? 0px : buttons.width);
+                text: t.row.title;
+                font-weight: 600;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if t.row.over: Rectangle { x: title.x; y: title.y + title.height / 2; width: min(title.preferred-width, title.width); height: 1.5px; background: Palette.foreground; }
+            info := Hint { x: title.x; y: title.y + title.height + 1px; width: title.width; text: t.row.info; font-size: 0.9rem; wrap: no-wrap; overflow: elide; accessible-role: none; }
+            if t.note != "": Hint { x: title.x; y: info.y + info.height + 1px; width: title.width; text: t.note; font-size: 0.9rem; wrap: no-wrap; overflow: elide; accessible-role: none; }
+            buttons := HorizontalLayout {
+                x: parent.below ? title.x : parent.width - self.width - 6px;
+                y: parent.below ? parent.text-height : 0.65rem;
+                width: self.preferred-width;
+                height: 2rem;
+                spacing: 6px;
+                for s in t.steps: StepButton {
+                    text: s.text;
+                    focus-on-tab-navigation: i == root.current;
+                    // The button is gone after the step.
+                    activated => { root.focus(); root.step(i, s.id); }
+                }
+            }
+        }
+    }
+}

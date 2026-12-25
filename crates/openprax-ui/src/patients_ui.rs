@@ -6,10 +6,11 @@
 use std::rc::Rc;
 
 use jiff::Timestamp;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use openprax_app::{
-    AppError, Attachment, FulltextHit, PatientHit, PatientRecord, Session, TimelineEntry,
-    entry_note, preview,
+    AppError, AppointmentView, Attachment, FulltextHit, PatientHit, PatientRecord, Session,
+    TimelineEntry, entry_note, preview,
 };
 use openprax_domain::Permission;
 use openprax_domain::patient::{InsuranceKind, MasterData, Sex, born};
@@ -58,6 +59,10 @@ pub struct PatientScreens {
     /// The appointment of an earlier day from which the card was opened:
     /// entries get its time.
     about: Option<Timestamp>,
+    /// The appointment from which the card was opened, if it is not ahead.
+    opened_from: Option<AppointmentView>,
+    /// The page to go back to; empty: the list.
+    back_to: String,
     /// Text of the last saved draft for the open card.
     last_draft: String,
     draft_timer: slint::Timer,
@@ -142,7 +147,7 @@ pub fn wire(ui: &AppWindow) {
     let w = ui.as_weak();
     p.on_load_older(move || load_older(&w.unwrap()));
     let w = ui.as_weak();
-    p.on_back(move || show_list(&w.unwrap()));
+    p.on_back(move || go_back(&w.unwrap()));
     let w = ui.as_weak();
     ui.on_show_patients(move || show_list(&w.unwrap()));
     let w = ui.as_weak();
@@ -214,6 +219,8 @@ pub fn clear(ui: &AppWindow) {
         app.patients.entries.clear();
         app.patients.last_draft.clear();
         app.patients.about = None;
+        app.patients.opened_from = None;
+        app.patients.back_to.clear();
         app.patients.attachments.clear();
         app.patients.preview_id = None;
         app.patients.preview_pdf = None;
@@ -257,6 +264,21 @@ pub fn clear(ui: &AppWindow) {
     p.set_export_path("".into());
     p.set_export_confirm(false);
     p.set_export_status("".into());
+}
+
+/// Esc on the card: to where it was opened from.
+fn go_back(ui: &AppWindow) {
+    let page = with_app(|app| std::mem::take(&mut app.patients.back_to));
+    if page.is_empty() {
+        return show_list(ui);
+    }
+    crate::product_use_ui::put_away(ui);
+    flush_draft(ui);
+    match page.as_str() {
+        "calendar" => ui.global::<crate::Calendar>().invoke_load(),
+        "follow-up" => ui.global::<crate::FollowUp>().invoke_load(),
+        page => ui.set_page(page.into()),
+    }
 }
 
 fn show_list(ui: &AppWindow) {
@@ -334,6 +356,8 @@ pub fn forget_card(ui: &AppWindow) {
         app.patients.attachments.clear();
         app.patients.last_draft.clear();
         app.patients.about = None;
+        app.patients.opened_from = None;
+        app.patients.back_to.clear();
         app.patients.preview_id = None;
         app.patients.preview_pdf = None;
         app.patients.preview_gen += 1;
@@ -395,6 +419,8 @@ fn open_with(
         screens.entries = entries;
         screens.card = Some(record.clone());
         screens.about = None;
+        screens.opened_from = None;
+        screens.back_to.clear();
         screens.last_draft.clone_from(&draft);
         Ok::<_, AppError>((record, more, draft))
     });
@@ -405,6 +431,7 @@ fn open_with(
             p.set_more_entries(more);
             p.set_quick_text(draft.into());
             p.set_entry_about("".into());
+            p.set_back_to("Liste".into());
             cancel_edit(ui);
             close_preview(ui);
             show_attachments(ui);
@@ -1340,16 +1367,34 @@ pub fn open_patient(ui: &AppWindow, id: openprax_domain::PatientId) {
 }
 
 /// Opens the card for an appointment. `about` is one of an earlier day, by its
-/// time and in words: entries written now get that date. Returns whether the
-/// card is open.
+/// time and in words: entries written now get that date. `today` is
+/// that of the practice. Returns whether the card is open.
 pub fn open_for_appointment(
     ui: &AppWindow,
     id: openprax_domain::PatientId,
+    a: &AppointmentView,
     about: Option<(Timestamp, String)>,
+    today: Date,
 ) -> bool {
+    let page = ui.get_page();
     open(ui, id);
     if ui.get_page() != "card" || current_patient() != Some(id) {
         return false;
+    }
+    let back = match page.as_str() {
+        "start" => "Start",
+        "calendar" => "Kalender",
+        "follow-up" => "Nachbereitung",
+        _ => "",
+    };
+    with_app(|app| {
+        app.patients.opened_from = Some(a.clone()).filter(|a| a.data.day <= today);
+        if !back.is_empty() {
+            app.patients.back_to = page.into();
+        }
+    });
+    if !back.is_empty() {
+        ui.global::<Patients>().set_back_to(back.into());
     }
     if let Some((at, text)) = about.filter(|_| ui.get_can_write_clinical()) {
         with_app(|app| app.patients.about = Some(at));
@@ -1363,9 +1408,17 @@ pub fn entry_about() -> Option<Timestamp> {
     with_app(|app| app.patients.about)
 }
 
-/// Entries are about today again.
+/// The appointment that the open card is about, unless it is still ahead.
+pub fn opened_from() -> Option<AppointmentView> {
+    with_app(|app| app.patients.opened_from.clone())
+}
+
+/// Entries are about today again, and so are services.
 fn entry_today(ui: &AppWindow) {
-    with_app(|app| app.patients.about = None);
+    with_app(|app| {
+        app.patients.about = None;
+        app.patients.opened_from = None;
+    });
     ui.global::<Patients>().set_entry_about("".into());
 }
 

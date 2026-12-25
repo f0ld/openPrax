@@ -23,7 +23,7 @@ use slint::ComponentHandle;
 use crate::demo::{font_scale, snapshot};
 use crate::{
     AppWindow, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointments, CleanUp,
-    Patients, Records, Today, calendar_ui, clean_up_ui, patients_ui,
+    FollowUp, Patients, Records, Today, calendar_ui, clean_up_ui, patients_ui,
 };
 
 const MONDAY: Date = date(2027, 5, 3);
@@ -556,6 +556,29 @@ fn card_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
             snapshot(ui, dir, "c37-wieder-aufgenommen");
             ui.global::<Booking>().invoke_cancel();
             ui.set_page("start".into());
+        }
+        43 => {
+            snapshot(ui, dir, "c38-heute-frueheres-offen");
+            ui.global::<FollowUp>().invoke_load();
+        }
+        44 => {
+            snapshot(ui, dir, "c39-nachbereitung");
+            ui.global::<FollowUp>().invoke_step(0, 0, "done".into());
+        }
+        45 => {
+            snapshot(ui, dir, "c40-nachbereitung-schritt");
+            tab_to(ui, "Nicht erschienen und kurzfristig abgesagt");
+        }
+        46 => {
+            snapshot(ui, dir, "c41-versaeumt");
+            // At noon the one of eleven o'clock is done.
+            calendar_ui::set_clock("2027-05-04T10:05:00Z".parse().ok());
+            let all = open("Lindemann");
+            calendar_ui::show_appointment(ui, &all[0]);
+            ui.global::<Calendar>().invoke_act("done".into());
+        }
+        47 => {
+            snapshot(ui, dir, "c42-erledigt-leistungen");
         }
         _ => return false,
     }

@@ -37,6 +37,7 @@ mod e2e;
 mod e2e_rx;
 mod export_ui;
 mod files_ui;
+mod follow_up_ui;
 mod import_ui;
 mod jobs;
 mod patients_ui;
@@ -89,13 +90,13 @@ pub use crate::ui::{
     AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AttachmentRow, BackupInfo, BankRow,
     BatchRow, Billing, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointment,
     CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands, ConsentRow, Consents, DocumentRow,
-    Documents, Dx, DxItem, EntryRow, Files, FulltextRow, GridBlock, GridColumn, GridShade,
-    HistoryLine, HistoryRow, HoursRow, IcdRow, Import, ImportColumn, ImportPreviewRow,
-    ImportQuestion, InvoiceRow, ListRow, MonthCell, PatientForm, PatientRow, Patients, PaymentRow,
-    PersonHit, PriceRow, ProductColumn, ProductRow, Products, Records, ReviewRow, Rx, RxHit,
-    RxItem, Screen, ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow, Sheets, ShortcutRow,
-    SnippetRow, Snippets, SumLine, Svc, SwitchRow, Today, TodayRow, UnbilledRow, Updates, UseHit,
-    Used, UserRow, Users,
+    Documents, Dx, DxItem, EntryRow, Files, FollowGroup, FollowUp, FulltextRow, GridBlock,
+    GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import, ImportColumn,
+    ImportPreviewRow, ImportQuestion, InvoiceRow, ListRow, MonthCell, PatientForm, PatientRow,
+    Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow, Products, Records,
+    ReviewRow, Rx, RxHit, RxItem, Screen, ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow,
+    Sheets, ShortcutRow, SnippetRow, Snippets, StepRow, SumLine, Svc, SwitchRow, Today,
+    UnbilledRow, Updates, UseHit, Used, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,

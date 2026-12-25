@@ -452,6 +452,58 @@ impl Store {
         )
     }
 
+    /// Appointments before a day that nobody said anything about, and those that
+    /// are done without a service on their day; by day and time (REQ-CAL-12).
+    /// Blocked records are left out: nothing may be added to them.
+    pub fn unfinished_appointments(&self, before: Date) -> Result<Vec<Appointment>, StoreError> {
+        list(
+            self.conn(),
+            &format!(
+                "v.day < ?1 AND (v.contact_id IS NOT NULL OR c.hidden = 0) \
+                 AND (v.status IN ('planned', 'arrived') OR (v.status = 'done' AND NOT EXISTS \
+                   (SELECT 1 FROM performed_service p \
+                    JOIN performed_service_version w ON w.performed_id = p.id \
+                    WHERE p.patient_id = v.patient_id AND w.day = v.day AND w.withdrawn = 0 \
+                    AND NOT EXISTS (SELECT 1 FROM performed_service_version x \
+                      WHERE x.performed_id = w.performed_id AND x.version > w.version)))) \
+                 AND {NEWEST} ORDER BY v.day, v.start_min, v.appointment_id"
+            ),
+            [before.to_string()],
+        )
+    }
+
+    /// Appointments that the patient missed or cancelled, the newest first.
+    pub fn missed_appointments(&self) -> Result<Vec<Appointment>, StoreError> {
+        list(
+            self.conn(),
+            &format!(
+                "v.status IN ('missed', 'cancelled_patient') AND {NEWEST} \
+                 ORDER BY v.day DESC, v.start_min DESC, v.appointment_id"
+            ),
+            [],
+        )
+    }
+
+    /// Whether the record has an entry of this time, the end excluded.
+    pub fn has_entry_between(
+        &self,
+        patient: PatientId,
+        from: Timestamp,
+        to: Timestamp,
+    ) -> Result<bool, StoreError> {
+        // Without the „Z“: „…:00.5Z“ sorts before „…:00Z“.
+        let bound = |at: Timestamp| at.to_string().trim_end_matches('Z').to_owned();
+        Ok(self
+            .conn()
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM entry \
+                 WHERE patient_id = ?1 AND created_at >= ?2 AND created_at < ?3)",
+            )?
+            .query_row(params![patient.to_string(), bound(from), bound(to)], |r| {
+                r.get(0)
+            })?)
+    }
+
     /// Persons without a record who still have appointments, by name.
     pub fn contacts(&self) -> Result<Vec<Contact>, StoreError> {
         let mut stmt = self.conn().prepare_cached(&format!(

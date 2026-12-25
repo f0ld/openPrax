@@ -16,7 +16,9 @@ import { Users, UserRow } from "users.slint";
 import { Documents, DocumentRow } from "documents.slint";
 import { Svc, ServiceHit, ServiceItem, ServiceRow } from "services.slint";
 import { Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow } from "billing.slint";
-import { Today, TodayRow } from "today.slint";
+import { FollowGroup, FollowUp } from "follow-up.slint";
+import { StepRow } from "step-list.slint";
+import { Today } from "today.slint";
 import { Updates } from "updates.slint";
 import { Calendar, GridColumn, GridShade, GridBlock, ListRow, MonthCell, ActionRow, HistoryLine } from "calendar.slint";
 import { Booking, PersonHit } from "appointment.slint";
@@ -29,7 +31,7 @@ import { Screen } from "widgets.slint";
 import { Used, UseHit } from "productuse.slint";
 
 export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow, Updates, Svc, ServiceHit, ServiceItem, ServiceRow, Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow }
-export { ActionRow, BatchRow, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointment, CardAppointments, CleanUp, GridBlock, GridColumn, GridShade, HistoryLine, HoursRow, ImportQuestion, ListRow, MonthCell, PersonHit, ProductColumn, ProductRow, Products, Rx, RxHit, RxItem, Screen, SetupRow, SheetRow, Sheets, SwitchRow, Today, TodayRow, UseHit, Used }
+export { ActionRow, BatchRow, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointment, CardAppointments, CleanUp, FollowGroup, FollowUp, GridBlock, GridColumn, GridShade, HistoryLine, HoursRow, ImportQuestion, ListRow, MonthCell, PersonHit, ProductColumn, ProductRow, Products, Rx, RxHit, RxItem, Screen, SetupRow, SheetRow, Sheets, StepRow, SwitchRow, Today, UseHit, Used }
 
 export component AppWindow inherits Window {
     title: "openPrax";
