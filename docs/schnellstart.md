@@ -95,12 +95,25 @@ sperrt sich nach 5 Minuten ohne Eingabe (einstellbar). Strg+L sperrt sofort.
 
 1. In SoliPrax die Patientendaten exportieren. Es entsteht die Datei
    „Patientendaten.xls“.
-2. In openPrax „Einstellungen“ → „Patienten importieren“ → „Import öffnen“, die
+2. In openPrax „Einstellungen“ → „Patienten und Karteikarten importieren“ →
+   „Import öffnen“, die
    Datei wählen und „Datei lesen“. openPrax zeigt alle Personen zur Prüfung.
 3. „Patienten importieren“. Ein zweiter Import derselben Datei legt niemanden
    doppelt an.
-4. Die exportierte Datei danach löschen, auch aus dem Papierkorb: Sie enthält
-   Patientendaten und ist nicht verschlüsselt.
+4. Die Karteikarten ergänzen. SoliPrax gibt sie für jeden Patienten einzeln
+   heraus, in zwei Dateien, die zusammengehören:
+   - „Patientenakte Nachname, Vorname.rps“ enthält das Journal mit Datum.
+   - Die Auskunft nach DSGVO (PDF) enthält Anamnese, Befunde, Therapien,
+     Medikation und Dauerdiagnose, aber das Journal nur ohne Datum.
+
+   Beide auf derselben Seite wählen, einzeln oder als Ordner mit den Dateien
+   vieler Patienten. openPrax zeigt vor dem Übernehmen, zu wem eine Datei gehört
+   und was neu ist. Heißen mehrere gleich, fragt es nach. Dieselbe oder eine
+   neuere Datei kann später noch einmal gewählt werden: Es kommt nur dazu, was
+   fehlt.
+5. Einige Karteikarten mit SoliPrax vergleichen. Dann die exportierten Dateien
+   löschen, auch aus dem Papierkorb: Sie enthalten Patientendaten und sind nicht
+   verschlüsselt.
 
 Fehlt in SoliPrax ein Geburtsdatum, zeigt openPrax das in der Liste und auf der
 Karteikarte. Es lässt sich in den Stammdaten ergänzen.

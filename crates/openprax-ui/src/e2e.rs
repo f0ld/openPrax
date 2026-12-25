@@ -17,10 +17,12 @@ use std::time::{Duration, Instant};
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use i_slint_core::accessibility::AccessibleStringProperty;
+use jiff::civil::{Date, date};
 use openprax_app::DataDir;
 use openprax_app::install::{Installation, Package};
 use openprax_app::update::Release;
 use openprax_crypto::KdfParams;
+use openprax_domain::patient::MasterData;
 use sha2::{Digest, Sha256};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
@@ -28,8 +30,8 @@ use slint::{ComponentHandle, Model, SharedString};
 use crate::config::Config;
 use crate::install_ui;
 use crate::{
-    AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Phase, Records,
-    Session, Svc, Updates, with_app,
+    AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Phase, RecordFiles,
+    Records, Session, Svc, Updates, with_app,
 };
 
 const PASSWORD: &str = "ein-langes-passwort";
@@ -268,6 +270,7 @@ fn workflows_of_spec_7_2() {
         search_everything(&ui).await;
         import_from_access(&ui);
         import_from_soliprax(&ui, &dir);
+        records_from_soliprax(&ui, &dir).await;
         automatic_backup(&ui, &dir).await;
         closing_with_a_backup(&ui, &dir).await;
         finished.set(true);
@@ -1226,6 +1229,9 @@ fn import_from_access(ui: &AppWindow) {
     let im = ui.global::<Import>();
     press(ui, "Einstellungen");
     im.invoke_open_page();
+    // The guide is open until a file is read.
+    el_containing(ui, "1. In SoliPrax die Patientendaten exportieren");
+    el(ui, "Anleitung für SoliPrax ausblenden");
     let file = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../openprax-app/tests/fixtures/access/praxis-2000-kennwort.mdb"
@@ -1326,6 +1332,151 @@ fn import_from_soliprax(ui: &AppWindow, dir: &Path) {
     assert_eq!(ui.get_page(), "card", "{}", p.get_form_error());
     let found = session(|s| s.search_patients("probe 1975", 10).unwrap().hits.len());
     assert_eq!(found, 1);
+}
+
+fn record_detail(ui: &AppWindow, i: usize) -> SharedString {
+    let files = ui.global::<RecordFiles>().get_files();
+    files.row_data(i).unwrap().detail
+}
+
+/// Chooses a folder on the import page and waits until its files are read.
+async fn read_records(ui: &AppWindow, folder: &Path) {
+    press(ui, "Einstellungen");
+    ui.global::<Import>().invoke_open_page();
+    fill(ui, "Importdatei", &folder.to_string_lossy());
+    press(ui, "Datei lesen");
+    let r = ui.global::<RecordFiles>();
+    until("the folder", || r.get_progress().is_empty()).await;
+}
+
+/// Records of single patients (P3-21): a file finds its patient, shows what is
+/// new, and adds it once. A folder does the same for many.
+async fn records_from_soliprax(ui: &AppWindow, dir: &Path) {
+    const FIXTURES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../openprax-app/tests/fixtures/soliprax/"
+    );
+    let im = ui.global::<Import>();
+    let r = ui.global::<RecordFiles>();
+    let detail = |i| record_detail(ui, i);
+    let timeline = format!("{FIXTURES}akte.rps");
+    press(ui, "Einstellungen");
+    im.invoke_open_page();
+
+    // Nobody of that name yet.
+    fill(ui, "Importdatei", &timeline);
+    press(ui, "Datei lesen");
+    press(ui, "Anleitung für SoliPrax anzeigen");
+    el_containing(ui, "1. In SoliPrax die Patientendaten exportieren");
+    press(ui, "Anleitung für SoliPrax ausblenden");
+    assert_eq!((im.get_error(), im.get_loaded()), ("".into(), false));
+    assert!(detail(0).contains("noch nicht"), "{}", detail(0));
+    assert!(!r.get_can_run() && !r.get_can_open());
+
+    let data = MasterData::new("Müller-Lüdenscheidt", "Erika", None::<Date>);
+    let first = session(|s| s.create_patient(&data).unwrap().id);
+    press(ui, "Datei lesen");
+    assert!(detail(0).contains("4 neue Einträge"), "{}", detail(0));
+    assert_eq!(r.get_run_text(), "4 Einträge übernehmen");
+    let remarks = r.get_remarks();
+    assert!(remarks.contains("kein Geburtsdatum") && remarks.contains("Bild"));
+    el_containing(ui, "20.11.2026, Therapieplan, neu: Akupunktur, 6 Sitzungen");
+    press(ui, "4 Einträge übernehmen");
+    assert_eq!(im.get_done(), "4 Einträge übernommen.");
+    assert!(detail(0).contains("alles schon übernommen"));
+    assert_eq!(r.get_run_text(), "Nichts zu übernehmen");
+    press(ui, "Karteikarte öffnen");
+    let shown = entries(ui);
+    assert_eq!(shown.len(), 4);
+    assert_eq!(
+        (&*shown[0].date, &*shown[0].note),
+        ("07.03.2025", "importiert aus SoliPrax")
+    );
+
+    // A folder: the timeline again, the report, a damaged file, other things.
+    let folder = dir.join("karteikarten");
+    std::fs::create_dir(&folder).unwrap();
+    for name in ["akte.rps", "auskunft.pdf"] {
+        std::fs::copy(format!("{FIXTURES}{name}"), folder.join(name)).unwrap();
+    }
+    std::fs::write(folder.join("kaputt.RPS"), b"kaputt").unwrap();
+    std::fs::write(folder.join("notiz.txt"), b"Notiz").unwrap();
+    read_records(ui, &folder).await;
+    assert_eq!(
+        r.get_summary(),
+        "3 Dateien: 1 mit neuen Angaben, 1 ohne Neues, 1 nicht lesbar."
+    );
+    let names: Vec<_> = r.get_files().iter().map(|f| f.name).collect();
+    assert_eq!(
+        names,
+        [
+            "kaputt.RPS",
+            "Erika Müller-Lüdenscheidt · Auskunft (PDF)",
+            "Müller-Lüdenscheidt, Erika · Journal"
+        ]
+    );
+    assert!(detail(1).ends_with("5 neue Einträge · ergänzt Geburtsdatum, Anschrift, Versicherung"));
+    press(ui, "5 Einträge übernehmen");
+    assert_eq!(
+        im.get_done(),
+        "5 Einträge übernommen. Stammdaten bei einem Patienten ergänzt."
+    );
+    let record = session(|s| s.open_patient(first, None).unwrap());
+    assert_eq!(record.data.birth_date, Some(date(1961, 3, 7)));
+    records_of_namesakes(ui, &folder, data).await;
+}
+
+/// Two patients of one name: the program does not choose between them.
+async fn records_of_namesakes(ui: &AppWindow, folder: &Path, mut data: MasterData) {
+    let r = ui.global::<RecordFiles>();
+    let detail = |i| record_detail(ui, i);
+    // The PDF file knows the birth date, the timeline does not.
+    data.birth_date = Some(date(1935, 1, 2));
+    session(|s| s.create_patient(&data).unwrap());
+    read_records(ui, folder).await;
+    assert!(
+        detail(0).contains("Mehrere Patienten heißen so"),
+        "{}",
+        detail(0)
+    );
+    assert!(detail(2).contains("alles schon übernommen"));
+    assert!(!r.get_can_run() && !r.get_can_open());
+    let owners: Vec<_> = r.get_owners().iter().collect();
+    assert_eq!(owners.len(), 3);
+    assert!(owners[1].contains("geb. 07.03.1961") && owners[2].contains("geb. 02.01.1935"));
+    el(ui, "Gehört zu");
+    r.invoke_choose_owner(1);
+    assert!(detail(0).contains("alles schon übernommen"));
+    r.invoke_choose_owner(2);
+    assert_eq!(r.get_run_text(), "4 Einträge übernehmen");
+
+    // Or somebody who is called differently here.
+    fill(ui, "Anderen Patienten suchen", "Niemand Dessen");
+    r.invoke_search(r.get_query());
+    assert_eq!(r.get_problem(), "Niemand gefunden für „Niemand Dessen“.");
+    assert!(r.get_can_run(), "the choice from before stays");
+    fill(ui, "Anderen Patienten suchen", "Müßig");
+    r.invoke_search(r.get_query());
+    assert_eq!((r.get_owner(), r.get_can_run()), (0, false));
+    r.invoke_choose_owner(1);
+    assert_eq!(r.get_run_text(), "4 Einträge übernehmen");
+
+    // A damaged file says so, and nothing of the others stays on screen.
+    el_containing(ui, "kaputt.RPS").invoke_accessible_default_action();
+    assert_eq!((r.get_file(), r.get_entries().row_count()), (1, 0));
+    assert!(!r.get_can_choose() && !r.get_can_open());
+
+    // Locking forgets the files.
+    shortcut(ui, &[Key::Control], "l");
+    assert_eq!(ui.get_screen(), "unlock");
+    assert_eq!(
+        (r.get_files().row_count(), r.get_entries().row_count()),
+        (0, 0)
+    );
+    assert_eq!((r.get_owners().row_count(), r.get_query()), (1, "".into()));
+    type_text(ui, PASSWORD);
+    shortcut(ui, &[], Key::Return);
+    until("unlocking", || ui.get_screen() == "main").await;
 }
 
 fn backups(dir: &Path) -> usize {

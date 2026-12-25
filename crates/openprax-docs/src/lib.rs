@@ -10,6 +10,7 @@
 pub mod compliance;
 pub mod costs;
 pub mod invoice;
+pub mod pdf_text;
 pub mod preview;
 mod world;
 

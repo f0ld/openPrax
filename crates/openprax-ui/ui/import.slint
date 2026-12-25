@@ -1,5 +1,6 @@
 import { Button, LineEdit, ComboBox, CheckBox, GroupBox, ScrollView, Palette } from "std-widgets.slint";
-import { PathInput, PathKind } from "files.slint";
+import { Files, PathInput, PathKind } from "files.slint";
+import { RecordFiles, RecordFilesPart } from "record-files.slint";
 import { Heading, Hint, ErrorText } from "widgets.slint";
 
 export struct ImportColumn {
@@ -46,10 +47,10 @@ export global Import {
 
 /// Entry point in the settings.
 export component ImportSettings inherits GroupBox {
-    title: "Patienten importieren";
+    title: "Patienten und Karteikarten importieren";
     VerticalLayout {
         spacing: 8px;
-        Hint { text: "Stammdaten aus SoliPrax (Export „Patientendaten.xls“), einer anderen Excel- oder CSV-Datei oder einer Access-Datenbank (.mdb, .accdb) übernehmen."; }
+        Hint { text: "Stammdaten aus SoliPrax (Export „Patientendaten.xls“), einer anderen Excel- oder CSV-Datei oder einer Access-Datenbank (.mdb, .accdb) übernehmen. Danach die Karteikarten aus SoliPrax."; }
         HorizontalLayout {
             alignment: start;
             Button { text: "Import öffnen"; clicked => { Import.open-page(); } }
@@ -57,26 +58,70 @@ export component ImportSettings inherits GroupBox {
     }
 }
 
+component GuideStep inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> text;
+    spacing: 8px;
+    accessible-role: list-item;
+    accessible-label: root.number + ". " + root.text;
+    Text { text: root.number + "."; width: 1.5rem; font-weight: 700; accessible-role: none; }
+    Text { text: root.text; wrap: word-wrap; horizontal-stretch: 1; accessible-role: none; }
+}
+
+/// How to move from SoliPrax. The name only says whose files these are.
+component SoliPraxGuide inherits VerticalLayout {
+    spacing: 8px;
+    Text { text: "Umstieg von SoliPrax"; font-weight: 700; font-size: 1.1rem; }
+    GuideStep { number: "1"; text: "In SoliPrax die Patientendaten exportieren. Es entsteht die Datei „Patientendaten.xls“."; }
+    GuideStep { number: "2"; text: "Diese Datei hier wählen, „Datei lesen“ und danach „Patienten importieren“. Damit sind alle Patienten mit ihren Stammdaten angelegt."; }
+    GuideStep { number: "3"; text: "In SoliPrax für jeden Patienten zwei Dateien in einen gemeinsamen Ordner speichern: die Patientenakte als .rps-Datei (Journal mit Datum) und die Auskunft nach DSGVO als PDF (Anamnese, Befunde, Therapien, Medikation, Dauerdiagnose). Vollständig ist die Karteikarte nur mit beiden."; }
+    GuideStep { number: "4"; text: "Hier „Ordner mit Karteikarten wählen“. openPrax zeigt, zu wem jede Datei gehört und was neu ist. Erst nach Ihrer Bestätigung wird gespeichert. Was schon da ist, bleibt unverändert und kommt nicht doppelt."; }
+    GuideStep { number: "5"; text: "Einige Karteikarten mit SoliPrax vergleichen. Danach die exportierten Dateien löschen, auch aus dem Papierkorb: Sie sind nicht verschlüsselt. Leistungen, Rechnungen, Anhänge und Bilder kommen nicht mit; SoliPrax muss dafür lesbar bleiben."; }
+    Hint { text: "SoliPrax ist das Programm eines anderen Herstellers. openPrax ist davon unabhängig und nicht mit ihm verbunden."; }
+}
+
 export component ImportPage inherits ScrollView {
+    // Open until something has been read, then up to the user.
+    property <bool> show-guide: !Import.loaded && RecordFiles.files.length == 0;
     VerticalLayout {
         padding: 24px;
         spacing: 12px;
         alignment: start;
-        Heading { text: "Patienten importieren"; }
-        Hint { text: "SoliPrax: Dort die Patientendaten exportieren und hier die Datei „Patientendaten.xls“ wählen. Sie wird erkannt, es ist nichts zuzuordnen."; }
-        Hint { text: "Andere Excel- und CSV-Dateien: Die erste Zeile enthält die Spaltennamen, Trennzeichen und Zeichensatz werden erkannt. Access: Die Datei wird nur gelesen; bitte das andere Programm vorher schließen oder eine Kopie verwenden. Übernommen werden nur Stammdaten; jede Zeile wird geprüft, bevor etwas gespeichert wird."; }
+        Heading { text: "Patienten und Karteikarten importieren"; }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: root.show-guide ? "Anleitung für SoliPrax ausblenden" : "Anleitung für SoliPrax anzeigen";
+                clicked => { root.show-guide = !root.show-guide; }
+            }
+        }
+        if root.show-guide: SoliPraxGuide { }
+        Hint { text: "Andere Excel- und CSV-Dateien: Die erste Zeile enthält die Spaltennamen, Trennzeichen und Zeichensatz werden erkannt. Access: Die Datei wird nur gelesen; bitte das andere Programm vorher schließen oder eine Kopie verwenden. Aus diesen Dateien werden nur Stammdaten übernommen. Alles wird geprüft und angezeigt, bevor etwas gespeichert wird."; }
         HorizontalLayout {
             spacing: 8px;
             PathInput {
                 text <=> Import.path;
                 dialog-title: "Datei wählen";
-                filter-name: "Excel-, CSV- und Access-Dateien";
-                extensions: "xls,xlsx,csv,txt,mdb,accdb";
+                filter-name: "Dateien aus SoliPrax, Excel, CSV, Access";
+                extensions: "rps,pdf,xls,xlsx,csv,txt,mdb,accdb";
                 placeholder: "/pfad/zur/patienten.csv";
                 label: "Importdatei";
                 accepted => { Import.load(); }
             }
             Button { text: "Datei lesen"; horizontal-stretch: 0; clicked => { Import.load(); } }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Ordner mit Karteikarten wählen …";
+                clicked => {
+                    let folder = Files.choose-folder("Ordner mit Karteikarten aus SoliPrax", Import.path);
+                    if (folder != "") {
+                        Import.path = folder;
+                        Import.load();
+                    }
+                }
+            }
         }
         if Import.needs-password: HorizontalLayout {
             spacing: 8px;
@@ -104,6 +149,7 @@ export component ImportPage inherits ScrollView {
             }
         }
         if Import.file-info != "": Hint { text: Import.file-info; }
+        if RecordFiles.files.length > 0 || RecordFiles.progress != "": RecordFilesPart { page-width: root.visible-width - 48px; }
 
         if Import.columns.length > 0: Text { text: "Spalten zuordnen"; font-weight: 700; font-size: 1.1rem; }
         // Columns shrink with the page at large font sizes (P3-09).

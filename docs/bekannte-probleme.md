@@ -102,9 +102,15 @@
 
 - Aus Excel- und CSV-Dateien und Access-Datenbanken werden nur Stammdaten
   übernommen.
-- **SoliPrax:** Gelesen wird die Datei „Patientendaten.xls“. Karteikarten,
-  Behandlungen und Rechnungen enthält sie nicht; das alte Programm oder
-  Ausdrucke daraus müssen bis zum Ende der Aufbewahrungsfristen lesbar bleiben.
+- **SoliPrax:** Gelesen werden die Datei „Patientendaten.xls“ und je Patient die
+  „Patientenakte … .rps“ und die Auskunft nach DSGVO (PDF). Erfasste Leistungen,
+  Rechnungen, Anhänge und Bilder in Texten enthalten sie nicht; das alte
+  Programm oder Ausdrucke daraus müssen bis zum Ende der Aufbewahrungsfristen
+  lesbar bleiben. Beide Dateien je Patient kennen wir bisher nur aus einer
+  Installation: Bitte Karteikarten nach dem Import vergleichen. Eine unbekannte
+  Datei lehnt openPrax ganz ab. Anamnese, Befunde und Medikation haben in
+  SoliPrax kein Datum; sie stehen unter dem Tag, an dem die PDF-Datei entstand,
+  und sagen das dazu. Diagnosen kommen als Text, ohne ICD-Code.
   Angaben ohne eigenes Feld stehen in der Notiz, auch wer statt des Patienten
   die Rechnung bekommt: Beim Schreiben einer Rechnung den Empfänger prüfen. Eine
   in SoliPrax vermerkte Einwilligung ersetzt keinen Eintrag unter

@@ -16,9 +16,12 @@ mod export;
 pub mod fee_csv;
 pub mod install;
 pub mod logging;
+mod patient_file;
 pub mod rtf;
 mod session;
 pub mod soliprax;
+pub mod soliprax_disclosure;
+pub mod soliprax_report;
 pub mod update;
 
 pub use access::action_label;
@@ -29,11 +32,12 @@ pub use billing::{
 };
 pub use bookkeeping::{DatevSettings, ExportSummary, LedgerExport};
 pub use documents::{NoticeStatus, Workstation};
-pub use export::entry_note;
+pub use export::{entry_note, entry_time, time_of};
 pub use openprax_catalogs::beihilfe::AS_OF as BEIHILFE_AS_OF;
 pub use openprax_docs::compliance::ComplianceDoc;
 pub use openprax_docs::preview;
 pub use openprax_store::access::AccessRecord;
+pub use patient_file::{EntryState, FileCheck, FileEntry, Owners, PatientFile, read_patient_file};
 
 pub use openprax_store::backup::{AnchorReport, BackupReport};
 pub use openprax_store::consents::Consent;

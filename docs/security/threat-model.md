@@ -84,6 +84,8 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T36 | T/E | Text of a stranger (payer, purpose, recipient) acts as code | Typst gets data only (T22); the QR code gets one line per field without control characters; names that begin like a formula are escaped in the lists for spreadsheets | Done; the tables for the audit software stay literal, open them with audit software |
 | T37 | R/T | openPrax is used to hide cash income | No way to record cash at all; an invoice closed as „Erledigt“ stays visible with date and name, and the documents point to the cash book | Done by design (REQ-KASSE-1) |
 | T38 | I | An answer under Art. 15 names other people, for example who paid | The export dialog, the quick-start guide and the record of processing ask to check it before handing it out | Up to the practice (assumption A-26) |
+| T75 | T/I | A record from the old program ends up with the wrong patient | A name that exists twice is never decided by the program; a birth date that differs forbids the import; without one, the page asks to check; entries are marked as imported and dated (P3-21) | Done; a wrong choice by the user can only be corrected entry by entry (assumption A-62) |
+| T76 | T/D | A damaged or crafted print file or PDF crashes the program, or half a record passes for a whole one | Every length is checked against the file, layouts are matched field by field, a file without its end is refused, panics of the PDF library are caught; fuzz target `record_files` | Done |
 
 ## Open points
 

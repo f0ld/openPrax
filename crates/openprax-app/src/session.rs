@@ -257,6 +257,17 @@ impl Session {
             .search_patients(&PatientQuery::parse(query), limit, false)?)
     }
 
+    /// The master data of patients found by a search.
+    pub fn patients_of_hits(&self, hits: &[PatientHit]) -> Result<Vec<PatientRecord>, AppError> {
+        self.require(Permission::ReadMasterData)?;
+        let records = hits.iter().map(|h| self.store.patient(h.id));
+        Ok(records
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
+            .collect())
+    }
+
     /// Patients that look like the same person (spec 7.2 duplicate warning).
     pub fn find_duplicates(&self, data: &MasterData) -> Result<Vec<PatientHit>, AppError> {
         self.require(Permission::ReadMasterData)?;
