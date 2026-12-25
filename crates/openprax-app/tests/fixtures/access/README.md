@@ -9,3 +9,5 @@ Invented structure and synthetic data; they do not follow any real product.
   `Übung-1`, set by the test `password_of_old_files_is_respected`
   (`OPENPRAX_WRITE_LOCKED_MDB=<file>`). Jackcess reads the same password from
   it.
+- `praxis-2010-kennwort.accdb`: the second file, encrypted by `encrypt.py` with
+  the password `Übung-1`.
