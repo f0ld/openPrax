@@ -182,12 +182,7 @@ pub(crate) fn finished(ui: &AppWindow, result: Result<Release, String>) {
         Err(e) => status(ui, &e, true),
         Ok(r) if r.is_newer_than(&running_version()) => {
             u.set_found(
-                format!(
-                    "Version {} vom {}",
-                    r.version,
-                    r.date.strftime("%d.%m.%Y")
-                )
-                .into(),
+                format!("Version {} vom {}", r.version, r.date.strftime("%d.%m.%Y")).into(),
             );
             u.set_summary(r.summary.as_str().into());
             u.set_security(r.security);
