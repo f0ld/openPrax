@@ -1,6 +1,6 @@
 # Phase 5: Calendar and appointments
 
-Details for section 8.2 of the specification. Law was read on 24 December 2026; what was not read in the original is marked as secondary. Nothing here is legal advice. Built so far: the foundation without any page (P5-02 to P5-07, P5-09, P5-22, and of P5-08 the part below the page).
+Details for section 8.2 of the specification. Law was read on 24 December 2026; what was not read in the original is marked as secondary. Nothing here is legal advice. Built so far: the foundation (P5-02 to P5-07, P5-22), automatic deletion (P5-09), the page, the form „Termin“ and the settings (P5-08, P5-10 to P5-13).
 
 The phase is done when a practice can book by phone in under 10 seconds, sees at a glance who comes when and where, gets from a finished appointment to entry and services without typing the name again, and does not have to think about deleting old appointments.
 
@@ -165,17 +165,22 @@ Slint (1.18) has a date picker but no calendar widget.
 - **Colours:** eight pairs from a reviewed palette (`REVIEWED` in `a11y_check.rs`, at least 4.5:1, light and dark), given to the type. State as symbol and text: „✓“, „abgesagt“ struck through, „nicht erschienen“. Check that the bundled font has the symbols.
 - **Narrow windows and large fonts** (`Screen.narrow`): instead of a grid a list per day with rows of explicit height. The user can choose the list at any time; it is also the better view for screen readers.
 - The page and its models exist only while it is open (idle memory).
+- **The focus stays in view** (`scroll.rs`, for all pages). Slint moves the focus with Tab but does not scroll to it, and skips text fields that are scrolled away as a whole. At 200 % most forms are longer than the window.
 
 ### 5.2 Page „Kalender“ (Strg+T)
 
 Head: „Heute“, back and forward, date, „Tag | Woche | Monat | Liste“, practitioner or room, „Neuer Termin“, „Drucken“. Next to it, or below when narrow: the chosen appointment with its actions and history.
 
-Keys count only while the grid has the focus, so letters never disturb typing: arrows move the cursor by slot and day, Page up/down by week, Pos1 = today, Enter = open or book, T/W/M/L = view, V = move („Verschieben“: choose the slot with the arrows, Enter; Esc gives up), A = arrived, E = done, Entf = cancel. All of them are also buttons. The grid is one stop in the tab order. Dragging with the mouse may come later; it is never the only way.
+Keys count only while the grid has the focus, so letters never disturb typing: arrows move the cursor by slot and column, Page up/down by week (in the month by month), Pos1 = today, Enter = open or book, Einfg or „+“ = book also where something is, T/W/M/L = view, V = move („Verschieben“: choose the slot with the arrows, Enter; Esc gives up), A = arrived, E = done, Entf = cancel, N = hide names. All of them are also buttons. Strg+Umschalt+T opens the form for a new appointment from any page.
+
+The cursor goes over an appointment in one step, not slot by slot; left and right go first through appointments at the same time, then to the next column. In the list it goes from row to row, and the heading of a day is a row, too, so that an empty day can be chosen. While the form is open, Enter takes the slot under the cursor into the form.
+
+The form is part of the page and not a window in front of it: the calendar stays visible while somebody is on the phone, and shows where the new appointment would be. The grid is one stop in the tab order. Dragging with the mouse may come later; it is never the only way.
 
 ### 5.3 Workflows
 
-- **Book.** Enter on a slot, or „Neuer Termin“ anywhere (command palette). One line understands „mo 14:30 müller 60 erstgespräch“; below it the same as fields, filled while typing. Patient search as in the palette. Without a hit: „Als neuen Patienten anlegen“ or „Nur Name und Telefon“. What the line does not understand is shown, never guessed. *Accept:* booking a known patient in under 10 s without the mouse; proptest: the parser never panics and shows every result before saving.
-- **Conflicts** are listed under the fields while typing: „Raum 1 ist von 14:00 bis 15:00 belegt (Müller)“. The button then reads „Trotzdem eintragen“.
+- **Book.** Enter on a slot, or „Neuer Termin“ anywhere (command palette). One line understands „mo 14:30 müller 60 erstgespräch“; below it the same as fields, filled while typing. Patient search as in the palette. Without a hit: „Als neuen Patienten anlegen“ or „Nur Name und Telefon“. With several hits nobody is chosen: Enter alone must not book the wrong one of two people with the same name. What the line does not understand is shown, never guessed. *Accept:* booking a known patient in under 10 s without the mouse; proptest: the parser never panics and shows every result before saving.
+- **Conflicts** are listed under the fields while typing: „Raum 1 ist von 14:00 bis 15:00 belegt (Müller)“. The button then reads „Trotzdem eintragen“; the first Enter in a field only moves the focus there, the second one saves.
 - **Next free time.** Length, practitioner, optional room, weekdays, morning or afternoon → the next ten. Respects working hours, absences and holidays. *Accept:* < 100 ms over six months.
 - **Series.** „Wiederholen: alle _ Wochen, _ mal“, preview per date, skip or move single dates. No interval is filled in (REQ-MDR-2).
 - **Move and cancel.** Cancelling asks who cancelled and when the message came (default: now); no field for a reason. A late cancellation is shown as such, without a consequence.

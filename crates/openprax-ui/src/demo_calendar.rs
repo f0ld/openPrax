@@ -19,7 +19,7 @@ use openprax_domain::planning::{Absence, WorkHours, WorkSlot};
 use slint::ComponentHandle;
 
 use crate::demo::{font_scale, snapshot};
-use crate::{AppWindow, Booking, Calendar, calendar_ui};
+use crate::{AppWindow, Booking, Calendar, CalendarSetup, CleanUp, calendar_ui, clean_up_ui};
 
 const MONDAY: Date = date(2027, 5, 3);
 /// Tuesday, 4 May 2027, 10:20 in Berlin.
@@ -167,6 +167,19 @@ fn book(
 fn week(s: &mut Session, p: &Practice) {
     let patient = |i: usize| NewAttendee::Patient(p.people[i]);
     let (erika, jonas) = (p.erika.as_str(), p.jonas.as_str());
+    // Long over: these are due to be deleted.
+    calendar_ui::set_clock("2026-03-02T08:00:00Z".parse().ok());
+    for weeks in [58, 59, 60] {
+        book(
+            s,
+            p,
+            (-7 * weeks, 540, 45),
+            Some(1),
+            (erika, false),
+            &patient(0),
+        );
+    }
+    calendar_ui::set_clock(NOW.parse().ok());
     // Monday is over.
     let mut done = vec![
         book(s, p, (0, 540, 45), Some(1), (erika, true), &patient(0)),
@@ -359,8 +372,100 @@ pub fn step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
             ui.set_dark(false);
             c.invoke_key("day".into());
         }
-        22 => return false,
+        22.. => return setup_step(ui, dir, n),
         _ => {}
+    }
+    true
+}
+
+/// Moves the focus with Tab until it is on the element with this name, as
+/// somebody without a mouse has to.
+fn tab_to(ui: &AppWindow, label: &str) {
+    use i_slint_core::item_tree::ParentItemTraversalMode::StopAtPopups;
+    use slint::platform::{Key, WindowEvent};
+    let focused = || {
+        let window = i_slint_core::window::WindowInner::from_pub(ui.window());
+        let mut item = window.focus_item.borrow().upgrade();
+        for _ in 0..8 {
+            let i = item?;
+            let what = i_slint_core::accessibility::AccessibleStringProperty::Label;
+            if let Some(name) = i.accessible_string_property(what) {
+                return Some(name);
+            }
+            item = i.parent_item(StopAtPopups);
+        }
+        None
+    };
+    for _ in 0..100 {
+        if focused().is_some_and(|name| name == label) {
+            return crate::scroll::to_focus(ui);
+        }
+        let text: slint::SharedString = Key::Tab.into();
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+    }
+    println!("demo: failed: {label} not reached with Tab");
+}
+
+/// „Kalender einrichten“ and the question about the date.
+fn setup_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
+    let c = ui.global::<CalendarSetup>();
+    match n {
+        22 => c.invoke_load(),
+        23 => {
+            snapshot(ui, dir, "c20-einrichten");
+            c.invoke_start_resource(1);
+        }
+        24 => tab_to(ui, "Benutzer dazu"),
+        25 => {
+            snapshot(ui, dir, "c21-behandler");
+            c.invoke_close_form();
+            tab_to(ui, "Arbeitszeiten gelten ab");
+        }
+        26 => {
+            snapshot(ui, dir, "c22-arbeitszeiten");
+            c.invoke_start_absence(-1);
+        }
+        27 => {
+            c.set_absence_from("fr".into());
+            c.set_absence_time("9 bis abends".into());
+            c.invoke_save_absence();
+            tab_to(ui, "Abbrechen");
+        }
+        28 => {
+            snapshot(ui, dir, "c23-abwesenheit");
+            c.invoke_close_form();
+            c.invoke_start_type(0);
+        }
+        29 => tab_to(ui, "Abbrechen"),
+        30 => {
+            snapshot(ui, dir, "c24-terminart");
+            c.invoke_close_form();
+            tab_to(ui, "Absagefrist in Stunden (0: keine)");
+        }
+        31 => {
+            snapshot(ui, dir, "c25-regeln");
+            c.set_months_index(2);
+            c.invoke_months_chosen();
+            tab_to(ui, "Zeitzone der Praxis (in Deutschland: Europe/Berlin)");
+        }
+        32 => {
+            snapshot(ui, dir, "c26-frist");
+            calendar_ui::with_session(|s, _| {
+                s.confirm_date("2027-02-01T08:00:00Z".parse().unwrap())
+                    .unwrap();
+            });
+            clean_up_ui::run(ui);
+            ui.set_page("start".into());
+        }
+        33 => {
+            snapshot(ui, dir, "c27-datum");
+            ui.global::<CleanUp>().invoke_deny();
+        }
+        34 => snapshot(ui, dir, "c28-datum-falsch"),
+        _ => return false,
     }
     true
 }

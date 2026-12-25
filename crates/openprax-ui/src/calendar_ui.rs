@@ -22,7 +22,9 @@ use crate::calendar_page::{Cursor, Ghost, Moving, Page};
 use crate::calendar_setup_ui::{self, Setup};
 use crate::calendar_view::{self as view, View, count};
 use crate::services_ui::german;
-use crate::{ActionRow, AppWindow, Calendar, HistoryLine, Phase, Screen, patients_ui, with_app};
+use crate::{
+    ActionRow, AppWindow, Calendar, HistoryLine, Phase, Screen, clean_up_ui, patients_ui, with_app,
+};
 
 /// Coming back to the calendar after this time starts with today again.
 const REMEMBER: Duration = Duration::from_mins(30);
@@ -56,22 +58,24 @@ pub struct CalendarState {
     about: Option<AppointmentView>,
     hits: Vec<PatientId>,
     timer: slint::Timer,
+    /// The day the open question about the computer's date is about.
+    pub asked: Option<Date>,
 }
 
-#[cfg(feature = "demo")]
+#[cfg(any(test, feature = "demo"))]
 thread_local! {
     static CLOCK: std::cell::Cell<Option<Timestamp>> = const { std::cell::Cell::new(None) };
 }
 
 /// Another time for the calendar: tests and pictures must not depend on when
 /// they are made.
-#[cfg(feature = "demo")]
+#[cfg(any(test, feature = "demo"))]
 pub fn set_clock(at: Option<Timestamp>) {
     CLOCK.set(at);
 }
 
 pub fn now() -> Timestamp {
-    #[cfg(feature = "demo")]
+    #[cfg(any(test, feature = "demo"))]
     if let Some(at) = CLOCK.get() {
         return at;
     }
@@ -175,6 +179,7 @@ pub fn wire(ui: &AppWindow) {
     on!(on_assign_new, assign_new);
     appointment_ui::wire(ui);
     calendar_setup_ui::wire(ui);
+    clean_up_ui::wire(ui);
 }
 
 /// Never past the end of anything: a click can only be on what is shown.
@@ -198,6 +203,7 @@ pub fn clear(ui: &AppWindow) {
     with_app(|app| app.calendar = CalendarState::default());
     appointment_ui::clear(ui);
     calendar_setup_ui::clear(ui);
+    clean_up_ui::clear(ui);
     forget_page(ui);
     let c = ui.global::<Calendar>();
     c.set_allowed(false);
@@ -394,6 +400,13 @@ pub fn reload(ui: &AppWindow) {
     show(ui);
 }
 
+/// The same after something else changed appointments.
+pub fn refresh_if_open(ui: &AppWindow) {
+    if is_open() {
+        reload(ui);
+    }
+}
+
 /// Reads what is missing and draws the page.
 pub fn show(ui: &AppWindow) {
     let read = attempt(|s, state| {
@@ -504,7 +517,9 @@ fn draw_days(ui: &AppWindow, p: &Page) {
     c.set_cursor_column(count(p.column()));
     c.set_cursor_start(p.slot().start().into());
     c.set_cursor_minutes(p.slot().minutes().into());
-    let end = p.slot().end();
+    let (start, end) = (p.slot().start(), p.slot().end());
+    let of_chosen = p.chosen().map_or(start, |a| a.data.time.start());
+    c.set_cursor_from(start.min(of_chosen).into());
     let of_chosen = p.chosen().map_or(end, |a| a.data.time.end());
     let of_ghost = p.ghost.as_ref().map_or(end, |g| g.time.end());
     c.set_cursor_until(end.max(of_chosen).max(of_ghost).into());
@@ -648,6 +663,10 @@ fn draw_panel(ui: &AppWindow) {
             rows = actions(a, p.data.now, write, blocked);
             view::spoken(a, &p.stock)
         } else {
+            // Not shown, but nobody's name stays behind.
+            c.set_who("".into());
+            c.set_facts(ModelRc::default());
+            c.set_state("".into());
             if write {
                 rows.push(action("new", "Neuer Termin (Enter)"));
                 rows[0].primary = true;

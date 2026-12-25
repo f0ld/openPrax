@@ -192,6 +192,8 @@ component Resources inherits GroupBox {
             Button { text: "↑"; accessible-label: "Nach vorn: " + r.title; enabled: r.up; clicked => { CalendarSetup.move-resource(i, -1); } }
             Button { text: "↓"; accessible-label: "Nach hinten: " + r.title; enabled: r.down; clicked => { CalendarSetup.move-resource(i, 1); } }
         }
+        // Moving up or down failed; a form shows its own error.
+        if CalendarSetup.form == "" && CalendarSetup.form-error != "": ErrorText { text: CalendarSetup.form-error; }
         if CalendarSetup.form == "resource": ResourceForm { }
         if CalendarSetup.form != "resource": HorizontalLayout {
             alignment: start;

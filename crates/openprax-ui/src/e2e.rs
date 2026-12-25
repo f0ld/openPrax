@@ -30,6 +30,8 @@ use crate::{
     Session, Svc, Updates, with_app,
 };
 
+mod calendar;
+
 const PASSWORD: &str = "ein-langes-passwort";
 /// Longest wait for a background task or a timer.
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -100,26 +102,30 @@ fn click(ui: &AppWindow, label: &str) {
     }
 }
 
+/// The name of the element with the focus. The text of a field is some levels
+/// below the element that has the name.
+fn focused(ui: &AppWindow) -> Option<SharedString> {
+    let window = i_slint_core::window::WindowInner::from_pub(ui.window());
+    let item = window.focus_item.borrow().upgrade();
+    std::iter::successors(item, |i| {
+        i.parent_item(i_slint_core::item_tree::ParentItemTraversalMode::StopAtPopups)
+    })
+    .take(8)
+    .find_map(|i| i.accessible_string_property(AccessibleStringProperty::Label))
+}
+
 /// Presses Tab until the element with this label has the focus.
 fn tab_to(ui: &AppWindow, label: &str) {
-    let focused = || {
-        let window = i_slint_core::window::WindowInner::from_pub(ui.window());
-        let item = window.focus_item.borrow().upgrade();
-        item.and_then(|i| {
-            std::iter::successors(Some(i), |i| {
-                i.parent_item(i_slint_core::item_tree::ParentItemTraversalMode::StopAtPopups)
-            })
-            .take(3)
-            .find_map(|i| i.accessible_string_property(AccessibleStringProperty::Label))
-        })
-    };
     for _ in 0..100 {
-        if focused().is_some_and(|l| l == label) {
+        if focused(ui).is_some_and(|l| l == label) {
             return;
         }
         shortcut(ui, &[], Key::Tab);
     }
-    panic!("„{label}“ is not reachable with Tab, last: {:?}", focused());
+    panic!(
+        "„{label}“ is not reachable with Tab, last: {:?}",
+        focused(ui)
+    );
 }
 
 fn key_event(ui: &AppWindow, text: SharedString, pressed: bool) {
@@ -131,6 +137,7 @@ fn key_event(ui: &AppWindow, text: SharedString, pressed: bool) {
     // As the window's event hook does in the real app.
     crate::keep_focus(ui);
     ui.window().dispatch_event(event);
+    crate::scroll::to_focus(ui);
 }
 
 /// A key with modifiers held, e.g. `shortcut(ui, &[Key::Control], "n")`.
@@ -265,6 +272,7 @@ fn workflows_of_spec_7_2() {
         new_version(&ui, &dir);
         search_everything(&ui).await;
         import_from_access(&ui);
+        calendar::all(&ui).await;
         automatic_backup(&ui, &dir).await;
         closing_with_a_backup(&ui, &dir).await;
         finished.set(true);

@@ -6,6 +6,25 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- **Kalender** (Seitenleiste „Kalender“, Strg+T):
+  - Tag, Woche, Monat und Liste, für jede behandelnde Person und jeden Raum.
+    Alles geht auch ohne Maus; F1 zeigt die Tasten.
+  - Neuer Termin von jeder Seite aus mit Strg+Umschalt+T und einer Zeile, zum
+    Beispiel „fr 9:30 müller folgetermin“. Was nicht eindeutig ist, fragt
+    openPrax nach. Überschneidungen, Abwesenheiten, Feiertage und Zeiten
+    außerhalb der Arbeitszeit werden vor dem Eintragen genannt.
+  - Termine auch für Personen ohne Akte, nur mit Name und Telefon. Später
+    lassen sie sich einer Akte zuordnen.
+  - Verschieben, absagen (mit Zeitpunkt der Absage), „angekommen“, „erledigt“
+    und „nicht erschienen“; der Verlauf zeigt, wer wann was geändert hat.
+  - „Namen verbergen“ zeigt nur Anfangsbuchstaben, wenn andere auf den
+    Bildschirm sehen können.
+  - „Kalender einrichten“ (nur Praxisinhaber): Behandler, Räume,
+    Arbeitszeiten, Abwesenheiten ohne Angabe von Gründen, Terminarten mit
+    Leistungen, Feiertage nach Bundesland, Raster und Absagefrist.
+  - Vergangene Termine löscht openPrax nach der eingestellten Frist von
+    selbst. Passt das Datum des Computers nicht zum letzten Mal, fragt
+    openPrax erst nach.
 - **Abrechnung** (Seitenleiste „Rechnungen“, für Praxisinhaber und die Rolle
   Abrechnung):
   - Leistungen auf der Karteikarte erfassen (Strg+G): aus der eigenen
@@ -166,6 +185,9 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   außerdem neu berechnet, damit auch ältere Daten geschützt sind.
 - Prüfung beim Start: Kein falscher Alarm mehr, wenn eine Datei mit einer Akte
   gelöscht und später bei einer anderen Person wieder angehängt wurde.
+- Auf langen Seiten, vor allem bei großer Schrift, läuft die Ansicht jetzt mit,
+  wenn man mit Tab weitergeht. Bisher wurden Felder übersprungen, die gerade
+  nicht zu sehen waren, und nach dem Scrollen gingen getippte Zeichen verloren.
 - Von gelöschten Akten bleibt im Änderungsprotokoll nichts mehr zurück, womit
   sich ein vermuteter Inhalt bestätigen ließe. Das gilt für alles, was ab dieser
   Version gespeichert wird.

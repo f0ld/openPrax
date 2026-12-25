@@ -15,6 +15,7 @@ import { Billing, BillingPage, InvoiceEditPage, InvoicePage } from "billing.slin
 import { Import, ImportPage, ImportSettings } from "import.slint";
 import { Calendar, CalendarPage } from "calendar.slint";
 import { CalendarSetupPage } from "calendar-setup.slint";
+import { CleanUp, CleanUpNotice } from "clean-up.slint";
 import { Products, ProductsPage } from "products.slint";
 import { Rx, RxPage } from "rx.slint";
 
@@ -80,6 +81,7 @@ component StartPage inherits ScrollView {
             title: "Neue Version";
             UpdateNotice { }
         }
+        if CleanUp.text != "" || CleanUp.after != "": CleanUpNotice { }
         if Records.review-due: GroupBox {
             title: "Aufbewahrungsfristen";
             ReviewReminder { }
@@ -395,6 +397,10 @@ export component Shell inherits Rectangle {
                 }
                 if root.backup.warning != "" || root.backup.problems != "": ErrorText {
                     text: "Achtung: " + (root.backup.problems != "" ? "Auffälligkeiten in den Daten" : "Problem mit der Datensicherung") + ", siehe Startseite";
+                    font-size: 0.9rem;
+                }
+                if CleanUp.text != "" && root.backup.warning == "" && root.backup.problems == "": ErrorText {
+                    text: "Bitte das Datum prüfen, siehe Startseite";
                     font-size: 0.9rem;
                 }
             }

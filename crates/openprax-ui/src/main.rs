@@ -16,6 +16,7 @@ mod calendar_page;
 mod calendar_setup_ui;
 mod calendar_ui;
 mod calendar_view;
+mod clean_up_ui;
 mod commands;
 mod commands_ui;
 mod config;
@@ -39,6 +40,7 @@ mod products_ui;
 mod records_ui;
 mod rx_ui;
 mod scan_inbox;
+mod scroll;
 mod services_ui;
 mod snippets_ui;
 mod updates_ui;
@@ -75,22 +77,30 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AttachmentRow, BackupInfo, BankRow,
-    Billing, Booking, Calendar, CalendarSetup, ChoiceRow, CommandRow, Commands, ConsentRow,
-    Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, Files, FulltextRow, GridBlock,
-    GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import, ImportColumn,
-    ImportPreviewRow, InvoiceRow, ListRow, MonthCell, PatientForm, PatientRow, Patients,
-    PaymentRow, PersonHit, PriceRow, Products, Records, ReviewRow, Rx, Screen, ServiceHit,
-    ServiceItem, ServiceRow, SetupRow, ShortcutRow, SnippetRow, Snippets, SumLine, Svc, SwitchRow,
-    UnbilledRow, Updates, UserRow, Users,
+    Billing, Booking, Calendar, CalendarSetup, ChoiceRow, CleanUp, CommandRow, Commands,
+    ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, Files, FulltextRow,
+    GridBlock, GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import,
+    ImportColumn, ImportPreviewRow, InvoiceRow, ListRow, MonthCell, PatientForm, PatientRow,
+    Patients, PaymentRow, PersonHit, PriceRow, Products, Records, ReviewRow, Rx, Screen,
+    ServiceHit, ServiceItem, ServiceRow, SetupRow, ShortcutRow, SnippetRow, Snippets, SumLine, Svc,
+    SwitchRow, UnbilledRow, Updates, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
 /// the main window takes over, so that shortcuts keep working (Ctrl+L above
-/// all).
+/// all). If it was only scrolled away, it comes back into view: the text
+/// would be lost otherwise.
 pub(crate) fn keep_focus(ui: &AppWindow) {
-    let window = i_slint_core::window::WindowInner::from_pub(ui.window());
-    let focused = window.focus_item.borrow().upgrade();
-    if !focused.is_some_and(|item| item.is_visible()) {
+    let is_visible = || {
+        let window = i_slint_core::window::WindowInner::from_pub(ui.window());
+        let focused = window.focus_item.borrow().upgrade();
+        focused.is_some_and(|item| item.is_visible())
+    };
+    if is_visible() {
+        return;
+    }
+    scroll::to_focus(ui);
+    if !is_visible() {
         ui.invoke_restore_focus();
     }
 }
@@ -360,6 +370,7 @@ fn start(
     });
 
     wire_callbacks(&ui);
+    scroll::wire(&ui);
     patients_ui::wire(&ui);
     snippets_ui::wire(&ui);
     dx_ui::wire(&ui);
@@ -407,6 +418,7 @@ fn main() -> Result<()> {
             && let Some(ui) = drop_target.upgrade()
         {
             keep_focus(&ui);
+            scroll::after_key(&ui);
         }
         if matches!(
             event,

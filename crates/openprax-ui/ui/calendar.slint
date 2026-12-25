@@ -112,7 +112,8 @@ export global Calendar {
     in-out property <int> cursor-column;
     in-out property <int> cursor-start;
     in-out property <int> cursor-minutes;
-    in-out property <int> cursor-until; // the end of what is there, to be seen as well
+    in-out property <int> cursor-from; // from where to where it has to be in view:
+    in-out property <int> cursor-until; // with all of the chosen appointment
     in-out property <int> now-minute: -1;
     in-out property <int> now-column: -1; // -1: all of them
     // Where the new or moved appointment would be
@@ -341,7 +342,7 @@ component Grid inherits FocusScope {
 
     /// Scrolls so that the cursor is in view, below the names of the columns.
     public function show-cursor() {
-        let top = (Calendar.cursor-start - Calendar.from) * root.per-minute;
+        let top = (Calendar.cursor-from - Calendar.from) * root.per-minute;
         let bottom = root.head + (Calendar.cursor-until - Calendar.from) * root.per-minute + 8px;
         if (bottom > -scroll.content-y + scroll.visible-height) {
             scroll.content-y = -(bottom - scroll.visible-height);
@@ -370,7 +371,7 @@ component Grid inherits FocusScope {
     changed request => { root.focus(); start.running = true; }
     property <int> cursor: Calendar.cursor-start + Calendar.cursor-column * 10000;
     changed cursor => { root.show-cursor(); }
-    property <int> until: Calendar.cursor-until;
+    property <int> until: Calendar.cursor-until + Calendar.cursor-from * 10000;
     changed until => { root.show-cursor(); }
     property <int> first: Calendar.from;
     changed first => { start.running = true; }

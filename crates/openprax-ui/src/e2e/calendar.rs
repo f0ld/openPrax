@@ -1,0 +1,704 @@
+//! The calendar (P5-08 to P5-13), used without a mouse. The clock stands on
+//! Tuesday, 4 May 2027, 10:20.
+
+use jiff::civil::{Date, date};
+use openprax_app::{AppointmentView, CleanUp as Step};
+use openprax_domain::PatientId;
+use openprax_domain::Role;
+use openprax_domain::calendar::AppointmentState as State;
+use openprax_domain::patient::MasterData;
+
+use super::*;
+use crate::{Booking, Calendar, CalendarSetup, CleanUp, calendar_ui, clean_up_ui};
+
+const TUESDAY: Date = date(2027, 5, 4);
+const WEDNESDAY: Date = date(2027, 5, 5);
+
+fn clock(at: &str) {
+    calendar_ui::set_clock(Some(at.parse().unwrap()));
+}
+
+pub async fn all(ui: &AppWindow) {
+    clock("2027-05-04T08:20:00Z");
+    let people = [("Kaiser", "Berta"), ("Kaiser", "Bruno"), ("Voss", "Clara")].map(|(s, g)| {
+        let data = MasterData::new(s, g, date(1961, 2, 3));
+        session(|s| s.create_patient(&data).unwrap().id)
+    });
+    setting_up(ui).await;
+    booking_on_the_phone(ui).await;
+    a_conflict_needs_a_decision(ui).await;
+    an_unclear_time_is_asked_about(ui).await;
+    somebody_without_a_record(ui).await;
+    a_new_patient(ui).await;
+    moving_and_cancelling(ui).await;
+    somebody_else_was_faster(ui);
+    a_blocked_record(ui, people[0]).await;
+    nothing_stays_on_screen(ui).await;
+    at_large_text(ui).await;
+    a_wrong_date_is_noticed(ui).await;
+    reception_and_billing(ui).await;
+    calendar_ui::set_clock(None);
+}
+
+// --- Helpers ------------------------------------------------------------------
+
+/// Name, given name, time and state of everybody on a day.
+fn booked(day: Date) -> Vec<(String, String, State)> {
+    let view = session(|s| s.calendar(day, day, calendar_ui::now()).unwrap());
+    let one = |a: &AppointmentView| (a.who.label().to_owned(), a.data.time.to_string(), a.state);
+    let mut all: Vec<_> = view.appointments.iter().map(one).collect();
+    all.sort_by(|a, b| a.1.cmp(&b.1));
+    all
+}
+
+fn appointment(day: Date, who: &str) -> AppointmentView {
+    let view = session(|s| s.calendar(day, day, calendar_ui::now()).unwrap());
+    let found = view.appointments.into_iter().find(|a| a.who.label() == who);
+    found.unwrap_or_else(|| panic!("nobody called {who} on {day}: {:?}", booked(day)))
+}
+
+/// Waits until the focus is where the next key belongs: it moves only after the
+/// new part of the page exists.
+async fn focus_on(ui: &AppWindow, part: &str) {
+    let start = Instant::now();
+    while !focused(ui).is_some_and(|l| l.contains(part)) {
+        assert!(
+            start.elapsed() < TIMEOUT,
+            "the focus is on {:?} instead of „{part}“ (page {} {}, form open: {}, error „{}“)",
+            focused(ui),
+            ui.get_page(),
+            ui.global::<CalendarSetup>().get_form(),
+            ui.global::<Booking>().get_open(),
+            ui.global::<Booking>().get_error(),
+        );
+        // Nothing is drawn here; a search creates the new elements as well.
+        let _ = find(ui, part);
+        sleep(Duration::from_millis(10)).await;
+    }
+}
+
+async fn open_calendar(ui: &AppWindow) {
+    if ui.get_page() == "calendar" {
+        press(ui, "Start");
+        sleep(Duration::from_millis(30)).await;
+    }
+    shortcut(ui, &[Key::Control], "t");
+    assert_eq!(ui.get_page(), "calendar");
+}
+
+/// A new appointment by its line; the focus is in the line.
+async fn new_line(ui: &AppWindow, text: &str) {
+    shortcut(ui, &[Key::Control, Key::Shift], "T");
+    focus_on(ui, "Termin in einer Zeile").await;
+    type_text(ui, text);
+}
+
+fn go_to(ui: &AppWindow, day: &str) {
+    fill(ui, "Zum Tag", day);
+    tab_to(ui, "Zum Tag");
+    shortcut(ui, &[], Key::Return);
+}
+
+fn message(ui: &AppWindow) -> String {
+    ui.global::<Calendar>().get_message().into()
+}
+
+fn texts(model: &slint::ModelRc<SharedString>) -> String {
+    model.iter().collect::<Vec<_>>().join("\n")
+}
+
+/// Everything on screen that has a name or a value.
+fn on_screen(ui: &AppWindow) -> String {
+    let seen = Rc::new(RefCell::new(String::new()));
+    let all = seen.clone();
+    ElementQuery::from_root(ui)
+        .match_descendants()
+        .match_predicate(move |e| {
+            for text in [
+                e.accessible_label(),
+                e.accessible_value(),
+                e.accessible_description(),
+            ] {
+                *all.borrow_mut() += text.as_deref().unwrap_or_default();
+                *all.borrow_mut() += "\n";
+            }
+            false
+        })
+        .find_first();
+    seen.take()
+}
+
+// --- Workflows -----------------------------------------------------------------
+
+/// From nothing to working hours, a type and an absence.
+async fn setting_up(ui: &AppWindow) {
+    let c = ui.global::<CalendarSetup>();
+    shortcut(ui, &[Key::Control], "t");
+    assert_eq!(ui.get_page(), "calendar");
+    el_containing(ui, "Für den Kalender braucht openPrax zuerst jemanden");
+    press(ui, "Mit „Erika Musterfrau“ beginnen");
+    assert!(!ui.global::<Calendar>().get_empty());
+
+    press(ui, "Kalender einrichten");
+    assert_eq!(ui.get_page(), "calendar-setup");
+    tab_to(ui, "Behandler oder Raum hinzufügen");
+    shortcut(ui, &[], Key::Return);
+    focus_on(ui, "Name im Kalender").await;
+    type_text(ui, "Jonas Beispiel\n");
+    assert_eq!(c.get_form_error(), "");
+    assert_eq!(c.get_resources().row_count(), 2);
+    // The next one can be added at once.
+    focus_on(ui, "Behandler oder Raum hinzufügen").await;
+
+    // Hours: a mistake names the day, and what was typed stays.
+    tab_to(ui, "Arbeitszeit Montag");
+    type_text(ui, "9-13, 14 bis abends\n");
+    assert!(c.get_hours_error());
+    assert!(
+        c.get_hours_status().starts_with("Montag"),
+        "{}",
+        c.get_hours_status()
+    );
+    fill(ui, "Arbeitszeit Montag", "9-13, 14-18");
+    press(ui, "Montag auf Dienstag bis Freitag übertragen");
+    press(ui, "Arbeitszeiten speichern");
+    assert!(!c.get_hours_error(), "{}", c.get_hours_status());
+    let hours = session(|s| s.work_hours().unwrap());
+    assert_eq!(hours.len(), 1);
+    assert_eq!(hours[0].slots.len(), 10, "five days, twice each");
+
+    tab_to(ui, "Terminart hinzufügen");
+    shortcut(ui, &[], Key::Return);
+    focus_on(ui, "Bezeichnung, zum Beispiel „Erstgespräch“").await;
+    type_text(ui, "Folgetermin");
+    shortcut(ui, &[], Key::Tab);
+    type_text(ui, "dreiviertel\n");
+    assert_ne!(c.get_form_error(), "");
+    assert_eq!(c.get_form(), "type", "the form stays open with its input");
+    fill(ui, "Dauer in Minuten", "45");
+    press(ui, "Speichern");
+    assert_eq!(c.get_form_error(), "");
+    assert_eq!(c.get_types().row_count(), 1);
+
+    // An absence over the end of a year, with days as people write them.
+    press(ui, "Abwesenheit eintragen");
+    focus_on(ui, "Erster Tag").await;
+    type_text(ui, "24.12.");
+    shortcut(ui, &[], Key::Tab);
+    type_text(ui, "2.1.\n");
+    assert_eq!(c.get_form_error(), "");
+    let absences = session(|s| {
+        s.absences(date(2027, 12, 1), date(2028, 2, 1))
+            .unwrap()
+            .into_iter()
+            .map(|a| (a.absence.from, a.absence.to))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(absences, [(date(2027, 12, 24), date(2028, 1, 2))]);
+
+    // Rules: a time zone that does not exist is refused.
+    let zone = "Zeitzone der Praxis (in Deutschland: Europe/Berlin)";
+    tab_to(ui, zone);
+    fill(ui, zone, "Europa/Berlin");
+    tab_to(ui, "Regeln speichern");
+    shortcut(ui, &[], Key::Return);
+    assert!(c.get_rules_error());
+    tab_to(ui, zone);
+    fill(ui, zone, "Europe/Berlin");
+    tab_to(ui, "Absagefrist in Stunden (0: keine)");
+    fill(ui, "Absagefrist in Stunden (0: keine)", "24");
+    tab_to(ui, "Regeln speichern");
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(c.get_rules_status(), "Gespeichert.");
+    let settings = session(|s| s.calendar_settings().unwrap());
+    assert_eq!(settings.notice_hours, 24);
+
+    tab_to(ui, "← Kalender");
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(ui.get_page(), "calendar");
+    sleep(Duration::from_millis(30)).await;
+    assert_eq!(c.get_resources().row_count(), 0, "the page is emptied");
+}
+
+/// What the whole phase is for: from anywhere to a saved appointment with one
+/// shortcut, one line and Enter.
+async fn booking_on_the_phone(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    press(ui, "Start");
+    new_line(ui, "mi 9:30 voss folgetermin").await;
+    assert_eq!(ui.get_page(), "calendar", "also from another page");
+    assert_eq!(b.get_person(), "Voss, Clara");
+    assert_eq!(b.get_length(), "45", "the type brings its length");
+    shortcut(ui, &[], Key::Return);
+    assert!(!b.get_open(), "{}", b.get_error());
+    assert_eq!(
+        booked(WEDNESDAY),
+        [(
+            "Voss, Clara".into(),
+            "09:30 bis 10:15".into(),
+            State::Planned
+        )]
+    );
+    // As it can be repeated on the phone.
+    assert_eq!(
+        message(ui),
+        "Eingetragen: Voss, Clara, Mittwoch, 5. Mai 2027, 09:30 bis 10:15 Uhr, Erika Musterfrau."
+    );
+
+    // Two people have this name: Enter alone does not take the first one. The
+    // arrows choose, Enter takes that one, and the next Enter saves.
+    new_line(ui, "mi 11 uhr kaiser 30").await;
+    assert_eq!(b.get_hits().row_count(), 2);
+    shortcut(ui, &[], Key::Return);
+    assert_ne!(b.get_error(), "");
+    assert_eq!(b.get_person(), "");
+    shortcut(ui, &[], Key::DownArrow);
+    shortcut(ui, &[], Key::DownArrow);
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(b.get_person(), "Kaiser, Bruno");
+    assert_eq!(booked(WEDNESDAY).len(), 1, "nothing is saved yet");
+    shortcut(ui, &[], Key::Return);
+    assert!(!b.get_open(), "{}", b.get_error());
+    assert_eq!(booked(WEDNESDAY)[1].0, "Kaiser, Bruno");
+
+    // From a free time in the calendar the line needs only the name.
+    focus_on(ui, "Kalender, ").await;
+    shortcut(ui, &[], Key::DownArrow);
+    let place = ui.global::<Calendar>().get_spoken();
+    assert!(place.contains("11:30") && place.contains("frei"), "{place}");
+    shortcut(ui, &[], Key::Return);
+    focus_on(ui, "Termin in einer Zeile").await;
+    type_text(ui, "berta 15 min");
+    shortcut(ui, &[], Key::Return);
+    assert!(!b.get_open(), "{}", b.get_error());
+    assert_eq!(
+        booked(WEDNESDAY)[2],
+        (
+            "Kaiser, Berta".into(),
+            "11:30 bis 11:45".into(),
+            State::Planned
+        )
+    );
+}
+
+/// Two appointments at the same time are possible, but not by accident.
+async fn a_conflict_needs_a_decision(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    new_line(ui, "mi 9:45 berta 30").await;
+    let speaks_against = texts(&b.get_conflicts());
+    assert!(speaks_against.contains("Voss, Clara"), "{speaks_against}");
+    shortcut(ui, &[], Key::Return);
+    assert!(b.get_open(), "the first Enter only shows why not");
+    assert_eq!(booked(WEDNESDAY).len(), 3);
+    focus_on(ui, "Trotzdem eintragen").await;
+    shortcut(ui, &[], Key::Return);
+    assert!(!b.get_open(), "{}", b.get_error());
+    assert_eq!(booked(WEDNESDAY).len(), 4);
+}
+
+/// „3“ can be in the night or in the afternoon. The line does not guess, and
+/// says what to write.
+async fn an_unclear_time_is_asked_about(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    new_line(ui, "do um 3 voss").await;
+    assert!(texts(&b.get_questions()).contains("15:00"));
+    assert_eq!(b.get_start(), "");
+    shortcut(ui, &[], Key::Return);
+    assert!(b.get_open());
+    assert_ne!(b.get_error(), "");
+    assert_eq!(b.get_line(), "do um 3 voss", "what was typed stays");
+    assert_eq!(b.get_person(), "Voss, Clara");
+    // Esc leaves without a trace.
+    shortcut(ui, &[], Key::Escape);
+    assert!(!b.get_open());
+    assert_eq!(b.get_line(), "");
+    assert_eq!(booked(date(2027, 5, 6)), []);
+}
+
+async fn somebody_without_a_record(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    let c = ui.global::<Calendar>();
+    new_line(ui, "fr 14:00 neumann 0171 5550142").await;
+    shortcut(ui, &[], Key::Return);
+    assert!(b.get_open(), "nobody has been chosen");
+    assert_ne!(b.get_error(), "");
+    tab_to(ui, "Nur Name und Telefon");
+    shortcut(ui, &[], Key::Return);
+    focus_on(ui, "Telefon").await;
+    assert_eq!(b.get_contact_name(), "Neumann");
+    assert_eq!(b.get_contact_phone(), "0171 5550142");
+    shortcut(ui, &[], Key::Return);
+    assert!(!b.get_open(), "{}", b.get_error());
+    let friday = date(2027, 5, 7);
+    assert_eq!(booked(friday)[0].0, "Neumann");
+
+    // On the day itself a record is created, and the appointment goes with it.
+    press(ui, "Zu einer Akte zuordnen …");
+    focus_on(ui, "Akte suchen").await;
+    press(ui, "Neue Akte anlegen …");
+    assert_eq!(ui.get_page(), "patient-form");
+    // The calendar notices that it has been left.
+    sleep(Duration::from_millis(30)).await;
+    let form = ui.global::<Patients>().get_form();
+    assert_eq!(form.surname, "Neumann");
+    assert_eq!(form.phone, "0171 5550142");
+    fill(ui, "Vorname(n) *", "Nora");
+    fill(ui, "Geburtsdatum * (TT.MM.JJJJ)", "01.02.1990");
+    press(ui, "Anlegen");
+    until("the way back", || ui.get_page() == "calendar").await;
+    assert_eq!(booked(friday)[0].0, "Neumann, Nora", "{}", message(ui));
+    assert_eq!(c.get_who(), "Neumann, Nora");
+    assert_eq!(session(|s| s.contacts().unwrap()).len(), 0);
+}
+
+/// Somebody calls for the first time and wants a record at once.
+async fn a_new_patient(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    new_line(ui, "fr 16:00 otto lange 60").await;
+    tab_to(ui, "Als neuen Patienten anlegen …");
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(ui.get_page(), "patient-form");
+    // The calendar notices that it has been left.
+    sleep(Duration::from_millis(30)).await;
+    let form = ui.global::<Patients>().get_form();
+    assert_eq!(
+        (form.surname.as_str(), form.given.as_str()),
+        ("Lange", "Otto")
+    );
+    fill(ui, "Geburtsdatum * (TT.MM.JJJJ)", "05.06.1955");
+    press(ui, "Anlegen");
+    until("the way back", || ui.get_page() == "calendar").await;
+    assert!(b.get_open(), "the appointment waited");
+    assert_eq!(b.get_person(), "Lange, Otto");
+    assert_eq!(b.get_start(), "16:00");
+    press(ui, "Eintragen");
+    let friday = date(2027, 5, 7);
+    assert_eq!(booked(friday)[1].0, "Lange, Otto");
+
+    // Given up half way: the form is still there, nobody has been created.
+    new_line(ui, "fr 17:00 paul klein 30").await;
+    press(ui, "Als neuen Patienten anlegen …");
+    sleep(Duration::from_millis(30)).await;
+    press(ui, "Abbrechen");
+    until("the way back", || ui.get_page() == "calendar").await;
+    assert!(b.get_open());
+    assert_eq!(b.get_start(), "17:00");
+    press(ui, "Abbrechen (Esc)");
+    assert!(!b.get_open());
+}
+
+async fn moving_and_cancelling(ui: &AppWindow) {
+    let c = ui.global::<Calendar>();
+    new_line(ui, "heute 15:00 voss 60").await;
+    shortcut(ui, &[], Key::Return);
+    focus_on(ui, "Kalender, ").await;
+    assert_eq!(c.get_who(), "Voss, Clara");
+
+    // V, two steps down, Enter.
+    type_text(ui, "v");
+    assert_eq!(c.get_action(), "move");
+    shortcut(ui, &[], Key::DownArrow);
+    shortcut(ui, &[], Key::DownArrow);
+    assert!(c.get_move_text().contains("15:30"), "{}", c.get_move_text());
+    assert_eq!(
+        appointment(TUESDAY, "Voss, Clara").data.time.start(),
+        15 * 60,
+        "only Enter moves it"
+    );
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(c.get_action(), "");
+    let a = appointment(TUESDAY, "Voss, Clara");
+    assert_eq!((a.data.time.start(), a.version), (15 * 60 + 30, 2));
+
+    // Cancelled today for today: at short notice.
+    shortcut(ui, &[], Key::Delete);
+    focus_on(ui, "Wer hat abgesagt?").await;
+    assert_eq!(c.get_cancel_time(), "10:20");
+    fill(ui, "Uhrzeit der Absage", "gestern");
+    press(ui, "Absagen");
+    assert_eq!(c.get_action(), "cancel", "a mistake keeps the form");
+    assert!(c.get_message_is_error(), "{}", message(ui));
+    fill(ui, "Uhrzeit der Absage", "9:05");
+    press(ui, "Absagen");
+    assert_eq!(c.get_action(), "", "{}", message(ui));
+    let a = appointment(TUESDAY, "Voss, Clara");
+    assert_eq!(a.state, State::CancelledByPatient);
+    assert!(a.late, "the notice period is 24 hours");
+    assert!(c.get_state().contains("Kurzfristig"), "{}", c.get_state());
+
+    // The history knows every step.
+    focus_on(ui, "Kalender, ").await;
+    press(ui, "Verlauf");
+    focus_on(ui, "Zurück").await;
+    assert_eq!(c.get_history().row_count(), 3);
+    shortcut(ui, &[], Key::Escape);
+    assert_eq!(c.get_action(), "");
+}
+
+/// The view is older than the stored appointment.
+fn somebody_else_was_faster(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    let c = ui.global::<Calendar>();
+    let elsewhere = |who: &str, start: u16| {
+        let a = appointment(WEDNESDAY, who);
+        let mut data = a.data.clone();
+        data.time = openprax_domain::calendar::TimeRange::lasting(start, 30).unwrap();
+        session(|s| {
+            s.change_appointments(&[(a.reference(), data)], calendar_ui::now())
+                .unwrap();
+        });
+    };
+    let choose = |who: &str| {
+        go_to(ui, "5.5.");
+        el_containing(ui, who).invoke_accessible_default_action();
+        assert_eq!(c.get_who(), who);
+    };
+    choose("Kaiser, Bruno");
+    press(ui, "Ändern …");
+    fill(ui, "Uhrzeit", "16:00");
+    fill(ui, "Notiz", "bringt Befunde mit");
+    elsewhere("Kaiser, Bruno", 12 * 60);
+    press(ui, "Speichern");
+    assert!(b.get_open(), "nothing is replaced unseen");
+    let error = b.get_error();
+    assert!(
+        error.contains("inzwischen geändert") && error.contains("12:00"),
+        "{error}"
+    );
+    assert_eq!(b.get_start(), "16:00", "the input stays");
+    assert_eq!(b.get_note(), "bringt Befunde mit");
+    let start = |who| appointment(WEDNESDAY, who).data.time.start();
+    assert_eq!(start("Kaiser, Bruno"), 12 * 60);
+    press(ui, "Speichern");
+    assert!(!b.get_open(), "{}", b.get_error());
+    assert_eq!(start("Kaiser, Bruno"), 16 * 60, "now it was a decision");
+
+    // The same for a state: the page shows what holds now.
+    choose("Kaiser, Bruno");
+    let a = appointment(WEDNESDAY, "Kaiser, Bruno");
+    press(ui, "Absagen (Entf)");
+    elsewhere("Kaiser, Bruno", 17 * 60);
+    press(ui, "Absagen");
+    assert!(c.get_message_is_error(), "{}", message(ui));
+    let now = appointment(WEDNESDAY, "Kaiser, Bruno");
+    assert_eq!((now.state, now.version), (State::Planned, a.version + 1));
+    assert!(texts(&c.get_facts()).contains("17:00"), "read again");
+    shortcut(ui, &[], Key::Escape);
+}
+
+/// The calendar does not say whose it is. The Inhaber gets to the record with a
+/// reason, which is logged.
+async fn a_blocked_record(ui: &AppWindow, berta: PatientId) {
+    let c = ui.global::<Calendar>();
+    session(|s| s.set_blocked(berta, true, "Widerspruch").unwrap());
+    press(ui, "Start");
+    sleep(Duration::from_millis(30)).await;
+    open_calendar(ui).await;
+    go_to(ui, "5.5.");
+    let seen = on_screen(ui);
+    assert!(!seen.contains("Berta"), "{seen}");
+    el_containing(ui, "Gesperrte Akte").invoke_accessible_default_action();
+    assert!(find(ui, "Verschieben (V)").is_none());
+    press(ui, "Akte öffnen … (Enter)");
+    focus_on(ui, "Grund").await;
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(ui.get_page(), "calendar", "not without a reason");
+    assert!(c.get_message_is_error());
+    type_text(ui, "Auskunft an die Patientin\n");
+    assert_eq!(ui.get_page(), "card", "{}", message(ui));
+    let name = ui.global::<Patients>().get_card_name();
+    assert!(name.contains("Berta"), "{name}");
+    sleep(Duration::from_millis(30)).await;
+    assert_eq!(c.get_reason(), "");
+    session(|s| s.set_blocked(berta, false, "Versehen").unwrap());
+    press(ui, "Start");
+}
+
+/// Nobody who comes to the desk later sees who was on the phone.
+async fn nothing_stays_on_screen(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    let c = ui.global::<Calendar>();
+    let empty = |after: &str| {
+        assert!(!b.get_open(), "{after}");
+        assert_eq!(b.get_line(), "", "{after}");
+        assert_eq!(b.get_person(), "", "{after}");
+        assert_eq!(b.get_query(), "", "{after}");
+        assert_eq!(b.get_note(), "", "{after}");
+        assert_eq!(b.get_hits().row_count(), 0, "{after}");
+        assert_eq!(b.get_conflicts().row_count(), 0, "{after}");
+        assert_eq!(c.get_blocks().row_count(), 0, "{after}");
+        assert_eq!(c.get_rows().row_count(), 0, "{after}");
+        for text in [c.get_who(), c.get_spoken(), c.get_message(), c.get_reason()] {
+            assert_eq!(text, "", "{after}");
+        }
+        assert_eq!(c.get_facts().row_count(), 0, "{after}");
+        let seen = on_screen(ui);
+        for name in ["Voss", "Kaiser", "Bruno", "Befunde"] {
+            assert!(!seen.contains(name), "{name} {after}: {seen}");
+        }
+    };
+    open_calendar(ui).await;
+    assert!(on_screen(ui).contains("Voss"), "the check would find it");
+    new_line(ui, "mi 9:30 voss 30").await;
+    fill(ui, "Notiz", "bringt Befunde mit");
+    press(ui, "Start");
+    sleep(Duration::from_millis(50)).await;
+    empty("on another page");
+
+    open_calendar(ui).await;
+    new_line(ui, "mi 9:30 voss 30").await;
+    fill(ui, "Notiz", "bringt Befunde mit");
+    shortcut(ui, &[Key::Control], "l");
+    assert_eq!(ui.get_screen(), "unlock");
+    empty("after locking");
+    type_text(ui, PASSWORD);
+    shortcut(ui, &[], Key::Return);
+    until("unlocking", || ui.get_screen() == "main").await;
+    empty("after unlocking");
+
+    // Hidden names: initials only, also for the screen reader.
+    open_calendar(ui).await;
+    press(ui, "Namen verbergen");
+    let seen = on_screen(ui);
+    assert!(!seen.contains("Voss") && seen.contains("V., C."), "{seen}");
+    press(ui, "Namen zeigen");
+    assert!(on_screen(ui).contains("Voss"));
+}
+
+/// Twice the size: the day is a list, and whatever has the focus is in view.
+async fn at_large_text(ui: &AppWindow) {
+    let size = ui.window().size();
+    ui.window().set_size(slint::LogicalSize::new(1100.0, 720.0));
+    ui.set_font_scale(2.0);
+    let b = ui.global::<Booking>();
+    open_calendar(ui).await;
+    until("the list", || {
+        find(ui, "Termine, Dienstag, 4. Mai 2027").is_some()
+    })
+    .await;
+    focus_on(ui, "Termine, ").await;
+    new_line(ui, "di 11.5. 9:30 voss 30").await;
+    let window = 720.0;
+    let in_view = |label: &str| {
+        let e = el(ui, label);
+        let (top, height) = (e.absolute_position().y, e.size().height);
+        assert!(
+            top >= 0.0 && top + height <= window,
+            "„{label}“ is at {top} to {} of {window}",
+            top + height
+        );
+    };
+    in_view("Eintragen");
+    for field in ["Uhrzeit", "Bei", "Notiz"] {
+        tab_to(ui, field);
+        in_view(field);
+    }
+    shortcut(ui, &[], Key::Return);
+    assert!(!b.get_open(), "{}", b.get_error());
+    assert_eq!(booked(date(2027, 5, 11))[0].0, "Voss, Clara");
+
+    // The long page of the settings follows the focus, too.
+    press(ui, "Mehr …");
+    press(ui, "Kalender einrichten");
+    let last = "Zeitzone der Praxis (in Deutschland: Europe/Berlin)";
+    tab_to(ui, last);
+    in_view(last);
+    tab_to(ui, "← Kalender");
+    shortcut(ui, &[], Key::Return);
+
+    ui.set_font_scale(1.0);
+    ui.window().set_size(size);
+    sleep(Duration::from_millis(30)).await;
+}
+
+/// A computer that believes it is a year later would delete all of them.
+async fn a_wrong_date_is_noticed(ui: &AppWindow) {
+    let c = ui.global::<CleanUp>();
+    let count = || booked(TUESDAY).len() + booked(WEDNESDAY).len();
+    let before = count();
+    let today = "2027-05-04T08:20:00Z".parse().unwrap();
+    session(|s| s.confirm_date(today).unwrap());
+    clean_up_ui::run(ui);
+    assert_eq!(c.get_text(), "", "nothing to ask about today");
+
+    clock("2029-05-04T08:20:00Z");
+    clean_up_ui::run(ui);
+    press(ui, "Start");
+    let text = c.get_text();
+    for part in [
+        "Freitag, 4. Mai 2029",
+        "Dienstag, 4. Mai 2027",
+        "vergangene Termine",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    el_containing(ui, "Bitte das Datum prüfen, siehe Startseite");
+    press(ui, "Nein, das Datum ist falsch");
+    el_containing(ui, "Bitte stellen Sie das Datum");
+    clean_up_ui::run(ui);
+    assert!(c.get_asking(), "it goes on asking");
+    assert_eq!(count(), before, "nothing is deleted meanwhile");
+
+    // The day has changed since the question: it is asked again.
+    clock("2029-05-05T08:20:00Z");
+    press(ui, "Ja, heute ist Freitag, 4. Mai 2029");
+    assert!(c.get_asking());
+    assert!(c.get_text().contains("Samstag, 5. Mai 2029"));
+
+    // The date is put right.
+    clock("2027-05-04T08:25:00Z");
+    clean_up_ui::run(ui);
+    assert_eq!(c.get_text(), "");
+
+    // Confirmed: from the next day on, old appointments go.
+    clock("2029-05-04T08:20:00Z");
+    clean_up_ui::run(ui);
+    press(ui, "Ja, heute ist Freitag, 4. Mai 2029");
+    assert!(!c.get_asking());
+    assert_eq!(count(), before);
+    let next = "2029-05-05T08:20:00Z".parse().unwrap();
+    let step = session(|s| s.clean_up_calendar(next).unwrap());
+    assert!(matches!(step, Step::Done(r) if r.appointments >= before));
+    assert_eq!(count(), 0);
+    clock("2029-05-05T08:20:00Z");
+    sleep(Duration::from_millis(30)).await;
+}
+
+async fn sign_in(ui: &AppWindow, login: &str) {
+    shortcut(ui, &[Key::Control], "l");
+    assert_eq!(ui.get_screen(), "unlock");
+    fill(ui, "Anmeldename", login);
+    fill(ui, "Passwort", PASSWORD);
+    press(ui, "Entsperren");
+    until("signing in", || ui.get_screen() == "main").await;
+}
+
+/// The reception books but sets nothing up; whoever only writes invoices has no
+/// calendar at all.
+async fn reception_and_billing(ui: &AppWindow) {
+    session(|s| {
+        for (login, role) in [("rita", Role::Empfang), ("bernd", Role::Abrechnung)] {
+            s.create_user(login, login, role, PASSWORD).unwrap();
+        }
+    });
+    sign_in(ui, "rita").await;
+    // A date that nobody has confirmed: the reception cannot, and is told who can.
+    clock("2030-05-06T08:20:00Z");
+    clean_up_ui::run(ui);
+    let c = ui.global::<CleanUp>();
+    assert!(c.get_text().contains("Inhaber") && !c.get_asking());
+    new_line(ui, "mi 9:30 voss 30").await;
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(booked(date(2030, 5, 8))[0].0, "Voss, Clara");
+    assert!(find(ui, "Kalender einrichten").is_none());
+
+    sign_in(ui, "bernd").await;
+    assert!(find(ui, "Kalender").is_none());
+    shortcut(ui, &[Key::Control], "t");
+    assert_ne!(ui.get_page(), "calendar");
+    shortcut(ui, &[Key::Control, Key::Shift], "T");
+    assert_ne!(ui.get_page(), "calendar");
+    assert!(!ui.global::<Booking>().get_open());
+
+    sign_in(ui, "erika").await;
+}

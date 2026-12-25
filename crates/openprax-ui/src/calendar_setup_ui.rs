@@ -35,7 +35,9 @@ pub struct Setup {
     prices: Vec<Service>,
     absences: Vec<AbsenceEntry>,
     hours: Vec<WorkHours>,
-    /// The texts in the fields, Monday first.
+    /// Whose hours are in the fields (`None`: the practice), and the texts,
+    /// Monday first.
+    hours_for: Option<String>,
     hour_texts: Vec<String>,
     /// The entry in the open form; `None` is a new one.
     editing: Option<String>,
@@ -184,6 +186,10 @@ fn show_lists(ui: &AppWindow) {
             model(all.map(Into::into).collect())
         };
         c.set_hours_of(of("Öffnungszeiten der Praxis"));
+        // The place in the list can have changed; what is typed stays.
+        let of_hours = p.hours_for.as_ref();
+        let at = p.resources.iter().position(|r| Some(&r.id) == of_hours);
+        c.set_hours_index(at.map_or(0, |i| count(i + 1)));
         c.set_absence_of(of("Die ganze Praxis ist geschlossen"));
         c.set_absences(model(
             p.absences.iter().map(|a| absence_row(p, a)).collect(),
@@ -364,9 +370,7 @@ fn save_resource(ui: &AppWindow) {
         s.save_calendar_resource(p.editing.as_deref(), &data)?;
         Ok(())
     });
-    if saved(ui, result) {
-        show_hours(ui);
-    }
+    saved(ui, result);
 }
 
 fn move_resource(ui: &AppWindow, i: i32, by: i32) {
@@ -379,16 +383,15 @@ fn move_resource(ui: &AppWindow, i: i32, by: i32) {
         }
         Ok(())
     });
-    if let Err(e) = result.and_then(|()| refresh(ui)) {
-        ui.global::<CalendarSetup>().set_form_error(e.into());
-    }
-    show_hours(ui);
+    let error = result.and_then(|()| refresh(ui)).err();
+    let c = ui.global::<CalendarSetup>();
+    c.set_form_error(error.unwrap_or_default().into());
 }
 
 // --- Hours ---------------------------------------------------------------------
 
-/// Whose hours are shown; `None` is the practice.
-fn hours_of(p: &Setup, i: i32) -> Option<String> {
+/// The choices begin with the whole practice, which is `None`.
+fn resource_at(p: &Setup, i: i32) -> Option<String> {
     p.resources.get(index(i - 1)).map(|r| r.id.clone())
 }
 
@@ -435,10 +438,11 @@ fn set_text(set: &WorkHours) -> String {
 fn show_hours(ui: &AppWindow) {
     let c = ui.global::<CalendarSetup>();
     with_setup(|p| {
-        let who = hours_of(p, c.get_hours_index());
+        p.hours_for = resource_at(p, c.get_hours_index());
+        let who = &p.hours_for;
         let sets = sets(p, who.as_deref());
         let in_force = sets.iter().find(|h| h.valid_from <= p.today).copied();
-        let info = match (&who, in_force) {
+        let info = match (who, in_force) {
             (_, Some(set)) => format!("Diese Zeiten gelten seit dem {}.", german(set.valid_from)),
             (Some(_), None) => "Noch keine eigenen Zeiten: Es gelten die der Praxis.".into(),
             (None, None) => "Noch keine Öffnungszeiten eingetragen.".into(),
@@ -517,7 +521,7 @@ fn save_hours(ui: &AppWindow) {
     let wanted = with_setup(|p| {
         let from = parse_day(&c.get_hours_from(), p.today, Towards::Future)?;
         Ok(WorkHours {
-            resource: hours_of(p, c.get_hours_index()),
+            resource: p.hours_for.clone(),
             valid_from: from,
             slots: typed_hours(&p.hour_texts)?,
         })
@@ -531,17 +535,16 @@ fn save_hours(ui: &AppWindow) {
     hours_result(ui, result);
 }
 
-fn chosen_set(ui: &AppWindow, i: i32) -> Option<WorkHours> {
-    let of = ui.global::<CalendarSetup>().get_hours_index();
+fn chosen_set(i: i32) -> Option<WorkHours> {
     with_setup(|p| {
-        let who = hours_of(p, of);
-        sets(p, who.as_deref()).get(index(i)).map(|s| (*s).clone())
+        let sets = sets(p, p.hours_for.as_deref());
+        sets.get(index(i)).map(|s| (*s).clone())
     })
     .flatten()
 }
 
 fn open_set(ui: &AppWindow, i: i32) {
-    let Some(set) = chosen_set(ui, i) else { return };
+    let Some(set) = chosen_set(i) else { return };
     let c = ui.global::<CalendarSetup>();
     c.set_hours_from(german(set.valid_from).into());
     with_setup(|p| p.hour_texts = day_texts(Some(&set)));
@@ -550,7 +553,7 @@ fn open_set(ui: &AppWindow, i: i32) {
 }
 
 fn delete_set(ui: &AppWindow, i: i32) {
-    let Some(set) = chosen_set(ui, i) else { return };
+    let Some(set) = chosen_set(i) else { return };
     let result = try_setup(|s, _| s.delete_work_hours(set.resource.as_deref(), set.valid_from));
     let text = format!(
         "Die Zeiten ab dem {} sind gelöscht.",
@@ -597,7 +600,7 @@ fn typed_absence(ui: &AppWindow, p: &Setup) -> Result<Absence, String> {
         return Err("Bitte nur eine Zeit angeben, zum Beispiel „13-15“.".into());
     }
     Ok(Absence {
-        resource: hours_of(p, c.get_absence_index()),
+        resource: resource_at(p, c.get_absence_index()),
         from,
         to,
         time: time.first().copied(),
