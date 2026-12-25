@@ -1,11 +1,16 @@
-//! Import of patient master data from CSV (P2-23) and Access files (P3-20).
+//! Import of patient master data from CSV (P2-23), Excel and Access files,
+//! among them the export of `SoliPrax` (P3-20).
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use openprax_app::access_db::{AccessDb, AccessError};
-use openprax_app::csv_import::{CsvTable, Target, guess_mapping, read_table};
+use openprax_app::csv_import::{CsvTable, MappedRow, Target, guess_mapping, read_table};
+use openprax_app::excel::{as_csv_table, is_excel, read_rows};
+use openprax_app::soliprax::{Patients, read_patients};
 use openprax_app::{ImportRow, Session};
 use openprax_domain::Permission;
+use openprax_domain::patient::born;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{AppWindow, Import, ImportColumn, ImportPreviewRow, Phase, with_app};
@@ -18,6 +23,8 @@ pub struct ImportState {
     access: Option<AccessDb>,
     table: Option<CsvTable>,
     mapping: Vec<Target>,
+    /// Instead of `table`: people from a file whose columns are known.
+    people: Vec<MappedRow>,
     checked: Vec<ImportRow>,
 }
 
@@ -96,6 +103,7 @@ fn reset(im: &Import<'_>) {
     im.set_rows(ModelRc::default());
     im.set_summary("".into());
     im.set_ready(0);
+    im.set_loaded(false);
 }
 
 fn load(ui: &AppWindow) {
@@ -112,9 +120,21 @@ fn load(ui: &AppWindow) {
     if is_access {
         return load_access(ui, Path::new(&path), &password);
     }
-    let table = std::fs::read(&path)
-        .map_err(|e| format!("Datei nicht lesbar: {e}"))
-        .and_then(|bytes| read_table(&bytes));
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) => return im.set_error(format!("Datei nicht lesbar: {e}").into()),
+    };
+    if is_excel(&bytes) {
+        return load_excel(ui, bytes);
+    }
+    if wrong_soliprax_file(Path::new(&path)) {
+        return im.set_error(
+            "Diese Liste aus SoliPrax enthält nicht alle Patienten. Bitte in SoliPrax die \
+             Patientendaten exportieren und hier die Datei „Patientendaten.xls“ wählen."
+                .into(),
+        );
+    }
+    let table = read_table(&bytes);
     match table {
         Ok(t) => {
             let info = format!(
@@ -131,6 +151,58 @@ fn load(ui: &AppWindow) {
         }
         Err(e) => im.set_error(e.into()),
     }
+}
+
+/// The other lists `SoliPrax` can write. They name only patients who got an
+/// invoice, or nobody, and have no names of columns.
+fn wrong_soliprax_file(path: &Path) -> bool {
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
+    ["behandlungen", "behandlungsleistungen", "buchungen"].contains(&name.to_lowercase().as_str())
+}
+
+fn load_excel(ui: &AppWindow, bytes: Vec<u8>) {
+    let im = ui.global::<Import>();
+    let rows = match read_rows(bytes) {
+        Ok(rows) => rows,
+        Err(e) => return im.set_error(e.into()),
+    };
+    if let Some(patients) = read_patients(&rows, jiff::Zoned::now().date()) {
+        return show_soliprax(ui, patients);
+    }
+    match as_csv_table(rows) {
+        Ok(t) => {
+            let info = format!("{} Zeilen · Excel", t.rows.len());
+            show(ui, t, &info);
+        }
+        Err(e) => im.set_error(e.into()),
+    }
+}
+
+/// The columns are known, so there is nothing to assign.
+fn show_soliprax(ui: &AppWindow, p: Patients) {
+    let im = ui.global::<Import>();
+    let count = p.people.len();
+    let mut info = format!(
+        "Export aus SoliPrax erkannt: {count} Patienten. Angaben ohne eigenes Feld in openPrax \
+         stehen danach in der Notiz, zum Beispiel weitere Telefonnummern, wer die Rechnung bekommt \
+         und die letzte Behandlung."
+    );
+    if !p.left_out.is_empty() {
+        let _ = write!(info, " Nicht übernommen: {}.", p.left_out.join(", "));
+    }
+    if let Some(stated) = p.stated.filter(|n| *n != count) {
+        im.set_error(
+            format!(
+                "SoliPrax nennt am Ende der Datei {stated} Patienten, gelesen wurden {count}. \
+                 Bitte die Liste unten vergleichen oder die Datei neu exportieren."
+            )
+            .into(),
+        );
+    }
+    im.set_file_info(info.into());
+    im.set_loaded(true);
+    with_app(|app| app.import.people = p.people);
+    check(ui);
 }
 
 fn load_access(ui: &AppWindow, path: &Path, password: &str) {
@@ -210,6 +282,7 @@ fn select_table(ui: &AppWindow, index: usize) {
             im.set_summary("".into());
             im.set_file_info("".into());
             im.set_ready(0);
+            im.set_loaded(false);
             im.set_error(e.to_string().into());
         }
         None => {}
@@ -247,6 +320,7 @@ fn show(ui: &AppWindow, table: CsvTable, info: &str) {
         .collect();
     im.set_file_info(info.into());
     im.set_columns(ModelRc::new(VecModel::from(columns)));
+    im.set_loaded(true);
     with_app(|app| {
         app.import.table = Some(table);
         app.import.mapping = mapping;
@@ -257,10 +331,10 @@ fn show(ui: &AppWindow, table: CsvTable, info: &str) {
 fn check(ui: &AppWindow) {
     let today = jiff::Zoned::now().date();
     let result = with_session(|s, state| {
-        let Some(table) = &state.table else {
-            return Ok(Vec::new());
+        state.checked = match &state.table {
+            Some(table) => s.check_import(table, &state.mapping, today)?,
+            None => s.check_rows(state.people.clone())?,
         };
-        state.checked = s.check_import(table, &state.mapping, today)?;
         Ok::<_, openprax_app::AppError>(state.checked.clone())
     });
     let im = ui.global::<Import>();
@@ -292,7 +366,14 @@ fn check(ui: &AppWindow) {
     im.set_ready(i32::try_from(ready).unwrap_or(i32::MAX));
     // Problems first, so they are seen.
     let mut preview: Vec<&ImportRow> = rows.iter().collect();
-    preview.sort_by_key(|r| (r.data.is_ok(), r.duplicate.is_none(), r.line));
+    preview.sort_by_key(|r| {
+        (
+            r.data.is_ok(),
+            r.duplicate.is_none(),
+            r.hint.is_none(),
+            r.line,
+        )
+    });
     let preview: Vec<ImportPreviewRow> = preview
         .into_iter()
         .take(PREVIEW)
@@ -305,14 +386,14 @@ fn check(ui: &AppWindow) {
             },
             Ok(d) => ImportPreviewRow {
                 line: r.line.to_string().into(),
-                text: format!(
-                    "{}, geb. {}",
-                    d.display_name(),
-                    d.birth_date.strftime("%d.%m.%Y")
-                )
-                .into(),
-                problem: r.duplicate.clone().unwrap_or_else(|| "ok".into()).into(),
-                kind: i32::from(r.duplicate.is_some()),
+                text: format!("{}, {}", d.display_name(), born(d.birth_date)).into(),
+                problem: r
+                    .duplicate
+                    .clone()
+                    .or_else(|| r.hint.clone())
+                    .unwrap_or_else(|| "ok".into())
+                    .into(),
+                kind: i32::from(r.duplicate.is_some() || r.hint.is_some()),
             },
         })
         .collect();
@@ -329,13 +410,25 @@ fn run(ui: &AppWindow) {
             .filter(|r| !(skip && r.duplicate.is_some()))
             .filter_map(|r| r.data.clone().ok())
             .collect();
-        s.import_patients(&records)
+        let without_date = records.iter().filter(|r| r.birth_date.is_none()).count();
+        s.import_patients(&records).map(|n| (n, without_date))
     });
     match result {
-        Some(Ok(n)) => {
+        Some(Ok((n, without_date))) => {
             with_app(|app| app.import = ImportState::default());
             reset(&im);
-            im.set_done(format!("{n} Patienten importiert.").into());
+            let missing = match without_date {
+                0 => String::new(),
+                1 => " Bei einem Patienten fehlt das Geburtsdatum; bitte in den Stammdaten \
+                      ergänzen, zum Beispiel beim nächsten Besuch."
+                    .to_owned(),
+                m => format!(
+                    " Bei {m} Patienten fehlt das Geburtsdatum; bitte in den Stammdaten ergänzen, \
+                     zum Beispiel beim nächsten Besuch."
+                ),
+            };
+            let patients = if n == 1 { "Patient" } else { "Patienten" };
+            im.set_done(format!("{n} {patients} importiert.{missing}").into());
         }
         Some(Err(e)) => im.set_error(e.to_string().into()),
         None => {}

@@ -13,14 +13,14 @@ Freie Praxisverwaltung für Heilpraktiker — lokal, verschlüsselt, quelloffen 
 >   ersetzen keine Beratung. Was wir annehmen, steht in
 >   [`docs/assumptions.md`](docs/assumptions.md) und
 >   [`docs/legal-review.md`](docs/legal-review.md).
-> - Es gibt noch keine Version zum Herunterladen, und die Nutzung geschieht auf
->   eigene Gefahr.
+> - Die Dateien zum Herunterladen sind Vorabversionen ohne Signatur, und die
+>   Nutzung geschieht auf eigene Gefahr.
 >
 > **Work in progress – not ready for use in a practice.** Do not enter real
 > patient data. Features are missing or will change, and data from development
 > builds may not carry over. No lawyer, tax adviser or data protection officer
-> has reviewed anything yet. There is no release to download, and there is no
-> warranty.
+> has reviewed anything yet. The downloads are unsigned pre-releases, and there
+> is no warranty.
 
 ## Zweckbestimmung (intended purpose)
 
@@ -47,9 +47,9 @@ The full specification and roadmap is in
 
 ## Download
 
-There is no release yet. The first ones will be unsigned test versions: `.msi` for
-Windows, `.dmg` for macOS, `.deb`, AppImage and Flatpak for Linux (x86_64 and ARM64).
-Until then, build it from source (below). The German quick-start guide is
+Unsigned test versions are on the [releases page](https://github.com/f0ld/openPrax/releases):
+`.msi` for Windows, `.dmg` for macOS, `.deb`, AppImage and Flatpak for Linux (x86_64 and
+ARM64). The German quick-start guide is
 [`docs/schnellstart.md`](docs/schnellstart.md), the known issues are in
 [`docs/bekannte-probleme.md`](docs/bekannte-probleme.md). Test data only.
 

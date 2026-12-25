@@ -9,3 +9,9 @@
 /docs/legal-review-reasoning.md
 /docs/legal-review-reasoning-history.md
 /docs/private/
+
+# Exports of SoliPrax hold real patients. The test files are lower case.
+Patientendaten*
+Behandlungen*.csv
+Behandlungsleistungen*.csv
+Buchungen*.csv

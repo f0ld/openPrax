@@ -15,6 +15,8 @@ on:
     paths:
       - crates/openprax-app/src/csv_import.rs
       - crates/openprax-app/src/access_db.rs
+      - crates/openprax-app/src/excel.rs
+      - crates/openprax-app/src/soliprax.rs
       - crates/openprax-app/src/camt.rs
       - crates/openprax-app/src/fee_csv.rs
       - crates/openprax-app/src/rtf.rs

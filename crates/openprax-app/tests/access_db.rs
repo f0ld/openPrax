@@ -144,7 +144,7 @@ fn patient_table_fits_the_csv_import() {
         (first.surname.as_str(), first.city.as_str()),
         ("Müller", "Köln")
     );
-    assert_eq!(first.birth_date, jiff::civil::date(1895, 1, 1));
+    assert_eq!(first.birth_date, Some(jiff::civil::date(1895, 1, 1)));
 }
 
 /// RC4 with the fixed, published key that hides the header of Jet files.

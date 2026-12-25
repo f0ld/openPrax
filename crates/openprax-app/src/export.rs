@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use openprax_docs::{CardDoc, EntryLine, Field, InvoiceLine, PracticeHeader, ServiceLine};
 use openprax_domain::Cents;
-use openprax_domain::patient::Sex;
+use openprax_domain::patient::{Sex, born};
 use openprax_domain::retention::RetentionState;
 use openprax_store::PracticeInfo;
 use openprax_store::consents::Consent;
@@ -195,11 +195,9 @@ fn billing_lines(p: &CardParts<'_>) -> (Vec<ServiceLine>, Vec<InvoiceLine>) {
 pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
     let d = &p.record.data;
     let today = p.now.date();
-    let mut facts = vec![
-        format!("geb. {}", date(d.birth_date)),
-        format!("{} Jahre", d.age_on(today)),
-        format!("Nr. {}", p.record.patient_no),
-    ];
+    let mut facts = vec![born(d.birth_date)];
+    facts.extend(d.age_on(today).map(|age| format!("{age} Jahre")));
+    facts.push(format!("Nr. {}", p.record.patient_no));
     if d.sex != Sex::Unbekannt {
         facts.push(sex_label(d.sex).to_owned());
     }

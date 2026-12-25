@@ -505,6 +505,18 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 96 => {
                     snapshot(&ui, &dir, "50-csv-importiert");
                     let im = ui.global::<Import>();
+                    // The export of `SoliPrax`, with invented people.
+                    im.set_path(
+                        concat!(
+                            env!("CARGO_MANIFEST_DIR"),
+                            "/../openprax-app/tests/fixtures/excel/patientendaten.xls"
+                        )
+                        .into(),
+                    );
+                    im.invoke_load();
+                    snapshot(&ui, &dir, "50a-soliprax-pruefen");
+                    im.invoke_run();
+                    snapshot(&ui, &dir, "50a-soliprax-importiert");
                     im.set_path(
                         concat!(
                             env!("CARGO_MANIFEST_DIR"),

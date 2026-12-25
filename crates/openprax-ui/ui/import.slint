@@ -31,6 +31,8 @@ export global Import {
     in-out property <[ImportColumn]> columns;
     in-out property <[string]> target-labels;
     in-out property <[ImportPreviewRow]> rows;
+    // A file is read and checked; without columns if they are known.
+    in-out property <bool> loaded;
     in-out property <string> summary;
     in-out property <bool> skip-duplicates: true;
     in-out property <int> ready;
@@ -47,7 +49,7 @@ export component ImportSettings inherits GroupBox {
     title: "Patienten importieren";
     VerticalLayout {
         spacing: 8px;
-        Hint { text: "Stammdaten aus einer CSV-Datei (Export eines anderen Praxisprogramms, Tabellenkalkulation) oder einer Access-Datenbank (.mdb, .accdb) übernehmen."; }
+        Hint { text: "Stammdaten aus SoliPrax (Export „Patientendaten.xls“), einer anderen Excel- oder CSV-Datei oder einer Access-Datenbank (.mdb, .accdb) übernehmen."; }
         HorizontalLayout {
             alignment: start;
             Button { text: "Import öffnen"; clicked => { Import.open-page(); } }
@@ -61,14 +63,15 @@ export component ImportPage inherits ScrollView {
         spacing: 12px;
         alignment: start;
         Heading { text: "Patienten importieren"; }
-        Hint { text: "CSV: Die erste Zeile enthält die Spaltennamen, Trennzeichen und Zeichensatz werden erkannt. Access: Die Datei wird nur gelesen; bitte das andere Programm vorher schließen oder eine Kopie verwenden. Übernommen werden nur Stammdaten; jede Zeile wird geprüft, bevor etwas gespeichert wird."; }
+        Hint { text: "SoliPrax: Dort die Patientendaten exportieren und hier die Datei „Patientendaten.xls“ wählen. Sie wird erkannt, es ist nichts zuzuordnen."; }
+        Hint { text: "Andere Excel- und CSV-Dateien: Die erste Zeile enthält die Spaltennamen, Trennzeichen und Zeichensatz werden erkannt. Access: Die Datei wird nur gelesen; bitte das andere Programm vorher schließen oder eine Kopie verwenden. Übernommen werden nur Stammdaten; jede Zeile wird geprüft, bevor etwas gespeichert wird."; }
         HorizontalLayout {
             spacing: 8px;
             PathInput {
                 text <=> Import.path;
                 dialog-title: "Datei wählen";
-                filter-name: "CSV- und Access-Dateien";
-                extensions: "csv,txt,mdb,accdb";
+                filter-name: "Excel-, CSV- und Access-Dateien";
+                extensions: "xls,xlsx,csv,txt,mdb,accdb";
                 placeholder: "/pfad/zur/patienten.csv";
                 label: "Importdatei";
                 accepted => { Import.load(); }
@@ -117,7 +120,7 @@ export component ImportPage inherits ScrollView {
             }
         }
 
-        if Import.columns.length > 0: Text { text: "Prüfung"; font-weight: 700; font-size: 1.1rem; }
+        if Import.loaded: Text { text: "Prüfung"; font-weight: 700; font-size: 1.1rem; }
         if Import.summary != "": Text { text: Import.summary; wrap: word-wrap; }
         for r in Import.rows: HorizontalLayout {
             spacing: 12px;
@@ -134,12 +137,12 @@ export component ImportPage inherits ScrollView {
                     : Palette.foreground.with-alpha(0.6);
             }
         }
-        if Import.columns.length > 0: CheckBox {
+        if Import.loaded: CheckBox {
             text: "Mögliche Doppelte überspringen";
             checked <=> Import.skip-duplicates;
             toggled => { Import.set-target(-1, 0); }
         }
-        if Import.columns.length > 0: HorizontalLayout {
+        if Import.loaded: HorizontalLayout {
             alignment: start;
             Button {
                 text: Import.ready == 1 ? "1 Patient importieren" : Import.ready + " Patienten importieren";

@@ -34,7 +34,7 @@ pub struct PatientHit {
     pub id: PatientId,
     pub patient_no: u32,
     pub display_name: String,
-    pub birth_date: Date,
+    pub birth_date: Option<Date>,
     pub city: String,
     pub last_contact: String,
 }
@@ -58,6 +58,20 @@ fn bad_code(what: &str, code: &str) -> rusqlite::Error {
     conv_err(std::io::Error::other(format!("unknown {what} code {code}")))
 }
 
+/// An unknown birth date is stored as an empty text, like every other field
+/// of the master data that is not known.
+pub(crate) fn birth_text(d: Option<Date>) -> String {
+    d.map(|d| d.to_string()).unwrap_or_default()
+}
+
+pub(crate) fn parse_birth_date(s: &str) -> rusqlite::Result<Option<Date>> {
+    if s.is_empty() {
+        Ok(None)
+    } else {
+        parse_date(s).map(Some)
+    }
+}
+
 const VERSION_COLUMNS: &str = "v.patient_id, p.patient_no, v.version, v.surname, v.given_names, v.birth_date, \
     v.sex, v.street, v.postcode, v.city, v.country, v.phone, v.email, v.insurance_kind, v.insurer, \
     v.warnings, v.notes, v.valid_from, v.author_id, v.reason";
@@ -74,7 +88,7 @@ fn record_from_row(r: &Row<'_>) -> rusqlite::Result<PatientRecord> {
         data: MasterData {
             surname: r.get(3)?,
             given_names: r.get(4)?,
-            birth_date: parse_date(&r.get::<_, String>(5)?)?,
+            birth_date: parse_birth_date(&r.get::<_, String>(5)?)?,
             sex: Sex::from_code(&sex).ok_or_else(|| bad_code("sex", &sex))?,
             street: r.get(7)?,
             postcode: r.get(8)?,
@@ -112,7 +126,7 @@ fn candidate_from_row(r: &Row<'_>) -> rusqlite::Result<Candidate> {
             id: id.parse().map_err(conv_err)?,
             patient_no: r.get(1)?,
             display_name: r.get(2)?,
-            birth_date: parse_date(&r.get::<_, String>(3)?)?,
+            birth_date: parse_birth_date(&r.get::<_, String>(3)?)?,
             city: r.get(4)?,
             last_contact: r.get(5)?,
         },
@@ -144,7 +158,7 @@ fn insert_version(
          notes, valid_from, author_id, reason) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, NULL, ?15, ?16, ?17, ?18, ?19)",
         params![
-            id.to_string(), version, d.surname, d.given_names, d.birth_date.to_string(), d.sex.code(),
+            id.to_string(), version, d.surname, d.given_names, birth_text(d.birth_date), d.sex.code(),
             d.street, d.postcode, d.city, d.country, d.phone, d.email, d.insurance_kind.code(), d.insurer,
             d.warnings, d.notes, now(), actor.to_string(), reason
         ],
@@ -167,7 +181,11 @@ fn index_patient(
     d: &MasterData,
 ) -> Result<(), StoreError> {
     let (sk, gk) = (search_key(&d.surname), search_key(&d.given_names));
-    let sort_key = format!("{} {gk} {}", surname_sort_key(&sk), d.birth_date);
+    let sort_key = format!(
+        "{} {gk} {}",
+        surname_sort_key(&sk),
+        birth_text(d.birth_date)
+    );
     let hidden: bool = tx
         .query_row(
             "SELECT blocked = 1 OR deleted_at IS NOT NULL FROM retention WHERE patient_id = ?1",
@@ -189,7 +207,7 @@ fn index_patient(
           last_contact, sort_key, hidden) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
-            id.to_string(), patient_no, sk, gk, d.birth_date.to_string(), phone_digits(&d.phone),
+            id.to_string(), patient_no, sk, gk, birth_text(d.birth_date), phone_digits(&d.phone),
             d.display_name(), d.city, last_contact.unwrap_or_else(now), sort_key, hidden
         ],
     )?;
@@ -315,25 +333,27 @@ impl Store {
     }
 
     /// Patients with the same surname, first given name and birth date
-    /// (duplicate warning, spec 7.2).
+    /// (duplicate warning, spec 7.2). If the birth date is missing here or
+    /// there, the same name is enough.
     pub fn find_duplicates(&self, data: &MasterData) -> Result<Vec<PatientHit>, StoreError> {
-        let first_given = search_key(&data.given_names)
-            .split(' ')
-            .next()
-            .unwrap_or_default()
-            .to_owned();
-        let q = PatientQuery {
-            names: vec![first_given],
-            birth_date: Some(data.birth_date),
-            ..PatientQuery::default()
-        };
-        let surname = search_key(&data.surname);
-        Ok(self
-            .search_patients(&q, usize::MAX, true)?
-            .hits
-            .into_iter()
-            .filter(|h| search_key(h.display_name.split(',').next().unwrap_or_default()) == surname)
-            .collect())
+        let given = search_key(&data.given_names);
+        let first_given = given.split(' ').next().unwrap_or_default();
+        let hits = self.fetch(
+            &format!(
+                "SELECT {HIT_COLUMNS} FROM patient_name_token t \
+                 JOIN patient_current pc ON pc.patient_id = t.patient_id \
+                 WHERE t.token >= ?1 AND t.token < ?2 AND pc.surname_key = ?3 \
+                 AND (?4 = '' OR pc.birth_date IN (?4, '')) \
+                 GROUP BY pc.patient_id ORDER BY pc.sort_key"
+            ),
+            &[
+                &first_given,
+                &prefix_end(first_given),
+                &search_key(&data.surname),
+                &birth_text(data.birth_date),
+            ],
+        )?;
+        Ok(hits.into_iter().map(|c| c.hit).collect())
     }
 
     /// Searches patients (spec 7.1 screen 4). Blocked records (*Gesperrt*) are
