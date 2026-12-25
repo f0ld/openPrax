@@ -53,3 +53,10 @@ path = "fuzz_targets/products.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "excel"
+path = "fuzz_targets/excel.rs"
+test = false
+doc = false
+bench = false

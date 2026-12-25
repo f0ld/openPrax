@@ -46,7 +46,7 @@ times as long, so the budgets for billing leave room for that.
 | Match a bank statement with 500 payments | < 1.0 s | 281 ms |
 | Export a year: lists, Buchungsstapel, audit data | < 1.0 s | 125–185 ms |
 | Input latency | < 16 ms | not measured automatically; no perceptible lag in manual use |
-| Idle memory (unlocked, list and card shown, after the check at start) | < 150 MB | **150 MB, just missed** (P4-25); 172 MB during the check |
+| Idle memory (unlocked, list and card shown, after the check at start) | < 150 MB | 136 MB; 172 MB for a moment while unlocking (Argon2id) |
 | Installer size | < 40 MB | binary 77 MB, 22 MB compressed (xz) |
 
 While the check after the start or a backup runs in the background (P3-31,
@@ -55,9 +55,10 @@ takes 20 s. The first backup takes 92 s when each of the 100,000 invoices has a
 PDF of its own, 27 s when they share 1,000.
 
 Of the idle memory, 67 MB are graphics drivers and system libraries, 32 MB the
-program file and 50 MB what openPrax allocates (6 MB of it the page cache of the
-database). After a first backup of 100,000 PDF files, 215 MB stay in use until
-the program is closed.
+program file and 35 MB what openPrax allocates (6 MB of it the page cache of the
+database, which can grow to 64 MB with use). After a first backup of 100,000 PDF
+files, 180 MB stay in use until the program is closed: the list of files is large,
+and the C library keeps what was freed.
 
 Not budgeted, tracked for regressions: Karteikarte PDF with 2,000 entries and
 250 invoices 350 ms; Art. 15 export of that record 480 ms; audit data of ten
@@ -78,6 +79,9 @@ review list 1.5 ms.
   invoices to find the last one (0.3 → 306 ms).
 - Full-text search: FTS5 trigram index over folded text, scanned newest
   first with a limit instead of ranking every hit.
+- Background jobs have a page cache of 2 MB instead of 16 MB (P4-25). The C
+  library often did not give that memory back after the check, so idle memory
+  was 134 or 150 MB by chance. The check takes as long as before.
 - PDF fonts: only the six font files the templates use are compiled in
   (−8 MB); Typst's memo cache is cleared after each document, which keeps
   idle memory down at the cost of rendering repeat documents from scratch.

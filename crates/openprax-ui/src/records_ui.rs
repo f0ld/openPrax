@@ -5,6 +5,7 @@ use openprax_app::{
     AppError, BlockedItem, DeletionLogEntry, InvoiceFilter, RetentionInfo, ReviewItem, Session,
     today,
 };
+use openprax_domain::patient::born;
 use openprax_domain::retention::RetentionState;
 use openprax_domain::search::parse_german_date;
 use openprax_domain::{PatientId, Permission};
@@ -479,9 +480,9 @@ fn review_row(i: &ReviewItem) -> ReviewRow {
     ReviewRow {
         name: i.display_name.clone().into(),
         info: format!(
-            "Nr. {} · geb. {} · Behandlungsende {} · Frist bis {}",
+            "Nr. {} · {} · Behandlungsende {} · Frist bis {}",
             i.patient_no,
-            german(i.birth_date),
+            born(i.birth_date),
             german(i.treatment_end),
             german(i.retain_until)
         )
@@ -494,9 +495,9 @@ fn blocked_row(i: &BlockedItem) -> ReviewRow {
     ReviewRow {
         name: i.display_name.clone().into(),
         info: format!(
-            "Nr. {} · geb. {} · Grund: {}",
+            "Nr. {} · {} · Grund: {}",
             i.patient_no,
-            german(i.birth_date),
+            born(i.birth_date),
             i.reason
         )
         .into(),

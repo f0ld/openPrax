@@ -5,7 +5,7 @@ exclude = ["spikes", "fuzz"]
 # default-members
 
 [workspace.package]
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2024"
 # The real minimum of our dependencies (Slint, Typst); cargo picks versions by it.
 rust-version = "1.92"
@@ -64,6 +64,8 @@ tar = "0.4"
 quick-xml = "0.42"
 # Reads Access databases of other practice programs (P3-20, ADR-007).
 jetdb = "0.4"
+# Reads Excel files, among them the export of SoliPrax (P3-20, ADR-007).
+calamine = "0.41"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 directories = "6"
 # Held at 1.18: 1.19.1 picks another default font on Linux and cuts off

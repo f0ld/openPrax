@@ -152,7 +152,8 @@ impl Session {
             patient: format!("{} {}", data.given_names, data.surname)
                 .trim()
                 .to_owned(),
-            birth_date: german(data.birth_date),
+            // Empty if it is not known: then no sheet can be issued.
+            birth_date: data.birth_date.map(german).unwrap_or_default(),
             patient_address: with_address.then(|| address_line(&data)),
         })
     }

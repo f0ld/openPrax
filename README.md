@@ -2,8 +2,25 @@
 
 Freie Praxisverwaltung für Heilpraktiker — lokal, verschlüsselt, quelloffen (GPL-3.0-or-later).
 
-> **Status: Vorabversion (0.1 Alpha).** Noch nicht für echte Patientendaten geeignet.
-> Versionen vor 0.2 sind ausdrücklich nur für synthetische Testdaten gedacht.
+> [!WARNING]
+> **In Entwicklung – noch nicht für den Einsatz in einer Praxis.**
+>
+> - Bitte **keine echten Patientendaten** eingeben, nur erfundene Testdaten.
+> - Funktionen fehlen noch oder ändern sich. Daten aus einer Entwicklungsversion
+>   lassen sich später vielleicht nicht übernehmen.
+> - Rechtsanwalt, Steuerberatung und Datenschutzbeauftragte haben **noch nichts
+>   geprüft**. Rechnungen, Exporte und Muster beruhen auf eigener Recherche und
+>   ersetzen keine Beratung. Was wir annehmen, steht in
+>   [`docs/assumptions.md`](docs/assumptions.md) und
+>   [`docs/legal-review.md`](docs/legal-review.md).
+> - Die Dateien zum Herunterladen sind Vorabversionen ohne Signatur, und die
+>   Nutzung geschieht auf eigene Gefahr.
+>
+> **Work in progress – not ready for use in a practice.** Do not enter real
+> patient data. Features are missing or will change, and data from development
+> builds may not carry over. No lawyer, tax adviser or data protection officer
+> has reviewed anything yet. The downloads are unsigned pre-releases, and there
+> is no warranty.
 
 ## Zweckbestimmung (intended purpose)
 
@@ -30,11 +47,10 @@ The full specification and roadmap is in
 
 ## Download
 
-Unsigned alpha builds are attached to the GitHub releases: `.msi` for Windows,
-`.dmg` for macOS, `.deb`, AppImage and Flatpak for Linux (from the next release
-on; x86_64 and ARM64).
-Start with the German quick-start guide
-[`docs/schnellstart.md`](docs/schnellstart.md) and read the known issues in
+Unsigned test versions are on the [releases page](https://github.com/f0ld/openPrax/releases):
+`.msi` for Windows, `.dmg` for macOS, `.deb`, AppImage and Flatpak for Linux (x86_64 and
+ARM64). The German quick-start guide is
+[`docs/schnellstart.md`](docs/schnellstart.md), the known issues are in
 [`docs/bekannte-probleme.md`](docs/bekannte-probleme.md). Test data only.
 
 A release is made by pushing a tag `v<version>`: the `Release` workflow tests

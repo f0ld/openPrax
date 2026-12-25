@@ -220,7 +220,7 @@ pub fn guess_mapping(headers: &[String]) -> Vec<Target> {
 }
 
 /// Birth dates as found in exports: `12.03.1980`, `1980-03-12`.
-fn parse_date(s: &str) -> Option<Date> {
+pub(crate) fn parse_date(s: &str) -> Option<Date> {
     parse_german_date(s).or_else(|| s.parse::<Date>().ok())
 }
 
@@ -258,9 +258,21 @@ fn parse_country(s: &str) -> String {
 /// One CSV row after mapping: the master data or why it cannot be imported.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MappedRow {
-    /// Line number in the file (header is line 1).
+    /// Line number in the file, from 1.
     pub line: usize,
     pub data: Result<MasterData, String>,
+    /// What the user should check before or after the import.
+    pub hint: Option<String>,
+}
+
+impl MappedRow {
+    pub(crate) fn problem(line: usize, message: &str) -> Self {
+        Self {
+            line,
+            data: Err(message.to_owned()),
+            hint: None,
+        }
+    }
 }
 
 /// Applies `mapping` to every row and validates the result.
@@ -273,6 +285,7 @@ pub fn map_rows(table: &CsvTable, mapping: &[Target], today: Date) -> Vec<Mapped
         .map(|(row, line)| MappedRow {
             line: *line,
             data: map_row(row, mapping, today),
+            hint: None,
         })
         .collect()
 }
@@ -318,7 +331,7 @@ fn map_row(row: &[String], mapping: &[Target], today: Date) -> Result<MasterData
         }
     }
     match birth {
-        Some(b) => d.birth_date = b,
+        Some(b) => d.birth_date = Some(b),
         None if !mapping.contains(&Target::BirthDate) => {
             problems.push("Keine Spalte für das Geburtsdatum gewählt".into());
         }
@@ -419,7 +432,7 @@ mod tests {
             (anna.surname.as_str(), anna.given_names.as_str()),
             ("Weiß", "Anna")
         );
-        assert_eq!(anna.birth_date, date(1980, 3, 12));
+        assert_eq!(anna.birth_date, Some(date(1980, 3, 12)));
         assert_eq!(
             (anna.sex, anna.insurance_kind),
             (Sex::Weiblich, InsuranceKind::Privat)

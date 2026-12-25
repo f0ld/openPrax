@@ -81,6 +81,20 @@ Beim ersten Start führt ein Assistent durch fünf Schritte:
 openPrax sichert ungespeicherte Einträge alle zwei Sekunden als Entwurf und
 sperrt sich nach 5 Minuten ohne Eingabe (einstellbar). Strg+L sperrt sofort.
 
+### Umstieg von SoliPrax
+
+1. In SoliPrax die Patientendaten exportieren. Es entsteht die Datei
+   „Patientendaten.xls“.
+2. In openPrax „Einstellungen“ → „Patienten importieren“ → „Import öffnen“, die
+   Datei wählen und „Datei lesen“. openPrax zeigt alle Personen zur Prüfung.
+3. „Patienten importieren“. Ein zweiter Import derselben Datei legt niemanden
+   doppelt an.
+4. Die exportierte Datei danach löschen, auch aus dem Papierkorb: Sie enthält
+   Patientendaten und ist nicht verschlüsselt.
+
+Fehlt in SoliPrax ein Geburtsdatum, zeigt openPrax das in der Liste und auf der
+Karteikarte. Es lässt sich in den Stammdaten ergänzen.
+
 ## 4. Abrechnung
 
 Einmalig einrichten (Praxisinhaber):

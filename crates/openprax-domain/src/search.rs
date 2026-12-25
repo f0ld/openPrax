@@ -72,18 +72,20 @@ impl PatientQuery {
         patient_no: u32,
         surname_key: &str,
         given_key: &str,
-        birth_date: Date,
+        birth_date: Option<Date>,
         phone_digits: &str,
     ) -> bool {
         let words = || surname_key.split(' ').chain(given_key.split(' '));
         self.names
             .iter()
             .all(|n| words().any(|w| w.starts_with(n.as_str())))
-            && self.birth_date.is_none_or(|d| d == birth_date)
-            && self.birth_year.is_none_or(|y| y == birth_date.year())
+            && self.birth_date.is_none_or(|d| birth_date == Some(d))
+            && self
+                .birth_year
+                .is_none_or(|y| birth_date.is_some_and(|b| b.year() == y))
             && self
                 .birth_day_month
-                .is_none_or(|(d, m)| d == birth_date.day() && m == birth_date.month())
+                .is_none_or(|(d, m)| birth_date.is_some_and(|b| b.day() == d && b.month() == m))
             && self.patient_no.is_none_or(|n| n == patient_no)
             && self
                 .phone
@@ -154,11 +156,16 @@ mod tests {
     #[test]
     fn combined_query_matches() {
         let q = PatientQuery::parse("müll an 1980");
-        assert!(q.matches(1, "muller", "anna maria", date(1980, 3, 12), ""));
-        assert!(q.matches(1, "muller", "maria anna", date(1980, 3, 12), ""));
-        assert!(!q.matches(1, "muller", "maria", date(1980, 3, 12), ""));
-        assert!(!q.matches(1, "muller", "anna", date(1981, 3, 12), ""));
-        assert!(PatientQuery::parse("").matches(1, "x", "y", date(1980, 1, 1), ""));
+        assert!(q.matches(1, "muller", "anna maria", Some(date(1980, 3, 12)), ""));
+        assert!(q.matches(1, "muller", "maria anna", Some(date(1980, 3, 12)), ""));
+        assert!(!q.matches(1, "muller", "maria", Some(date(1980, 3, 12)), ""));
+        assert!(!q.matches(1, "muller", "anna", Some(date(1981, 3, 12)), ""));
+        assert!(PatientQuery::parse("").matches(1, "x", "y", Some(date(1980, 1, 1)), ""));
+        // Someone without a birth date is found by name, not by any date.
+        assert!(PatientQuery::parse("müller").matches(1, "muller", "anna", None, ""));
+        for by_date in ["müller 12.03.1980", "müller 1980", "12.03."] {
+            assert!(!PatientQuery::parse(by_date).matches(1, "muller", "anna", None, ""));
+        }
     }
 
     #[test]
