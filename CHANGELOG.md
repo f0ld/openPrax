@@ -22,6 +22,8 @@ installiert werden; ab der nächsten genügt ein Klick.
 ### Behoben
 - Wer beim Schließen „Zurück zu openPrax“ wählte, während die Sicherung noch
   lief, dem schloss sich das Programm danach trotzdem.
+- Eine beschädigte Excel-Datei konnte beim Import den ganzen Arbeitsspeicher
+  belegen. Jetzt erscheint eine Meldung.
 
 ## [0.1.0-alpha.2] – 2026-12-25
 
