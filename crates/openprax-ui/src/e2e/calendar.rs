@@ -176,12 +176,14 @@ async fn setting_up(ui: &AppWindow) {
     assert_ne!(c.get_form_error(), "");
     assert_eq!(c.get_form(), "type", "the form stays open with its input");
     fill(ui, "Dauer in Minuten", "45");
-    press(ui, "Speichern");
+    tab_to(ui, "Speichern");
+    shortcut(ui, &[], Key::Return);
     assert_eq!(c.get_form_error(), "");
     assert_eq!(c.get_types().row_count(), 1);
 
     // An absence over the end of a year, with days as people write them.
-    press(ui, "Abwesenheit eintragen");
+    tab_to(ui, "Abwesenheit eintragen");
+    shortcut(ui, &[], Key::Return);
     focus_on(ui, "Erster Tag").await;
     type_text(ui, "24.12.");
     shortcut(ui, &[], Key::Tab);
