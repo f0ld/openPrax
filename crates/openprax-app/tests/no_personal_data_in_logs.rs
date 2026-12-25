@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex};
 
 use openprax_app::product_csv::guess_columns;
 use openprax_app::{
-    AppointmentData, AppointmentRef, BillingSettings, ContactData, DataDir, LedgerExport,
-    NewAttendee, PerformedData, PracticeDetails, PracticeInfo, ResourceData, ResourceKind, Sale,
-    Session, SetupRequest, setup_practice, today,
+    AppointmentData, AppointmentRef, BillingSettings, ContactData, DataDir, DayListOptions,
+    LedgerExport, NewAttendee, PerformedData, PracticeDetails, PracticeInfo, ResourceData,
+    ResourceKind, Sale, Session, SetupRequest, setup_practice, today,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::billing::VatKind;
@@ -127,6 +127,14 @@ fn plan(s: &mut Session) {
     };
     let contact = s.contacts().unwrap().remove(0);
     s.contact_sheet(&contact.id, now).unwrap();
+    let list = DayListOptions {
+        person: None,
+        contact_data: true,
+    };
+    s.day_list(jiff::civil::date(2027, 6, 16), &list, now)
+        .unwrap();
+    let person = appointment.person.clone();
+    s.calendar_file(&person, now).unwrap();
     s.set_appointment_state(
         std::slice::from_ref(&first),
         AppointmentState::CancelledByPatient,

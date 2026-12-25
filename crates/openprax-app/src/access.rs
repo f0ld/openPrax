@@ -61,6 +61,8 @@ pub fn action_label(action: &str) -> String {
         "csv_import" => {
             return format!("Patienten importiert: {}", detail.unwrap_or_default());
         }
+        "day_list" => return format!("Tagesliste gedruckt: {}", detail.unwrap_or_default()),
+        "calendar_file" => "Kalenderdatei gespeichert",
         "contact_sheet" => "Datenauskunft für eine Person ohne Akte erstellt",
         "retention_review" => "Aufbewahrungsfristen geprüft",
         VIEW_ACTION => "Zugriffsprotokoll angesehen",
@@ -91,6 +93,10 @@ mod tests {
         assert_eq!(
             action_label("batch_search: 3"),
             "Charge gesucht, gefundene Personen: 3"
+        );
+        assert_eq!(
+            action_label("day_list: 15.06.2027"),
+            "Tagesliste gedruckt: 15.06.2027"
         );
         assert_eq!(action_label("etwas_neues"), "etwas_neues");
     }

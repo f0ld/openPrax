@@ -10,6 +10,7 @@ mod billing;
 mod bookkeeping;
 mod calendar;
 mod calendar_file;
+mod calendar_print;
 pub mod camt;
 mod costs;
 pub mod csv_import;
@@ -37,6 +38,7 @@ pub use billing::{
 };
 pub use bookkeeping::{DatevSettings, ExportSummary, LedgerExport};
 pub use calendar::{CalendarSettings, CleanUp, GRID_MINUTES, MonthDay, local_holidays};
+pub use calendar_print::DayListOptions;
 pub use documents::{NoticeStatus, Workstation};
 pub use export::entry_note;
 pub use openprax_catalogs::beihilfe::AS_OF as BEIHILFE_AS_OF;

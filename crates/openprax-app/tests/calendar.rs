@@ -6,8 +6,8 @@ use jiff::civil::{Date, Weekday, date};
 use jiff::{Timestamp, ToSpan};
 use openprax_app::{
     AppError, AppointmentData, AppointmentRef, AppointmentTypeData, AppointmentView,
-    CalendarSettings, CleanUp, ContactData, DataDir, NewAttendee, PracticeInfo, ResourceData,
-    ResourceKind, Session, SetupRequest, Who, setup_practice,
+    CalendarSettings, CleanUp, ContactData, DataDir, DayListOptions, NewAttendee, PracticeInfo,
+    ResourceData, ResourceKind, Session, SetupRequest, Who, setup_practice,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::calendar::{AppointmentState as State, PracticeZone, TimeRange};
@@ -282,6 +282,11 @@ fn refused(fx: &mut Fx, id: &str) -> Vec<&'static str> {
         ("history", forbidden(&s.appointment_history(id))),
         ("of patient", forbidden(&s.patient_appointments(patient))),
         ("free", forbidden(&s.free_times(&search, now()))),
+        (
+            "list",
+            forbidden(&s.day_list(DAY, &DayListOptions::default(), now())),
+        ),
+        ("slip", forbidden(&s.appointment_slip(patient, now()))),
         ("file", forbidden(&s.calendar_file(&person, now()))),
         ("contacts", forbidden(&s.contacts())),
         ("of contact", forbidden(&s.contact_appointments("x"))),
@@ -349,12 +354,14 @@ fn req_cal_9_rights_of_every_role() {
     let id = fx.book(DAY, 600);
     assert_eq!(refused(&mut fx, &id), [""; 0]);
     let mut fx = fx.sign_in("therapeut");
-    assert_eq!(refused(&mut fx, &id), PRACTICE_ONLY);
+    // The practitioner of this test has no account, so it is nobody's own.
+    let expected = [&["file"][..], &PRACTICE_ONLY].concat();
+    assert_eq!(refused(&mut fx, &id), expected);
     let mut fx = fx.sign_in("empfang");
-    let expected = [&["sheet"][..], &PRACTICE_ONLY].concat();
+    let expected = [&["file", "sheet"][..], &PRACTICE_ONLY].concat();
     assert_eq!(refused(&mut fx, &id), expected);
     let mut fx = fx.sign_in("abrechnung");
-    assert_eq!(refused(&mut fx, &id).len(), 32, "nothing at all");
+    assert_eq!(refused(&mut fx, &id).len(), 34, "nothing at all");
 }
 
 // --- Blocked records (REQ-CAL-10) --------------------------------------------
@@ -1301,8 +1308,72 @@ fn req_cal_14_the_file_says_when_and_nothing_else() {
     };
     let next = fx.s.calendar_file(&fx.person, at(DAY, 9, 0)).unwrap();
     assert_eq!(names(&file), names(&next));
+    assert_eq!(fx.log(1), ["calendar_file"]);
+    assert!(forbidden(&fx.s.calendar_file(&fx.room, now())));
+}
+
+/// Section 6 of the specification: the Inhaber may have every file, a
+/// Therapeut their own, the Empfang none.
+#[test]
+fn req_cal_9_a_therapist_gets_only_their_own_file() {
+    let mut fx = setup();
+    let user = |login: &str| {
+        let all = fx.s.users().unwrap();
+        all.into_iter().find(|u| u.login == login).unwrap().id
+    };
+    let (therapist, reception) = (user("therapeut"), user("empfang"));
+    let mut add = |name: &str, user| {
+        let data = ResourceData {
+            user: Some(user),
+            ..resource(ResourceKind::Person, name)
+        };
+        fx.s.save_calendar_resource(None, &data).unwrap()
+    };
+    let own = add("Tom", therapist);
+    let desk = add("Emma", reception);
+    let other = fx.person.clone();
+    let people = |fx: &Fx| -> Vec<String> {
+        let all = fx.s.calendar_file_people().unwrap();
+        all.into_iter().map(|r| r.id).collect()
+    };
+    assert_eq!(people(&fx).len(), 3);
+    let mut fx = fx.sign_in("therapeut");
+    assert_eq!(people(&fx), std::slice::from_ref(&own));
+    assert!(fx.s.calendar_file(&own, now()).is_ok());
+    assert!(forbidden(&fx.s.calendar_file(&other, now())));
+    let mut fx = fx.sign_in("empfang");
+    assert_eq!(people(&fx), [""; 0]);
+    assert!(forbidden(&fx.s.calendar_file(&desk, now())));
+}
+
+// --- On paper (REQ-CAL-13) ---------------------------------------------------
+
+#[test]
+fn req_cal_13_the_day_list_is_logged_with_its_day() {
+    let mut fx = setup();
+    fx.book(DAY, 600);
+    let options = DayListOptions {
+        person: Some(fx.person.clone()),
+        contact_data: true,
+    };
+    let pdf = fx.s.day_list(DAY, &options, now()).unwrap();
+    assert!(pdf.starts_with(b"%PDF"));
+    assert_eq!(fx.log(1), ["day_list: 15.06.2027"]);
+    let options = DayListOptions {
+        person: Some(fx.room.clone()),
+        contact_data: false,
+    };
     assert!(matches!(
-        fx.s.calendar_file(&fx.room, now()),
+        fx.s.day_list(DAY, &options, now()),
         Err(AppError::NotFound)
+    ));
+    let patient = fx.patient;
+    let slip = fx.s.appointment_slip(patient, now()).unwrap().unwrap();
+    assert!(slip.starts_with(b"%PDF"));
+    fx.s.set_blocked(patient, true, "Widerspruch").unwrap();
+    let fx = fx.sign_in("empfang");
+    assert!(matches!(
+        fx.s.appointment_slip(patient, now()),
+        Err(AppError::RecordBlocked)
     ));
 }

@@ -267,7 +267,7 @@ impl Session {
     }
 
     /// Names of practitioners and rooms by ID.
-    fn resource_names(&self) -> Result<HashMap<String, String>, AppError> {
+    pub(crate) fn resource_names(&self) -> Result<HashMap<String, String>, AppError> {
         let all = self.store.calendar_resources()?;
         Ok(all.into_iter().map(|r| (r.id, r.data.name)).collect())
     }
