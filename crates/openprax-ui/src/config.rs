@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "independent settings")]
 pub struct Config {
     pub data_dir: PathBuf,
     pub backup_dir: PathBuf,
@@ -36,6 +37,11 @@ pub struct Config {
     pub update_checked_on: Option<Date>,
     /// Newest version seen in the last successful search.
     pub update_known: Option<Version>,
+    /// The Inhaber has said whether openPrax may search.
+    pub update_asked: bool,
+    /// Version that was about to take the place of this one: the next start
+    /// says whether it worked.
+    pub update_started: Option<Version>,
 }
 
 impl Default for Config {
@@ -60,6 +66,8 @@ impl Default for Config {
             update_check: false,
             update_checked_on: None,
             update_known: None,
+            update_asked: false,
+            update_started: None,
         }
     }
 }

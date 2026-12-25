@@ -5,6 +5,26 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+## [0.1.0-alpha.3] – 2026-12-25
+
+Vorabversion (nur Testdaten). Diese Version muss noch einmal von Hand
+installiert werden; ab der nächsten genügt ein Klick.
+
+### Neu
+- **Aktualisieren mit einem Klick:** Gibt es eine neue Version, steht das auf
+  der Startseite. „Jetzt aktualisieren“ lädt sie, prüft ihre Echtheit, sichert
+  die Praxis und startet openPrax neu (AppImage und Windows-Installation). Beim
+  `.deb`-Paket und auf dem Mac öffnet openPrax die geprüfte Datei zum
+  Installieren.
+- openPrax fragt einmal, ob es wöchentlich nach neuen Versionen suchen darf.
+  Ohne Ihre Zustimmung geht es nicht ins Internet.
+
+### Behoben
+- Wer beim Schließen „Zurück zu openPrax“ wählte, während die Sicherung noch
+  lief, dem schloss sich das Programm danach trotzdem.
+- Eine beschädigte Excel-Datei konnte beim Import den ganzen Arbeitsspeicher
+  belegen. Jetzt erscheint eine Meldung.
+
 ## [0.1.0-alpha.2] – 2026-12-25
 
 Vorabversion (nur Testdaten). Schnellstart: `docs/schnellstart.md`, bekannte

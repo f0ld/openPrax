@@ -24,6 +24,7 @@ mod e2e;
 mod export_ui;
 mod files_ui;
 mod import_ui;
+mod install_ui;
 mod jobs;
 mod patients_ui;
 mod power;
@@ -233,6 +234,7 @@ pub(crate) struct App {
     pub(crate) services: services_ui::ServicesState,
     pub(crate) billing: billing_ui::BillingState,
     pub(crate) updates: updates_ui::UpdatesState,
+    pub(crate) install: install_ui::InstallState,
     pub(crate) jobs: jobs::JobState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
@@ -335,6 +337,7 @@ fn start(
             services: services_ui::ServicesState::default(),
             billing: billing_ui::BillingState::default(),
             updates: updates_ui::UpdatesState::default(),
+            install: install_ui::InstallState::default(),
             jobs: jobs::JobState::default(),
             pending_recovery: None,
             recovery_pdf: None,
@@ -362,6 +365,7 @@ fn start(
     billing_ui::wire(&ui);
     export_ui::setup(&ui);
     updates_ui::wire(&ui);
+    install_ui::wire(&ui);
     jobs::wire(&ui);
     let idle_timer = start_idle_timer(&ui);
     Ok((ui, idle_timer))
@@ -418,10 +422,15 @@ fn main() -> Result<()> {
     }
 
     ui.run()?;
+    let update = with_app(|app| app.install.take(&mut app.config, &app.config_path));
     // Closing the window locks: the session (and its key) is dropped here.
     with_app(|app| app.jobs.shut_down());
     APP.with(|a| a.borrow_mut().take());
     printing::sweep();
+    // Only now, with the practice closed and backed up.
+    if let Some(update) = update {
+        update.apply()?;
+    }
     Ok(())
 }
 

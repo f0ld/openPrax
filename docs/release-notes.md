@@ -7,6 +7,11 @@ Akte verwenden.
 
 Neu in dieser Version:
 
+- **Aktualisieren mit einem Klick:** openPrax kann einmal pro Woche nach neuen
+  Versionen sehen, wenn Sie das erlauben. „Jetzt aktualisieren“ lädt die neue
+  Version, prüft ihre Echtheit, sichert die Praxis und startet neu. **Diese
+  Version muss noch einmal von Hand installiert werden**, die nächsten nicht
+  mehr.
 - **Umstieg von SoliPrax:** Die Datei „Patientendaten.xls“ aus SoliPrax wird
   erkannt, alle Patienten werden mit Geburtsdatum, Anschrift, Telefon, E-Mail
   und Warnhinweisen angelegt.

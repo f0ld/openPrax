@@ -11,9 +11,13 @@
 - **Kein Terminmodul.** Termine und E-Mail folgen in späteren Phasen.
 - **Ein Arbeitsplatz.** Die Daten können nicht von mehreren Rechnern
   gleichzeitig benutzt werden.
-- **Keine automatischen Updates.** Neue Versionen manuell herunterladen. Eine
-  freiwillige Suche nach neuen Versionen ist vorbereitet; sie erscheint in den
-  Einstellungen, sobald Veröffentlichungen unterschrieben werden.
+- **Aktualisieren mit einem Klick** geht beim AppImage und bei der
+  Installation unter Windows. Das `.deb`-Paket und die Mac-Version öffnet
+  openPrax zum Installieren. Flatpak, ZIP-Datei und Archiv müssen von Hand
+  ersetzt werden. Windows fragt bei jeder neuen Version nach der Erlaubnis und
+  nennt dabei einen unbekannten Herausgeber.
+  Unter Windows und auf dem Mac ist das noch nicht auf einem echten Gerät
+  erprobt.
 
 ## Bedienung
 
