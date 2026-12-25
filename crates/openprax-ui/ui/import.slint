@@ -58,14 +58,44 @@ export component ImportSettings inherits GroupBox {
     }
 }
 
+component GuideStep inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> text;
+    spacing: 8px;
+    accessible-role: list-item;
+    accessible-label: root.number + ". " + root.text;
+    Text { text: root.number + "."; width: 1.5rem; font-weight: 700; accessible-role: none; }
+    Text { text: root.text; wrap: word-wrap; horizontal-stretch: 1; accessible-role: none; }
+}
+
+/// How to move from SoliPrax. The name only says whose files these are.
+component SoliPraxGuide inherits VerticalLayout {
+    spacing: 8px;
+    Text { text: "Umstieg von SoliPrax"; font-weight: 700; font-size: 1.1rem; }
+    GuideStep { number: "1"; text: "In SoliPrax die Patientendaten exportieren. Es entsteht die Datei „Patientendaten.xls“."; }
+    GuideStep { number: "2"; text: "Diese Datei hier wählen, „Datei lesen“ und danach „Patienten importieren“. Damit sind alle Patienten mit ihren Stammdaten angelegt."; }
+    GuideStep { number: "3"; text: "In SoliPrax für jeden Patienten zwei Dateien in einen gemeinsamen Ordner speichern: die Patientenakte als .rps-Datei (Journal mit Datum) und die Auskunft nach DSGVO als PDF (Anamnese, Befunde, Therapien, Medikation, Dauerdiagnose). Vollständig ist die Karteikarte nur mit beiden."; }
+    GuideStep { number: "4"; text: "Hier „Ordner mit Karteikarten wählen“. openPrax zeigt, zu wem jede Datei gehört und was neu ist. Erst nach Ihrer Bestätigung wird gespeichert. Was schon da ist, bleibt unverändert und kommt nicht doppelt."; }
+    GuideStep { number: "5"; text: "Einige Karteikarten mit SoliPrax vergleichen. Danach die exportierten Dateien löschen, auch aus dem Papierkorb: Sie sind nicht verschlüsselt. Leistungen, Rechnungen, Anhänge und Bilder kommen nicht mit; SoliPrax muss dafür lesbar bleiben."; }
+    Hint { text: "SoliPrax ist das Programm eines anderen Herstellers. openPrax ist davon unabhängig und nicht mit ihm verbunden."; }
+}
+
 export component ImportPage inherits ScrollView {
+    // Open until something has been read, then up to the user.
+    property <bool> show-guide: !Import.loaded && RecordFiles.files.length == 0;
     VerticalLayout {
         padding: 24px;
         spacing: 12px;
         alignment: start;
         Heading { text: "Patienten und Karteikarten importieren"; }
-        Hint { text: "SoliPrax, 1. Schritt: Dort die Patientendaten exportieren und hier die Datei „Patientendaten.xls“ wählen. Sie wird erkannt, es ist nichts zuzuordnen."; }
-        Hint { text: "SoliPrax, 2. Schritt: Die Karteikarten ergänzen. Das Journal eines Patienten steht in der Datei „Patientenakte … .rps“. Anamnese, Befunde, Medikation und Dauerdiagnose stehen nur in der Auskunft nach DSGVO (PDF). Beide Dateien ergänzen den Patienten in openPrax; was schon da ist, kommt nicht doppelt. Für viele Patienten alle Dateien in einen Ordner legen und den Ordner wählen."; }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: root.show-guide ? "Anleitung für SoliPrax ausblenden" : "Anleitung für SoliPrax anzeigen";
+                clicked => { root.show-guide = !root.show-guide; }
+            }
+        }
+        if root.show-guide: SoliPraxGuide { }
         Hint { text: "Andere Excel- und CSV-Dateien: Die erste Zeile enthält die Spaltennamen, Trennzeichen und Zeichensatz werden erkannt. Access: Die Datei wird nur gelesen; bitte das andere Programm vorher schließen oder eine Kopie verwenden. Aus diesen Dateien werden nur Stammdaten übernommen. Alles wird geprüft und angezeigt, bevor etwas gespeichert wird."; }
         HorizontalLayout {
             spacing: 8px;

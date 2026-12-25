@@ -1229,6 +1229,9 @@ fn import_from_access(ui: &AppWindow) {
     let im = ui.global::<Import>();
     press(ui, "Einstellungen");
     im.invoke_open_page();
+    // The guide is open until a file is read.
+    el_containing(ui, "1. In SoliPrax die Patientendaten exportieren");
+    el(ui, "Anleitung für SoliPrax ausblenden");
     let file = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../openprax-app/tests/fixtures/access/praxis-2000-kennwort.mdb"
@@ -1363,6 +1366,9 @@ async fn records_from_soliprax(ui: &AppWindow, dir: &Path) {
     // Nobody of that name yet.
     fill(ui, "Importdatei", &timeline);
     press(ui, "Datei lesen");
+    press(ui, "Anleitung für SoliPrax anzeigen");
+    el_containing(ui, "1. In SoliPrax die Patientendaten exportieren");
+    press(ui, "Anleitung für SoliPrax ausblenden");
     assert_eq!((im.get_error(), im.get_loaded()), ("".into(), false));
     assert!(detail(0).contains("noch nicht"), "{}", detail(0));
     assert!(!r.get_can_run() && !r.get_can_open());

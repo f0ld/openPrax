@@ -998,6 +998,8 @@ fn records_from_soliprax(ui: &AppWindow, dir: &std::path::Path) {
         }
     });
     let im = ui.global::<Import>();
+    im.invoke_open_page();
+    snapshot(ui, dir, "50a-anleitung");
     im.set_path(format!("{FILES}akte.rps").into());
     im.invoke_load();
     snapshot(ui, dir, "50a-karteikarte-pruefen");

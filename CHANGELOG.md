@@ -12,7 +12,8 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   ergänzt Patienten, die schon in openPrax stehen, einzeln oder ein ganzer
   Ordner auf einmal. Vorher ist zu sehen, zu wem eine Datei gehört und was neu
   ist; nichts kommt doppelt, nichts wird überschrieben. Fehlen Geburtsdatum,
-  Anschrift oder Versicherung, kommen sie aus der Auskunft.
+  Anschrift oder Versicherung, kommen sie aus der Auskunft. Die Importseite
+  führt Schritt für Schritt durch den Umstieg.
 
 ### Geändert
 - Einträge aus einem Import ohne Uhrzeit zeigen nur noch das Datum.
