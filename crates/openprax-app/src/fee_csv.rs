@@ -131,8 +131,7 @@ pub fn parse_fee_list(bytes: &[u8]) -> Result<Vec<FeeItem>, String> {
         }
     }
     let mut items = Vec::with_capacity(table.rows.len());
-    for (i, row) in table.rows.iter().enumerate() {
-        let line = i + 2;
+    for (row, line) in table.rows.iter().zip(&table.lines) {
         let text = |c: Column| {
             at(c).and_then(|i| row.get(i)).map_or(String::new(), |s| {
                 s.split_whitespace().collect::<Vec<_>>().join(" ")

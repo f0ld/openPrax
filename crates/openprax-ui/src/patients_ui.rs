@@ -12,7 +12,7 @@ use openprax_app::{
     entry_note, preview,
 };
 use openprax_domain::Permission;
-use openprax_domain::patient::{InsuranceKind, MasterData, Sex};
+use openprax_domain::patient::{InsuranceKind, MasterData, Sex, born};
 use openprax_domain::search::parse_german_date;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -73,6 +73,11 @@ fn local(ts: &str, fmt: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The day of a stored time, as it was here.
+pub fn local_day(ts: &str) -> String {
+    local(ts, "%d.%m.%Y")
+}
+
 fn german_date(d: jiff::civil::Date) -> String {
     d.strftime("%d.%m.%Y").to_string()
 }
@@ -82,7 +87,7 @@ fn row(h: &PatientHit) -> PatientRow {
         id: h.id.to_string().into(),
         no: h.patient_no.to_string().into(),
         name: h.display_name.clone().into(),
-        birth: german_date(h.birth_date).into(),
+        birth: born(h.birth_date).into(),
         city: h.city.clone().into(),
     }
 }
@@ -248,6 +253,7 @@ pub fn clear(ui: &AppWindow) {
 }
 
 fn show_list(ui: &AppWindow) {
+    crate::product_use_ui::put_away(ui);
     flush_draft(ui);
     let q = ui.global::<Patients>().get_query();
     ui.set_page("patients".into());
@@ -340,6 +346,7 @@ fn open_with(
     from: Option<openprax_domain::EntryId>,
     open: impl FnOnce(&mut Session) -> Result<PatientRecord, AppError>,
 ) -> Option<String> {
+    crate::product_use_ui::put_away(ui);
     flush_draft(ui);
     crate::dx_ui::close(ui);
     let result = with_session(|s, screens| {
@@ -355,11 +362,19 @@ fn open_with(
         } else {
             (Vec::new(), 0)
         };
-        screens.attachments = if clinical {
+        let attachments = if clinical {
             s.attachments(id)?
         } else {
             Vec::new()
         };
+        let draft = if s.user().role.allows(Permission::WriteClinical) {
+            s.draft(id)?.unwrap_or_default()
+        } else {
+            String::new()
+        };
+        // Everything is read: only now does the card change. If something
+        // failed before, the old one stays as a whole.
+        screens.attachments = attachments;
         screens.preview_id = None;
         screens.preview_pdf = None;
         screens.preview_gen += 1;
@@ -369,11 +384,6 @@ fn open_with(
         let more = total > entries.len();
         screens.entries = entries;
         screens.card = Some(record.clone());
-        let draft = if s.user().role.allows(Permission::WriteClinical) {
-            s.draft(id)?.unwrap_or_default()
-        } else {
-            String::new()
-        };
         screens.last_draft.clone_from(&draft);
         Ok::<_, AppError>((record, more, draft))
     });
@@ -392,6 +402,8 @@ fn open_with(
             crate::records_ui::clear(ui);
             crate::records_ui::refresh(ui);
             crate::services_ui::card_opened(ui);
+            crate::sheets_ui::card_opened(ui);
+            crate::product_use_ui::card_opened(ui);
             p.set_card_error("".into());
             ui.set_page("card".into());
             if from.is_some() {
@@ -415,12 +427,11 @@ fn open_with(
 fn show_card_header(ui: &AppWindow, r: &PatientRecord) {
     let d = &r.data;
     let today = jiff::Zoned::now().date();
-    let mut facts = vec![
-        format!("{} Jahre", d.age_on(today)),
-        format!("geb. {}", german_date(d.birth_date)),
-        format!("Nr. {}", r.patient_no),
-        d.insurance_kind.label().to_owned(),
-    ];
+    let mut facts: Vec<String> = Vec::new();
+    facts.extend(d.age_on(today).map(|age| format!("{age} Jahre")));
+    facts.push(born(d.birth_date));
+    facts.push(format!("Nr. {}", r.patient_no));
+    facts.push(d.insurance_kind.label().to_owned());
     if !d.insurer.is_empty() {
         facts.push(d.insurer.clone());
     }
@@ -546,7 +557,7 @@ fn edit(ui: &AppWindow) {
     p.set_form(PatientForm {
         surname: d.surname.clone().into(),
         given: d.given_names.clone().into(),
-        birth: german_date(d.birth_date).into(),
+        birth: d.birth_date.map(german_date).unwrap_or_default().into(),
         sex: SEXES
             .iter()
             .position(|s| *s == d.sex)
@@ -577,10 +588,15 @@ enum Outcome {
     Duplicates(Vec<String>),
 }
 
-/// Converts the form into master data.
-fn form_data(f: &PatientForm) -> Result<MasterData, String> {
-    let birth =
-        parse_german_date(&f.birth).ok_or("Bitte das Geburtsdatum als TT.MM.JJJJ eingeben.")?;
+/// Converts the form into master data. The birth date may only stay empty if
+/// it was missing before (`birth_unknown`), so that a new phone number can be
+/// saved without it.
+fn form_data(f: &PatientForm, birth_unknown: bool) -> Result<MasterData, String> {
+    let birth = if birth_unknown && f.birth.trim().is_empty() {
+        None
+    } else {
+        Some(parse_german_date(&f.birth).ok_or("Bitte das Geburtsdatum als TT.MM.JJJJ eingeben.")?)
+    };
     let mut d = MasterData::new(&f.surname, &f.given, birth);
     d.sex = usize::try_from(f.sex)
         .ok()
@@ -607,7 +623,12 @@ fn save_form(ui: &AppWindow, force: bool) {
     let p = ui.global::<Patients>();
     let form = p.get_form();
     let editing = p.get_editing();
-    let data = match form_data(&form) {
+    let birth_unknown = editing
+        && with_app(|app| {
+            let card = app.patients.card.as_ref();
+            card.is_some_and(|c| c.data.birth_date.is_none())
+        });
+    let data = match form_data(&form, birth_unknown) {
         Ok(d) => d,
         Err(e) => return p.set_form_error(e.into()),
     };
@@ -628,9 +649,9 @@ fn save_form(ui: &AppWindow, force: bool) {
                     dups.iter()
                         .map(|h| {
                             format!(
-                                "{} (geb. {}, Nr. {})",
+                                "{} ({}, Nr. {})",
                                 h.display_name,
-                                german_date(h.birth_date),
+                                born(h.birth_date),
                                 h.patient_no
                             )
                         })
@@ -1272,6 +1293,63 @@ pub fn open_patient(ui: &AppWindow, id: openprax_domain::PatientId) {
     open(ui, id);
 }
 
+/// Opens a card at an entry, or at its newest one. Returns the error text.
+pub fn open_entry(
+    ui: &AppWindow,
+    id: openprax_domain::PatientId,
+    entry: Option<openprax_domain::EntryId>,
+) -> Option<String> {
+    open_with(ui, entry, |s| s.open_patient(id, None))
+}
+
+/// „Erika Muster, geb. 01.02.1970“ and the warnings of the open card.
+pub fn card_title() -> (String, String) {
+    with_app(|app| {
+        app.patients
+            .card
+            .as_ref()
+            .map(|c| {
+                let d = &c.data;
+                let name = format!("{} {}", d.given_names, d.surname);
+                let title = format!("{}, {}", name.trim(), born(d.birth_date));
+                (title, d.warnings.clone())
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// Shows the newest entry of the open card.
+pub fn scroll_to_end(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    p.set_scroll_request(p.get_scroll_request() + 1);
+}
+
+/// An entry of the open card got a new version elsewhere.
+pub fn entry_changed(ui: &AppWindow, id: openprax_domain::EntryId) {
+    let result = with_session(|s, screens| {
+        let (Some(card), Some(i)) = (
+            screens.card.as_ref(),
+            screens.entries.iter().position(|e| e.id == id),
+        ) else {
+            return Ok(());
+        };
+        let since = s.timeline_since(card.id, id)?;
+        if let Some(e) = since.into_iter().find(|e| e.id == id) {
+            screens.entries_model.set_row_data(i, entry_row(&e));
+            screens.entries[i] = e;
+        }
+        Ok::<_, AppError>(())
+    });
+    if let Some(Err(e)) = result {
+        ui.global::<Patients>().set_card_error(e.to_string().into());
+    }
+}
+
+/// Closes the form for a correction, whose place something else takes.
+pub fn close_correction(ui: &AppWindow) {
+    cancel_edit(ui);
+}
+
 /// Patient number of the open card.
 pub fn current_patient_no() -> Option<u32> {
     with_app(|app| app.patients.card.as_ref().map(|c| c.patient_no))
@@ -1307,16 +1385,18 @@ mod tests {
             insurance: 0,
             ..PatientForm::default()
         };
-        let d = form_data(&f).unwrap();
-        assert_eq!(d.birth_date, jiff::civil::date(1980, 3, 12));
+        let d = form_data(&f, false).unwrap();
+        assert_eq!(d.birth_date, Some(jiff::civil::date(1980, 3, 12)));
         assert_eq!(d.sex, Sex::Weiblich);
         assert_eq!(d.insurance_kind, InsuranceKind::Privat);
-        assert!(
-            form_data(&PatientForm {
-                birth: "1980".into(),
-                ..f
-            })
-            .is_err()
-        );
+        let with_birth = |birth: &str| PatientForm {
+            birth: birth.into(),
+            ..f.clone()
+        };
+        assert!(form_data(&with_birth("1980"), true).is_err());
+        // Only a date that was missing before may stay empty.
+        assert!(form_data(&with_birth(" "), false).is_err());
+        let d = form_data(&with_birth(" "), true).unwrap();
+        assert_eq!(d.birth_date, None);
     }
 }

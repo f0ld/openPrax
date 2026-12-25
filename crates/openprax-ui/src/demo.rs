@@ -42,7 +42,7 @@ pub fn font_scale() -> f32 {
 }
 
 /// The first step of the calendar; its script is in a file of its own.
-const CALENDAR: u32 = 156;
+const CALENDAR: u32 = 1000;
 
 /// `OPENPRAX_DEMO_PART=calendar`: only the calendar.
 fn only_calendar() -> bool {
@@ -74,6 +74,10 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
             let ui = weak.unwrap();
             if ui.get_busy() {
                 return;
+            }
+            // `OPENPRAX_DEMO_FROM=rx`: only what phase 6 needs, then its pages.
+            if step.get() == 22 && std::env::var_os("OPENPRAX_DEMO_FROM").is_some() {
+                step.set(155);
             }
             let s = step.get();
             step.set(s + 1);
@@ -514,6 +518,18 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 96 => {
                     snapshot(&ui, &dir, "50-csv-importiert");
                     let im = ui.global::<Import>();
+                    // The export of `SoliPrax`, with invented people.
+                    im.set_path(
+                        concat!(
+                            env!("CARGO_MANIFEST_DIR"),
+                            "/../openprax-app/tests/fixtures/excel/patientendaten.xls"
+                        )
+                        .into(),
+                    );
+                    im.invoke_load();
+                    snapshot(&ui, &dir, "50a-soliprax-pruefen");
+                    im.invoke_run();
+                    snapshot(&ui, &dir, "50a-soliprax-importiert");
                     im.set_path(
                         concat!(
                             env!("CARGO_MANIFEST_DIR"),
@@ -840,6 +856,13 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 155 => {
                     snapshot(&ui, &dir, "92-angaben-ganz");
+                    crate::demo_rx::step(&ui, &dir, 0);
+                }
+                // Phases 6 and 5 have files of their own.
+                156..CALENDAR => {
+                    if !crate::demo_rx::step(&ui, &dir, s - 155) {
+                        step.set(CALENDAR);
+                    }
                 }
                 CALENDAR.. if demo_calendar::step(&ui, &dir, s - CALENDAR) => {}
                 CALENDAR.. => {
@@ -919,7 +942,7 @@ fn bank_statement() -> String {
     )
 }
 
-fn open_mueller(ui: &AppWindow) {
+pub fn open_mueller(ui: &AppWindow) {
     ui.invoke_show_patients();
     let p = ui.global::<Patients>();
     p.set_query("müller".into());

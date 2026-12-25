@@ -38,3 +38,12 @@ Use `jetdb`, only through `openprax_app::access_db`, which
 - `access` is a fuzz target; a run over 20,000 damaged files found no panic.
 - 21 new crates (some in older versions next to ours), mostly the ciphers for encrypted `.accdb` files. If `jetdb` is
   abandoned, reading unencrypted tables is small enough to take over.
+
+## Addendum (December 2026): Excel files
+
+SoliPrax exports its patients as `.xls`, so the import reads Excel files as
+well. `calamine` (MIT, pure Rust) does it for `.xls` and `.xlsx`. The same rules
+apply as for `jetdb`: values only, no macros or formulas; a panic becomes an
+error; a test damages the files in hundreds of ways. The alternative was a
+reader of our own for the few records of BIFF8 that occur. It would have been
+small, but only good for this one export.

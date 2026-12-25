@@ -11,7 +11,7 @@ use openprax_app::{
     Resource, ResourceKind, Session, Who, initials,
 };
 use openprax_domain::calendar::{AppointmentState, TimeRange};
-use openprax_domain::patient::MasterData;
+use openprax_domain::patient::{MasterData, born};
 use openprax_domain::typed::{Towards, long_day, parse_clock, parse_day};
 use openprax_domain::{PatientId, Permission};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -1337,8 +1337,13 @@ fn assign_search(ui: &AppWindow) {
         let hits = s.search_patients(&query, ASSIGN_LIMIT)?.hits;
         state.hits = hits.iter().map(|h| h.id).collect();
         let row = |h: &openprax_app::PatientHit| -> SharedString {
-            let (name, born) = (&h.display_name, german(h.birth_date));
-            format!("{name}, geb. {born}, Nr. {}", h.patient_no).into()
+            format!(
+                "{}, {}, Nr. {}",
+                h.display_name,
+                born(h.birth_date),
+                h.patient_no
+            )
+            .into()
         };
         Ok(hits.iter().map(row).collect())
     });

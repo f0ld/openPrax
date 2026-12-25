@@ -13,13 +13,16 @@ pub mod camt;
 mod costs;
 pub mod csv_import;
 mod documents;
+pub mod excel;
 mod export;
 pub mod fee_csv;
 pub mod logging;
 mod prescriptions;
+pub mod product_csv;
 mod products;
 pub mod rtf;
 mod session;
+pub mod soliprax;
 pub mod update;
 
 pub use access::action_label;
@@ -62,6 +65,7 @@ pub use openprax_store::ledger::LatePayment;
 pub use openprax_store::patient_files::Attachment;
 pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 pub use openprax_store::prescriptions::{Sheet, Withdrawal};
+pub use openprax_store::product_use::{BatchHit, BatchHits, BatchUse, Sale};
 pub use openprax_store::products::{Product, ProductVersion};
 pub use openprax_store::purge::{DeletionLogEntry, PurgeReport};
 pub use openprax_store::retention::{

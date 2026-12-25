@@ -1,6 +1,6 @@
 [package]
 name = "openprax-fuzz"
-description = "cargo-fuzz targets for openPrax importers (spec 9.4). Needs nightly: cargo +nightly fuzz run icd|csv|access|camt"
+description = "cargo-fuzz targets for openPrax importers (spec 9.4). Needs nightly: cargo +nightly fuzz run icd|csv|access|camt|products"
 version = "0.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
@@ -9,11 +9,15 @@ publish = false
 [package.metadata]
 cargo-fuzz = true
 
+# On its own, also in a git worktree inside the folder of another one.
+[workspace]
+
 [dependencies]
 jiff = "0.2"
 libfuzzer-sys = "0.4"
 openprax-app = { path = "../crates/openprax-app" }
 openprax-catalogs = { path = "../crates/openprax-catalogs" }
+openprax-domain = { path = "../crates/openprax-domain" }
 
 [[bin]]
 name = "icd"
@@ -39,6 +43,20 @@ bench = false
 [[bin]]
 name = "camt"
 path = "fuzz_targets/camt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "products"
+path = "fuzz_targets/products.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "excel"
+path = "fuzz_targets/excel.rs"
 test = false
 doc = false
 bench = false

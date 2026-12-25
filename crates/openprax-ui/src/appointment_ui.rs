@@ -11,7 +11,7 @@ use openprax_app::{
 };
 use openprax_domain::PatientId;
 use openprax_domain::calendar::{TimeRange, clock};
-use openprax_domain::patient::{MasterData, search_key};
+use openprax_domain::patient::{MasterData, born, search_key};
 use openprax_domain::quick_line::{self, Names, Part, QuickLine};
 use openprax_domain::typed::{Towards, long_day, parse_clock, parse_day, parse_length};
 use slint::{ComponentHandle, ModelRc, SharedString};
@@ -536,7 +536,7 @@ fn search(ui: &AppWindow, query: &str) -> Option<bool> {
             total = patients.total;
             hits.extend(patients.hits.into_iter().map(|h| Hit {
                 who: NewAttendee::Patient(h.id),
-                info: format!("geb. {} · Nr. {}", german(h.birth_date), h.patient_no),
+                info: format!("{} · Nr. {}", born(h.birth_date), h.patient_no),
                 name: h.display_name,
             }));
             let contacts = s.contacts()?;
@@ -696,7 +696,7 @@ pub fn patient_created(ui: &AppWindow, id: PatientId, data: &MasterData) {
     let b = ui.global::<Booking>();
     with_form(|f| f.who = Some(NewAttendee::Patient(id)));
     b.set_person(format!("{}, {}", data.surname, data.given_names).into());
-    b.set_person_info(format!("geb. {}", german(data.birth_date)).into());
+    b.set_person_info(born(data.birth_date).into());
     b.set_mode("chosen".into());
     b.set_hits(ModelRc::default());
     b.set_error("".into());

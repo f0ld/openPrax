@@ -53,6 +53,9 @@ identifiers, issues and docs use the English one.
 | verschreibungspflichtig | prescription-only, `Supply::Rx` | § 48 AMG |
 | PZN (Pharmazentralnummer) | `pzn` | 8 digits, the last one a check digit |
 | Charge, Ch.-B. | batch, `batch` | Optional, for recalls |
+| Mittel angewendet | applied product, `batch::applied_line` | A line of text in an entry `Medikation` |
+| Mittel verkauft | sale, `Sale`; table `performed_product` | Off by default; a performed service with VAT |
+| Berufsbezeichnung | profession, `user_profession` | Per account, else the one of the practice |
 | Zurückziehen (eines Rezepts) | withdrawal, `prescription_withdrawal` | The sheet stays readable |
 | Kassenbuch | cash book | Phase 7 |
 | EÜR | `Eur` (Einnahmen-Überschuss-Rechnung) | Phase 7 |

@@ -20,13 +20,13 @@ import { Calendar, GridColumn, GridShade, GridBlock, ListRow, MonthCell, ActionR
 import { Booking, PersonHit } from "appointment.slint";
 import { CalendarSetup, HoursRow, SetupRow, SwitchRow } from "calendar-setup.slint";
 import { CleanUp } from "clean-up.slint";
-import { Products } from "products.slint";
-import { Rx } from "rx.slint";
+import { Products, ProductRow, ProductColumn, ImportQuestion, BatchRow } from "products.slint";
+import { Rx, RxHit, RxItem, Sheets, SheetRow } from "rx.slint";
 import { Screen } from "widgets.slint";
+import { Used, UseHit } from "productuse.slint";
 
 export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow, Updates, Svc, ServiceHit, ServiceItem, ServiceRow, Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow }
-export { Calendar, Products, Rx }
-export { Screen, GridColumn, GridShade, GridBlock, ListRow, MonthCell, ActionRow, HistoryLine, Booking, PersonHit, CalendarSetup, HoursRow, SetupRow, SwitchRow, CleanUp }
+export { ActionRow, BatchRow, Booking, Calendar, CalendarSetup, CleanUp, GridBlock, GridColumn, GridShade, HistoryLine, HoursRow, ImportQuestion, ListRow, MonthCell, PersonHit, ProductColumn, ProductRow, Products, Rx, RxHit, RxItem, Screen, SetupRow, SheetRow, Sheets, SwitchRow, UseHit, Used }
 
 export component AppWindow inherits Window {
     title: "openPrax";
@@ -80,6 +80,12 @@ export component AppWindow inherits Window {
     in-out property <string> user-name;
     in-out property <string> user-role;
     in-out property <string> page: "start";
+    // Another page is shown: nothing of the last one may live on.
+    callback page-changed();
+    changed page => {
+        root.page-changed();
+        Calendar.page-changed(root.page);
+    }
     in-out property <BackupInfo> backup;
     in-out property <int> idle-minutes: 5;
     in property <string> version;
@@ -112,7 +118,6 @@ export component AppWindow inherits Window {
             keys.focus();
         }
     }
-    changed page => { Calendar.page-changed(root.page); }
     // A focused element that disappears (a button that closes its own dialog,
     // a search hit) takes the focus with it, and no key would reach the app.
     // Called before a key is delivered if nothing has the focus.
@@ -167,6 +172,9 @@ export component AppWindow inherits Window {
         }
         // Only reached when nothing on the card has the focus.
         key-pressed(event) => {
+            if (root.screen == "main" && root.page == "rx" && !Commands.open && !Commands.help-open && !root.closing && Rx.handle(event)) {
+                return accept;
+            }
             if (root.screen == "main" && root.page == "card" && !Commands.open && !Commands.help-open && !root.closing
                 && CardKeys.handle(event, root.can-write-clinical && !Records.blocked, Svc.allowed && !Records.blocked)) {
                 return accept;

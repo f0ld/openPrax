@@ -32,7 +32,7 @@ use crate::{
 
 mod calendar;
 
-const PASSWORD: &str = "ein-langes-passwort";
+pub(crate) const PASSWORD: &str = "ein-langes-passwort";
 /// Longest wait for a background task or a timer.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -40,12 +40,12 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The first element labelled `label` that is not plain text: a caption
 /// next to a field carries the same label as the field.
-fn find(ui: &AppWindow, label: &str) -> Option<ElementHandle> {
+pub(crate) fn find(ui: &AppWindow, label: &str) -> Option<ElementHandle> {
     ElementHandle::find_by_accessible_label(ui, label)
         .find(|e| e.accessible_role() != Some(AccessibleRole::Text))
 }
 
-fn el(ui: &AppWindow, label: &str) -> ElementHandle {
+pub(crate) fn el(ui: &AppWindow, label: &str) -> ElementHandle {
     find(ui, label).unwrap_or_else(|| {
         panic!(
             "nothing labelled „{label}“ ({}/{}, error „{}“)",
@@ -57,7 +57,7 @@ fn el(ui: &AppWindow, label: &str) -> ElementHandle {
 }
 
 /// The first element whose label contains `part` (list rows).
-fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
+pub(crate) fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
     let p = part.to_owned();
     ElementQuery::from_root(ui)
         .match_descendants()
@@ -67,7 +67,7 @@ fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
 }
 
 /// Sets a text field's content the way a screen reader does.
-fn fill(ui: &AppWindow, label: &str, text: &str) {
+pub(crate) fn fill(ui: &AppWindow, label: &str, text: &str) {
     // „Volltextsuche“ is also the name of a navigation button.
     let field = ElementHandle::find_by_accessible_label(ui, label)
         .find(|e| e.accessible_role() == Some(AccessibleRole::TextInput))
@@ -81,7 +81,7 @@ fn fill(ui: &AppWindow, label: &str, text: &str) {
 }
 
 /// Activates a button or list row (Enter, Space or the screen reader).
-fn press(ui: &AppWindow, label: &str) {
+pub(crate) fn press(ui: &AppWindow, label: &str) {
     let e = el(ui, label);
     assert_ne!(e.accessible_enabled(), Some(false), "„{label}“ is disabled");
     e.invoke_accessible_default_action();
@@ -110,12 +110,12 @@ fn focused(ui: &AppWindow) -> Option<SharedString> {
     std::iter::successors(item, |i| {
         i.parent_item(i_slint_core::item_tree::ParentItemTraversalMode::StopAtPopups)
     })
-    .take(8)
+    .take(12)
     .find_map(|i| i.accessible_string_property(AccessibleStringProperty::Label))
 }
 
 /// Presses Tab until the element with this label has the focus.
-fn tab_to(ui: &AppWindow, label: &str) {
+pub(crate) fn tab_to(ui: &AppWindow, label: &str) {
     for _ in 0..100 {
         if focused(ui).is_some_and(|l| l == label) {
             return;
@@ -141,7 +141,7 @@ fn key_event(ui: &AppWindow, text: SharedString, pressed: bool) {
 }
 
 /// A key with modifiers held, e.g. `shortcut(ui, &[Key::Control], "n")`.
-fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
+pub(crate) fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
     let key = key.into();
     for m in modifiers {
         key_event(ui, (*m).into(), true);
@@ -154,7 +154,7 @@ fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
 }
 
 /// Types into the focused field, one key at a time; `\n` is Enter.
-fn type_text(ui: &AppWindow, text: &str) {
+pub(crate) fn type_text(ui: &AppWindow, text: &str) {
     for c in text.chars() {
         let key: SharedString = if c == '\n' {
             Key::Return.into()
@@ -166,7 +166,7 @@ fn type_text(ui: &AppWindow, text: &str) {
 }
 
 /// Resolves after `d`, letting the event loop run meanwhile.
-struct Sleep {
+pub(crate) struct Sleep {
     done: Rc<Cell<bool>>,
     waker: Rc<RefCell<Option<Waker>>>,
     _timer: slint::Timer,
@@ -184,7 +184,7 @@ impl Future for Sleep {
     }
 }
 
-fn sleep(d: Duration) -> Sleep {
+pub(crate) fn sleep(d: Duration) -> Sleep {
     let done = Rc::new(Cell::new(false));
     let waker: Rc<RefCell<Option<Waker>>> = Rc::default();
     let timer = slint::Timer::default();
@@ -203,7 +203,7 @@ fn sleep(d: Duration) -> Sleep {
 }
 
 /// Waits until `cond` holds (background work, timers).
-async fn until(what: &str, cond: impl Fn() -> bool) {
+pub(crate) async fn until(what: &str, cond: impl Fn() -> bool) {
     let start = Instant::now();
     while !cond() {
         assert!(start.elapsed() < TIMEOUT, "timed out waiting for {what}");
@@ -211,14 +211,14 @@ async fn until(what: &str, cond: impl Fn() -> bool) {
     }
 }
 
-fn session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
+pub(crate) fn session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
     with_app(|app| match &mut app.phase {
         Phase::Unlocked(s) => f(s),
         _ => panic!("not unlocked"),
     })
 }
 
-fn entries(ui: &AppWindow) -> Vec<crate::EntryRow> {
+pub(crate) fn entries(ui: &AppWindow) -> Vec<crate::EntryRow> {
     ui.global::<Patients>().get_entries().iter().collect()
 }
 
@@ -273,6 +273,8 @@ fn workflows_of_spec_7_2() {
         search_everything(&ui).await;
         import_from_access(&ui);
         calendar::all(&ui).await;
+        import_from_soliprax(&ui, &dir);
+        crate::e2e_rx::workflows(&ui, &dir).await;
         automatic_backup(&ui, &dir).await;
         closing_with_a_backup(&ui, &dir).await;
         finished.set(true);
@@ -320,7 +322,7 @@ async fn setup_wizard(ui: &AppWindow, dir: &Path) {
 
 /// Ctrl+L locks; the login is remembered, so the password field has the
 /// cursor and Enter unlocks.
-async fn lock_and_unlock(ui: &AppWindow) {
+pub(crate) async fn lock_and_unlock(ui: &AppWindow) {
     shortcut(ui, &[Key::Control], "l");
     assert_eq!(ui.get_screen(), "unlock");
     type_text(ui, PASSWORD);
@@ -404,7 +406,7 @@ fn new_patient(ui: &AppWindow) {
     assert_eq!(p.get_rows().row_count(), 1, "{}", p.get_status());
     fill(ui, "Patientensuche", "mül");
     assert_eq!(p.get_rows().row_count(), 1, "{}", p.get_status());
-    el_containing(ui, "geboren 12.03.1980").invoke_accessible_default_action();
+    el_containing(ui, "geb. 12.03.1980").invoke_accessible_default_action();
     assert_eq!(ui.get_page(), "card");
 }
 
@@ -1269,6 +1271,68 @@ fn import_from_access(ui: &AppWindow) {
         7,
         "four patients with that name, three with it in a double name"
     );
+}
+
+/// The export of `SoliPrax` (P3-20): recognised without assigning columns. A
+/// missing birth date is shown as missing and added later.
+fn import_from_soliprax(ui: &AppWindow, dir: &Path) {
+    let im = ui.global::<Import>();
+    let p = ui.global::<Patients>();
+    press(ui, "Einstellungen");
+    im.invoke_open_page();
+
+    // The lists SoliPrax also writes do not name everybody.
+    let other = dir.join("Behandlungen.csv");
+    std::fs::write(&other, "1;2;3\r\n").unwrap();
+    fill(ui, "Importdatei", &other.to_string_lossy());
+    press(ui, "Datei lesen");
+    assert!(im.get_error().contains("„Patientendaten.xls“"));
+    assert!(!im.get_loaded());
+
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../openprax-app/tests/fixtures/excel/patientendaten.xls"
+    );
+    fill(ui, "Importdatei", file);
+    press(ui, "Datei lesen");
+    assert_eq!(im.get_error(), "");
+    assert_eq!(im.get_columns().row_count(), 0, "nothing to assign");
+    let info = im.get_file_info();
+    assert!(info.contains("SoliPrax erkannt: 5 Patienten"), "{info}");
+    assert!(info.contains("Nicht übernommen: Rechnungseingangstext"));
+    // One of the five has no surname.
+    assert_eq!(im.get_ready(), 4, "{}", im.get_summary());
+    el_containing(ui, "Probe, Kim, Geburtsdatum fehlt");
+    im.invoke_run();
+    assert_eq!(
+        im.get_done(),
+        "4 Patienten importiert. Bei einem Patienten fehlt das Geburtsdatum; bitte in den \
+         Stammdaten ergänzen, zum Beispiel beim nächsten Besuch."
+    );
+    // The same file again: nobody is there twice.
+    press(ui, "Datei lesen");
+    assert_eq!(im.get_ready(), 0, "{}", im.get_summary());
+
+    press(ui, "Patienten");
+    fill(ui, "Patientensuche", "müßig");
+    el_containing(ui, "geb. 12.03.1935").invoke_accessible_default_action();
+    el_containing(ui, "Warnhinweis: Allergie: Nickel");
+    press(ui, "Patienten");
+    fill(ui, "Patientensuche", "probe kim");
+    el_containing(ui, "Geburtsdatum fehlt").invoke_accessible_default_action();
+    assert_eq!(ui.get_page(), "card");
+    // Other things can be changed without knowing the date.
+    p.invoke_edit();
+    assert_eq!(p.get_form().birth, "");
+    fill(ui, "Telefon", "0761 123456");
+    press(ui, "Speichern");
+    assert_eq!(ui.get_page(), "card", "{}", p.get_form_error());
+    p.invoke_edit();
+    fill(ui, "Geburtsdatum * (TT.MM.JJJJ)", "03.04.1975");
+    press(ui, "Speichern");
+    assert_eq!(ui.get_page(), "card", "{}", p.get_form_error());
+    let found = session(|s| s.search_patients("probe 1975", 10).unwrap().hits.len());
+    assert_eq!(found, 1);
 }
 
 fn backups(dir: &Path) -> usize {

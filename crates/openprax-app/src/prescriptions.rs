@@ -141,7 +141,7 @@ impl Session {
     fn parties(&self, patient: PatientId, with_address: bool) -> Result<Parties, AppError> {
         let practice = self.store.practice()?;
         let phone = self.store.practice_details()?.phone;
-        let profession = self.store.details(&["profession"])?.remove(0);
+        let profession = self.my_profession()?;
         let data = self.store.patient(patient)?.ok_or(AppError::NotFound)?.data;
         Ok(Parties {
             practice: practice.name,
@@ -152,7 +152,8 @@ impl Session {
             patient: format!("{} {}", data.given_names, data.surname)
                 .trim()
                 .to_owned(),
-            birth_date: german(data.birth_date),
+            // Empty if it is not known: then no sheet can be issued.
+            birth_date: data.birth_date.map(german).unwrap_or_default(),
             patient_address: with_address.then(|| address_line(&data)),
         })
     }
@@ -971,6 +972,82 @@ pub(crate) mod tests {
         let sheet = issue(&mut tom, patient, &d);
         assert_eq!(printed(&tom, &sheet).signer, "Tom Beispiel");
         assert_eq!(sheet.author_name, "Tom Beispiel");
+    }
+
+    /// Two people of one practice may have different professions.
+    #[test]
+    fn each_account_can_have_its_own_profession() {
+        let (_tmp, dir, mut s, patient) = setup();
+        let d = draft(vec![item(&product(&mut s, "Mittel A"))]);
+        let tom = s
+            .create_user("tom", "Tom Beispiel", Role::Therapeut, PASSWORD)
+            .unwrap()
+            .id;
+        let own = "Heilpraktiker (Psychotherapie)";
+        s.set_user_profession(tom, " Heilpraktiker  (Psychotherapie) ")
+            .unwrap();
+        assert_eq!(s.user_profession(tom).unwrap(), own);
+        // Not for everybody else.
+        let mine = issue(&mut s, patient, &d);
+        assert_eq!(printed(&s, &mine).profession, "Heilpraktikerin");
+        assert!(s.set_user_profession(tom, &"x".repeat(201)).is_err());
+        assert!(
+            s.set_user_profession(openprax_domain::UserId::new(), "x")
+                .is_err()
+        );
+        drop(s);
+
+        let mut s = Session::unlock_with_kdf(&dir, "tom", PASSWORD, KDF).unwrap();
+        let sheet = issue(&mut s, patient, &d);
+        assert_eq!(printed(&s, &sheet).profession, own);
+        let pdf = s.sheet_document(&sheet.id).unwrap();
+        assert!(matches!(
+            s.set_user_profession(tom, "Arzt"),
+            Err(AppError::Forbidden)
+        ));
+        assert!(matches!(s.rename_user(tom, "x"), Err(AppError::Forbidden)));
+        assert!(s.user_profession(tom).is_err() && s.former_names(tom).is_err());
+        drop(s);
+
+        // Taken away again: that of the practice. The old sheet stays.
+        let mut s = Session::unlock_with_kdf(&dir, "erika", PASSWORD, KDF).unwrap();
+        s.set_user_profession(tom, "").unwrap();
+        s.rename_user(tom, "Tom Neumann").unwrap();
+        drop(s);
+        let mut s = Session::unlock_with_kdf(&dir, "tom", PASSWORD, KDF).unwrap();
+        let second = issue(&mut s, patient, &d);
+        assert_eq!(printed(&s, &second).profession, "Heilpraktikerin");
+        assert_eq!(printed(&s, &second).signer, "Tom Neumann");
+        assert_eq!(printed(&s, &sheet).signer, "Tom Beispiel");
+        assert!(s.sheet_document(&sheet.id).unwrap() == pdf);
+    }
+
+    #[test]
+    fn a_corrected_name_leaves_the_former_one_readable() {
+        let (_tmp, _dir, mut s, _) = setup();
+        let me = s.me();
+        s.rename_user(me, " Erika  Musterfrau ").unwrap();
+        assert_eq!(s.user().display_name, "Erika Musterfrau");
+        s.rename_user(me, "Erika Musterfrau").unwrap();
+        s.rename_user(me, "Erika Muster").unwrap();
+        let day = german(today());
+        assert_eq!(
+            s.former_names(me).unwrap(),
+            format!("Erika (bis {day})\nErika Musterfrau (bis {day})")
+        );
+        for bad in ["", "  ", &"x".repeat(201)] {
+            assert!(s.rename_user(me, bad).is_err());
+        }
+
+        // Both or neither.
+        s.set_name_and_profession(me, "Erika Neu", "Heilpraktikerin")
+            .unwrap();
+        for (name, profession) in [("", "Arzt"), ("Anders", &*"x".repeat(201))] {
+            assert!(s.set_name_and_profession(me, name, profession).is_err());
+        }
+        assert_eq!(s.user().display_name, "Erika Neu");
+        assert_eq!(s.user_profession(me).unwrap(), "Heilpraktikerin");
+        assert!(s.store.verify_chain(None).unwrap().is_ok());
     }
 
     #[test]

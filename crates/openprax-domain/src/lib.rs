@@ -6,6 +6,7 @@
 
 pub mod authority;
 pub mod bank;
+pub mod batch;
 pub mod billing;
 pub mod calendar;
 pub mod consent;

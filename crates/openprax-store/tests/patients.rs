@@ -178,6 +178,43 @@ fn duplicate_warning_on_name_and_birth_date() {
 }
 
 #[test]
+fn a_missing_birth_date_stays_missing_and_can_be_added() {
+    let mut fx = setup();
+    let mut anna = md("Müller", "Anna", 1980, 3, 12);
+    anna.birth_date = None;
+    let id = fx.store.create_patient(fx.user, &anna).unwrap().id;
+    assert_eq!(fx.store.patient(id).unwrap().unwrap().data.birth_date, None);
+    // Found by name, listed without a date, and not under any date.
+    let find = |s: &Store, q: &str| {
+        s.search_patients(&PatientQuery::parse(q), 10, false)
+            .unwrap()
+            .hits
+    };
+    assert_eq!(find(&fx.store, "müller")[0].birth_date, None);
+    assert_eq!(find(&fx.store, "")[0].birth_date, None);
+    assert!(find(&fx.store, "1980").is_empty());
+    assert!(find(&fx.store, "12.03.").is_empty());
+
+    // It may be the same person as anybody with this name, both ways round.
+    for other in [md("Müller", "Anna", 1980, 3, 12), anna.clone()] {
+        assert_eq!(fx.store.find_duplicates(&other).unwrap().len(), 1);
+    }
+    let with_date = md("Müller", "Anna", 1980, 3, 12);
+    fx.store
+        .update_patient(fx.user, id, &with_date, "ergänzt")
+        .unwrap();
+    assert_eq!(fx.store.find_duplicates(&anna).unwrap().len(), 1);
+    let other_date = md("Müller", "Anna", 1981, 3, 12);
+    assert!(fx.store.find_duplicates(&other_date).unwrap().is_empty());
+    assert_eq!(find(&fx.store, "1980").len(), 1);
+    assert_eq!(
+        fx.store.patient_history(id).unwrap()[0].data.birth_date,
+        None
+    );
+    assert!(fx.store.verify_chain(None).unwrap().problems.is_empty());
+}
+
+#[test]
 fn search_by_all_criteria() {
     let mut fx = setup();
     let mut a = md("von Weizsäcker", "Anna Maria", 1980, 3, 12);

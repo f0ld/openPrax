@@ -4,7 +4,7 @@
 //! which takes about a second, so both run with the session on a worker thread.
 
 use openprax_app::{Session, User};
-use openprax_domain::{Permission, Role};
+use openprax_domain::{Permission, Role, UserId};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{AppWindow, Phase, UserRow, Users, with_app};
@@ -12,6 +12,8 @@ use crate::{AppWindow, Phase, UserRow, Users, with_app};
 #[derive(Default)]
 pub struct UsersState {
     users: Vec<User>,
+    /// Whose name and profession are being changed.
+    editing: Option<UserId>,
 }
 
 pub fn wire(ui: &AppWindow) {
@@ -32,6 +34,10 @@ pub fn wire(ui: &AppWindow) {
     u.on_set_password(move || set_password(&w.unwrap()));
     let w = ui.as_weak();
     u.on_deactivate(move |row| deactivate(&w.unwrap(), row));
+    let w = ui.as_weak();
+    u.on_edit(move |row| edit(&w.unwrap(), row));
+    let w = ui.as_weak();
+    u.on_save_edit(move || save_edit(&w.unwrap()));
 }
 
 pub fn on_unlocked(ui: &AppWindow, s: &Session) {
@@ -58,6 +64,14 @@ fn clear_forms(u: &Users<'_>) {
     u.set_pw1("".into());
     u.set_pw2("".into());
     u.set_confirm_deactivate(-1);
+    close_edit(u);
+}
+
+fn close_edit(u: &Users<'_>) {
+    u.set_edit_user(-1);
+    u.set_edit_name("".into());
+    u.set_edit_profession("".into());
+    u.set_former_names("".into());
 }
 
 fn status(ui: &AppWindow, text: impl Into<SharedString>, error: bool) {
@@ -71,20 +85,23 @@ fn load(ui: &AppWindow) {
     let result = with_app(|app| match &app.phase {
         Phase::Unlocked(s) => {
             let me = s.user().id;
-            Some(s.users().map(|users| {
+            Some(s.users().and_then(|users| {
                 app.users.users.clone_from(&users);
-                (users, me)
+                let professions = users.iter().map(|u| s.user_profession(u.id));
+                Ok((professions.collect::<Result<Vec<_>, _>>()?, users, me))
             }))
         }
         _ => None,
     });
     match result {
-        Some(Ok((users, me))) => {
+        Some(Ok((professions, users, me))) => {
             let rows: Vec<UserRow> = users
                 .iter()
-                .map(|u| UserRow {
+                .zip(professions)
+                .map(|(u, profession)| UserRow {
                     name: u.display_name.as_str().into(),
                     login: u.login.as_str().into(),
+                    profession: profession.into(),
                     role_index: role_index(u.role),
                     active: u.active,
                     is_me: u.id == me,
@@ -242,6 +259,58 @@ fn deactivate(ui: &AppWindow, row: i32) {
     match result {
         Some(Ok(())) => status(ui, format!("{} ist deaktiviert.", user.display_name), false),
         Some(Err(e)) => status(ui, e.to_string(), true),
+        None => {}
+    }
+    load(ui);
+}
+
+/// Opens the form for the name and the profession of one account.
+fn edit(ui: &AppWindow, row: i32) {
+    let Some(user) = user_at(row) else { return };
+    let result = with_app(|app| match &app.phase {
+        Phase::Unlocked(s) => Some(
+            s.user_profession(user.id)
+                .and_then(|p| Ok((p, s.former_names(user.id)?))),
+        ),
+        _ => None,
+    });
+    match result {
+        Some(Ok((profession, former))) => {
+            with_app(|app| app.users.editing = Some(user.id));
+            let u = ui.global::<Users>();
+            u.set_pw_user(-1);
+            u.set_confirm_deactivate(-1);
+            u.set_edit_name(user.display_name.into());
+            u.set_edit_profession(profession.into());
+            u.set_former_names(former.into());
+            u.set_edit_user(row);
+            status(ui, "", false);
+        }
+        Some(Err(e)) => status(ui, e.to_string(), true),
+        None => {}
+    }
+}
+
+fn save_edit(ui: &AppWindow) {
+    let u = ui.global::<Users>();
+    let (name, profession) = (u.get_edit_name(), u.get_edit_profession());
+    let result = with_app(|app| match (&mut app.phase, app.users.editing) {
+        (Phase::Unlocked(s), Some(user)) => Some(
+            // Whatever is refused, the input stays in the form.
+            s.set_name_and_profession(user, &name, &profession)
+                .map(|()| (user == s.user().id).then(|| s.user().display_name.clone())),
+        ),
+        _ => None,
+    });
+    match result {
+        Some(Ok(me)) => {
+            if let Some(name) = me {
+                ui.set_user_name(name.into());
+            }
+            close_edit(&u);
+            status(ui, "Name und Berufsbezeichnung sind gespeichert.", false);
+        }
+        Some(Err(e)) => return status(ui, e.to_string(), true),
         None => {}
     }
     load(ui);

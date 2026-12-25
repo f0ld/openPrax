@@ -1,8 +1,57 @@
 # SoliPrax import: format analysis (P3-04)
 
-Status: **prepared, not started.** Nothing below about SoliPrax itself is
-verified yet. As far as we know it keeps its data in a Microsoft Access
-database (assumption A-05).
+Status: **master data come from the export `Patientendaten.xls`** (since
+December 2026). The database itself is encrypted (Access, AES-128) with a
+password that is not the login of the program. It is not read: rule 5.
+
+## The export
+
+`Patientendaten.xls` is an Excel 97 file (BIFF8) with one sheet. Row 1 holds
+headings over groups of columns, row 2 the names of the 35 columns, then follows
+one row per patient, and the last row holds only their number. The structure was
+found out from names of columns, forms, counts and frequent codes, without
+looking at contents. The reader is `openprax_app::soliprax`; it finds columns by
+name. The test file `tests/fixtures/excel/patientendaten.xls` is invented.
+
+Unused entries in the directory of the file are filled with `FF`, for which
+`calamine` (its crate `cfb`) refuses it. `openprax_app::excel` empties them in
+memory first.
+
+| Column | Becomes |
+| --- | --- |
+| Anrede | sex (`Frau`, `Herr`, `Herrn`); a title goes into the note |
+| Name, Vorname, Geburtstag | the same; the birthday may be missing |
+| Straße, Ort (`PLZ Ort`) | address; the postcode may come from `R.-PLZ/Ort` |
+| Mobil, Tel. privat, Tel. geschäftlich | the first one is the phone number, the others go into the note, like Fax |
+| Email | e-mail |
+| Cave | warnings (red banner) |
+| Versicherung | insurer, unless `unbekannt` |
+| Abrechnungsart | `PKV…` private, `Beihilfe…` Beihilfe, otherwise the default; also into the note |
+| R.-…, Mobil and EMail (Rech.-Empf.) | note „Rechnung an“, if it is not the patient |
+| Beruf, Verwandt, Hausarzt, Kontakt, letzte Behandlung, Datenschutzerklärung, Einverständnis, OnlineRechnung | note |
+| Zustand | note, unless `aktiv` (seen: `aktiv`, `Barzahler`) |
+| Monat, Alter | not needed, follow from the birthday |
+| anything else (Rechnungseingangstext, Rechnungsausgangstext, Kopien) | not taken over; the dialog names the columns |
+
+Assumptions:
+
+- `PKV…` means insured privately; practices seem to name these codes themselves.
+  It only decides whether a new invoice proposes the diagnoses.
+- `Einverständnis: Ja` does not say to what and since when. It is no consent in
+  openPrax, only a note.
+- Seen in one export only. If columns are renamed in another version, the file
+  is not recognised, and the general Excel import opens.
+- Patients not seen for more than ten years are taken over, too. The note names
+  the last treatment, if SoliPrax does; whether to keep them is up to the
+  practice.
+
+SoliPrax also writes `Behandlungen.csv`, `Behandlungsleistungen.csv` and
+`Buchungen.csv`, without names of columns. The first one names only patients who
+got an invoice, without birth dates. The dialog asks for `Patientendaten.xls`
+instead. They could matter for taking over open invoices later.
+
+The rest of this page is about the database and stays for the case that a
+practice knows its password, or the vendor names it.
 
 ## Rules
 

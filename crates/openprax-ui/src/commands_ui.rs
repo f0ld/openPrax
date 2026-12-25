@@ -1,5 +1,6 @@
 //! Command palette and shortcut overview wiring (P2-17).
 
+use openprax_domain::patient::born;
 use openprax_domain::{PatientId, Permission};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -68,12 +69,7 @@ fn search(ui: &AppWindow, q: &str) {
             for h in r.hits {
                 rows.push(CommandRow {
                     title: h.display_name.clone().into(),
-                    hint: format!(
-                        "Patient · geb. {} · Nr. {}",
-                        h.birth_date.strftime("%d.%m.%Y"),
-                        h.patient_no
-                    )
-                    .into(),
+                    hint: format!("Patient · {} · Nr. {}", born(h.birth_date), h.patient_no).into(),
                     shortcut: "".into(),
                 });
                 items.push(Item::Patient(h.id));
@@ -107,6 +103,7 @@ fn run(ui: &AppWindow, i: i32) {
             Action::Fulltext => ui.set_page("fulltext".into()),
             Action::Diagnosis => {
                 ui.global::<Svc>().invoke_cancel();
+                ui.global::<crate::Used>().invoke_put_away();
                 ui.global::<Dx>().set_open(true);
             }
             Action::RecordServices => ui.global::<Svc>().invoke_start(),
@@ -118,7 +115,13 @@ fn run(ui: &AppWindow, i: i32) {
             Action::NewAppointment => ui.global::<crate::Calendar>().invoke_new_appointment(),
             Action::CalendarSetup => ui.global::<crate::CalendarSetup>().invoke_load(),
             Action::WritePrescription => ui.global::<crate::Rx>().invoke_start(),
+            Action::ApplyProduct => ui.global::<crate::Used>().invoke_start("apply".into()),
             Action::Products => ui.global::<crate::Products>().invoke_load(),
+            Action::FindBatch => {
+                let p = ui.global::<crate::Products>();
+                p.invoke_load();
+                p.invoke_show("batch".into());
+            }
             Action::RetentionReview => ui.global::<Records>().invoke_load_review(),
             Action::Import => ui.global::<crate::Import>().invoke_open_page(),
             Action::Documents => ui.global::<crate::Documents>().invoke_load(),

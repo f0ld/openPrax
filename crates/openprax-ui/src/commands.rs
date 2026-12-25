@@ -5,8 +5,6 @@
 use openprax_domain::patient::search_key;
 use openprax_domain::{Permission, Role};
 
-use crate::rx_ui;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Patients,
@@ -22,7 +20,9 @@ pub enum Action {
     NewAppointment,
     CalendarSetup,
     WritePrescription,
+    ApplyProduct,
     Products,
+    FindBatch,
     RetentionReview,
     AccessLog,
     Documents,
@@ -48,7 +48,7 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 23] = [
+    pub const ALL: [Action; 25] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
@@ -62,7 +62,9 @@ impl Action {
         Action::NewAppointment,
         Action::CalendarSetup,
         Action::WritePrescription,
+        Action::ApplyProduct,
         Action::Products,
+        Action::FindBatch,
         Action::RetentionReview,
         Action::AccessLog,
         Action::Documents,
@@ -90,7 +92,9 @@ impl Action {
             Action::NewAppointment => "Neuer Termin",
             Action::CalendarSetup => "Kalender einrichten",
             Action::WritePrescription => "Rezept schreiben",
+            Action::ApplyProduct => "Mittel angewendet",
             Action::Products => "Produkte",
+            Action::FindBatch => "Charge suchen",
             Action::RetentionReview => "Aufbewahrung prüfen",
             Action::AccessLog => "Zugriffsprotokoll",
             Action::Documents => "Datenschutz-Unterlagen",
@@ -121,7 +125,9 @@ impl Action {
                 "behandler räume arbeitszeiten urlaub abwesenheit terminarten feiertage bundesland"
             }
             Action::WritePrescription => "privatrezept empfehlung verordnung mittel",
+            Action::ApplyProduct => "injektion infusion charge medikation präparat",
             Action::Products => "mittel präparate pzn arzneimittel",
+            Action::FindBatch => "rückruf chargennummer",
             Action::RetentionReview => "fristen löschen löschbar akten gesperrt",
             Action::AccessLog => "wer geöffnet protokoll zugriffe datenschutz",
             Action::Documents => {
@@ -145,14 +151,15 @@ impl Action {
             Action::RecordServices => "Strg+G",
             Action::Calendar => "Strg+T",
             Action::NewAppointment => "Strg+Umschalt+T",
-            Action::WritePrescription if rx_ui::READY => "Strg+R",
+            Action::WritePrescription => "Strg+R",
+            Action::ApplyProduct => "Strg+M",
             Action::Patients
             | Action::WriteInvoice
             | Action::OpenInvoices
             | Action::Unbilled
             | Action::PriceList
             | Action::CalendarSetup
-            | Action::WritePrescription
+            | Action::FindBatch
             | Action::Products
             | Action::RetentionReview
             | Action::AccessLog
@@ -169,7 +176,7 @@ impl Action {
     fn available(self, ctx: Context) -> bool {
         match self {
             Action::NewPatient => ctx.can(Permission::WriteMasterData),
-            Action::Fulltext => ctx.can(Permission::ReadClinical),
+            Action::Fulltext | Action::FindBatch => ctx.can(Permission::ReadClinical),
             Action::Diagnosis => ctx.card_open && ctx.can(Permission::WriteClinical),
             Action::RecordServices => ctx.card_open && ctx.can(Permission::RecordServices),
             Action::WriteInvoice => ctx.card_open && ctx.can(Permission::Billing),
@@ -178,11 +185,11 @@ impl Action {
             }
             Action::Calendar => ctx.can(Permission::ReadCalendar),
             Action::NewAppointment => ctx.can(Permission::WriteAppointments),
-            Action::WritePrescription => {
-                rx_ui::READY && ctx.card_open && ctx.can(Permission::WriteClinical)
+            Action::WritePrescription | Action::ApplyProduct => {
+                ctx.card_open && ctx.can(Permission::WriteClinical)
             }
             Action::Products => {
-                rx_ui::READY && (ctx.can(Permission::ReadClinical) || ctx.can(Permission::Billing))
+                ctx.can(Permission::ReadClinical) || ctx.can(Permission::RecordServices)
             }
             Action::RetentionReview => ctx.can(Permission::DeleteRecords),
             Action::AccessLog => ctx.can(Permission::ViewAccessLog),
@@ -236,10 +243,12 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     (
         "Strg+Enter",
-        "Karteikarte: Eintrag, Korrektur, Diagnosen oder Leistungen speichern",
+        "Karteikarte: Eintrag, Korrektur, Diagnosen oder Leistungen speichern; Rezept ausstellen",
     ),
     ("Strg+D", "Karteikarte: Diagnose erfassen"),
     ("Strg+G", "Karteikarte: Leistungen erfassen"),
+    ("Strg+M", "Karteikarte: angewendetes Mittel eintragen"),
+    ("Strg+R", "Karteikarte: Rezept oder Empfehlung schreiben"),
     (
         "A: B: D: T: M: N:",
         "Schnelleintrag: Anamnese, Befund, Diagnose, Therapie, Medikation, Notiz",
