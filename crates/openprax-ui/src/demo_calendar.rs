@@ -21,7 +21,9 @@ use openprax_domain::planning::{Absence, WorkHours, WorkSlot};
 use slint::ComponentHandle;
 
 use crate::demo::{font_scale, snapshot};
-use crate::{AppWindow, Booking, Calendar, CalendarSetup, CleanUp, calendar_ui, clean_up_ui};
+use crate::{
+    AppWindow, Booking, Calendar, CalendarPaper, CalendarSetup, CleanUp, calendar_ui, clean_up_ui,
+};
 
 const MONDAY: Date = date(2027, 5, 3);
 /// Tuesday, 4 May 2027, 10:20 in Berlin.
@@ -388,6 +390,7 @@ pub fn step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
             snapshot(ui, dir, "c19-woche-dunkel");
             ui.set_dark(false);
             c.invoke_key("day".into());
+            ui.global::<CalendarPaper>().invoke_open();
         }
         22.. => return setup_step(ui, dir, n),
         _ => {}
@@ -430,7 +433,11 @@ fn tab_to(ui: &AppWindow, label: &str) {
 fn setup_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
     let c = ui.global::<CalendarSetup>();
     match n {
-        22 => c.invoke_load(),
+        22 => {
+            snapshot(ui, dir, "c29-drucken");
+            ui.global::<Calendar>().invoke_back();
+            c.invoke_load();
+        }
         23 => {
             snapshot(ui, dir, "c20-einrichten");
             c.invoke_start_resource(1);

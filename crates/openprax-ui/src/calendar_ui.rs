@@ -23,7 +23,8 @@ use crate::calendar_setup_ui::{self, Setup};
 use crate::calendar_view::{self as view, View, count};
 use crate::services_ui::german;
 use crate::{
-    ActionRow, AppWindow, Calendar, HistoryLine, Phase, Screen, clean_up_ui, patients_ui, with_app,
+    ActionRow, AppWindow, Calendar, HistoryLine, Phase, Screen, calendar_paper_ui, clean_up_ui,
+    patients_ui, with_app,
 };
 
 /// Coming back to the calendar after this time starts with today again.
@@ -72,7 +73,12 @@ thread_local! {
 #[cfg(any(test, feature = "demo"))]
 pub fn set_clock(at: Option<Timestamp>) {
     CLOCK.set(at);
-    // The day shown last belongs to the other time.
+}
+
+/// The next visit starts with today: the day shown last can belong to another
+/// time.
+#[cfg(test)]
+pub fn forget_last() {
     with_app(|app| app.calendar.last = None);
 }
 
@@ -180,6 +186,7 @@ pub fn wire(ui: &AppWindow) {
     on!(on_assign, assign, i);
     on!(on_assign_new, assign_new);
     appointment_ui::wire(ui);
+    calendar_paper_ui::wire(ui);
     calendar_setup_ui::wire(ui);
     clean_up_ui::wire(ui);
 }
@@ -400,6 +407,7 @@ fn tick(ui: &AppWindow) {
 pub fn reload(ui: &AppWindow) {
     with_page(|p| p.loaded = None);
     show(ui);
+    calendar_paper_ui::keep_up_to_date(ui);
 }
 
 /// The same after something else changed appointments.
@@ -618,6 +626,9 @@ fn actions(a: &AppointmentView, now: (Date, u16), write: bool, blocked: bool) ->
         }
         if matches!(a.who, Who::Patient(_)) {
             out.push(action("edit", &format!("{change} …")));
+        }
+        if matches!(a.who, Who::Patient(_)) && a.state.is_open() {
+            out.push(action("slip", "Terminzettel drucken"));
         }
         if matches!(a.who, Who::Contact(_)) {
             out.push(action("assign", "Zu einer Akte zuordnen …"));
@@ -931,6 +942,7 @@ fn act(ui: &AppWindow, id: &str) {
         "contact-save" => save_contact(ui, &a),
         "blocked-open" => open_blocked(ui, &a),
         "history" => show_history(ui, a),
+        "slip" => calendar_paper_ui::print_slip(ui, &a),
         "cancel" | "withdraw" | "assign" | "contact" | "blocked" => ask(ui, a, id),
         _ => {}
     }
@@ -968,7 +980,8 @@ fn ask(ui: &AppWindow, a: AppointmentView, question: &str) {
 }
 
 /// Closes the form in the panel and forgets what was typed there.
-fn close_question(ui: &AppWindow) {
+pub fn close_question(ui: &AppWindow) {
+    calendar_paper_ui::clear(ui);
     with_app(|app| {
         app.calendar.about = None;
         app.calendar.hits.clear();
@@ -995,14 +1008,18 @@ fn close_question(ui: &AppWindow) {
 }
 
 /// Esc and „Zurück“: the form first, then the panel.
-fn back(ui: &AppWindow) {
+pub fn back(ui: &AppWindow) {
     let c = ui.global::<Calendar>();
     say(ui, "", false);
     if c.get_action().is_empty() {
         c.set_panel_open(false);
         focus(ui);
     } else {
-        let was_moving = c.get_action() == "move";
+        // These two are not about the appointment in the panel.
+        let was_moving = matches!(c.get_action().as_str(), "move" | "paper");
+        if was_moving {
+            c.set_panel_open(false);
+        }
         stop_moving(ui);
         close_question(ui);
         if !was_moving && ui.global::<Screen>().get_narrow() {

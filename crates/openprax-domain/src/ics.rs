@@ -21,18 +21,17 @@ pub struct Busy {
     pub end: Timestamp,
 }
 
+/// How every file of ours begins.
+pub const HEAD: &str = "BEGIN:VCALENDAR\r\n\
+     VERSION:2.0\r\n\
+     PRODID:-//openPrax//Kalender//DE\r\n";
+
 /// Writes the file. `now` is when it was made.
 #[must_use]
 pub fn write(busy: &[Busy], now: Timestamp) -> String {
     // In UTC, so that the file needs no rules for summer time.
     let utc = |t: Timestamp| t.to_zoned(TimeZone::UTC).strftime("%Y%m%dT%H%M%SZ");
-    let mut out = String::from(
-        "BEGIN:VCALENDAR\r\n\
-         VERSION:2.0\r\n\
-         PRODID:-//openPrax//Kalender//DE\r\n\
-         CALSCALE:GREGORIAN\r\n\
-         X-WR-CALNAME:Praxis\r\n",
-    );
+    let mut out = format!("{HEAD}CALSCALE:GREGORIAN\r\nX-WR-CALNAME:Praxis\r\n");
     for b in busy {
         let uid: String = b.uid.chars().filter(char::is_ascii_alphanumeric).collect();
         let _ = write!(

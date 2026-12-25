@@ -1,0 +1,87 @@
+import { Button, ComboBox, LineEdit } from "std-widgets.slint";
+import { Field, Hint, LongCheckBox } from "widgets.slint";
+import { PathInput, PathKind } from "files.slint";
+
+/// Appointments on paper and as a file (P5-18, P5-19).
+export global CalendarPaper {
+    in-out property <string> day;
+    in-out property <[string]> people; // the first is everyone
+    in-out property <int> person;
+    in-out property <bool> contact-data;
+    callback open();
+    callback print();
+    callback back();
+
+    // Whose file this user may have; empty: nobody's.
+    in-out property <[string]> file-people;
+    in-out property <int> file-person;
+    in-out property <string> path;
+    in-out property <bool> keep;
+    in-out property <string> kept; // the file that is kept up to date
+    callback save();
+    callback stop();
+}
+
+component FileForm inherits VerticalLayout {
+    spacing: 8px;
+    Text { text: "Kalenderdatei"; font-weight: 700; }
+    Hint { text: "Für das Handy oder ein anderes Kalenderprogramm. Die Datei ist nicht verschlüsselt. Sie enthält nur Zeiten, keine Namen."; }
+    if CalendarPaper.kept != "": VerticalLayout {
+        spacing: 8px;
+        Text { text: "Wird nach jeder Änderung aktualisiert: " + CalendarPaper.kept; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Nicht mehr aktualisieren"; clicked => { CalendarPaper.stop(); } }
+        }
+    }
+    ComboBox {
+        model: CalendarPaper.file-people;
+        current-index <=> CalendarPaper.file-person;
+        accessible-label: "Zeiten von";
+    }
+    PathInput {
+        stacked: true;
+        kind: PathKind.save-file;
+        text <=> CalendarPaper.path;
+        dialog-title: "Kalenderdatei speichern";
+        filter-name: "Kalenderdatei";
+        extensions: "ics";
+        placeholder: "Zieldatei";
+        label: "Zieldatei der Kalenderdatei";
+    }
+    LongCheckBox {
+        text: "Nach jeder Änderung aktualisieren";
+        checked <=> CalendarPaper.keep;
+    }
+    HorizontalLayout {
+        alignment: end;
+        Button { text: "Datei speichern"; clicked => { CalendarPaper.save(); } }
+    }
+}
+
+export component PaperForm inherits VerticalLayout {
+    spacing: 16px;
+    init => { day.focus(); }
+    VerticalLayout {
+        spacing: 8px;
+        Text { text: "Tagesliste"; font-weight: 700; }
+        day := Field { label: "Tag"; text <=> CalendarPaper.day; accepted => { CalendarPaper.print(); } }
+        ComboBox {
+            model: CalendarPaper.people;
+            current-index <=> CalendarPaper.person;
+            accessible-label: "Termine von";
+        }
+        LongCheckBox {
+            text: "Mit Geburtsdatum und Telefon";
+            checked <=> CalendarPaper.contact-data;
+        }
+        Hint { text: "Die Liste enthält Namen. Bitte nach Gebrauch vernichten."; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button { text: "Zurück"; clicked => { CalendarPaper.back(); } }
+            Button { text: "Liste drucken"; primary: true; clicked => { CalendarPaper.print(); } }
+        }
+    }
+    if CalendarPaper.file-people.length > 0: FileForm { }
+}

@@ -9,13 +9,16 @@ use openprax_domain::calendar::AppointmentState as State;
 use openprax_domain::patient::MasterData;
 
 use super::*;
-use crate::{Booking, Calendar, CalendarSetup, CleanUp, calendar_ui, clean_up_ui};
+use crate::{
+    Booking, Calendar, CalendarPaper, CalendarSetup, CleanUp, OPENED, calendar_ui, clean_up_ui,
+};
 
 const TUESDAY: Date = date(2027, 5, 4);
 const WEDNESDAY: Date = date(2027, 5, 5);
 
 fn clock(at: &str) {
     calendar_ui::set_clock(Some(at.parse().unwrap()));
+    calendar_ui::forget_last();
 }
 
 pub async fn all(ui: &AppWindow) {
@@ -32,6 +35,7 @@ pub async fn all(ui: &AppWindow) {
     a_new_patient(ui).await;
     moving_and_cancelling(ui).await;
     somebody_else_was_faster(ui);
+    on_paper(ui).await;
     a_blocked_record(ui, people[0]).await;
     nothing_stays_on_screen(ui).await;
     at_large_text(ui).await;
@@ -486,6 +490,81 @@ fn somebody_else_was_faster(ui: &AppWindow) {
     assert_eq!((now.state, now.version), (State::Planned, a.version + 1));
     assert!(texts(&c.get_facts()).contains("17:00"), "read again");
     shortcut(ui, &[], Key::Escape);
+}
+
+/// The list of a day, a slip for the patient, and the file for the phone, which
+/// follows every change.
+async fn on_paper(ui: &AppWindow) {
+    let opened = || OPENED.with(RefCell::take);
+    opened();
+    let c = ui.global::<CalendarPaper>();
+    open_calendar(ui).await;
+    go_to(ui, "4.5.");
+    press(ui, "Drucken …");
+    focus_on(ui, "Tag").await;
+    assert_eq!(c.get_day(), "04.05.2027", "the day shown");
+    fill(ui, "Tag", "gestern vielleicht");
+    press(ui, "Liste drucken");
+    assert!(ui.global::<Calendar>().get_message_is_error());
+    fill(ui, "Tag", "morgen");
+    press(ui, "Liste drucken");
+    let files = opened();
+    assert_eq!(files.len(), 1, "{}", message(ui));
+    assert!(files[0].1.starts_with(b"%PDF"));
+    assert_eq!(ui.global::<Calendar>().get_action(), "", "closed");
+    // Looking at the log is logged as well.
+    let log = session(|s| s.access_log(None, None, 2).unwrap());
+    assert_eq!(log[1].action, "day_list: 05.05.2027");
+
+    // The file, once by itself and then after a change.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("praxis");
+    // The way back to the calendar is over.
+    focus_on(ui, "Kalender, ").await;
+    press(ui, "Drucken …");
+    focus_on(ui, "Tag").await;
+    press(ui, "Datei speichern");
+    assert!(message(ui).contains("wohin"), "{}", message(ui));
+    fill(ui, "Zieldatei der Kalenderdatei", path.to_str().unwrap());
+    press(ui, "Nach jeder Änderung aktualisieren");
+    press(ui, "Datei speichern");
+    let path = path.with_extension("ics");
+    let read = || std::fs::read_to_string(&path).unwrap();
+    let before = read().matches("SUMMARY:Belegt").count();
+    assert!(!read().contains("Voss"));
+    new_line(ui, "fr 14.5. 16:00 voss 30").await;
+    shortcut(ui, &[], Key::Return);
+    assert!(!ui.global::<Booking>().get_open());
+    assert_eq!(read().matches("SUMMARY:Belegt").count(), before + 1);
+    assert!(read().contains("DTSTART:20270514T140000Z"), "{}", read());
+
+    // The new appointment is chosen: its patient takes a slip along.
+    opened();
+    go_to(ui, "14.5.");
+    until("the appointment", || {
+        ui.global::<Calendar>().get_blocks().row_count() > 0
+    })
+    .await;
+    ui.global::<Calendar>().invoke_pick_block(0);
+    press(ui, "Terminzettel drucken");
+    assert_eq!(opened().len(), 1, "{}", message(ui));
+
+    // No longer kept: another change leaves the file alone.
+    press(ui, "Drucken …");
+    focus_on(ui, "Tag").await;
+    assert!(c.get_kept().contains("praxis.ics"));
+    press(ui, "Nicht mehr aktualisieren");
+    assert_eq!(c.get_kept(), "");
+    press(ui, "Zurück");
+    let old = read();
+    let a = appointment(date(2027, 5, 14), "Voss, Clara");
+    session(|s| {
+        s.set_appointment_state(&[a.reference()], State::Withdrawn, None, calendar_ui::now())
+            .unwrap();
+    });
+    calendar_ui::reload(ui);
+    assert_eq!(read(), old);
+    go_to(ui, "heute");
 }
 
 /// The calendar does not say whose it is. The Inhaber gets to the record with a

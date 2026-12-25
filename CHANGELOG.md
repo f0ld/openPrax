@@ -17,6 +17,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     lassen sie sich einer Akte zuordnen.
   - Verschieben, absagen (mit Zeitpunkt der Absage), „angekommen“, „erledigt“
     und „nicht erschienen“; der Verlauf zeigt, wer wann was geändert hat.
+  - Drucken: Tagesliste, auf Wunsch mit Geburtsdatum und Telefon, und ein
+    Terminzettel zum Mitgeben.
+  - Kalenderdatei (`.ics`) für das Handy, auf Wunsch nach jeder Änderung
+    aktualisiert. Sie enthält nur belegte Zeiten, keine Namen.
   - „Namen verbergen“ zeigt nur Anfangsbuchstaben, wenn andere auf den
     Bildschirm sehen können.
   - „Kalender einrichten“ (nur Praxisinhaber): Behandler, Räume,

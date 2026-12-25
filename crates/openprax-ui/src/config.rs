@@ -42,6 +42,15 @@ pub struct Config {
     pub update_known: Option<Version>,
     /// The calendar shows initials (threat T40).
     pub hide_names: bool,
+    /// The calendar file that is written again after every change (P5-19).
+    pub calendar_file: Option<CalendarFile>,
+}
+
+/// The times of one practitioner, by the ID in the database.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarFile {
+    pub person: String,
+    pub path: PathBuf,
 }
 
 impl Default for Config {
@@ -67,6 +76,7 @@ impl Default for Config {
             update_checked_on: None,
             update_known: None,
             hide_names: false,
+            calendar_file: None,
         }
     }
 }

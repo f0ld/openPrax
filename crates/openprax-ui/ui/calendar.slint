@@ -1,6 +1,7 @@
 import { Button, ComboBox, LineEdit, ListView, ScrollView, Palette } from "std-widgets.slint";
 import { ErrorText, Field, Heading, Hint, Pressable, Screen } from "widgets.slint";
 import { Booking, BookingPanel } from "appointment.slint";
+import { CalendarPaper, PaperForm } from "calendar-paper.slint";
 
 // A practitioner or a day.
 export struct GridColumn {
@@ -255,6 +256,7 @@ component Head inherits VerticalLayout {
         }
         if (!Screen.narrow || Calendar.show-more) && Calendar.view != "month": WhoChoice { }
         if !Screen.narrow || Calendar.show-more: Button { text: Calendar.hide-names ? "Namen zeigen" : "Namen verbergen"; clicked => { Calendar.toggle-names(); } }
+        if !Booking.open && (!Screen.narrow || Calendar.show-more): Button { text: "Drucken …"; clicked => { CalendarPaper.open(); } }
         if Calendar.can-manage && (!Screen.narrow || Calendar.show-more): Button { text: "Einrichten"; accessible-label: "Kalender einrichten"; clicked => { Calendar.setup(); } }
     }
     if Calendar.day-error != "": ErrorText { text: Calendar.day-error; }
@@ -768,6 +770,7 @@ component AssignForm inherits VerticalLayout {
 }
 
 component Forms inherits VerticalLayout {
+    if Calendar.action == "paper": PaperForm { }
     if Calendar.action == "cancel": CancelForm { }
     if Calendar.action == "history": HistoryView { }
     if Calendar.action == "assign": AssignForm { }
@@ -797,6 +800,8 @@ component Forms inherits VerticalLayout {
 
 /// The chosen appointment with what can be done, or the free time.
 component Panel inherits ScrollView {
+    // Printing is not about the chosen appointment.
+    property <bool> of-one: Calendar.chosen && Calendar.action != "paper";
     FocusScope {
         capture-key-pressed(event) => {
             if (event.text == Key.Escape && (Calendar.action != "" || Calendar.panel-open)) {
@@ -817,11 +822,11 @@ component Panel inherits ScrollView {
             }
             if Calendar.message != "" && Calendar.message-is-error: ErrorText { text: Calendar.message; }
             if Calendar.message != "" && !Calendar.message-is-error: Text { text: Calendar.message; wrap: word-wrap; font-weight: 600; }
-            if !Calendar.chosen && Calendar.place != "": Text { text: Calendar.place; wrap: word-wrap; }
-            if Calendar.chosen: Text { text: Calendar.who; font-weight: 700; font-size: 1.15rem; wrap: word-wrap; }
-            if Calendar.chosen && Calendar.state != "" && Calendar.state-alert: ErrorText { text: Calendar.state; font-weight: 700; }
-            if Calendar.chosen && Calendar.state != "" && !Calendar.state-alert: Text { text: Calendar.state; font-weight: 700; wrap: word-wrap; }
-            if Calendar.chosen: VerticalLayout {
+            if !Calendar.chosen && Calendar.place != "" && Calendar.action != "paper": Text { text: Calendar.place; wrap: word-wrap; }
+            if root.of-one: Text { text: Calendar.who; font-weight: 700; font-size: 1.15rem; wrap: word-wrap; }
+            if root.of-one && Calendar.state != "" && Calendar.state-alert: ErrorText { text: Calendar.state; font-weight: 700; }
+            if root.of-one && Calendar.state != "" && !Calendar.state-alert: Text { text: Calendar.state; font-weight: 700; wrap: word-wrap; }
+            if root.of-one: VerticalLayout {
                 spacing: 3px;
                 for f in Calendar.facts: Text { text: f; wrap: word-wrap; }
             }

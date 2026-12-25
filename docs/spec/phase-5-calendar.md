@@ -318,8 +318,8 @@ New files belong to phase 5 alone: `domain/src/calendar.rs`, `domain/src/holiday
 | **Connections** | | | | | |
 | **P5-16** | Card panel „Termine“, start page „Heute“, note into the record, warnings on ending, blocking, deleting. | app, ui | P5-13 | yes | U K P C |
 | **P5-17** | „Erledigt“ → services; lists of open ends (REQ-CAL-12). | app, ui | P5-16 | yes | U C |
-| **P5-18** | „Tagesliste“ and „Terminzettel“. | docs, app, ui | P5-07 | yes | C |
-| **P5-19** | Calendar file. | domain, app, ui | P5-07 | yes | C |
+| **P5-18** | „Tagesliste“ and „Terminzettel“. **Done.** | docs, app, ui | P5-07 | yes | C |
+| **P5-19** | Calendar file. **Done.** | domain, app, ui | P5-07 | yes | C |
 | **P5-20** | List of missed appointments, keeping for a claim. | app, ui | P5-13 | yes | C |
 | **P5-21** | **Blocked by the tax adviser (Q5-2).** „Ausfallhonorar“: recorded agreement, amount by hand with a hint at § 615 S. 2, own invoice without diagnosis. If it is not taxable: a new VAT kind. The `CHECK` on `vat` is unnamed in three tables, so they are rebuilt in a **migration of its own** (snapshots must stay the same byte for byte); exports follow. | all | P5-20, answer | alone | M V X D C |
 | **Compliance** | | | | | |

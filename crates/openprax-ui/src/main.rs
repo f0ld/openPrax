@@ -13,6 +13,7 @@ mod accesslog_ui;
 mod appointment_ui;
 mod billing_ui;
 mod calendar_page;
+mod calendar_paper_ui;
 mod calendar_setup_ui;
 mod calendar_ui;
 mod calendar_view;
@@ -84,14 +85,14 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AttachmentRow, BackupInfo, BankRow,
-    BatchRow, Billing, Booking, Calendar, CalendarSetup, ChoiceRow, CleanUp, CommandRow, Commands,
-    ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, Files, FulltextRow,
-    GridBlock, GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import,
-    ImportColumn, ImportPreviewRow, ImportQuestion, InvoiceRow, ListRow, MonthCell, PatientForm,
-    PatientRow, Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow, Products,
-    Records, ReviewRow, Rx, RxHit, RxItem, Screen, ServiceHit, ServiceItem, ServiceRow, SetupRow,
-    SheetRow, Sheets, ShortcutRow, SnippetRow, Snippets, SumLine, Svc, SwitchRow, UnbilledRow,
-    Updates, UseHit, Used, UserRow, Users,
+    BatchRow, Billing, Booking, Calendar, CalendarPaper, CalendarSetup, ChoiceRow, CleanUp,
+    CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem, EntryRow,
+    Files, FulltextRow, GridBlock, GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow,
+    IcdRow, Import, ImportColumn, ImportPreviewRow, ImportQuestion, InvoiceRow, ListRow, MonthCell,
+    PatientForm, PatientRow, Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow,
+    Products, Records, ReviewRow, Rx, RxHit, RxItem, Screen, ServiceHit, ServiceItem, ServiceRow,
+    SetupRow, SheetRow, Sheets, ShortcutRow, SnippetRow, Snippets, SumLine, Svc, SwitchRow,
+    UnbilledRow, Updates, UseHit, Used, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,

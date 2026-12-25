@@ -41,6 +41,14 @@ impl Session {
         Ok(file)
     }
 
+    /// The same file again after a change, for one that is kept up to date.
+    /// Whoever books does this, also without the right to choose the file, and
+    /// it is not logged again.
+    pub fn calendar_file_kept(&self, person: &str, now: Timestamp) -> Result<String, AppError> {
+        self.require(Permission::ReadCalendar)?;
+        self.busy_times(person, now)
+    }
+
     fn busy_times(&self, person: &str, now: Timestamp) -> Result<String, AppError> {
         let zone = self.calendar_settings()?.zone;
         let today = zone.today(now);
