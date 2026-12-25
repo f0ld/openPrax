@@ -183,7 +183,7 @@ pub(crate) fn finished(ui: &AppWindow, result: Result<Release, String>) {
         Ok(r) if r.is_newer_than(&running_version()) => {
             u.set_found(
                 format!(
-                    "Neue Version {} vom {}",
+                    "Version {} vom {}",
                     r.version,
                     r.date.strftime("%d.%m.%Y")
                 )
