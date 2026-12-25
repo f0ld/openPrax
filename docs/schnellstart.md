@@ -31,14 +31,18 @@ ZIP-Datei: entpacken und `openprax.exe` starten.
 
 **Linux (x86_64 oder ARM64, glibc ab 2.35, z. B. Ubuntu 22.04, Fedora 36)**
 
-Drei Wege, alle mit Eintrag im Anwendungsmenü:
+Drei Wege:
 
-- **Debian, Ubuntu, Linux Mint:** die `.deb`-Datei doppelklicken oder
-  `sudo apt install ./openprax_*_amd64.deb` (ARM: `_arm64.deb`).
+- **Debian, Ubuntu, Linux Mint:** die `.deb`-Datei (`…_amd64.deb`, ARM:
+  `…_arm64.deb`) herunterladen, doppelklicken und „Paket installieren“ wählen.
+  Danach steht openPrax im Anwendungsmenü. Im Terminal:
+  `sudo apt install ./openprax_*_amd64.deb`.
 - **Jede Distribution, ohne Installation:** die `.AppImage`-Datei
-  ausführbar machen und starten
-  (`chmod +x openprax-*.AppImage && ./openprax-*.AppImage`). Sie liegt
-  nicht im Anwendungsmenü, außer man richtet das selbst ein.
+  herunterladen. Rechtsklick → „Eigenschaften“ → „Zugriffsrechte“ → „Datei als
+  Programm ausführen“ ankreuzen (je nach Desktop etwas anders benannt), dann
+  doppelklicken. Ohne diesen Haken geschieht beim Doppelklick nichts. Im
+  Terminal: `chmod +x openprax-*.AppImage && ./openprax-*.AppImage`. Im
+  Anwendungsmenü steht openPrax so nicht.
 - **Flatpak (z. B. Fedora Silverblue, nur x86_64):**
   `flatpak install --user openprax-*.flatpak`. Das Programm darf nur auf den
   persönlichen Ordner und auf USB-Laufwerke zugreifen, nicht ins Netz.

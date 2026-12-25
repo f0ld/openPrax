@@ -1,6 +1,6 @@
 [package]
 name = "openprax-ui"
-description = "openPrax desktop application: practice management for Heilpraktiker (Slint, ADR-001)."
+description = "Praxisverwaltung für Heilpraktiker"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
