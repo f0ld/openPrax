@@ -1,8 +1,8 @@
-import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palette } from "std-widgets.slint";
+import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palette, ProgressIndicator } from "std-widgets.slint";
 import { PathInput, PathKind } from "files.slint";
 import { Users, UsersPage } from "users.slint";
 import { Documents, DocumentsPage } from "documents.slint";
-import { Updates, UpdateNotice, UpdateSettings } from "updates.slint";
+import { Updates, UpdateNotice, UpdateQuestion, UpdateSettings } from "updates.slint";
 import { Heading, Hint, ErrorText, Pressable, Screen } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.slint";
 import { SnippetSettings } from "snippets.slint";
@@ -72,9 +72,15 @@ component StartPage inherits ScrollView {
                 Hint { text: "Bewahren Sie alle Sicherungen auf und holen Sie Hilfe, bevor Sie weiterarbeiten. Automatische Sicherungen sind angehalten, vorhandene werden nicht ersetzt. Das Ergebnis der Prüfung ist im Änderungsprotokoll vermerkt."; }
             }
         }
+        if Updates.news != "" && !Updates.news-is-error: Text { text: Updates.news; font-weight: 700; wrap: word-wrap; }
+        if Updates.news != "" && Updates.news-is-error: ErrorText { text: Updates.news; }
         if Updates.found != "": GroupBox {
             title: "Neue Version";
             UpdateNotice { }
+        }
+        if Updates.ask && Updates.can-change: GroupBox {
+            title: "Neue Versionen";
+            UpdateQuestion { }
         }
         if Records.review-due: GroupBox {
             title: "Aufbewahrungsfristen";
@@ -407,16 +413,32 @@ export component ClosingScreen inherits FocusScope {
         padding: 24px;
         spacing: 16px;
         alignment: center;
-        if root.error == "": Heading { text: "Datensicherung läuft …"; horizontal-alignment: center; }
-        if root.error == "": Hint { text: "openPrax schließt sich, sobald die Sicherung geschrieben und geprüft ist."; horizontal-alignment: center; }
+        if root.error == "" && Updates.loading: Heading { text: "openPrax wird aktualisiert"; horizontal-alignment: center; }
+        if root.error == "" && Updates.loading: Text {
+            text: Updates.progress-text;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            accessible-role: text;
+            accessible-label: Updates.progress-text;
+        }
+        if root.error == "" && Updates.loading: HorizontalLayout {
+            alignment: center;
+            ProgressIndicator { width: min(24rem, root.width * 0.8); progress: Updates.progress; }
+        }
+        if root.error == "" && !Updates.loading: Heading { text: "Datensicherung läuft …"; horizontal-alignment: center; }
+        if root.error == "" && !Updates.loading: Hint {
+            text: Updates.restarting ? "Danach startet openPrax mit der neuen Version." : "openPrax schließt sich, sobald die Sicherung geschrieben und geprüft ist.";
+            horizontal-alignment: center;
+        }
+        if root.error != "" && Updates.restarting: Hint { text: "Ohne Sicherung wird die neue Version nicht eingespielt."; horizontal-alignment: center; }
         if root.error != "": Heading { text: "Bitte beachten"; horizontal-alignment: center; }
         if root.error != "": ErrorText { text: root.error; horizontal-alignment: center; }
         HorizontalLayout {
             spacing: 8px;
             alignment: center;
             if root.error != "": Button { text: "Erneut sichern"; primary: true; clicked => { root.retry(); } }
-            Button { text: "Zurück zu openPrax"; clicked => { root.back(); } }
-            Button { text: "Ohne weitere Sicherung schließen"; clicked => { root.close-now(); } }
+            Button { text: Updates.loading ? "Abbrechen" : "Zurück zu openPrax"; clicked => { root.back(); } }
+            if !Updates.loading: Button { text: "Ohne weitere Sicherung schließen"; clicked => { root.close-now(); } }
         }
     }
 }

@@ -3,8 +3,9 @@
 //! The project publishes one small file, `update.json`, with a signature made
 //! by a key that never touches the download server. This module checks the
 //! signature, compares versions and compares a downloaded installer with the
-//! signed hash. It does not go online; fetching the two files is up to the
-//! desktop app, and only if the user has switched it on.
+//! signed hash; [`crate::install`] puts it in place. It does not go online;
+//! fetching the files is up to the desktop app, and only if the user has
+//! switched it on.
 
 use std::fs::File;
 use std::io::Read;
@@ -47,13 +48,13 @@ pub struct Release {
     /// One German sentence for the user.
     #[serde(default)]
     pub summary: String,
-    files: Vec<ReleaseFile>,
+    pub(crate) files: Vec<ReleaseFile>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-struct ReleaseFile {
-    name: String,
-    sha256: String,
+pub(crate) struct ReleaseFile {
+    pub(crate) name: String,
+    pub(crate) sha256: String,
 }
 
 impl Release {

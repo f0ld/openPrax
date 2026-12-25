@@ -14,6 +14,7 @@ mod documents;
 pub mod excel;
 mod export;
 pub mod fee_csv;
+pub mod install;
 pub mod logging;
 pub mod rtf;
 mod session;

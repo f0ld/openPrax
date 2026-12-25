@@ -15,7 +15,7 @@ use openprax_store::StoreError;
 use openprax_store::job::CheckJob;
 use slint::{CloseRequestResponse, ComponentHandle};
 
-use crate::{App, AppWindow, Phase, local_time, with_app, wizard};
+use crate::{App, AppWindow, Phase, Updates, local_time, with_app, wizard};
 
 /// After a failed or unnecessary automatic backup, the next try.
 const RETRY: Duration = Duration::from_mins(15);
@@ -148,7 +148,9 @@ pub fn wire(ui: &AppWindow) {
     });
     let w = ui.as_weak();
     ui.on_close_cancel(move || stop_closing(&w.unwrap()));
-    ui.on_close_without_backup(|| {
+    let w = ui.as_weak();
+    ui.on_close_without_backup(move || {
+        crate::install_ui::give_up(&w.unwrap());
         with_app(|app| app.jobs.shut_down());
         let _ = slint::quit_event_loop();
     });
@@ -263,7 +265,11 @@ fn deliver(ui: &AppWindow) {
     });
     match outcome {
         Some(Outcome::Check(result)) => show_check(ui, result),
-        Some(Outcome::Backup(reason, result)) => show_backup(ui, reason, result),
+        Some(Outcome::Backup(reason, result)) => {
+            // The user has gone back to work meanwhile: do not close now.
+            let stays = reason == Reason::Closing && with_app(|app| !app.jobs.closing);
+            show_backup(ui, if stays { Reason::Daily } else { reason }, result);
+        }
         None => {}
     }
 }
@@ -511,15 +517,28 @@ pub fn make_way_for_deletion(ui: &AppWindow) -> bool {
 /// Closing makes a backup first. A locked practice closes at once: without
 /// the key there is no backup, and the daily one catches up.
 fn close_requested(ui: &AppWindow) -> CloseRequestResponse {
-    let wait = ui.get_screen() == "main"
+    if ui.global::<Updates>().get_loading() || !closes_with_backup(ui) {
+        crate::install_ui::give_up(ui);
+    }
+    if closes_with_backup(ui) {
+        close_after_backup(ui);
+        CloseRequestResponse::KeepWindowShown
+    } else {
+        CloseRequestResponse::HideWindow
+    }
+}
+
+pub fn closes_with_backup(ui: &AppWindow) -> bool {
+    ui.get_screen() == "main"
         && with_app(|app| {
             !matches!(app.phase, Phase::Locked | Phase::Setup)
                 && app.jobs.problems.is_empty()
                 && app.jobs.paused_on != Some(Zoned::now().date())
-        });
-    if !wait {
-        return CloseRequestResponse::HideWindow;
-    }
+        })
+}
+
+/// Closes as soon as a backup holds everything.
+pub fn close_after_backup(ui: &AppWindow) {
     crate::patients_ui::flush_draft(ui);
     with_app(|app| {
         app.jobs.closing = true;
@@ -533,11 +552,11 @@ fn close_requested(ui: &AppWindow) -> CloseRequestResponse {
     ui.set_closing_error("".into());
     ui.set_closing(true);
     tick(ui);
-    CloseRequestResponse::KeepWindowShown
 }
 
 /// Back to work; a backup that is running goes on.
 pub fn stop_closing(ui: &AppWindow) {
+    crate::install_ui::give_up(ui);
     with_app(|app| app.jobs.closing = false);
     ui.set_closing(false);
     ui.set_closing_error("".into());

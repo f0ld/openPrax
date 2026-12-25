@@ -1,6 +1,7 @@
 //! Developer tasks: `cargo xtask <task>`.
 
 mod fake;
+mod notice;
 
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
@@ -41,6 +42,24 @@ enum Cmd {
         #[arg(long, default_value = "1280x800")]
         size: String,
     },
+    /// Write `update.json` for a published version, to be signed afterwards
+    /// (ADR-015). Used by `packaging/publish-update.sh`.
+    UpdateNotice {
+        version: semver::Version,
+        /// The packages as downloaded from the release, with SHA256SUMS.txt.
+        #[arg(long)]
+        packages: PathBuf,
+        /// One German sentence for the user.
+        #[arg(long)]
+        summary: String,
+        /// Fixes a security problem.
+        #[arg(long)]
+        security: bool,
+        #[arg(long, default_value = "update.json")]
+        out: PathBuf,
+    },
+    /// Check a signed `update.json` the way openPrax does.
+    CheckNotice { file: PathBuf },
 }
 
 fn main() -> Result<()> {
@@ -68,6 +87,18 @@ fn main() -> Result<()> {
             Ok(())
         }
         Cmd::Screenshots { out, size } => screenshots(&out, &size),
+        Cmd::UpdateNotice {
+            version,
+            packages,
+            summary,
+            security,
+            out,
+        } => {
+            let today = jiff::Zoned::now().date();
+            let json = notice::write(&version, today, &packages, &summary, security)?;
+            fs::write(&out, json).with_context(|| format!("write {}", out.display()))
+        }
+        Cmd::CheckNotice { file } => notice::check(&file),
     }
 }
 

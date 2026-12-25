@@ -81,6 +81,7 @@ slint-build.workspace = true
 winresource.workspace = true
 
 [dev-dependencies]
+hex.workspace = true
 i-slint-backend-testing.workspace = true
 jsonschema.workspace = true
 sha2.workspace = true

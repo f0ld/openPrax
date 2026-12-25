@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use i_slint_core::accessibility::AccessibleStringProperty;
 use openprax_app::DataDir;
+use openprax_app::install::{Installation, Package};
 use openprax_app::update::Release;
 use openprax_crypto::KdfParams;
 use sha2::{Digest, Sha256};
@@ -25,6 +26,7 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
 
 use crate::config::Config;
+use crate::install_ui;
 use crate::{
     AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Phase, Records,
     Session, Svc, Updates, with_app,
@@ -1407,7 +1409,94 @@ async fn closing_with_a_backup(ui: &AppWindow, dir: &Path) {
     assert!(ui.get_backup().warning.contains("nicht erreichbar"));
     el_containing(ui, "Problem mit der Datensicherung");
 
+    // Going back while the backup is running: it ends, openPrax stays.
     std::fs::create_dir(&usb).unwrap();
     close();
-    until("the backup on closing", || backups(&usb) == 1).await;
+    press(ui, "Zurück zu openPrax");
+    until("the backup in the background", || {
+        ui.get_backup().activity.is_empty() && backups(&usb) == 1
+    })
+    .await;
+    assert!(!ui.get_closing());
+
+    updating(ui, dir, &usb).await;
+}
+
+/// The last step: one click, a backup, and openPrax makes room for the new
+/// version. Everything but the download itself.
+async fn updating(ui: &AppWindow, dir: &Path, usb: &Path) {
+    let u = ui.global::<Updates>();
+    let running = dir.join("openPrax.AppImage");
+    std::fs::write(&running, "alt").unwrap();
+    let here = Installation::AppImage(running.clone());
+    install_ui::set_installation(here.clone());
+    let name = format!("openprax-v0.2.0-linux-{}.AppImage", std::env::consts::ARCH);
+    let release: Release = serde_json::from_value(serde_json::json!({
+        "format": 1, "version": "0.2.0", "date": "2027-05-02",
+        "files": [{ "name": name, "sha256": hex::encode(Sha256::digest("neu")) }],
+    }))
+    .unwrap();
+    let package = Package::of(&release, &here).unwrap();
+    let download = |content: &str| {
+        let mut content = content.as_bytes();
+        package
+            .receive(&mut content, &here, dir, &mut |_| true)
+            .map_err(|e| e.to_string())
+    };
+    let left = || {
+        let names = std::fs::read_dir(dir).unwrap();
+        names
+            .filter(|n| {
+                let name = n.as_ref().unwrap().file_name();
+                name.to_string_lossy().starts_with(".openprax-neu-")
+            })
+            .count()
+    };
+    crate::updates_ui::finished(ui, Ok(release.clone()));
+    press(ui, "Start");
+    assert_eq!(u.get_installs(), 2);
+    el(ui, "Jetzt aktualisieren");
+
+    // A file that is not genuine is not installed.
+    ui.set_closing(true);
+    let stop = install_ui::loading(ui);
+    el_containing(ui, "openPrax wird aktualisiert");
+    install_ui::received(ui, &stop, download("falsch"));
+    assert!(!ui.get_closing() && !u.get_loading());
+    assert!(u.get_file_status().contains("nicht echt"));
+
+    // Given up: a file that arrives later is thrown away.
+    ui.set_closing(true);
+    let stop = install_ui::loading(ui);
+    press(ui, "Abbrechen");
+    assert!(!ui.get_closing() && !u.get_loading());
+    install_ui::received(ui, &stop, download("neu"));
+    assert!(!u.get_restarting());
+    assert_eq!(left(), 0);
+
+    // Without a backup the program stays as it is.
+    let away = dir.join("usb-weg");
+    std::fs::rename(usb, &away).unwrap();
+    session(|s| {
+        let mut practice = s.practice().unwrap();
+        practice.name.push_str(" am See");
+        s.update_practice(&practice).unwrap();
+    });
+    let stop = install_ui::loading(ui);
+    install_ui::received(ui, &stop, download("neu"));
+    assert!(u.get_restarting() && ui.get_closing());
+    until("the missing drive to be reported again", || {
+        !ui.get_closing_error().is_empty()
+    })
+    .await;
+    assert_eq!(left(), 1);
+    press(ui, "Zurück zu openPrax");
+    assert!(!u.get_restarting());
+    assert_eq!(left(), 0);
+
+    std::fs::rename(&away, usb).unwrap();
+    let stop = install_ui::loading(ui);
+    install_ui::received(ui, &stop, download("neu"));
+    el_containing(ui, "Danach startet openPrax mit der neuen Version.");
+    until("the backup before the update", || backups(usb) == 2).await;
 }

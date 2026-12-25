@@ -520,6 +520,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 - [ ] **P3-17** Supply chain: CycloneDX SBOM per release, Renovate weekly updates, reproducible-build check in CI (spec 9.3). SBOM and reproducible build (linux-x86_64) work since 2026-12-24; Renovate needs the consent of the owner.
 - [x] **P3-18** ARM64 builds for Linux and Windows (section 4). Built in the release workflow on 2026-12-24; not yet run on such a device.
 - [x] **P3-19** Opt-in update check with signature verification (REQ-DS-3); ADR choosing Velopack or a minisign-verified download. Built as a signed notice without a download (ADR-010); inactive until the release key of P3-16 is in `RELEASE_KEYS`.
+- [ ] **P3-34** Update with one click (REQ-DS-3): notice on the start page, download, check against the signed hash, backup, replace, restart (ADR-015). Built for AppImage and MSI, .deb and .dmg are opened for installing. Open: the release key, and a first update on a real Windows PC and a real Mac.
 
 **SoliPrax import** (needs P3-04)
 

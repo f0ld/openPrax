@@ -5396,6 +5396,7 @@ dependencies = [
  "anyhow",
  "block2 0.6.2",
  "directories",
+ "hex",
  "i-slint-backend-testing",
  "i-slint-core",
  "image",
@@ -9837,9 +9838,14 @@ version = "0.1.0-alpha.2"
 dependencies = [
  "anyhow",
  "clap",
+ "hex",
  "jiff",
+ "openprax-app",
+ "semver",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
-//! Search for new versions (P3-19, ADR-010): the only place where openPrax
-//! goes online. Off unless the Inhaber switches it on or presses the button.
+//! Search for new versions (P3-19, ADR-010): with fetching one of them
+//! (`install_ui`) the only place where openPrax goes online. Off unless the Inhaber switches it on or presses the button.
 //! It fetches two small files and sends nothing about the practice or the
 //! version in use.
 
@@ -32,9 +32,16 @@ pub struct UpdatesState {
     retry_at: Option<Instant>,
 }
 
+impl UpdatesState {
+    /// The newer version found last.
+    pub fn release(&self) -> Option<&Release> {
+        self.release.as_ref()
+    }
+}
+
 /// Not without a release key, and not in a Flatpak, which has no network
 /// access and is updated from outside.
-fn available() -> bool {
+pub fn available() -> bool {
     !RELEASE_KEYS.is_empty() && !Path::new("/.flatpak-info").exists()
 }
 
@@ -45,11 +52,14 @@ pub fn wire(ui: &AppWindow) {
     u.on_toggled(move || {
         let ui = w.unwrap();
         let on = ui.global::<Updates>().get_enabled();
-        with_app(|app| {
-            app.config.update_check = on;
-            let _ = app.config.save(&app.config_path);
-        });
-        tick(&ui);
+        choose(&ui, on);
+    });
+    u.set_ask(available() && with_app(|app| !app.config.update_asked && !app.config.update_check));
+    let w = ui.as_weak();
+    u.on_answer(move |yes| {
+        let ui = w.unwrap();
+        ui.global::<Updates>().set_enabled(yes);
+        choose(&ui, yes);
     });
     let w = ui.as_weak();
     u.on_check(move || start(&w.unwrap()));
@@ -61,6 +71,16 @@ pub fn wire(ui: &AppWindow) {
     });
     let w = ui.as_weak();
     u.on_check_file(move |path| check_file(&w.unwrap(), Path::new(path.as_str())));
+}
+
+fn choose(ui: &AppWindow, on: bool) {
+    with_app(|app| {
+        app.config.update_check = on;
+        app.config.update_asked = true;
+        let _ = app.config.save(&app.config_path);
+    });
+    ui.global::<Updates>().set_ask(false);
+    tick(ui);
 }
 
 /// The practice decides whether openPrax goes online, not every user.
@@ -111,11 +131,13 @@ fn start(ui: &AppWindow) {
     });
 }
 
-fn fetch() -> Result<Release, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+/// Only over HTTPS, and without anything that tells who is asking.
+pub fn agent(timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
         .https_only(true)
-        .timeout_global(Some(TIMEOUT))
-        .max_redirects(2)
+        .timeout_global(Some(timeout))
+        .timeout_connect(Some(TIMEOUT))
+        .max_redirects(3)
         .user_agent("openPrax")
         .tls_config(
             TlsConfig::builder()
@@ -124,7 +146,11 @@ fn fetch() -> Result<Release, String> {
                 .build(),
         )
         .build()
-        .into();
+        .into()
+}
+
+fn fetch() -> Result<Release, String> {
+    let agent = agent(TIMEOUT);
     let get = |url: &str| -> Result<Vec<u8>, ureq::Error> {
         let mut response = agent.get(url).call()?;
         response.body_mut().with_config().limit(LIMIT).read_to_vec()
@@ -166,6 +192,7 @@ pub(crate) fn finished(ui: &AppWindow, result: Result<Release, String>) {
             u.set_summary(r.summary.as_str().into());
             u.set_security(r.security);
             status(ui, "", false);
+            crate::install_ui::found(ui, &r);
             with_app(|app| app.updates.release = Some(r));
         }
         Ok(_) => {

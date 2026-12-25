@@ -5,6 +5,19 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Aktualisieren mit einem Klick:** Gibt es eine neue Version, steht das auf
+  der Startseite. „Jetzt aktualisieren“ lädt sie, prüft ihre Echtheit, sichert
+  die Praxis und startet openPrax neu (AppImage und Windows-Installation). Beim
+  `.deb`-Paket und auf dem Mac öffnet openPrax die geprüfte Datei zum
+  Installieren.
+- openPrax fragt einmal, ob es wöchentlich nach neuen Versionen suchen darf.
+  Ohne Ihre Zustimmung geht es nicht ins Internet.
+
+### Behoben
+- Wer beim Schließen „Zurück zu openPrax“ wählte, während die Sicherung noch
+  lief, dem schloss sich das Programm danach trotzdem.
+
 ## [0.1.0-alpha.2] – 2026-12-25
 
 Vorabversion (nur Testdaten). Schnellstart: `docs/schnellstart.md`, bekannte

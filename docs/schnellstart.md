@@ -17,9 +17,9 @@ beim ersten Start; so geht es trotzdem:
    nach dem unbekannten Herausgeber „Ja“ wählen.
 3. openPrax aus dem Startmenü starten.
 
-Aktualisieren: die neue `.msi`-Datei ebenso ausführen. Praxisdaten bleiben
-dabei und auch beim Deinstallieren erhalten. Ohne Installation geht es mit der
-ZIP-Datei: entpacken und `openprax.exe` starten.
+Praxisdaten bleiben beim Aktualisieren und auch beim Deinstallieren erhalten.
+Ohne Installation geht es mit der ZIP-Datei: entpacken und `openprax.exe`
+starten.
 
 **macOS (ab 13, Apple-Chip und Intel)**
 1. Die `.dmg`-Datei doppelklicken und `openPrax` auf „Programme“ ziehen.
@@ -45,6 +45,16 @@ Drei Wege, alle mit Eintrag im Anwendungsmenü:
 
 Das Archiv `…-linux-….tar.gz` gibt es weiterhin: entpacken und
 `./openprax` starten.
+
+**Neue Versionen**
+
+openPrax fragt auf der Startseite, ob es einmal pro Woche nach neuen Versionen
+suchen darf. Gibt es eine, erscheint sie dort mit dem Knopf „Jetzt
+aktualisieren“: openPrax lädt sie, prüft ihre Echtheit, sichert die Praxis und
+startet neu. Windows fragt dabei um Erlaubnis („Ja“). Beim `.deb`-Paket und auf
+dem Mac öffnet openPrax die geprüfte Datei zum Installieren; danach openPrax
+schließen und neu starten. Beim Flatpak, der ZIP-Datei und dem Archiv die neue
+Datei bitte selbst herunterladen.
 
 ## 2. Einrichtung (einmalig)
 
