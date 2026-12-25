@@ -5,7 +5,7 @@ exclude = ["spikes", "fuzz"]
 # default-members
 
 [workspace.package]
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 edition = "2024"
 # The real minimum of our dependencies (Slint, Typst); cargo picks versions by it.
 rust-version = "1.92"

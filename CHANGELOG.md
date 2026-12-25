@@ -5,6 +5,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+## [0.1.0-alpha.4] – 2026-12-25
+
+Vorabversion (nur Testdaten).
+
 ### Neu
 - **Karteikarten aus SoliPrax:** openPrax liest jetzt die „Patientenakte … .rps“
   eines Patienten mit allen Einträgen des Journals und die Auskunft nach DSGVO
