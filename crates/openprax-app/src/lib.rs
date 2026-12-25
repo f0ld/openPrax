@@ -11,11 +11,13 @@ pub mod camt;
 mod costs;
 pub mod csv_import;
 mod documents;
+pub mod excel;
 mod export;
 pub mod fee_csv;
 pub mod logging;
 pub mod rtf;
 mod session;
+pub mod soliprax;
 pub mod update;
 
 pub use access::action_label;

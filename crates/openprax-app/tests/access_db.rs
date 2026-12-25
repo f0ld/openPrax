@@ -7,6 +7,8 @@ use openprax_app::csv_import::{Target, guess_mapping, map_rows};
 
 const MDB: &[u8] = include_bytes!("fixtures/access/praxis-2000.mdb");
 const ACCDB: &[u8] = include_bytes!("fixtures/access/praxis-2010.accdb");
+/// The same database, encrypted the way Access 2010 and later does it.
+const LOCKED_ACCDB: &[u8] = include_bytes!("fixtures/access/praxis-2010-kennwort.accdb");
 
 fn open(bytes: &[u8]) -> AccessDb {
     AccessDb::from_bytes(bytes.to_vec(), None).unwrap()
@@ -142,7 +144,7 @@ fn patient_table_fits_the_csv_import() {
         (first.surname.as_str(), first.city.as_str()),
         ("Müller", "Köln")
     );
-    assert_eq!(first.birth_date, jiff::civil::date(1895, 1, 1));
+    assert_eq!(first.birth_date, Some(jiff::civil::date(1895, 1, 1)));
 }
 
 /// RC4 with the fixed, published key that hides the header of Jet files.
@@ -230,5 +232,25 @@ fn damaged_bytes_do_not_crash_the_reader() {
         if let Ok(mut db) = AccessDb::from_bytes(bytes, None) {
             let _ = db.structure();
         }
+    }
+}
+
+#[test]
+fn an_encrypted_accdb_needs_its_password() {
+    let open = |password| AccessDb::from_bytes(LOCKED_ACCDB.to_vec(), password);
+    assert_eq!(open(None).unwrap_err(), AccessError::PasswordRequired);
+    for wrong in ["", "Übung-2", "übung-1"] {
+        assert_eq!(open(Some(wrong)).unwrap_err(), AccessError::WrongPassword);
+    }
+
+    // With the right one it says the same as the file it was made from.
+    let mut locked = open(Some("Übung-1")).unwrap();
+    let mut plain = AccessDb::from_bytes(ACCDB.to_vec(), None).unwrap();
+    assert_eq!(locked.tables(), plain.tables());
+    for table in plain.tables() {
+        assert_eq!(
+            locked.read_table(&table).unwrap(),
+            plain.read_table(&table).unwrap()
+        );
     }
 }

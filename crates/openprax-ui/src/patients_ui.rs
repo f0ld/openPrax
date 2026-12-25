@@ -12,7 +12,7 @@ use openprax_app::{
     entry_note, preview,
 };
 use openprax_domain::Permission;
-use openprax_domain::patient::{InsuranceKind, MasterData, Sex};
+use openprax_domain::patient::{InsuranceKind, MasterData, Sex, born};
 use openprax_domain::search::parse_german_date;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -82,7 +82,7 @@ fn row(h: &PatientHit) -> PatientRow {
         id: h.id.to_string().into(),
         no: h.patient_no.to_string().into(),
         name: h.display_name.clone().into(),
-        birth: german_date(h.birth_date).into(),
+        birth: born(h.birth_date).into(),
         city: h.city.clone().into(),
     }
 }
@@ -406,12 +406,11 @@ fn open_at(
 fn show_card_header(ui: &AppWindow, r: &PatientRecord) {
     let d = &r.data;
     let today = jiff::Zoned::now().date();
-    let mut facts = vec![
-        format!("{} Jahre", d.age_on(today)),
-        format!("geb. {}", german_date(d.birth_date)),
-        format!("Nr. {}", r.patient_no),
-        d.insurance_kind.label().to_owned(),
-    ];
+    let mut facts: Vec<String> = Vec::new();
+    facts.extend(d.age_on(today).map(|age| format!("{age} Jahre")));
+    facts.push(born(d.birth_date));
+    facts.push(format!("Nr. {}", r.patient_no));
+    facts.push(d.insurance_kind.label().to_owned());
     if !d.insurer.is_empty() {
         facts.push(d.insurer.clone());
     }
@@ -537,7 +536,7 @@ fn edit(ui: &AppWindow) {
     p.set_form(PatientForm {
         surname: d.surname.clone().into(),
         given: d.given_names.clone().into(),
-        birth: german_date(d.birth_date).into(),
+        birth: d.birth_date.map(german_date).unwrap_or_default().into(),
         sex: SEXES
             .iter()
             .position(|s| *s == d.sex)
@@ -568,10 +567,15 @@ enum Outcome {
     Duplicates(Vec<String>),
 }
 
-/// Converts the form into master data.
-fn form_data(f: &PatientForm) -> Result<MasterData, String> {
-    let birth =
-        parse_german_date(&f.birth).ok_or("Bitte das Geburtsdatum als TT.MM.JJJJ eingeben.")?;
+/// Converts the form into master data. The birth date may only stay empty if
+/// it was missing before (`birth_unknown`), so that a new phone number can be
+/// saved without it.
+fn form_data(f: &PatientForm, birth_unknown: bool) -> Result<MasterData, String> {
+    let birth = if birth_unknown && f.birth.trim().is_empty() {
+        None
+    } else {
+        Some(parse_german_date(&f.birth).ok_or("Bitte das Geburtsdatum als TT.MM.JJJJ eingeben.")?)
+    };
     let mut d = MasterData::new(&f.surname, &f.given, birth);
     d.sex = usize::try_from(f.sex)
         .ok()
@@ -598,7 +602,12 @@ fn save_form(ui: &AppWindow, force: bool) {
     let p = ui.global::<Patients>();
     let form = p.get_form();
     let editing = p.get_editing();
-    let data = match form_data(&form) {
+    let birth_unknown = editing
+        && with_app(|app| {
+            let card = app.patients.card.as_ref();
+            card.is_some_and(|c| c.data.birth_date.is_none())
+        });
+    let data = match form_data(&form, birth_unknown) {
         Ok(d) => d,
         Err(e) => return p.set_form_error(e.into()),
     };
@@ -619,9 +628,9 @@ fn save_form(ui: &AppWindow, force: bool) {
                     dups.iter()
                         .map(|h| {
                             format!(
-                                "{} (geb. {}, Nr. {})",
+                                "{} ({}, Nr. {})",
                                 h.display_name,
-                                german_date(h.birth_date),
+                                born(h.birth_date),
                                 h.patient_no
                             )
                         })
@@ -1295,16 +1304,18 @@ mod tests {
             insurance: 0,
             ..PatientForm::default()
         };
-        let d = form_data(&f).unwrap();
-        assert_eq!(d.birth_date, jiff::civil::date(1980, 3, 12));
+        let d = form_data(&f, false).unwrap();
+        assert_eq!(d.birth_date, Some(jiff::civil::date(1980, 3, 12)));
         assert_eq!(d.sex, Sex::Weiblich);
         assert_eq!(d.insurance_kind, InsuranceKind::Privat);
-        assert!(
-            form_data(&PatientForm {
-                birth: "1980".into(),
-                ..f
-            })
-            .is_err()
-        );
+        let with_birth = |birth: &str| PatientForm {
+            birth: birth.into(),
+            ..f.clone()
+        };
+        assert!(form_data(&with_birth("1980"), true).is_err());
+        // Only a date that was missing before may stay empty.
+        assert!(form_data(&with_birth(" "), false).is_err());
+        let d = form_data(&with_birth(" "), true).unwrap();
+        assert_eq!(d.birth_date, None);
     }
 }

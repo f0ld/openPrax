@@ -5,7 +5,21 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+## [0.1.0-alpha.2] – 2026-12-25
+
+Vorabversion (nur Testdaten). Schnellstart: `docs/schnellstart.md`, bekannte
+Einschränkungen: `docs/bekannte-probleme.md`.
+
 ### Neu
+- **Umstieg von SoliPrax:** openPrax erkennt die Datei „Patientendaten.xls“ aus
+  SoliPrax und legt alle Patienten mit Geburtsdatum, Anschrift, Telefon, E-Mail
+  und Warnhinweisen an, ohne dass Spalten zugeordnet werden müssen. Was in
+  openPrax kein eigenes Feld hat, steht in der Notiz.
+- Patienten lassen sich auch aus anderen Excel-Dateien (`.xls`, `.xlsx`)
+  übernehmen.
+- Das Geburtsdatum darf nach einem Import fehlen. openPrax zeigt das in der
+  Liste und auf der Karteikarte, statt ein falsches Datum einzutragen. Beim
+  Anlegen von Hand bleibt es ein Pflichtfeld.
 - **Abrechnung** (Seitenleiste „Rechnungen“, für Praxisinhaber und die Rolle
   Abrechnung):
   - Leistungen auf der Karteikarte erfassen (Strg+G): aus der eigenen

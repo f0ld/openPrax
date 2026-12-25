@@ -265,6 +265,7 @@ fn workflows_of_spec_7_2() {
         new_version(&ui, &dir);
         search_everything(&ui).await;
         import_from_access(&ui);
+        import_from_soliprax(&ui, &dir);
         automatic_backup(&ui, &dir).await;
         closing_with_a_backup(&ui, &dir).await;
         finished.set(true);
@@ -396,7 +397,7 @@ fn new_patient(ui: &AppWindow) {
     assert_eq!(p.get_rows().row_count(), 1, "{}", p.get_status());
     fill(ui, "Patientensuche", "mül");
     assert_eq!(p.get_rows().row_count(), 1, "{}", p.get_status());
-    el_containing(ui, "geboren 12.03.1980").invoke_accessible_default_action();
+    el_containing(ui, "geb. 12.03.1980").invoke_accessible_default_action();
     assert_eq!(ui.get_page(), "card");
 }
 
@@ -1261,6 +1262,68 @@ fn import_from_access(ui: &AppWindow) {
         7,
         "four patients with that name, three with it in a double name"
     );
+}
+
+/// The export of `SoliPrax` (P3-20): recognised without assigning columns. A
+/// missing birth date is shown as missing and added later.
+fn import_from_soliprax(ui: &AppWindow, dir: &Path) {
+    let im = ui.global::<Import>();
+    let p = ui.global::<Patients>();
+    press(ui, "Einstellungen");
+    im.invoke_open_page();
+
+    // The lists SoliPrax also writes do not name everybody.
+    let other = dir.join("Behandlungen.csv");
+    std::fs::write(&other, "1;2;3\r\n").unwrap();
+    fill(ui, "Importdatei", &other.to_string_lossy());
+    press(ui, "Datei lesen");
+    assert!(im.get_error().contains("„Patientendaten.xls“"));
+    assert!(!im.get_loaded());
+
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../openprax-app/tests/fixtures/excel/patientendaten.xls"
+    );
+    fill(ui, "Importdatei", file);
+    press(ui, "Datei lesen");
+    assert_eq!(im.get_error(), "");
+    assert_eq!(im.get_columns().row_count(), 0, "nothing to assign");
+    let info = im.get_file_info();
+    assert!(info.contains("SoliPrax erkannt: 5 Patienten"), "{info}");
+    assert!(info.contains("Nicht übernommen: Rechnungseingangstext"));
+    // One of the five has no surname.
+    assert_eq!(im.get_ready(), 4, "{}", im.get_summary());
+    el_containing(ui, "Probe, Kim, Geburtsdatum fehlt");
+    im.invoke_run();
+    assert_eq!(
+        im.get_done(),
+        "4 Patienten importiert. Bei einem Patienten fehlt das Geburtsdatum; bitte in den \
+         Stammdaten ergänzen, zum Beispiel beim nächsten Besuch."
+    );
+    // The same file again: nobody is there twice.
+    press(ui, "Datei lesen");
+    assert_eq!(im.get_ready(), 0, "{}", im.get_summary());
+
+    press(ui, "Patienten");
+    fill(ui, "Patientensuche", "müßig");
+    el_containing(ui, "geb. 12.03.1935").invoke_accessible_default_action();
+    el_containing(ui, "Warnhinweis: Allergie: Nickel");
+    press(ui, "Patienten");
+    fill(ui, "Patientensuche", "probe kim");
+    el_containing(ui, "Geburtsdatum fehlt").invoke_accessible_default_action();
+    assert_eq!(ui.get_page(), "card");
+    // Other things can be changed without knowing the date.
+    p.invoke_edit();
+    assert_eq!(p.get_form().birth, "");
+    fill(ui, "Telefon", "0761 123456");
+    press(ui, "Speichern");
+    assert_eq!(ui.get_page(), "card", "{}", p.get_form_error());
+    p.invoke_edit();
+    fill(ui, "Geburtsdatum * (TT.MM.JJJJ)", "03.04.1975");
+    press(ui, "Speichern");
+    assert_eq!(ui.get_page(), "card", "{}", p.get_form_error());
+    let found = session(|s| s.search_patients("probe 1975", 10).unwrap().hits.len());
+    assert_eq!(found, 1);
 }
 
 fn backups(dir: &Path) -> usize {

@@ -42,3 +42,10 @@ path = "fuzz_targets/camt.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "excel"
+path = "fuzz_targets/excel.rs"
+test = false
+doc = false
+bench = false

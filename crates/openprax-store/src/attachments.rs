@@ -47,6 +47,11 @@ impl ContentHash {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    #[must_use]
+    pub fn into_string(self) -> String {
+        self.0
+    }
 }
 
 /// Metadata of a stored blob.

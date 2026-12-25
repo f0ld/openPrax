@@ -96,8 +96,16 @@
 
 ## Übernahme aus anderen Programmen
 
-- Aus CSV-Dateien und Access-Datenbanken werden nur Stammdaten übernommen.
-  Karteikarten-Einträge und Dokumente aus SoliPrax folgen (P3-21).
+- Aus Excel- und CSV-Dateien und Access-Datenbanken werden nur Stammdaten
+  übernommen.
+- **SoliPrax:** Gelesen wird die Datei „Patientendaten.xls“. Karteikarten,
+  Behandlungen und Rechnungen enthält sie nicht; das alte Programm oder
+  Ausdrucke daraus müssen bis zum Ende der Aufbewahrungsfristen lesbar bleiben.
+  Angaben ohne eigenes Feld stehen in der Notiz, auch wer statt des Patienten
+  die Rechnung bekommt: Beim Schreiben einer Rechnung den Empfänger prüfen. Eine
+  in SoliPrax vermerkte Einwilligung ersetzt keinen Eintrag unter
+  „Einwilligungen“. Abrechnungsarten, die mit „PKV“ beginnen, werden zu
+  „Privat“, unbekannte zu „Selbstzahler“.
 - Geschlecht und Versicherungsart werden nur als Wort oder übliche Abkürzung
   erkannt, nicht als Zahlenschlüssel anderer Programme.
 

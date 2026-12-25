@@ -320,12 +320,11 @@ pub(crate) fn address_of(d: &MasterData) -> String {
 
 /// "Anna Müller, geboren am 12.03.1980"
 pub(crate) fn patient_line(d: &MasterData) -> String {
-    format!(
-        "{} {}, geboren am {}",
-        d.given_names,
-        d.surname,
-        german(d.birth_date)
-    )
+    let name = format!("{} {}", d.given_names, d.surname);
+    match d.birth_date {
+        Some(birth) => format!("{name}, geboren am {}", german(birth)),
+        None => name,
+    }
 }
 
 pub(crate) fn is_minor(birth: Date, day: Date) -> bool {
@@ -764,7 +763,14 @@ impl Session {
         };
 
         let mut hints = self.number_hints()?;
-        if is_minor(data.birth_date, today()) {
+        if data.birth_date.is_none() {
+            hints.push(
+                "In den Stammdaten fehlt das Geburtsdatum. Es steht dann nicht auf der Rechnung; \
+                 Versicherungen und Beihilfestellen fragen oft danach."
+                    .into(),
+            );
+        }
+        if data.birth_date.is_some_and(|b| is_minor(b, today())) {
             hints.push(
                 "Die behandelte Person ist minderjährig. Bitte als Empfänger die Eltern oder \
                  andere Sorgeberechtigte eintragen."

@@ -94,7 +94,9 @@ impl InsuranceKind {
 pub struct MasterData {
     pub surname: String,
     pub given_names: String,
-    pub birth_date: Date,
+    /// `None` when it is not known yet, for example after an import from a
+    /// program that does not export it. Never a placeholder date.
+    pub birth_date: Option<Date>,
     pub sex: Sex,
     pub street: String,
     pub postcode: String,
@@ -113,11 +115,11 @@ pub struct MasterData {
 impl MasterData {
     /// Minimal record: the three required fields of spec 7.2.
     #[must_use]
-    pub fn new(surname: &str, given_names: &str, birth_date: Date) -> Self {
+    pub fn new(surname: &str, given_names: &str, birth_date: impl Into<Option<Date>>) -> Self {
         Self {
             surname: surname.to_owned(),
             given_names: given_names.to_owned(),
-            birth_date,
+            birth_date: birth_date.into(),
             sex: Sex::Unbekannt,
             street: String::new(),
             postcode: String::new(),
@@ -186,10 +188,13 @@ impl MasterData {
                 err(field, "Der Name ist zu lang (höchstens 100 Zeichen).");
             }
         }
-        if self.birth_date > today {
+        if self.birth_date.is_some_and(|d| d > today) {
             err("birth_date", "Das Geburtsdatum liegt in der Zukunft.");
         }
-        if self.birth_date < jiff::civil::date(1890, 1, 1) {
+        if self
+            .birth_date
+            .is_some_and(|d| d < jiff::civil::date(1890, 1, 1))
+        {
             err("birth_date", "Das Geburtsdatum ist unplausibel.");
         }
         let pc = self.postcode.trim();
@@ -230,13 +235,23 @@ impl MasterData {
 
     /// Age in completed years on `today`.
     #[must_use]
-    pub fn age_on(&self, today: Date) -> i16 {
-        let mut age = today.year() - self.birth_date.year();
-        if (today.month(), today.day()) < (self.birth_date.month(), self.birth_date.day()) {
+    pub fn age_on(&self, today: Date) -> Option<i16> {
+        let birth = self.birth_date?;
+        let mut age = today.year() - birth.year();
+        if (today.month(), today.day()) < (birth.month(), birth.day()) {
             age -= 1;
         }
-        age
+        Some(age)
     }
+}
+
+/// „geb. 12.03.1980“, or that the date is missing.
+#[must_use]
+pub fn born(birth_date: Option<Date>) -> String {
+    birth_date.map_or_else(
+        || "Geburtsdatum fehlt".to_owned(),
+        |d| d.strftime("geb. %d.%m.%Y").to_string(),
+    )
 }
 
 fn is_plausible_email(s: &str) -> bool {
@@ -366,8 +381,8 @@ mod tests {
             let errs = m.validate(TODAY).unwrap_err();
             assert!(errs.iter().any(|e| e.field == field), "{field}: {errs:?}");
         };
-        check(|m| m.birth_date = date(2027, 1, 1), "birth_date");
-        check(|m| m.birth_date = date(1800, 1, 1), "birth_date");
+        check(|m| m.birth_date = Some(date(2027, 1, 1)), "birth_date");
+        check(|m| m.birth_date = Some(date(1800, 1, 1)), "birth_date");
         check(|m| m.postcode = "7909".into(), "postcode");
         check(|m| m.phone = "abc".into(), "phone");
         check(|m| m.email = "anna@".into(), "email");
@@ -395,8 +410,13 @@ mod tests {
     #[test]
     fn age() {
         let m = MasterData::new("A", "B", date(1980, 11, 5));
-        assert_eq!(m.age_on(date(2026, 11, 4)), 45);
-        assert_eq!(m.age_on(date(2026, 11, 5)), 46);
+        assert_eq!(m.age_on(date(2026, 11, 4)), Some(45));
+        assert_eq!(m.age_on(date(2026, 11, 5)), Some(46));
+        assert_eq!(born(m.birth_date), "geb. 05.11.1980");
+        let unknown = MasterData::new("Muster", "Erika", None::<Date>);
+        assert_eq!(unknown.age_on(date(2026, 11, 5)), None);
+        assert_eq!(born(unknown.birth_date), "Geburtsdatum fehlt");
+        assert!(unknown.validate(date(2026, 11, 5)).is_ok());
     }
 
     #[test]

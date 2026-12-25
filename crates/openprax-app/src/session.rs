@@ -887,10 +887,17 @@ impl Session {
         mapping: &[crate::csv_import::Target],
         today: Date,
     ) -> Result<Vec<ImportRow>, AppError> {
+        self.check_rows(crate::csv_import::map_rows(table, mapping, today))
+    }
+
+    /// The same for rows that are master data already.
+    pub fn check_rows(
+        &self,
+        rows: Vec<crate::csv_import::MappedRow>,
+    ) -> Result<Vec<ImportRow>, AppError> {
         self.require(Permission::ManagePractice)?;
-        let mut seen: Vec<(String, String, Date)> = Vec::new();
-        crate::csv_import::map_rows(table, mapping, today)
-            .into_iter()
+        let mut seen: Vec<(String, String, Option<Date>)> = Vec::new();
+        rows.into_iter()
             .map(|row| {
                 let duplicate = match &row.data {
                     Ok(d) => {
@@ -918,6 +925,7 @@ impl Session {
                     line: row.line,
                     data: row.data,
                     duplicate,
+                    hint: row.hint,
                 })
             })
             .collect()
@@ -1068,6 +1076,8 @@ pub struct ImportRow {
     pub data: Result<MasterData, String>,
     /// Why this may be a duplicate, if it may be one.
     pub duplicate: Option<String>,
+    /// What the user should check.
+    pub hint: Option<String>,
 }
 
 /// Access-log action written when the Inhaber opens the review list.

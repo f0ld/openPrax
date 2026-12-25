@@ -1,10 +1,26 @@
-**Vorabversion – bitte nur mit erfundenen Testdaten verwenden.**
+**Vorabversion in Entwicklung, noch nicht für den Einsatz in einer Praxis
+freigegeben. Bitte nur mit erfundenen Testdaten verwenden.** Rechtsanwalt,
+Steuerberatung und Datenschutzbeauftragte haben noch nichts geprüft, und die
+Nutzung geschieht auf eigene Gefahr. Wer trotzdem eigene Daten ausprobiert:
+das bisherige Programm unverändert weiterführen und openPrax nicht als einzige
+Akte verwenden.
 
-Erste lauffähige Version der Karteikarte: Patientenverwaltung, Karteikarte
-mit Schnelleinträgen, Korrekturen mit Verlauf, Diagnosen mit ICD-10-GM,
-Anhänge, Einwilligungen, Volltextsuche, Aufbewahrungsfristen, Sperrung und
-Löschung, Zugriffsprotokoll, Datenauskunft nach Art. 15 DSGVO, PDF-Druck,
-CSV-Import und verschlüsselte Datensicherung. Alles lokal und verschlüsselt.
+Neu in dieser Version:
+
+- **Umstieg von SoliPrax:** Die Datei „Patientendaten.xls“ aus SoliPrax wird
+  erkannt, alle Patienten werden mit Geburtsdatum, Anschrift, Telefon, E-Mail
+  und Warnhinweisen angelegt.
+- **Abrechnung:** Preisliste, Leistungen, Rechnungen mit Vorschau und
+  QR-Code, Zahlungen, Kontoauszug (CAMT), Mahnungen, Exporte für die
+  Steuerberatung.
+- **Datenschutz:** Muster für die Unterlagen der Praxis zum Ausfüllen und
+  Drucken.
+
+Dazu die Karteikarte mit Schnelleinträgen, Verlauf, Diagnosen, Anhängen,
+Einwilligungen, Volltextsuche, Aufbewahrungsfristen, Datenauskunft und
+verschlüsselter Datensicherung. Alles bleibt auf dem eigenen Rechner. Termine
+und Rezepte fehlen noch. Alle Änderungen stehen im
+[Änderungsprotokoll](https://github.com/f0ld/openPrax/blob/main/CHANGELOG.md).
 
 | Datei | System |
 | --- | --- |
@@ -12,7 +28,7 @@ CSV-Import und verschlüsselte Datensicherung. Alles lokal und verschlüsselt.
 | `…-windows-aarch64.msi` | Windows 11 auf ARM |
 | `…-macos-universal.dmg` | macOS 13 oder neuer, Apple-Chip und Intel |
 | `openprax_…_amd64.deb`, `…_arm64.deb` | Debian, Ubuntu, Linux Mint |
-| `…-linux-….AppImage` | Linux, glibc 2.35 oder neuer |
+| `…-linux-….AppImage` | Linux ab glibc 2.35 (z. B. Ubuntu 22.04, Fedora 36): ausführbar machen und starten |
 | `…-linux-x86_64.flatpak` | Linux x86_64 mit Flatpak |
 | `…-windows-….zip`, `…-linux-….tar.gz` | ohne Installation |
 

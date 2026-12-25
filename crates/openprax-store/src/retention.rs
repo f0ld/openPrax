@@ -24,6 +24,7 @@ use openprax_domain::{PatientId, UserId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::audit::{self, Op};
+use crate::patients::parse_birth_date;
 use crate::{Store, StoreError, now};
 
 /// The longest extension, counted from the day it is decided. Claims for
@@ -78,7 +79,7 @@ pub struct ReviewItem {
     pub patient_id: PatientId,
     pub patient_no: u32,
     pub display_name: String,
-    pub birth_date: Date,
+    pub birth_date: Option<Date>,
     pub treatment_end: Date,
     pub retain_until: Date,
     pub blocked: bool,
@@ -90,7 +91,7 @@ pub struct BlockedItem {
     pub patient_id: PatientId,
     pub patient_no: u32,
     pub display_name: String,
-    pub birth_date: Date,
+    pub birth_date: Option<Date>,
     pub reason: String,
 }
 
@@ -462,7 +463,7 @@ impl Store {
                 patient_id: id.parse().map_err(|e| bad(&e))?,
                 patient_no,
                 display_name,
-                birth_date: birth.parse().map_err(|e| bad(&e))?,
+                birth_date: parse_birth_date(&birth)?,
                 treatment_end: end.parse().map_err(|e| bad(&e))?,
                 retain_until: until.parse().map_err(|e| bad(&e))?,
                 blocked,
@@ -494,7 +495,7 @@ impl Store {
                 patient_id: id.parse().map_err(|e| bad(&e))?,
                 patient_no,
                 display_name,
-                birth_date: birth.parse().map_err(|e| bad(&e))?,
+                birth_date: parse_birth_date(&birth)?,
                 reason,
             })
         })

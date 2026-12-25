@@ -204,7 +204,7 @@ export component PatientsPage inherits FocusScope {
                 background: i == Patients.selected ? Palette.accent-background.with-alpha(0.18) : area.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
                 border-radius: 4px;
                 accessible-role: list-item;
-                accessible-label: row.name + ", geboren " + row.birth;
+                accessible-label: row.name + ", " + row.birth;
                 accessible-action-default => { Patients.open(i); }
                 // keyboard: arrow keys select, Enter opens.
                 area := TouchArea {
@@ -278,7 +278,7 @@ export component PatientFormPage inherits ScrollView {
         if Patients.form-error != "": ErrorText { text: Patients.form-error; }
         if Patients.duplicates.length > 0: VerticalLayout {
             spacing: 4px;
-            ErrorText { text: "Mögliche Doppelanlage – diese Patienten haben denselben Namen und dasselbe Geburtsdatum:"; }
+            ErrorText { text: "Mögliche Doppelanlage – diese Patienten haben denselben Namen, und das Geburtsdatum ist gleich oder fehlt:"; }
             for d in Patients.duplicates: Text { text: "• " + d; }
         }
         HorizontalLayout {
