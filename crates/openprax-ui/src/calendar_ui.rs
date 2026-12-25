@@ -72,6 +72,8 @@ thread_local! {
 #[cfg(any(test, feature = "demo"))]
 pub fn set_clock(at: Option<Timestamp>) {
     CLOCK.set(at);
+    // The day shown last belongs to the other time.
+    with_app(|app| app.calendar.last = None);
 }
 
 pub fn now() -> Timestamp {
