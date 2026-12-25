@@ -14,6 +14,7 @@ summary="$2"
 security="${3:-}"
 repo=f0ld/openPrax
 root="$(cd "$(dirname "$0")/.." && pwd)"
+PATH="$PATH:$HOME/.cargo/bin" # where cargo puts rsign
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 

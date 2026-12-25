@@ -16,6 +16,8 @@
   openPrax zum Installieren. Flatpak, ZIP-Datei und Archiv müssen von Hand
   ersetzt werden. Windows fragt bei jeder neuen Version nach der Erlaubnis und
   nennt dabei einen unbekannten Herausgeber.
+  Unter Windows und auf dem Mac ist das noch nicht auf einem echten Gerät
+  erprobt.
 
 ## Bedienung
 

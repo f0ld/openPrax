@@ -1,6 +1,6 @@
 # ADR-015: Installing a new version with one click
 
-- Status: Accepted; inactive until a release key exists (P3-16)
+- Status: Accepted; active since 0.1.0-alpha.3
 - Date: 2026-12-25
 - Ticket: P3-34
 - Changes: ADR-010 („no updater“)
@@ -59,7 +59,8 @@ replace the files, but no openPrax will install them.
   practice, given access to the repository as well. It belongs on one computer
   with a password and on one stored copy, nowhere else.
 - If the key is lost, no openPrax can be reached anymore: every practice has to
-  install the next version by hand. A second key in `RELEASE_KEYS` avoids that.
+  install the next version by hand. Therefore `RELEASE_KEYS` has a second key,
+  made at the same time and kept offline.
 - Going back to an older version is not offered. The backup from before the
   update and the older package from the download page make it possible.
 - The program can only be replaced by somebody who may write to its folder. For

@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+## [0.1.0-alpha.3] – 2026-12-25
+
+Vorabversion (nur Testdaten). Diese Version muss noch einmal von Hand
+installiert werden; ab der nächsten genügt ein Klick.
+
 ### Neu
 - **Aktualisieren mit einem Klick:** Gibt es eine neue Version, steht das auf
   der Startseite. „Jetzt aktualisieren“ lädt sie, prüft ihre Echtheit, sichert

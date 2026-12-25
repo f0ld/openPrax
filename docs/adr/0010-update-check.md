@@ -1,7 +1,6 @@
 # ADR-010: Search for new versions
 
-- Status: Accepted; inactive until a release key exists (P3-16). „No updater“ is
-  replaced by [ADR-015](0015-one-click-update.md), everything else stands
+- Status: Accepted; active since 0.1.0-alpha.3. „No updater“ is replaced by [ADR-015](0015-one-click-update.md), everything else stands
 - Date: 2026-12-23
 - Ticket: P3-19
 
