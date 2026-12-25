@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use i_slint_core::accessibility::AccessibleStringProperty;
@@ -243,7 +243,8 @@ fn workflows_of_spec_7_2() {
     ui.window()
         .set_size(slint::LogicalSize::new(1280.0, 1500.0));
 
-    let done = Rc::new(Cell::new(false));
+    // The last backup before openPrax closes by itself.
+    let done = Rc::new(Cell::new(None));
     let finished = done.clone();
     let weak = ui.as_weak();
     let dir = tmp.path().to_owned();
@@ -272,13 +273,18 @@ fn workflows_of_spec_7_2() {
         import_from_soliprax(&ui, &dir);
         records_from_soliprax(&ui, &dir).await;
         automatic_backup(&ui, &dir).await;
-        closing_with_a_backup(&ui, &dir).await;
-        finished.set(true);
-        let _ = slint::quit_event_loop();
+        let last_backup = closing_with_a_backup(&ui, &dir).await;
+        finished.set(Some(last_backup));
+        // openPrax now closes by itself, as soon as the backup is done.
+        sleep(TIMEOUT).await;
+        panic!("openPrax did not close for the new version");
     })
     .unwrap();
     ui.run().unwrap();
-    assert!(done.get(), "the script did not finish");
+    let before = done.take().expect("the script did not finish");
+    // The new one has taken the place of the one from before.
+    let last = written(&tmp.path().join("usb"));
+    assert!(last > before, "no backup before the update");
 }
 
 /// First run: practice, account, storage locations, recovery key.
@@ -1479,6 +1485,13 @@ async fn records_of_namesakes(ui: &AppWindow, folder: &Path, mut data: MasterDat
     until("unlocking", || ui.get_screen() == "main").await;
 }
 
+/// When the only backup in a folder was written.
+fn written(dir: &Path) -> SystemTime {
+    let all = openprax_store::backup::list_backups(dir).unwrap();
+    assert_eq!(all.len(), 1, "one per day is kept");
+    std::fs::metadata(&all[0].1).unwrap().modified().unwrap()
+}
+
 fn backups(dir: &Path) -> usize {
     openprax_store::backup::list_backups(dir).unwrap().len()
 }
@@ -1539,7 +1552,7 @@ async fn automatic_backup(ui: &AppWindow, dir: &Path) {
 }
 
 /// Closing the window: first a drive that is missing, then a backup.
-async fn closing_with_a_backup(ui: &AppWindow, dir: &Path) {
+async fn closing_with_a_backup(ui: &AppWindow, dir: &Path) -> SystemTime {
     let usb = dir.join("usb");
     let close = || ui.window().dispatch_event(WindowEvent::CloseRequested);
     std::fs::remove_dir_all(&usb).unwrap();
@@ -1570,12 +1583,13 @@ async fn closing_with_a_backup(ui: &AppWindow, dir: &Path) {
     .await;
     assert!(!ui.get_closing());
 
-    updating(ui, dir, &usb).await;
+    updating(ui, dir, &usb).await
 }
 
 /// The last step: one click, a backup, and openPrax makes room for the new
-/// version. Everything but the download itself.
-async fn updating(ui: &AppWindow, dir: &Path, usb: &Path) {
+/// version. Everything but the download itself. Returns when the backup before
+/// that was written.
+async fn updating(ui: &AppWindow, dir: &Path, usb: &Path) -> SystemTime {
     let u = ui.global::<Updates>();
     let running = dir.join("openPrax.AppImage");
     std::fs::write(&running, "alt").unwrap();
@@ -1646,8 +1660,9 @@ async fn updating(ui: &AppWindow, dir: &Path, usb: &Path) {
     assert_eq!(left(), 0);
 
     std::fs::rename(&away, usb).unwrap();
+    let before = written(usb);
     let stop = install_ui::loading(ui);
     install_ui::received(ui, &stop, download("neu"));
     el_containing(ui, "Danach startet openPrax mit der neuen Version.");
-    until("the backup before the update", || backups(usb) == 2).await;
+    before
 }
