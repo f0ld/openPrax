@@ -49,7 +49,7 @@ export global CalendarSetup {
     in-out property <int> hours-index;
     in-out property <string> hours-from;
     in-out property <[HoursRow]> hours;
-    in-out property <[string]> hours-sets; // stored ones, newest first
+    in-out property <[SetupRow]> hours-sets; // stored ones, newest first
     in-out property <string> hours-info;
     in-out property <string> hours-status;
     in-out property <bool> hours-error;
@@ -236,11 +236,17 @@ component Hours inherits GroupBox {
             Button { text: "Arbeitszeiten speichern"; primary: true; clicked => { CalendarSetup.save-hours(); } }
             Button { text: "Montag auf Dienstag bis Freitag übertragen"; clicked => { CalendarSetup.copy-hours(); } }
         }
-        for s[i] in CalendarSetup.hours-sets: HorizontalLayout {
-            spacing: 6px;
-            Text { text: s; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-            Button { text: "Ansehen"; accessible-label: "Ansehen: " + s; clicked => { CalendarSetup.open-set(i); } }
-            Button { text: "Löschen"; accessible-label: "Löschen: " + s; clicked => { CalendarSetup.delete-set(i); } }
+        // A line per day and no wrapping: repeated layouts get a wrong height with it.
+        for s[i] in CalendarSetup.hours-sets: VerticalLayout {
+            spacing: 4px;
+            Text { text: s.title; font-weight: 600; }
+            Text { text: s.info; overflow: elide; }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Button { text: "Ansehen"; accessible-label: "Ansehen: Zeiten " + s.title; clicked => { CalendarSetup.open-set(i); } }
+                Button { text: "Löschen"; accessible-label: "Löschen: Zeiten " + s.title; clicked => { CalendarSetup.delete-set(i); } }
+            }
         }
     }
 }
@@ -284,10 +290,11 @@ component TypeForm inherits VerticalLayout {
     Field { label: "Dauer in Minuten"; text <=> CalendarSetup.type-minutes; accepted => { CalendarSetup.save-type(); } }
     ColourChoice { value <=> CalendarSetup.type-colour; }
     Text { text: "Leistungen, die später vorgeschlagen werden"; wrap: word-wrap; }
-    for s[i] in CalendarSetup.type-services: HorizontalLayout {
-        spacing: 8px;
-        Text { text: s.title; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-        Button { text: "Entfernen"; accessible-label: "Entfernen: " + s.title; clicked => { CalendarSetup.remove-service(i); } }
+    // Without a layout: a repeated one gets a wrong height for wrapped text.
+    for s[i] in CalendarSetup.type-services: Rectangle {
+        height: service.preferred-height + 4px + remove.preferred-height;
+        service := Text { x: 0px; y: 0px; width: parent.width; text: s.title; wrap: word-wrap; }
+        remove := Button { x: 0px; y: service.preferred-height + 4px; width: self.preferred-width; height: self.preferred-height; text: "Entfernen"; accessible-label: "Entfernen: " + s.title; clicked => { CalendarSetup.remove-service(i); } }
     }
     LineEdit {
         text <=> CalendarSetup.service-query;

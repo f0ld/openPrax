@@ -9,11 +9,13 @@ use jiff::ToSpan;
 use jiff::civil::{Date, Weekday, date};
 use openprax_app::{
     AppointmentData, AppointmentRef, AppointmentTypeData, CalendarSettings, ContactData,
-    NewAttendee, ResourceData, ResourceKind, Session,
+    NewAttendee, ResourceData, ResourceKind, ServiceData, Session, TypeService,
 };
 use openprax_domain::PatientId;
+use openprax_domain::billing::VatKind;
 use openprax_domain::calendar::{AppointmentState as State, TimeRange};
 use openprax_domain::holiday;
+use openprax_domain::money::Cents;
 use openprax_domain::patient::MasterData;
 use openprax_domain::planning::{Absence, WorkHours, WorkSlot};
 use slint::ComponentHandle;
@@ -70,6 +72,14 @@ fn practice(s: &mut Session) -> Practice {
     let erika = resource(ResourceKind::Person, &me.display_name, Some(me.id), 0);
     let jonas = resource(ResourceKind::Person, "Jonas Beispiel", None, 1);
     let room = resource(ResourceKind::Room, "Raum 1", None, 7);
+    let service = ServiceData {
+        number: "21.1".into(),
+        title: "Akupunktur einschließlich Pulsdiagnose und Auswahl der Punkte".into(),
+        fee: Cents(2600),
+        vat: VatKind::Healing,
+        active: true,
+    };
+    let service = s.save_service(None, &service).unwrap().id;
     let types = [
         ("Erstgespräch", 90, 3),
         ("Folgetermin", 45, 1),
@@ -82,7 +92,14 @@ fn practice(s: &mut Session) -> Practice {
             minutes,
             colour,
             active: true,
-            services: vec![],
+            services: if title == "Akupunktur" {
+                vec![TypeService {
+                    service_id: service.clone(),
+                    quantity: 1,
+                }]
+            } else {
+                vec![]
+            },
         };
         s.save_appointment_type(None, &data).unwrap()
     });
@@ -439,7 +456,7 @@ fn setup_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
             c.invoke_close_form();
             c.invoke_start_type(0);
         }
-        29 => tab_to(ui, "Abbrechen"),
+        29 => tab_to(ui, "Leistung zur Terminart suchen"),
         30 => {
             snapshot(ui, dir, "c24-terminart");
             c.invoke_close_form();
@@ -447,9 +464,9 @@ fn setup_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
         }
         31 => {
             snapshot(ui, dir, "c25-regeln");
-            c.set_months_index(2);
+            c.set_months_index(0);
             c.invoke_months_chosen();
-            tab_to(ui, "Zeitzone der Praxis (in Deutschland: Europe/Berlin)");
+            tab_to(ui, "Speichern und diese Termine löschen lassen");
         }
         32 => {
             snapshot(ui, dir, "c26-frist");

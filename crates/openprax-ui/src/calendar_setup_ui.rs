@@ -420,8 +420,8 @@ fn day_texts(set: Option<&WorkHours>) -> Vec<String> {
     WEEKDAYS.iter().map(|(day, _)| text(*day)).collect()
 }
 
-/// „ab 01.01.2027: Mo 09:00–12:00, Di …“
-fn set_text(set: &WorkHours) -> String {
+/// „ab 01.01.2027“, and below it a line for every working day.
+fn set_row(set: &WorkHours) -> SetupRow {
     let days: Vec<String> = WEEKDAYS
         .iter()
         .zip(day_texts(Some(set)))
@@ -431,7 +431,12 @@ fn set_text(set: &WorkHours) -> String {
             format!("{short} {hours}")
         })
         .collect();
-    format!("ab {}: {}", german(set.valid_from), days.join("; "))
+    SetupRow {
+        title: format!("ab {}", german(set.valid_from)).into(),
+        info: days.join("\n").into(),
+        colour: -1,
+        ..SetupRow::default()
+    }
 }
 
 /// The hours in force for whoever is chosen, to be changed from today on.
@@ -448,7 +453,7 @@ fn show_hours(ui: &AppWindow) {
             (None, None) => "Noch keine Öffnungszeiten eingetragen.".into(),
         };
         c.set_hours_info(info.into());
-        c.set_hours_sets(model(sets.iter().map(|s| set_text(s).into()).collect()));
+        c.set_hours_sets(model(sets.iter().map(|s| set_row(s)).collect()));
         c.set_hours_from(german(p.today).into());
         p.hour_texts = day_texts(in_force);
     });
@@ -949,10 +954,9 @@ mod tests {
         typed.sort_by_key(key);
         stored.sort_by_key(key);
         assert_eq!(typed, stored);
-        assert_eq!(
-            set_text(&set()),
-            "ab 01.01.2027: Mo 09:00–12:00, 14:00–18:00; Fr 09:00–12:00"
-        );
+        let row = set_row(&set());
+        assert_eq!(row.title, "ab 01.01.2027");
+        assert_eq!(row.info, "Mo 09:00–12:00, 14:00–18:00\nFr 09:00–12:00");
     }
 
     #[test]
