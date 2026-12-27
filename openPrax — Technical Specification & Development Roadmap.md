@@ -377,7 +377,7 @@ Details, tickets and decisions: [`docs/spec/phase-7-accounting.md`](docs/spec/ph
 
 ### 9.3 Secure development
 
-- `cargo-deny` (licences, advisories, banned crates) and `cargo-audit` in CI; dependency updates via Renovate weekly.
+- `cargo-deny` (licences, advisories, banned crates) and `cargo-audit` in CI; dependency updates via Dependabot weekly.
 - No `unsafe` outside vetted dependencies (`#![forbid(unsafe_code)]` in own crates). Sole exception: the Windows and macOS sleep notifications in `openprax-ui` (ADR-005).
 - CycloneDX SBOM attached to every release; reproducible builds checked in CI.
 - Releases signed with minisign; Windows binaries signed (SignPath Foundation offers free signing for OSS); macOS signed and notarized (Apple Developer Program, about €99/year).
@@ -517,7 +517,7 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 - [x] **P3-14** Windows MSI via `cargo-wix` with Start-menu entry and icon. Built in the release workflow on 2026-12-23; not yet installed on a real PC.
 - [x] **P3-15** macOS .dmg with app bundle icon. Built in the release workflow on 2026-12-23; not yet opened on a real Mac.
 - [ ] **P3-16** Signing in the release workflow: SignPath for Windows, codesign + notarization for macOS, minisign signatures for all artifacts; publish the public key in `SECURITY.md`. The release key and a reserve exist since 2026-12-25; they sign the update notice, which holds the hash of every package. SignPath and Apple are open.
-- [ ] **P3-17** Supply chain: CycloneDX SBOM per release, Renovate weekly updates, reproducible-build check in CI (spec 9.3). SBOM and reproducible build (linux-x86_64) work since 2026-12-24; Renovate needs the consent of the owner.
+- [ ] **P3-17** Supply chain: CycloneDX SBOM per release, Dependabot weekly updates, reproducible-build check in CI (spec 9.3). SBOM and reproducible build (linux-x86_64) work since 2026-12-24; Dependabot instead of Renovate since 2026-12-27 (no access for another app).
 - [x] **P3-18** ARM64 builds for Linux and Windows (section 4). Built in the release workflow on 2026-12-24; not yet run on such a device.
 - [x] **P3-19** Opt-in update check with signature verification (REQ-DS-3); ADR choosing Velopack or a minisign-verified download. Built as a signed notice without a download (ADR-010); active since 0.1.0-alpha.3.
 - [ ] **P3-34** Update with one click (REQ-DS-3): notice on the start page, download, check against the signed hash, backup, replace, restart (ADR-015). Built for AppImage and MSI, .deb and .dmg are opened for installing. Active since 0.1.0-alpha.3. Open: a first update on a real Windows PC and a real Mac.
