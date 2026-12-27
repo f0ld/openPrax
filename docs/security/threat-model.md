@@ -1,13 +1,14 @@
 # Threat model v3 (draft)
 
-STRIDE analysis of the single-workstation setup (Phases 1–4 and 6). First version
+STRIDE analysis of the single-workstation setup (Phases 1–6). First version
 P0-08; reviewed for the Phase 3 changes (installers, update search, importers,
 background jobs) on 2026-12-23 (P3-25), for billing and bank data (P4-20) and
-for prescriptions and products (P6-19) on 2026-12-24. Review each phase.
+for prescriptions and products (P6-19) on 2026-12-24, for the finished calendar
+(P5-25) on 2026-12-27. Review each phase.
 
 ## Assets
 
-1. Patient health data (Art. 9 DSGVO; professional confidentiality, see L-04 in `docs/legal-review.md`): master data, entries, attachments.
+1. Patient health data (Art. 9 DSGVO; professional confidentiality, see L-04 in `docs/legal-review.md`): master data, entries, attachments, appointments (L-26).
 2. Financial records (GoBD): invoices, payments, reminders, and the numbers they carry.
 3. Bank data: the practice's own account (whoever changes it gets the money), names and texts of people who paid.
 4. Integrity of the treatment history (§ 630f BGB).
@@ -27,6 +28,7 @@ for prescriptions and products (P6-19) on 2026-12-24. Review each phase.
 
  bank statement (CAMT, unencrypted) ──▶ read, not stored; booked payments only
  openPrax ──▶ PDF for the viewer, CSV / DATEV / audit data, Art. 15 ZIP (unencrypted)
+ openPrax ──▶ calendar file (.ics, unencrypted; times only, names if switched on)
 ```
 
 Trust boundary 1: the OS user account (data dir is mode 0700; on Windows it lies
@@ -85,11 +87,11 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T37 | R/T | openPrax is used to hide cash income | No way to record cash at all; an invoice closed as „Erledigt“ stays visible with date and name, and the documents point to the cash book | Done by design (REQ-KASSE-1) |
 | T38 | I | An answer under Art. 15 names other people, for example who paid | The export dialog, the quick-start guide and the record of processing ask to check it before handing it out | Up to the practice (assumption A-26) |
 
-### Calendar (phase 5, foundation without pages)
+### Calendar (phase 5)
 
 | # | STRIDE | Threat | Mitigation | Status |
 | --- | --- | --- | --- | --- |
-| T40 | I | Names on a screen that people at the reception can read | Button and key „Namen verbergen“ for the calendar, „Heute“ and „Nachbereitung“; with hidden names „Erledigt“ opens no record; automatic lock (T3); hint about the position of the screen in the template of the measures | Done for the calendar, „Heute“ and „Nachbereitung“, also for their messages, conflicts and screen readers (P5-10, P5-16, P5-17). What the page showed is forgotten when another page is opened or openPrax locks. Open: the hint (P5-23). Residue: the form for a new appointment shows the full name, because nobody could be chosen otherwise |
+| T40 | I | Names on a screen that people at the reception can read | Button and key „Namen verbergen“ for the calendar, „Heute“ and „Nachbereitung“; with hidden names „Erledigt“ opens no record; automatic lock (T3); hint about the position of the screen in the template of the measures | Done for the calendar, „Heute“ and „Nachbereitung“, also for their messages, conflicts and screen readers (P5-10, P5-16, P5-17). What the page showed is forgotten when another page is opened or openPrax locks. The hint is in the measures and in the impact assessment (P5-23). Residue: the form for a new appointment shows the full name, because nobody could be chosen otherwise |
 | T41 | I | A calendar file lands in a cloud folder | By default it holds no names, types or notes, only times. Owner's decision of 2026-12-27 (E-19): the Inhaber can switch on the name of the person, nothing else, never for blocked records or blocked times; deliberate confirmation next to the warning; copies on phones cannot be called back; switching off rewrites a file that is kept at once, and a failure is reported; warning; logged, with „mit Namen“ for a file that held names; the Inhaber may have every file, a Therapeut their own, the Empfang none | Done (P5-19): the page says that the file is not encrypted. A file that is kept up to date is written after every change, whoever is signed in, and not logged again; only older files of openPrax are replaced. The test fills every field with texts that may not get out, with the option off and on. With the option on, the name is escaped and folded (T49); a data-protection officer should look at the option (A-31, A-68, A-69). The kept file is written again after each change of a name, a blocked or deleted record and the daily deletion, for every role; a failure is shown on every page (A-70) |
 | T42 | I | A printed day list is left lying about | Only what is needed; note in the foot; private temporary file; logged; paper is up to the practice | Done (P5-18): what was cancelled and notes are not on it, birth date and phone only on request, a blocked record without its name |
 | T43 | I | Illnesses end up in types and notes, visible to the reception | No field for a reason. The title is the name of a type and cannot be typed next to a name; the note is short | Done (P5-08, P5-12): hints next to the note, the name of a type and an absence. What people write into the note cannot be enforced (assumption A-34) |
@@ -98,7 +100,8 @@ Trust boundary 3: the machine (backups and exports leave it).
 | T46 | I | Reasons for the absence of employees become known | No reason stored; colleagues see „abwesend“ | Done (P5-04) |
 | T47 | R/T | The history of an appointment is changed to claim a fee, or a claim is denied | New versions only, audit chain, triggers; the day cannot change once it was missed or cancelled; when the patient cancelled is a statement by the user, stored next to the time at which it was entered | Done (P5-04, P5-07) |
 | T48 | T/D | Wrong time zone or clock: appointments move, or are deleted too early | Practice time instead of the zone of the computer, with built-in zone data. The deletion compares the date with its last run; it waits or asks the Inhaber if they do not fit, and never deletes on the day of the answer (ADR-012, assumption A-39) | Done (P5-02, P5-09): the start page names both days and how many appointments would go; the answer holds only for the day asked about. Residue: a wrong date that the Inhaber confirms |
-| T49 | T | Text in names or notes acts as code | Typst gets data only (T22), tested with the sheet for persons without a record; the calendar file will hold no free text at all | Done for the sheet |
+| T49 | T | Text in names or notes acts as code | Typst gets data only (T22), tested with the day list, the slip and the sheet for persons without a record. The calendar file holds no free text but the name, if names are switched on: control characters are taken out, the separators of the format are escaped and long lines are folded in one place (`ics.rs`) | Done (P5-18, P5-19, P5-22) |
+| T77 | I/T | A Therapeut reads or changes appointments of the patients of colleagues | By default everybody stands in for everybody (A-32). The Inhaber can limit the Therapeuten to the calendars that are their own (E-18). The app layer decides, for every way to an appointment (`calendar_sight.rs`): views, counts, lists, card, history, series, search, paper and file. Without a calendar of their own they see none; a value of the setting that is not known counts as limited | Done in the app layer, with a test for each way; the pages follow. Residue: names, hours and absences of colleagues, and that a room or a patient is taken at a time. Records are not limited: whoever may read them reads all |
 
 ### Prescriptions and products (P6-01)
 
