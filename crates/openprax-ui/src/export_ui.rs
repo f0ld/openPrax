@@ -202,6 +202,8 @@ fn chosen_export(b: &Billing<'_>) -> Result<LedgerExport, String> {
         3 => LedgerExport::Audit {
             names,
             services: b.get_export_services(),
+            accounting: false,
+            files: false,
         },
         _ => LedgerExport::Invoices { names },
     })

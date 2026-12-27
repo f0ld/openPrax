@@ -50,7 +50,9 @@ pub use billing::{
     BillingSettings, FeeList, InvoiceDraft, InvoicePreview, InvoiceProposal, InvoiceView,
     ReminderProposal,
 };
-pub use bookkeeping::{DatevSettings, ExportSummary, LedgerExport};
+pub use bookkeeping::{
+    DatevSettings, ExportSummary, INPUT_TAX, LedgerExport, OUTPUT_TAX, expense_accounts,
+};
 pub use calendar::{CalendarSettings, CleanUp, GRID_MINUTES, MonthDay, local_holidays};
 pub use calendar_file::{IcsFile, KeptWritten};
 pub use calendar_print::DayListOptions;

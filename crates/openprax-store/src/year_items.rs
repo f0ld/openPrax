@@ -5,7 +5,7 @@ use openprax_domain::accounting::YearItemKind;
 use openprax_domain::tax_year::FIRST_YEAR;
 use openprax_domain::year_items::{Basis, YearItemData, home_office_fits};
 use openprax_domain::{Cents, UserId};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, Row, Transaction, params};
 
 use crate::audit::{self, Op};
 use crate::books::refuse_locked_year;
@@ -33,6 +33,17 @@ impl StoredYearItem {
 }
 
 /// What counts in a year, without what was undone, in the order of entry.
+fn from_row(r: &Row<'_>) -> rusqlite::Result<StoredYearItem> {
+    Ok(StoredYearItem {
+        id: r.get(0)?,
+        year: r.get(1)?,
+        data: serde_json::from_str(&r.get::<_, String>(2)?).map_err(|e| bad_column(2, e))?,
+        amount: Cents(r.get(3)?),
+        created_at: r.get(4)?,
+        author_name: r.get(5)?,
+    })
+}
+
 pub(crate) fn year_items(conn: &Connection, year: i16) -> Result<Vec<StoredYearItem>, StoreError> {
     let mut stmt = conn.prepare_cached(
         "SELECT i.id, i.tax_year, i.basis, i.amount, i.created_at, u.display_name \
@@ -41,17 +52,7 @@ pub(crate) fn year_items(conn: &Connection, year: i16) -> Result<Vec<StoredYearI
          AND NOT EXISTS (SELECT 1 FROM year_item r WHERE r.reverses_id = i.id) ORDER BY i.rowid",
     )?;
     Ok(stmt
-        .query_map([year], |r| {
-            Ok(StoredYearItem {
-                id: r.get(0)?,
-                year: r.get(1)?,
-                data: serde_json::from_str(&r.get::<_, String>(2)?)
-                    .map_err(|e| bad_column(2, e))?,
-                amount: Cents(r.get(3)?),
-                created_at: r.get(4)?,
-                author_name: r.get(5)?,
-            })
-        })?
+        .query_map([year], from_row)?
         .collect::<Result<_, _>>()?)
 }
 
@@ -128,6 +129,22 @@ fn refuse_overlap(
 }
 
 impl Store {
+    /// Also what was undone, with the time of that, for a tax audit.
+    pub fn year_item_history(
+        &self,
+        year: i16,
+    ) -> Result<Vec<(StoredYearItem, Option<String>)>, StoreError> {
+        let mut stmt = self.conn().prepare_cached(
+            "SELECT i.id, i.tax_year, i.basis, i.amount, i.created_at, u.display_name, r.created_at \
+             FROM year_item i JOIN user u ON u.id = i.author_id \
+             LEFT JOIN year_item r ON r.reverses_id = i.id \
+             WHERE i.tax_year = ?1 AND +i.reverses_id IS NULL ORDER BY i.rowid",
+        )?;
+        Ok(stmt
+            .query_map([year], |r| Ok((from_row(r)?, r.get(6)?)))?
+            .collect::<Result<_, _>>()?)
+    }
+
     pub fn year_items(&self, year: i16) -> Result<Vec<StoredYearItem>, StoreError> {
         year_items(self.conn(), year)
     }

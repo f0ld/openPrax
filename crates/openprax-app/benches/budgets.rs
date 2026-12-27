@@ -258,6 +258,8 @@ fn billing(
     let audit = LedgerExport::Audit {
         names: true,
         services: true,
+        accounting: true,
+        files: true,
     };
     let mut n = 0;
     let mut export = |s: &mut Session, from, to, what: &LedgerExport| {

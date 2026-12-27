@@ -6,7 +6,7 @@
 //! a bank transfer. Names and the services given are a choice of the practice,
 //! because a service tells something about the patient's health (A-20).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::Path;
@@ -16,6 +16,7 @@ use jiff::civil::Date;
 use openprax_domain::billing::{InvoiceNumber, Totals, VatKind};
 use openprax_domain::{Cents, Permission};
 use openprax_store::StoreError;
+use openprax_store::bookings::StoredBooking;
 use openprax_store::invoices::{Closing, InvoiceKind};
 use openprax_store::ledger::{LatePayment, Ledger, LedgerInvoice, LedgerPayment, SeriesChange};
 use openprax_store::retention::today;
@@ -25,12 +26,16 @@ use serde::{Deserialize, Serialize};
 use crate::billing::{german, write_new};
 use crate::{AppError, Session};
 
+mod expenses;
+pub use expenses::{INPUT_TAX, OUTPUT_TAX, expense_accounts};
+
 /// Grammar of `index.xml`. The standard asks for it next to the file.
 const DTD: &str = include_str!("../assets/gdpdu-01-03-2019.dtd");
 const DTD_NAME: &str = "gdpdu-01-03-2019.dtd";
 const DATEV_KEY: &str = "datev";
 /// Which periods were exported, see [`Exported`].
 const EXPORTS_KEY: &str = "ledger_exports";
+const EXPENSES_KIND: &str = "datev_expenses";
 
 pub(crate) type ById<'a> = HashMap<&'a str, &'a LedgerInvoice>;
 
@@ -55,7 +60,14 @@ pub enum LedgerExport {
     /// Buchungsstapel in the DATEV format.
     Datev(DatevSettings),
     /// ZIP with tables and their description (Z3).
-    Audit { names: bool, services: bool },
+    Audit {
+        names: bool,
+        services: bool,
+        /// Also bookings, receipts and assets.
+        accounting: bool,
+        /// And the files of the receipts.
+        files: bool,
+    },
 }
 
 impl LedgerExport {
@@ -78,6 +90,13 @@ impl LedgerExport {
         }
     }
 
+    /// What to remember about the export, see [`Self::payments_kind`].
+    fn kinds(&self) -> Vec<&'static str> {
+        let expenses = matches!(self, LedgerExport::Datev(s) if s.expenses);
+        let expenses = expenses.then_some(EXPENSES_KIND);
+        self.payments_kind().into_iter().chain(expenses).collect()
+    }
+
     /// The proposed name. DATEV recognises its files by the start of the name.
     #[must_use]
     pub fn file_name(&self, from: Date, to: Date) -> String {
@@ -96,6 +115,7 @@ impl LedgerExport {
 pub struct ExportSummary {
     pub invoices: usize,
     pub payments: usize,
+    pub bookings: usize,
     /// Marked „Erledigt“ although something is open, for example paid in cash.
     /// That money is in the cash book, not in the file.
     pub settled_without_payment: usize,
@@ -142,6 +162,13 @@ pub struct DatevSettings {
     pub reduced: u32,
     /// Costs of reminders, interest and what was paid too much.
     pub other: u32,
+    /// Also the bookings of the accounting.
+    #[serde(default)]
+    pub expenses: bool,
+    /// Accounts for them by [key](expense_accounts). Empty at first: which
+    /// numbers fit could not be verified (question 8.1 to the tax adviser).
+    #[serde(default)]
+    pub accounts: BTreeMap<String, u32>,
 }
 
 impl DatevSettings {
@@ -159,6 +186,8 @@ impl DatevSettings {
             standard: 8400,
             reduced: 8300,
             other: 2700,
+            expenses: false,
+            accounts: BTreeMap::new(),
         }
     }
 
@@ -176,6 +205,8 @@ impl DatevSettings {
             standard: 4400,
             reduced: 4300,
             other: 4830,
+            expenses: false,
+            accounts: BTreeMap::new(),
         }
     }
 
@@ -212,7 +243,9 @@ impl DatevSettings {
         ];
         let digits = |n: u32| n.to_string().len();
         let length = digits(self.bank);
-        if !(4..=8).contains(&length) || accounts.iter().any(|a| digits(*a) != length) {
+        let more = self.accounts.values().filter(|_| self.expenses);
+        let mut all = accounts.iter().chain(more);
+        if !(4..=8).contains(&length) || all.any(|a| digits(*a) != length) {
             return Err(invalid(
                 "Alle Konten müssen gleich viele Ziffern haben, mindestens 4 und höchstens 8.",
             ));
@@ -606,7 +639,8 @@ struct Booking {
     account: u32,
     against: u32,
     day: Date,
-    invoice: InvoiceNumber,
+    /// Number of the invoice or receipt.
+    reference: String,
     text: String,
 }
 
@@ -626,7 +660,7 @@ fn bookings(
                     account: s.claims,
                     against: s.revenue(g.kind),
                     day: l.invoice.issued_on,
-                    invoice: l.invoice.number,
+                    reference: l.invoice.number.to_string(),
                     text: match l.invoice.cancels {
                         Some(n) => format!("Storno zu Rechnung {n}"),
                         None => format!("Rechnung {}", l.invoice.number),
@@ -651,7 +685,7 @@ fn bookings(
                     account: s.bank,
                     against,
                     day: p.day,
-                    invoice: l.invoice.number,
+                    reference: l.invoice.number.to_string(),
                     text: format!("{what} zu Rechnung {}", l.invoice.number),
                 });
             }
@@ -699,15 +733,35 @@ fn datev_file(
         row[6] = b.account.to_string();
         row[7] = b.against.to_string();
         row[9] = b.day.strftime("%d%m").to_string();
-        row[10] = format!("\"{}\"", b.invoice);
-        row[13] = format!("\"{}\"", b.text);
+        row[10] = format!("\"{}\"", b.reference);
+        row[13] = format!("\"{}\"", datev_text(&b.text));
         text += &row.join(";");
         text += "\r\n";
     }
-    // All of it was written above: no character is outside of Latin-1, which
-    // is the same as Windows-1252 for letters.
+    // Windows-1252 is the same as Latin-1 for letters.
     text.chars()
-        .map(|c| u8::try_from(c).unwrap_or(b'?'))
+        .map(|c| match c {
+            '€' => 0x80,
+            c => u8::try_from(c).unwrap_or(b'?'),
+        })
+        .collect()
+}
+
+/// At most 60 characters, without what would end the field or the row.
+fn datev_text(text: &str) -> String {
+    let words: Vec<&str> = text
+        .split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|w| !w.is_empty())
+        .collect();
+    words
+        .join(" ")
+        .chars()
+        .map(|c| match c {
+            '"' | '„' | '“' | '”' | '‚' | '‘' | '’' => '\'',
+            '–' | '—' => '-',
+            c => c,
+        })
+        .take(60)
         .collect()
 }
 
@@ -805,13 +859,15 @@ impl Table {
                 escape(*about)
             );
         }
-        let linked = self.columns.iter().any(|(name, ..)| *name == NUMBER);
-        if linked && self.name != INVOICES {
-            let _ = write!(
-                x,
-                "        <ForeignKey>\n          <Name>{NUMBER}</Name>\n          \
-                 <References>{INVOICES}</References>\n        </ForeignKey>\n"
-            );
+        for (column, table) in LINKS {
+            let linked = self.columns.iter().any(|(name, ..)| *name == column);
+            if linked && self.name != table {
+                let _ = write!(
+                    x,
+                    "        <ForeignKey>\n          <Name>{column}</Name>\n          \
+                     <References>{table}</References>\n        </ForeignKey>\n"
+                );
+            }
         }
         x + "      </VariableLength>\n    </Table>\n"
     }
@@ -822,6 +878,14 @@ type ColumnDef = (&'static str, Column, &'static str);
 
 const INVOICES: &str = "Rechnungen";
 const NUMBER: &str = "Rechnungsnummer";
+
+/// A column of this name leads to the table with the key.
+const LINKS: [(&str, &str); 4] = [
+    (NUMBER, INVOICES),
+    (expenses::BOOKING, expenses::BOOKINGS),
+    (expenses::RECEIPT, expenses::RECEIPTS),
+    (expenses::ASSET, expenses::ASSETS),
+];
 
 const LINK: ColumnDef = (NUMBER, Text, "Nummer der Rechnung");
 const CREATED: ColumnDef = (
@@ -1154,19 +1218,98 @@ fn index_xml(tables: &[Table], from: Date, to: Date, supplier: &[String; 3]) -> 
     x + "  </Media>\n</DataSet>\n"
 }
 
-fn audit_zip(tables: &[Table], index: &str) -> zip::result::ZipResult<Vec<u8>> {
+/// What an export needs from the accounting.
+enum Accounting {
+    None,
+    Paid(Vec<StoredBooking>),
+    Audit(expenses::Books),
+}
+
+impl Accounting {
+    fn bookings(&self) -> usize {
+        match self {
+            Self::None => 0,
+            Self::Paid(list) => list.len(),
+            Self::Audit(books) => books.bookings.len(),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Audit(books) => books.is_empty(),
+            _ => self.bookings() == 0,
+        }
+    }
+}
+
+/// What an export writes.
+enum Content {
+    Bytes(Vec<u8>),
+    Archive {
+        tables: Vec<Table>,
+        index: String,
+        /// Name and id of receipts. Each is read when it is written: those of
+        /// ten years do not fit into memory.
+        files: Vec<(String, String)>,
+    },
+}
+
+impl Content {
+    /// Into a new file. If that fails half way, nothing is left of it.
+    fn write(
+        &self,
+        dest: &Path,
+        read: impl Fn(&str) -> Result<Vec<u8>, AppError>,
+    ) -> Result<(), AppError> {
+        let (tables, index, files) = match self {
+            Self::Bytes(data) => return write_new(dest, data),
+            Self::Archive {
+                tables,
+                index,
+                files,
+            } => (tables, index, files),
+        };
+        write_new(dest, b"")?;
+        let done = std::fs::OpenOptions::new()
+            .write(true)
+            .open(dest)
+            .map_err(|e| invalid(e.to_string()))
+            .and_then(|file| write_archive(file, tables, index, files, read));
+        if done.is_err() {
+            let _ = std::fs::remove_file(dest);
+        }
+        done
+    }
+}
+
+fn write_archive(
+    file: std::fs::File,
+    tables: &[Table],
+    index: &str,
+    files: &[(String, String)],
+    read: impl Fn(&str) -> Result<Vec<u8>, AppError>,
+) -> Result<(), AppError> {
+    let failed = |e: zip::result::ZipError| invalid(e.to_string());
+    let io = |e: std::io::Error| invalid(e.to_string());
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
-    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    z.start_file("index.xml", options)?;
-    z.write_all(index.as_bytes())?;
-    z.start_file(DTD_NAME, options)?;
-    z.write_all(DTD.as_bytes())?;
-    for t in tables {
-        z.start_file(t.file(), options)?;
-        z.write_all(t.csv().as_bytes())?;
+    let mut z = zip::ZipWriter::new(std::io::BufWriter::new(file));
+    let parts = [("index.xml", index), (DTD_NAME, DTD)];
+    for (name, content) in parts {
+        z.start_file(name, options).map_err(failed)?;
+        z.write_all(content.as_bytes()).map_err(io)?;
     }
-    Ok(z.finish()?.into_inner())
+    for t in tables {
+        z.start_file(t.file(), options).map_err(failed)?;
+        z.write_all(t.csv().as_bytes()).map_err(io)?;
+    }
+    // PDF files and pictures hardly get smaller.
+    let stored = options.compression_method(zip::CompressionMethod::Stored);
+    for (name, id) in files {
+        z.start_file(name.as_str(), stored).map_err(failed)?;
+        z.write_all(&read(id)?).map_err(io)?;
+    }
+    z.finish().map_err(failed)?.flush().map_err(io)
 }
 
 // --- Session ----------------------------------------------------------------
@@ -1186,18 +1329,22 @@ impl Session {
         from: Date,
         to: Date,
         what: &LedgerExport,
+        books: &Accounting,
         digits: usize,
-    ) -> Result<Vec<u8>, AppError> {
+    ) -> Result<Content, AppError> {
         let by_id: ById<'_> = ledger
             .invoices
             .iter()
             .map(|l| (l.invoice.id.as_str(), l))
             .collect();
-        Ok(match what {
+        Ok(Content::Bytes(match what {
             LedgerExport::Invoices { names } => invoice_list(ledger, from, to, *names)?,
             LedgerExport::Payments { names } => payment_list(ledger, &by_id, *names)?,
             LedgerExport::Datev(s) => {
-                let list = bookings(ledger, &by_id, from, to, s);
+                let mut list = bookings(ledger, &by_id, from, to, s);
+                if let Accounting::Paid(paid) = books {
+                    list.extend(expenses::datev_rows(paid, s)?);
+                }
                 if list.is_empty() {
                     return Err(invalid(
                         "In diesem Zeitraum gibt es keine Zahlungen. Rechnungen stehen nur im \
@@ -1207,8 +1354,13 @@ impl Session {
                 let now = jiff::Zoned::now().strftime("%Y%m%d%H%M%S000").to_string();
                 datev_file(&list, from, to, s, digits, &now)
             }
-            LedgerExport::Audit { names, services } => {
-                let tables = [
+            LedgerExport::Audit {
+                names,
+                services,
+                files: with_files,
+                ..
+            } => {
+                let mut tables = vec![
                     invoice_table(ledger, from, to, *names),
                     tax_table(ledger),
                     line_table(ledger, *services),
@@ -1217,23 +1369,57 @@ impl Session {
                     closing_table(ledger, &by_id),
                     series_table(&self.store.series_changes(from.year(), to.year())?),
                 ];
+                let mut files = Vec::new();
+                if let Accounting::Audit(books) = books {
+                    tables.extend(expenses::tables(books, *with_files)?);
+                    tables.push(expenses::lock_table(&self.store.period_locks()?));
+                    if *with_files {
+                        files = books.files();
+                    }
+                }
                 let p = self.store.practice()?;
                 let supplier = [
                     p.name,
                     p.address,
                     format!(
-                        "Steuernummer {}. Rechnungen und Zahlungen vom {} bis {}, erstellt am {} \
+                        "Steuernummer {}. {} vom {} bis {}, erstellt am {} \
                          mit openPrax {}",
                         p.tax_number,
+                        if matches!(books, Accounting::Audit(_)) {
+                            "Rechnungen, Zahlungen und Buchungen"
+                        } else {
+                            "Rechnungen und Zahlungen"
+                        },
                         german(from),
                         german(to),
                         german(today()),
                         env!("CARGO_PKG_VERSION")
                     ),
                 ];
-                audit_zip(&tables, &index_xml(&tables, from, to, &supplier))
-                    .map_err(|e| invalid(e.to_string()))?
+                return Ok(Content::Archive {
+                    index: index_xml(&tables, from, to, &supplier),
+                    tables,
+                    files,
+                });
             }
+        }))
+    }
+
+    /// What the accounting adds to an export. Only for the Inhaber.
+    fn accounting_for(
+        &self,
+        from: Date,
+        to: Date,
+        what: &LedgerExport,
+    ) -> Result<Accounting, AppError> {
+        Ok(match what {
+            LedgerExport::Datev(s) if s.expenses => {
+                Accounting::Paid(self.datev_bookings(from, to)?)
+            }
+            LedgerExport::Audit {
+                accounting: true, ..
+            } => Accounting::Audit(self.audit_books(from, to)?),
+            _ => Accounting::None,
         })
     }
 
@@ -1247,19 +1433,15 @@ impl Session {
         at: Timestamp,
     ) -> Result<(), AppError> {
         let to = to.min(today());
-        let Some(kind) = what.payments_kind().filter(|_| from <= to) else {
+        let kinds = what.kinds();
+        if kinds.is_empty() || from > to {
             return Ok(());
-        };
+        }
         let mut list = self.exported()?;
-        remember(
-            &mut list,
-            Exported {
-                kind: kind.to_owned(),
-                from,
-                to,
-                at,
-            },
-        );
+        for kind in kinds {
+            let kind = kind.to_owned();
+            remember(&mut list, Exported { kind, from, to, at });
+        }
         let json = serde_json::to_string(&list).expect("plain data");
         let me = self.me();
         Ok(self.store.set_details(me, &[(EXPORTS_KEY, &json)])?)
@@ -1293,12 +1475,13 @@ impl Session {
         // Before reading: what is entered from now on counts as later.
         let at = Timestamp::now();
         let ledger = self.store.ledger(from, to)?;
-        if ledger == Ledger::default() {
+        let books = self.accounting_for(from, to, what)?;
+        if ledger == Ledger::default() && books.is_empty() {
             // Whoever asks for the file knows this now, so it counts as saved.
             self.remember_export(what, from, to, at)?;
             return Err(invalid("In diesem Zeitraum ist nichts gebucht."));
         }
-        let data = self.render_export(&ledger, from, to, what, digits)?;
+        let content = self.render_export(&ledger, from, to, what, &books, digits)?;
         let summary = ExportSummary {
             invoices: ledger
                 .invoices
@@ -1306,6 +1489,7 @@ impl Session {
                 .filter(|l| issued_in(l, from, to))
                 .count(),
             payments: ledger.payments.len(),
+            bookings: books.bookings(),
             settled_without_payment: ledger
                 .invoices
                 .iter()
@@ -1321,14 +1505,26 @@ impl Session {
         // Logged before the file exists: better an entry too many than a copy
         // without one.
         let me = self.me();
+        let with = match what {
+            LedgerExport::Datev(s) if s.expenses => " mit Ausgaben",
+            LedgerExport::Audit {
+                accounting: true,
+                files: true,
+                ..
+            } => " mit Buchungen und Belegen",
+            LedgerExport::Audit {
+                accounting: true, ..
+            } => " mit Buchungen",
+            _ => "",
+        };
         let action = format!(
-            "ledger_export: {} {}–{}",
+            "ledger_export: {}{with} {}–{}",
             what.label(),
             german(from),
             german(to)
         );
         self.store.log_access(me, None, &action)?;
-        write_new(dest, &data)?;
+        content.write(dest, |id| Ok(self.store.receipt_data(id)?.1))?;
         if let LedgerExport::Datev(s) = what {
             let json = serde_json::to_string(s).expect("numbers only");
             self.store.set_details(me, &[(DATEV_KEY, &json)])?;
@@ -1714,6 +1910,7 @@ mod tests {
             ExportSummary {
                 invoices: 3,
                 payments: 1,
+                bookings: 0,
                 settled_without_payment: 1
             }
         );
@@ -1827,7 +2024,7 @@ mod tests {
     }
 
     /// Files of the archive by name.
-    fn unzip(data: &[u8]) -> HashMap<String, String> {
+    pub(super) fn unzip(data: &[u8]) -> HashMap<String, String> {
         let mut z = zip::ZipArchive::new(Cursor::new(data)).unwrap();
         (0..z.len())
             .map(|n| {
@@ -1866,6 +2063,28 @@ mod tests {
             .collect()
     }
 
+    /// Every table has the columns that `index.xml` names, and their kinds.
+    pub(super) fn check_described(files: &HashMap<String, String>) {
+        for (file, columns) in described(&files["index.xml"]) {
+            let mut csv = csv::ReaderBuilder::new()
+                .delimiter(b';')
+                .from_reader(files[&file].as_bytes());
+            let names: Vec<&str> = columns.iter().map(|(n, _)| n.as_str()).collect();
+            assert_eq!(csv.headers().unwrap().iter().collect::<Vec<_>>(), names);
+            for row in csv.records().map(Result::unwrap) {
+                assert_eq!(row.len(), columns.len(), "{file}");
+                for (value, (name, kind)) in row.iter().zip(&columns) {
+                    let fits = match kind.as_str() {
+                        "Date" => value.len() == 10 && value.split('.').count() == 3,
+                        "Numeric" => value.replace(',', ".").parse::<f64>().is_ok(),
+                        _ => true,
+                    };
+                    assert!(fits, "{file} {name}: {value}");
+                }
+            }
+        }
+    }
+
     /// REQ-GOBD-4: the tables fit to their description, and every row leads
     /// to its invoice.
     #[test]
@@ -1876,6 +2095,8 @@ mod tests {
         let everything = LedgerExport::Audit {
             names: true,
             services: true,
+            accounting: true,
+            files: true,
         };
         let files = unzip(&e.export(&everything).0);
         assert_eq!(files[DTD_NAME], DTD);
@@ -1884,31 +2105,21 @@ mod tests {
         assert!(index.contains("12/345/67890"));
         let tables = described(index);
         assert_eq!(tables.len() + 2, files.len());
+        check_described(&files);
+        // Every row leads to its invoice.
         let mut numbers = Vec::new();
         for (file, columns) in &tables {
+            let Some(invoice) = columns.iter().position(|(name, _)| name == NUMBER) else {
+                continue;
+            };
             let mut csv = csv::ReaderBuilder::new()
                 .delimiter(b';')
                 .from_reader(files[file].as_bytes());
-            let names: Vec<&str> = columns.iter().map(|(n, _)| n.as_str()).collect();
-            assert_eq!(csv.headers().unwrap().iter().collect::<Vec<_>>(), names);
-            let invoice = names.iter().position(|n| *n == NUMBER);
-            assert_eq!(invoice.is_none(), file == "Nummernfolge.csv");
-            for row in csv.records() {
-                let row = row.unwrap();
-                assert_eq!(row.len(), columns.len(), "{file}");
-                for (value, (name, kind)) in row.iter().zip(columns) {
-                    let fits = match kind.as_str() {
-                        "Date" => value.len() == 10 && value.split('.').count() == 3,
-                        "Numeric" => value.replace(',', ".").parse::<f64>().is_ok(),
-                        _ => true,
-                    };
-                    assert!(fits, "{file} {name}: {value}");
-                }
+            for row in csv.records().map(Result::unwrap) {
                 if file == "Rechnungen.csv" {
-                    numbers.push(row[0].to_owned());
+                    numbers.push(row[invoice].to_owned());
                 }
-                let linked = invoice.is_none_or(|i| numbers.iter().any(|n| n == &row[i]));
-                assert!(linked, "{file}");
+                assert!(numbers.iter().any(|n| n == &row[invoice]), "{file}");
             }
         }
         assert_eq!(numbers.len(), 3);
@@ -2054,6 +2265,8 @@ mod tests {
         let what = LedgerExport::Audit {
             names: false,
             services: false,
+            accounting: false,
+            files: false,
         };
         let summary = s.export_ledger(day, day, &what, &dest).unwrap();
         assert_eq!((summary.invoices, summary.payments), (0, 1));
@@ -2080,6 +2293,8 @@ mod tests {
             LedgerExport::Audit {
                 names: true,
                 services: false,
+                accounting: false,
+                files: false,
             },
         ] {
             let data = e.export(&what).0;

@@ -189,6 +189,11 @@ oder zehn Jahre?
 
 > Annahme: Keine. Die Felder sind leer, und die Praxis trägt die Konten ein.
 
+**8.2** Der Buchungsstapel bucht den abziehbaren Teil, die Vorsteuer und den Privatanteil in
+eigenen Zeilen und ohne Steuerschlüssel. Passt das, und gehören Abschreibungen mit hinein?
+
+> Annahme: Ja, auf Konten ohne automatische Steuer. Abschreibungen bucht die Steuerberatung.
+
 ## 9. Prüfung
 
 **9.1** Können Sie die Testfälle für ein ganzes Jahr nachrechnen, bevor die Funktion

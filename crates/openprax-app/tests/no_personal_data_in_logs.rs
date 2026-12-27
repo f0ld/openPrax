@@ -89,6 +89,8 @@ fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
     let everything = LedgerExport::Audit {
         names: true,
         services: true,
+        accounting: true,
+        files: true,
     };
     s.export_ledger(today(), today(), &everything, &dir.join("pruefung.zip"))
         .unwrap();
