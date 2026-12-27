@@ -5,7 +5,7 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
-## [0.1.0-alpha.5] – 2026-12-27
+## [0.1.0-alpha.5] – 2026-12-28
 
 Vorabversion (nur Testdaten).
 
@@ -155,6 +155,11 @@ Vorabversion (nur Testdaten).
   dann bis zum nächsten Start nicht mehr vor dem Einschlafen, sondern erst
   danach. Ein anderes Programm auf demselben Rechner konnte das auslösen
   (Sicherheitslücke RUSTSEC-2026-0724 in der Bibliothek zbus).
+
+### Behoben
+- Kurz nach Mitternacht zählte „Erledigt“ bei einer Rechnung für den Vortag, in
+  der Neujahrsnacht also für das alte Jahr. Die Daten für die Betriebsprüfung
+  und die Aufbewahrungsfrist richten sich jetzt nach dem Tag in der Praxis.
 
 ## [0.1.0-alpha.4] – 2026-12-25
 
