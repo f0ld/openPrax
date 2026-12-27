@@ -64,6 +64,17 @@ impl Session {
         r
     }
 
+    /// Refuses a receipt that this person must not open, and so not put aside
+    /// or bring back either.
+    fn reachable_receipt(&self, id: &str) -> Result<(), AppError> {
+        self.require(Permission::RecordExpenses)?;
+        let receipt = self.store.receipt(id)?.ok_or(AppError::NotFound)?;
+        if self.is_hidden(&receipt) {
+            return Err(AppError::Forbidden);
+        }
+        Ok(())
+    }
+
     /// Oldest first. What is only for the Inhaber has no name for others.
     pub fn receipts(&self, filter: ReceiptFilter) -> Result<Vec<Receipt>, AppError> {
         self.require(Permission::RecordExpenses)?;
@@ -175,11 +186,7 @@ impl Session {
     /// The file for the preview. Not logged, like the lists of the module:
     /// a receipt says nothing about a patient as a rule.
     pub fn open_receipt(&self, id: &str) -> Result<(Receipt, Vec<u8>), AppError> {
-        self.require(Permission::RecordExpenses)?;
-        let receipt = self.store.receipt(id)?.ok_or(AppError::NotFound)?;
-        if self.is_hidden(&receipt) {
-            return Err(AppError::Forbidden);
-        }
+        self.reachable_receipt(id)?;
         Ok(self.store.receipt_data(id)?)
     }
 
@@ -208,13 +215,13 @@ impl Session {
 
     /// Puts a receipt aside that needs no booking (REQ-ACC-2).
     pub fn discard_receipt(&mut self, id: &str, reason: &str) -> Result<(), AppError> {
-        self.require(Permission::RecordExpenses)?;
+        self.reachable_receipt(id)?;
         let me = self.me();
         Ok(self.store.discard_receipt(me, id, reason)?)
     }
 
     pub fn restore_receipt(&mut self, id: &str) -> Result<(), AppError> {
-        self.require(Permission::RecordExpenses)?;
+        self.reachable_receipt(id)?;
         let me = self.me();
         Ok(self.store.restore_receipt(me, id)?)
     }

@@ -13,6 +13,7 @@ use openprax_store::StoreError;
 use openprax_store::bookings::{BookedAsset, BookingDraft, NewBooking, StoredBooking};
 use openprax_store::retention::today;
 
+use crate::calendar::invalid;
 use crate::receipts::owner_only;
 use crate::{AppError, Session};
 
@@ -116,14 +117,27 @@ impl Session {
     /// Undoes a booking; the interface asks first. `void_assets` also takes
     /// out what was bought with it. Without it the asset stays for the
     /// corrected booking.
+    ///
+    /// Without the right to the assets a person takes out only what they
+    /// entered themselves, and only as long as the Inhaber did nothing to it.
     pub fn reverse_booking(
         &mut self,
         id: &str,
         reason: &str,
         void_assets: bool,
     ) -> Result<StoredBooking, AppError> {
-        self.booking(id)?;
+        let booking = self.booking(id)?;
         let me = self.me();
+        if void_assets && !self.sees_all_bookings() {
+            for (_, asset) in &booking.assets {
+                if !self.store.asset_is_as_entered_by(me, asset)? {
+                    return Err(invalid(
+                        "Diese Anlage kann nur der Inhaber als Irrtum kennzeichnen. Die Buchung \
+                         lässt sich zurücknehmen, wenn die Anlage bleibt.",
+                    ));
+                }
+            }
+        }
         Ok(self.store.reverse_booking(me, id, reason, void_assets)?)
     }
 
@@ -196,7 +210,7 @@ impl Session {
 mod tests {
     use jiff::civil::date;
     use openprax_domain::accounting::AssetKind;
-    use openprax_domain::assets::AssetData;
+    use openprax_domain::assets::{AssetData, DisposalKind};
     use openprax_domain::booking::{BookingWay, LineData};
     use openprax_domain::depreciation::Method;
     use openprax_domain::{Cents, Role};
@@ -219,6 +233,21 @@ mod tests {
             way: BookingWay::Transfer,
             bank: None,
             lines: vec![LineData::new(category, Cents(cents), 0, 0, &answers)],
+        }
+    }
+
+    fn couch() -> AssetData {
+        AssetData {
+            name: "Behandlungsliege".into(),
+            note: String::new(),
+            kind: AssetKind::Other,
+            electric: false,
+            acquired_on: date(2026, 4, 15),
+            cost: Cents(120_000),
+            net: Cents(120_000),
+            pieces: 1,
+            method: Method::Linear { months: 120 },
+            opening: None,
         }
     }
 
@@ -334,6 +363,8 @@ mod tests {
             s.booking(&wages.id).map(drop),
             s.reverse_booking(&wages.id, "x", false).map(drop),
             s.open_receipt(&slip[0]).map(drop),
+            s.discard_receipt(&slip[0], "x"),
+            s.restore_receipt(&slip[0]),
             add(&mut s, &booking("staff", 100), &[], &[]).map(drop),
             add(&mut s, &booking("deposit", -100), &[], &[]).map(drop),
             add(&mut s, &booking("rent", 100), &slip, &[]).map(drop),
@@ -344,6 +375,38 @@ mod tests {
         assert_eq!(s.last_booking_with("Anna Angestellt").unwrap(), None);
     }
 
+    /// The receipt of wages stays out of reach when the booking was undone:
+    /// then nothing but this rule protects it.
+    #[test]
+    fn the_receipt_of_undone_wages_stays_with_the_owner() {
+        let (_tmp, dir, mut s, _) = setup();
+        s.create_user("ben", "Ben", Role::Abrechnung, PASSWORD)
+            .unwrap();
+        let added = s.add_receipt("lohn.pdf", b"%PDF-1.7 Lohn", false, today());
+        let Added::New(slip) = added.unwrap() else {
+            panic!("new")
+        };
+        let slip = [slip.id];
+        let wages = add(&mut s, &booking("staff", 100), &slip, &[]).unwrap();
+        s.reverse_booking(&wages.id, "falsch", false).unwrap();
+        let state = |s: &Session| s.store.receipt(&slip[0]).unwrap().unwrap().state;
+        let ben = |change: fn(&mut Session, &str) -> Result<(), AppError>| {
+            let mut s = Session::unlock_with_kdf(&dir, "ben", PASSWORD, KDF).unwrap();
+            let before = state(&s);
+            let done = change(&mut s, &slip[0]);
+            assert!(matches!(done, Err(AppError::Forbidden)), "{done:?}");
+            assert_eq!(state(&s), before);
+        };
+        drop(s);
+        ben(|s, id| s.discard_receipt(id, "x"));
+        let mut s = Session::unlock_with_kdf(&dir, "erika", PASSWORD, KDF).unwrap();
+        s.discard_receipt(&slip[0], "doppelt").unwrap();
+        drop(s);
+        ben(Session::restore_receipt);
+        let mut s = Session::unlock_with_kdf(&dir, "erika", PASSWORD, KDF).unwrap();
+        s.restore_receipt(&slip[0]).unwrap();
+    }
+
     /// The Abrechnung buys an asset and corrects its own booking, but reaches
     /// no other asset.
     #[test]
@@ -351,18 +414,7 @@ mod tests {
         let (_tmp, dir, mut s, _) = setup();
         s.create_user("ben", "Ben", Role::Abrechnung, PASSWORD)
             .unwrap();
-        let couch = AssetData {
-            name: "Behandlungsliege".into(),
-            note: String::new(),
-            kind: AssetKind::Other,
-            electric: false,
-            acquired_on: date(2026, 4, 15),
-            cost: Cents(120_000),
-            net: Cents(120_000),
-            pieces: 1,
-            method: Method::Linear { months: 120 },
-            opening: None,
-        };
+        let couch = couch();
         let other = s.add_asset(&couch).unwrap().id;
         drop(s);
         let mut s = Session::unlock_with_kdf(&dir, "ben", PASSWORD, KDF).unwrap();
@@ -376,6 +428,78 @@ mod tests {
         assert!(matches!(done, Err(AppError::Forbidden)), "{done:?}");
         s.reverse_booking(&b.id, "falscher Tag", false).unwrap();
         add(&mut s, &buy, &[], &known(&mine)).unwrap();
+    }
+
+    /// Undoing a booking never becomes a way around the right to the assets.
+    #[test]
+    fn only_an_untouched_asset_goes_with_its_booking() {
+        type Change = fn(&mut Session, &str);
+        let owner: [(&str, Change, bool); 5] = [
+            ("nothing", |_, _| {}, true),
+            (
+                "special",
+                |s, id| {
+                    s.add_special_depreciation(id, 2026, Cents(10_000)).unwrap();
+                },
+                false,
+            ),
+            (
+                "undone",
+                |s, id| {
+                    s.add_special_depreciation(id, 2026, Cents(10_000)).unwrap();
+                    let special = s.asset(id).unwrap().specials[0].id.clone();
+                    s.undo_special_depreciation(id, &special).unwrap();
+                },
+                false,
+            ),
+            (
+                "sold",
+                |s, id| {
+                    s.dispose_asset(id, date(2026, 6, 1), DisposalKind::Sold, "")
+                        .unwrap();
+                },
+                false,
+            ),
+            (
+                "changed",
+                |s, id| {
+                    let mut data = s.asset(id).unwrap().data;
+                    data.method = Method::Linear { months: 60 };
+                    s.change_asset(id, &data).unwrap();
+                },
+                false,
+            ),
+        ];
+        let (_tmp, dir, mut s, _) = setup();
+        s.create_user("ben", "Ben", Role::Abrechnung, PASSWORD)
+            .unwrap();
+        let buy = booking("asset", 120_000);
+        let new = [(0, BookedAsset::New(couch()))];
+        let of_owner = add(&mut s, &buy, &[], &new).unwrap();
+        drop(s);
+        let open = |login: &str| Session::unlock_with_kdf(&dir, login, PASSWORD, KDF).unwrap();
+        let undo = |b: &StoredBooking, what: &str, allowed: bool| {
+            let mut s = open("ben");
+            let done = s.reverse_booking(&b.id, "Irrtum", true);
+            assert_eq!(done.is_ok(), allowed, "{what}: {done:?}");
+            drop(s);
+            let s = open("erika");
+            let asset = s.asset(&b.assets[0].1).unwrap();
+            assert_eq!(asset.void.is_some(), allowed, "{what}");
+            let undone = s.booking(&b.id).unwrap().reversed_by.is_some();
+            assert_eq!(undone, allowed, "{what}: all or nothing");
+        };
+        undo(&of_owner, "entered by the owner", false);
+        for (what, change, allowed) in owner {
+            let mut s = open("ben");
+            let b = add(&mut s, &buy, &[], &new).unwrap();
+            drop(s);
+            change(&mut open("erika"), &b.assets[0].1);
+            undo(&b, what, allowed);
+        }
+        // Without the asset everybody can correct the booking.
+        let mut s = open("ben");
+        s.reverse_booking(&of_owner.id, "Irrtum", false).unwrap();
     }
 
     #[test]

@@ -15,7 +15,7 @@ use openprax_domain::booking::{
 use openprax_domain::{Cents, UserId};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
-use crate::assets::{AssetLink, insert_asset, valid_asset, void};
+use crate::assets::{AssetLink, insert_asset, payments, valid_asset, void};
 use crate::audit::{self, Op};
 use crate::books::{answers, refuse_locked_day, refuse_locked_year};
 use crate::invoices::booked_of_bank_entry;
@@ -384,6 +384,16 @@ fn link_assets(
     Ok(())
 }
 
+/// The assets a booking paid for, each once.
+fn bought_with(conn: &Connection, booking: &str) -> Result<Vec<String>, StoreError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT DISTINCT asset_id FROM asset_booking WHERE booking_id = ?1 AND kind = 'purchase'",
+    )?;
+    Ok(stmt
+        .query_map([booking], |r| r.get(0))?
+        .collect::<Result<_, _>>()?)
+}
+
 impl Store {
     /// Books a payment with its receipts and assets, or nothing of it.
     ///
@@ -419,7 +429,7 @@ impl Store {
     ///
     /// `void_assets` also takes out the assets that were bought with it, if
     /// nothing else was paid for them. Without it they stay for the corrected
-    /// booking.
+    /// booking. What was sold with it always stays.
     pub fn reverse_booking(
         &mut self,
         actor: UserId,
@@ -463,9 +473,9 @@ impl Store {
             );
             let undone = insert(tx, actor, &undo, place, Some(id))?;
             if void_assets {
-                for (_, asset) in &old.assets {
-                    if crate::assets::payments(tx, asset)?.is_empty() {
-                        void(tx, actor, asset, reason)?;
+                for asset in bought_with(tx, id)? {
+                    if payments(tx, &asset)?.is_empty() {
+                        void(tx, actor, &asset, reason)?;
                     }
                 }
             }

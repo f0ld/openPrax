@@ -499,6 +499,19 @@ impl Store {
         Ok(booked && payments(self.conn(), id)?.is_empty())
     }
 
+    /// Whether a person entered an asset and nobody has touched it since.
+    pub fn asset_is_as_entered_by(&self, author: UserId, id: &str) -> Result<bool, StoreError> {
+        Ok(self
+            .conn()
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM asset WHERE id = ?1 AND author_id = ?2) \
+                 AND NOT EXISTS (SELECT 1 FROM asset_version WHERE asset_id = ?1 AND version > 1) \
+                 AND NOT EXISTS (SELECT 1 FROM asset_extra WHERE asset_id = ?1) \
+                 AND NOT EXISTS (SELECT 1 FROM asset_disposal WHERE asset_id = ?1)",
+            )?
+            .query_row([id, &author.to_string()], |r| r.get(0))?)
+    }
+
     /// Every version of an asset, newest first.
     pub fn asset_history(&self, id: &str) -> Result<Vec<AssetVersion>, StoreError> {
         let mut stmt = self.conn().prepare_cached(&format!(
