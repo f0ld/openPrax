@@ -176,26 +176,40 @@ fn steps(kind: Kind, a: &AppointmentView, can: Rights) -> Vec<ActionRow> {
     out
 }
 
-fn group(kind: Kind, total: usize, rows: Vec<StepRow>) -> FollowGroup {
+/// `limited`: only the user's own calendar was looked at (E-18).
+fn group(kind: Kind, total: usize, rows: Vec<StepRow>, limited: bool) -> FollowGroup {
     let (title, hint, empty) = match kind {
         Kind::Open => (
             "Noch offen",
             "Diese Termine sind vorbei. Haben sie stattgefunden? Enter öffnet den Termin im \
              Kalender, E heißt erledigt.",
-            "Es ist kein früherer Termin offen.",
+            if limited {
+                "In Ihrem Kalender ist kein früherer Termin offen."
+            } else {
+                "Es ist kein früherer Termin offen."
+            },
         ),
         Kind::Unrecorded => (
             "Erledigt, aber nicht in der Karteikarte",
             "Von diesem Tag gibt es keinen Eintrag und keine Leistung. Wenn der Termin gelöscht \
              ist, wäre der Tag der Behandlung nicht mehr zu finden. Ein kurzer Eintrag genügt: \
              Was Sie von hier aus schreiben, bekommt das Datum des Termins.",
-            "Zu jedem erledigten Termin gibt es einen Eintrag oder eine Leistung.",
+            if limited {
+                "Zu jedem erledigten Termin in Ihrem Kalender gibt es einen Eintrag oder eine \
+                 Leistung."
+            } else {
+                "Zu jedem erledigten Termin gibt es einen Eintrag oder eine Leistung."
+            },
         ),
         Kind::Missed => (
             "Nicht erschienen und kurzfristig abgesagt",
             "„Behalten“ bewahrt einen Termin auf, wenn Sie eine Forderung daraus haben. Enter \
              öffnet den Termin im Kalender.",
-            "Kein Termin wurde versäumt oder kurzfristig abgesagt.",
+            if limited {
+                "In Ihrem Kalender wurde kein Termin versäumt oder kurzfristig abgesagt."
+            } else {
+                "Kein Termin wurde versäumt oder kurzfristig abgesagt."
+            },
         ),
     };
     let left_out = total - rows.len();
@@ -269,7 +283,7 @@ pub fn refresh(ui: &AppWindow) {
                 let steps = model(steps(kind, a, can));
                 view::follow_row(a, note, steps, &stock)
             });
-            let mut g = group(kind, total, rows.collect());
+            let mut g = group(kind, total, rows.collect(), stock.limited());
             let before = state.model.row_data(n).map_or(0, |g| g.row);
             g.row = same_row(old.get(n), before, &shown);
             g.spoken = shown

@@ -154,6 +154,9 @@ Zu wissen:
   Fragen Sie im Zweifel Ihre Datenschutzbeauftragte oder Ihren
   Datenschutzbeauftragten.
 - **Abrechnung** sieht den Kalender nicht.
+- **Nur die eigenen Termine:** Unter „Kalender einrichten“ lässt sich
+  einstellen, dass Therapeuten nur ihren eigenen Kalender sehen; dafür braucht
+  jede und jeder dort einen Kalender mit dem eigenen Zugang.
 
 ## 4. Abrechnung
 

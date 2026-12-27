@@ -81,17 +81,22 @@ pub fn refresh(ui: &AppWindow) {
         }
         let rows: Vec<_> = shown.iter().map(|a| view::card_row(a, &stock)).collect();
         state.card.shown = shown;
-        let write = role.allows(Permission::WriteAppointments) && !blocked;
-        Ok(Some((rows, coming, total, state.card.all, used, write)))
+        let write = role.allows(Permission::WriteAppointments) && !blocked && !stock.without_own();
+        let note = card_note(&stock, coming);
+        Ok(Some((
+            rows,
+            coming,
+            total,
+            state.card.all,
+            used,
+            write,
+            note,
+        )))
     });
     match read {
-        Ok(Some((rows, coming, total, all, used, write))) => {
+        Ok(Some((rows, coming, total, all, used, write, info))) => {
             // A practice without practitioners does not use the calendar.
             c.set_allowed(used || total > 0);
-            let info = match coming {
-                0 => "Kein kommender Termin eingetragen.",
-                _ => "",
-            };
             c.set_info(info.into());
             let more = if all {
                 "Nur die nächsten zeigen".to_owned()
@@ -110,6 +115,20 @@ pub fn refresh(ui: &AppWindow) {
             c.set_allowed(true);
             c.set_info(e.into());
         }
+    }
+}
+
+/// What is said above the appointments. Whoever sees only their own is told
+/// so, or an empty list would claim that there is nothing (E-18).
+fn card_note(stock: &view::Stock, coming: usize) -> &'static str {
+    match (stock.limited(), coming) {
+        _ if stock.without_own() => calendar_ui::NO_OWN,
+        (false, 0) => "Kein kommender Termin eingetragen.",
+        (false, _) => "",
+        (true, 0) => {
+            "Kein kommender Termin in Ihrem Kalender. Termine bei anderen sehen Sie nicht."
+        }
+        (true, _) => "Nur die Termine in Ihrem Kalender.",
     }
 }
 

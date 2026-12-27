@@ -8,6 +8,7 @@ use openprax_app::{
     AbsenceEntry, AppError, AppointmentType, AppointmentTypeData, CalendarSettings, GRID_MINUTES,
     Resource, ResourceData, ResourceKind, Service, Session, TypeService, User, local_holidays,
 };
+use openprax_domain::Role;
 use openprax_domain::calendar::{DELETE_AFTER_MONTHS, MAX_MONTHS_AHEAD, PracticeZone, TimeRange};
 use openprax_domain::holiday::State;
 use openprax_domain::planning::{Absence, WorkHours, WorkSlot};
@@ -205,7 +206,28 @@ fn show_lists(ui: &AppWindow) {
             p.absences.iter().map(|a| absence_row(p, a)).collect(),
         ));
         c.set_types(model(p.types.iter().map(type_row).collect()));
+        c.set_without_own(without_own(&p.users, &p.resources).into());
     });
+}
+
+/// Names the Therapeuten who would see nothing if limited to their own: a
+/// hint, not a refusal. „“ if each has a calendar.
+fn without_own(users: &[User], resources: &[Resource]) -> String {
+    let has_one = |u: &User| {
+        resources.iter().any(|r| {
+            r.data.kind == ResourceKind::Person && r.data.active && r.data.user == Some(u.id)
+        })
+    };
+    let names: Vec<_> = users
+        .iter()
+        .filter(|u| u.role == Role::Therapeut && u.active && !has_one(u))
+        .map(|u| u.display_name.as_str())
+        .collect();
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!("Noch ohne eigenen Kalender: {}.", names.join(", "))
+    }
 }
 
 fn resource_row(p: &Setup, i: usize) -> SetupRow {
@@ -795,6 +817,7 @@ fn show_rules(ui: &AppWindow) {
         let at = GRID_MINUTES.iter().position(|m| *m == s.grid_minutes);
         c.set_grid_index(at.map_or(0, count));
         c.set_notice(s.notice_hours.to_string().into());
+        c.set_therapists_see_all(s.therapists_see_all);
         let months = |m: u8| match m {
             1 => "1 Monat".into(),
             m => format!("{m} Monaten").into(),
@@ -1033,8 +1056,7 @@ fn typed_rules(ui: &AppWindow) -> Result<CalendarSettings, String> {
             .unwrap_or(15),
         delete_after_months: chosen_months(ui),
         notice_hours,
-        // Not on the page yet: what is stored stays.
-        therapists_see_all: with_setup(|p| p.settings.therapists_see_all).unwrap_or(true),
+        therapists_see_all: c.get_therapists_see_all(),
     })
 }
 

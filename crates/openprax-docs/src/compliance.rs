@@ -131,6 +131,8 @@ pub struct ComplianceData {
     /// Months after which past appointments are deleted (1 to 12); 0 prints a
     /// line to fill in.
     pub appointment_months: u8,
+    /// Therapeuten see only the appointments in their own calendar (E-18).
+    pub therapists_own_only: bool,
     /// Date the practice approved the patient information; empty prints it
     /// as a draft.
     pub approved: String,
@@ -185,6 +187,7 @@ mod tests {
             schema: 12,
             date: "23.12.2026".into(),
             appointment_months: 3,
+            therapists_own_only: false,
             approved: "23.12.2026".into(),
         }
     }
@@ -318,5 +321,30 @@ mod tests {
         assert!(text(ComplianceDoc::Measures, 1).contains("einen Monat nach dem Tag des Termins"));
         assert!(text(ComplianceDoc::PatientNotice, 0).contains("(bitte ergänzen) nach dem Termin"));
         assert!(!text(ComplianceDoc::PatientNotice, 6).contains("3 Monate"));
+    }
+
+    /// Who sees whose appointments is a setting (E-18), so the records of
+    /// processing say what is set.
+    #[test]
+    fn the_records_say_whose_appointments_are_seen() {
+        let text = |own_only| {
+            let data = ComplianceData {
+                therapists_own_only: own_only,
+                ..sample()
+            };
+            let pdf = pdf(ComplianceDoc::ProcessingRecords, &data).unwrap();
+            let all: Vec<String> = crate::page_text::pages(&pdf)
+                .iter()
+                .map(crate::page_text::PageText::text)
+                .collect();
+            all.join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let everybody = "Empfang und Therapeuten sehen die Termine aller";
+        let own = "Therapeuten nur die im eigenen Kalender";
+        assert!(text(false).contains(everybody) && !text(false).contains(own));
+        assert!(text(true).contains(own) && !text(true).contains(everybody));
     }
 }

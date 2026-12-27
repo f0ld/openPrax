@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use openprax_app::{
     AppError, AppointmentData, AppointmentRef, AppointmentView, ConflictHint, ContactData, Hints,
-    NewAttendee, Resource, ResourceKind, Scope, Session, Who, initials,
+    NewAttendee, Resource, ResourceKind, Scope, Session, Sight, Who, initials,
 };
 use openprax_domain::calendar::{AppointmentState, TimeRange};
 use openprax_domain::patient::{MasterData, born};
@@ -273,6 +273,12 @@ fn forget_page(ui: &AppWindow) {
 
 // --- Opening and leaving -----------------------------------------------------
 
+/// For whoever is limited to their own calendar and has none (E-18). The
+/// calendar page has the same words.
+pub const NO_OWN: &str = "Sie haben noch keinen eigenen Kalender und sehen deshalb keine \
+                          Termine. Bitte die Praxisinhaberin oder den Praxisinhaber, unter \
+                          „Kalender einrichten“ Ihren Kalender mit Ihrem Zugang zu verbinden.";
+
 /// What the practice has set, for texts about appointments anywhere.
 pub fn stock(s: &Session, hide_names: bool) -> Result<view::Stock, AppError> {
     Ok(view::Stock {
@@ -280,6 +286,10 @@ pub fn stock(s: &Session, hide_names: bool) -> Result<view::Stock, AppError> {
         resources: s.calendar_resources()?,
         types: s.appointment_types()?,
         hide_names,
+        own: match s.calendar_sight()? {
+            Sight::Everybody => None,
+            Sight::Own(own) => Some(own),
+        },
     })
 }
 
@@ -555,7 +565,9 @@ fn draw_head(ui: &AppWindow, p: &Page) {
     c.set_day_text(german(p.cursor.day).into());
     c.set_day_error("".into());
     let persons = p.stock.active(ResourceKind::Person).count();
-    c.set_empty(persons == 0 && p.stock.resources.is_empty());
+    let without_own = p.stock.without_own();
+    c.set_no_own(without_own);
+    c.set_empty(without_own || (persons == 0 && p.stock.resources.is_empty()));
     let who = choices(p);
     let shown = p.shown().map(str::to_owned);
     let at = who.iter().position(|(id, _)| *id == shown);
@@ -568,8 +580,22 @@ fn draw_head(ui: &AppWindow, p: &Page) {
 fn choices(p: &Page) -> Vec<(Option<String>, String)> {
     let one = |r: &Resource| (Some(r.id.clone()), r.data.name.clone());
     let persons: Vec<_> = p.stock.active(ResourceKind::Person).map(one).collect();
-    let rooms = p.stock.active(ResourceKind::Room).map(one);
-    let all = (!p.needs_one()).then(|| (None, "Alle Behandler".to_owned()));
+    // A limited user would see their own appointments only in a room's column,
+    // and take it for free.
+    let limited = p.stock.limited();
+    let rooms = p
+        .stock
+        .active(ResourceKind::Room)
+        .filter(|_| !limited)
+        .map(one);
+    let all = if limited {
+        (persons.len() > 1).then_some("Meine Termine")
+    } else {
+        Some("Alle Behandler")
+    };
+    let all = all
+        .filter(|_| !p.needs_one())
+        .map(|name| (None, name.to_owned()));
     all.into_iter().chain(persons).chain(rooms).collect()
 }
 

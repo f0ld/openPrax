@@ -115,6 +115,8 @@ pub struct Stock {
     pub resources: Vec<Resource>,
     pub types: Vec<AppointmentType>,
     pub hide_names: bool,
+    /// The only calendars this user sees (E-18); `None` if they see all.
+    pub own: Option<Vec<String>>,
 }
 
 /// Empty for a blocked time: there it is the title.
@@ -140,11 +142,27 @@ impl Stock {
             .is_some_and(|r| r.data.kind == ResourceKind::Room)
     }
 
+    /// Whether this is offered to the user. Rooms always are: the form needs
+    /// them.
+    pub fn sees(&self, r: &Resource) -> bool {
+        r.data.kind != ResourceKind::Person
+            || self.own.as_ref().is_none_or(|own| own.contains(&r.id))
+    }
+
+    pub const fn limited(&self) -> bool {
+        self.own.is_some()
+    }
+
+    /// Limited, and no calendar is theirs yet.
+    pub fn without_own(&self) -> bool {
+        self.own.as_ref().is_some_and(Vec::is_empty)
+    }
+
     /// Those that can be booked.
     pub fn active(&self, kind: ResourceKind) -> impl Iterator<Item = &Resource> {
         self.resources
             .iter()
-            .filter(move |r| r.data.kind == kind && r.data.active)
+            .filter(move |r| r.data.kind == kind && r.data.active && self.sees(r))
     }
 
     /// The type decides, else the practitioner. A blocked time is grey.
@@ -280,7 +298,7 @@ pub fn columns(
         (View::Day, None) => stock
             .resources
             .iter()
-            .filter(|r| r.data.kind == ResourceKind::Person)
+            .filter(|r| r.data.kind == ResourceKind::Person && stock.sees(r))
             .filter(|r| r.data.active || booked(day, &r.id))
             .map(|r| column(day, &r.id))
             .collect(),
@@ -926,6 +944,7 @@ pub(crate) mod tests {
             },
         };
         Stock {
+            own: None,
             settings: CalendarSettings::default(),
             resources: vec![
                 resource("eva", ResourceKind::Person, "Eva Beispiel", 1),

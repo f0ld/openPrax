@@ -3,6 +3,7 @@
 //! is set to a Tuesday in that week, so that the pictures do not depend on the
 //! day they are made.
 
+use openprax_domain::Role;
 use std::path::Path;
 
 use jiff::ToSpan;
@@ -759,7 +760,62 @@ fn names_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
             snapshot(ui, dir, "c57-datei-warnung");
             cal.invoke_back();
         }
-        _ => return false,
+        _ => return rights_step(ui, dir, n),
+    }
+    true
+}
+
+/// Therapeuten limited to their own appointments (E-18): the setting, and the
+/// calendar of one who has a calendar and of one who has none.
+fn rights_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
+    let c = ui.global::<CalendarSetup>();
+    let cal = ui.global::<Calendar>();
+    let sign_in = |login: &str| {
+        ui.invoke_lock();
+        ui.set_login(login.into());
+        ui.set_password("ein-langes-passwort".into());
+        ui.invoke_unlock();
+    };
+    match n {
+        74 => {
+            calendar_ui::with_session(|s, _| {
+                for (login, name) in [("jonas", "Jonas Beispiel"), ("theo", "Theo Ohnekalender")] {
+                    s.create_user(login, name, Role::Therapeut, "ein-langes-passwort")
+                        .unwrap();
+                }
+                let users = s.users().unwrap();
+                let jonas = users.iter().find(|u| u.login == "jonas").map(|u| u.id);
+                let all = s.calendar_resources().unwrap();
+                let own = all.into_iter().find(|r| r.data.name == "Jonas Beispiel");
+                let own = own.unwrap();
+                let data = openprax_app::ResourceData {
+                    user: jonas,
+                    ..own.data
+                };
+                s.save_calendar_resource(Some(&own.id), &data).unwrap();
+            });
+            c.invoke_load();
+        }
+        // The hint names who would see nothing; reaching the button brings the
+        // checkbox and the sentence into view.
+        75 => tab_to(ui, "Therapeuten sehen und ändern die Termine aller"),
+        76 => {
+            c.set_therapists_see_all(false);
+            tab_to(ui, "Regeln speichern");
+        }
+        77 => {
+            snapshot(ui, dir, "c58-rechte-einrichten");
+            c.invoke_save_rules(false);
+        }
+        78 => sign_in("jonas"),
+        82 | 90 => cal.invoke_load(),
+        84 => {
+            snapshot(ui, dir, "c59-nur-eigene-termine");
+            sign_in("theo");
+        }
+        92 => snapshot(ui, dir, "c60-ohne-eigenen-kalender"),
+        93.. => return false,
+        _ => {}
     }
     true
 }

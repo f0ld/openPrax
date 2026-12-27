@@ -119,6 +119,11 @@
   Schließtag ein.
 - **„Namen verbergen“ ist nur für den Bildschirm:** „Namen verbergen“ gilt nicht
   für Ausdrucke und nicht für die Kalenderdatei.
+- **Nur die eigenen Termine:** Wer so eingeschränkt ist, hat keine
+  Raumansicht (sie sähe freier aus, als der Raum ist); ob ein Raum belegt ist,
+  sagt openPrax beim Eintragen. Abwesenheiten der anderen zeigt der Kalender
+  dann nicht an. Ohne eigenen Kalender nennt die Befehlspalette „Neuer Termin“
+  trotzdem und führt nur zur Erklärung.
 - **Ein Bedientest mit Zielgruppe** steht noch aus (P5-27).
 
 ## Rezepte und Produkte

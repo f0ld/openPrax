@@ -18,6 +18,8 @@ use crate::{
     Records, Today, calendar_paper_ui, calendar_ui, clean_up_ui, patients_ui, today_ui,
 };
 
+mod rights;
+
 const MONDAY: Date = date(2027, 5, 3);
 const TUESDAY: Date = date(2027, 5, 4);
 const WEDNESDAY: Date = date(2027, 5, 5);
@@ -62,6 +64,7 @@ pub async fn all(ui: &AppWindow) {
     a_wrong_date_is_noticed(ui).await;
     the_kept_file_after_the_daily_deletion(ui).await;
     reception_and_billing(ui).await;
+    rights::all(ui).await;
     calendar_ui::set_clock(None);
 }
 

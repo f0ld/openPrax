@@ -91,7 +91,7 @@ Aufsichtsbehörde auf Anfrage vorgelegt.
   [Empfänger], [keine. Die Tagesliste und der Terminzettel für die Patientin oder den Patienten sind Ausdrucke; was damit geschieht, entscheidet die Praxis. Eine Kalenderdatei (siehe A 7) enthält ohne eine Einstellung nur Zeiten.],
   [Drittland], none-abroad,
   [Löschung], [openPrax löscht Termine selbst, #period nach dem Tag des Termins (einstellbar von einem bis zwölf Monaten; Voreinstellung drei Monate). Dasselbe gilt für Personen ohne Karteikarte. Ein Termin, der für einen Anspruch aufbewahrt wird, kann länger bleiben, höchstens bis der Anspruch verjährt ist. In Sicherungen bleiben gelöschte Termine bis zu etwa zwölf Monate enthalten (A 3).],
-  [Schutz], [#toms. Rollen: Abrechnung sieht den Kalender nicht, Empfang und Therapeuten sehen die Termine aller. Im Zugriffsprotokoll stehen der Ausdruck einer Tagesliste, das Speichern der Kalenderdatei, die Auskunft für eine Person ohne Karteikarte und das Öffnen einer Karteikarte; das Ansehen des Kalenders selbst steht dort nicht. Mit „Namen verbergen“ zeigt der Bildschirm keine Namen, zum Beispiel wenn Wartende mitlesen können.],
+  [Schutz], [#toms. Rollen: Abrechnung sieht den Kalender nicht, #if d.therapists_own_only [Empfang sieht die Termine aller, Therapeuten nur die im eigenen Kalender.] else [Empfang und Therapeuten sehen die Termine aller.] Im Zugriffsprotokoll stehen der Ausdruck einer Tagesliste, das Speichern der Kalenderdatei, die Auskunft für eine Person ohne Karteikarte und das Öffnen einer Karteikarte; das Ansehen des Kalenders selbst steht dort nicht. Mit „Namen verbergen“ zeigt der Bildschirm keine Namen, zum Beispiel wenn Wartende mitlesen können.],
 )
 #activity(
   [A 7 Kalenderdatei für Handy oder Kalenderprogramm],
