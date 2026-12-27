@@ -2534,6 +2534,7 @@ dependencies = [
  "comemo",
  "hayro",
  "jiff",
+ "miniz_oxide 0.9.1",
  "qrcodegen",
  "serde",
  "serde_json",

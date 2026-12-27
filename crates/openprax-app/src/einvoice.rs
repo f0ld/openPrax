@@ -12,6 +12,8 @@
 //! freed of invisible characters (T73).
 
 use jiff::civil::Date;
+use openprax_docs::pdf_files::embedded_xml;
+use openprax_docs::pdf_text::pdf_lines;
 use openprax_domain::Cents;
 use openprax_domain::booking::{VAT_RATES, vat_fits};
 use quick_xml::XmlVersion;
@@ -89,6 +91,19 @@ pub struct Proposal {
     pub vat: Cents,
 }
 
+/// What the pages of a PDF say about the invoice inside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Picture {
+    ShowsTotal,
+    /// The total is something else, or the pages have no readable text.
+    TotalNotFound,
+}
+
+/// Shown when it is [`Picture::TotalNotFound`] (REQ-ACC-3, T64).
+pub const PICTURE_WARNING: &str = "Auf den Seiten der PDF-Datei steht der Gesamtbetrag der \
+    E-Rechnung nicht. Es gelten die Daten der E-Rechnung. Bitte beides vergleichen und im Zweifel \
+    beim Aussteller nachfragen.";
+
 /// An invoice as its sender wrote it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EInvoice {
@@ -115,6 +130,8 @@ pub struct EInvoice {
     /// What to write in the transfer.
     pub payment_reference: String,
     pub notes: String,
+    /// `None` if the file is no PDF.
+    pub picture: Option<Picture>,
 }
 
 impl EInvoice {
@@ -211,10 +228,111 @@ impl EInvoice {
     }
 }
 
-/// Whether the file calls itself an e-invoice, readable or not.
+/// Whether the file calls itself an e-invoice or has one inside, readable or
+/// not.
 #[must_use]
 pub fn is_einvoice(bytes: &[u8]) -> bool {
-    !matches!(read_einvoice(bytes), Err(EInvoiceError::NotEInvoice))
+    let read = if is_pdf(bytes) {
+        inside_pdf(bytes)
+    } else {
+        read_xml(bytes)
+    };
+    !matches!(read, Err(EInvoiceError::NotEInvoice))
+}
+
+/// Reads an XML file, or the one inside a PDF (ZUGFeRD, Factur-X). There the
+/// XML is the invoice and the pages are a picture of it (BMF, question 12a of
+/// the FAQ); whether they show its total is in [`EInvoice::picture`].
+pub fn read_einvoice(bytes: &[u8]) -> Result<EInvoice, EInvoiceError> {
+    if !is_pdf(bytes) {
+        return read_xml(bytes);
+    }
+    let mut invoice = inside_pdf(bytes)?;
+    // Pages that cannot be read show nothing.
+    let shown = pdf_lines(bytes).is_ok_and(|lines| {
+        let mut lines = lines.iter().map(|l| l.text.as_str());
+        lines.any(|text| shows(text, invoice.gross))
+    });
+    invoice.picture = Some(if shown {
+        Picture::ShowsTotal
+    } else {
+        Picture::TotalNotFound
+    });
+    Ok(invoice)
+}
+
+fn is_pdf(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"%PDF-")
+}
+
+/// The names that the standards prescribe for the file.
+const EMBEDDED_NAMES: [&str; 3] = ["factur-x.xml", "zugferd-invoice.xml", "xrechnung.xml"];
+
+fn inside_pdf(bytes: &[u8]) -> Result<EInvoice, EInvoiceError> {
+    // A PDF that cannot be opened is kept as what it is: a file.
+    let files = embedded_xml(bytes, MAX_BYTES).map_err(|_| EInvoiceError::NotEInvoice)?;
+    let mut named = None;
+    let mut others = Vec::new();
+    for file in files {
+        let standard = EMBEDDED_NAMES.contains(&file.name.to_lowercase().as_str());
+        let read = match &file.data {
+            Some(xml) => read_xml(xml),
+            None if standard => Err(damaged("Die Daten in der PDF-Datei sind beschädigt.")),
+            None => continue,
+        };
+        match read {
+            Err(EInvoiceError::NotEInvoice) => {}
+            read if standard && named.is_none() => named = Some(read),
+            read if standard => {
+                if named.as_ref() != Some(&read) {
+                    return Err(damaged("In der PDF-Datei stecken mehrere Rechnungen."));
+                }
+            }
+            read => others.push(read),
+        }
+    }
+    if let Some(read) = named {
+        return read;
+    }
+    others.dedup();
+    match others.len() {
+        0 => Err(EInvoiceError::NotEInvoice),
+        1 => others.remove(0),
+        _ => Err(damaged("In der PDF-Datei stecken mehrere Rechnungen.")),
+    }
+}
+
+/// Whether a line of a page contains the amount, as people write it.
+fn shows(line: &str, amount: Cents) -> bool {
+    let abs = amount.0.unsigned_abs();
+    let (euros, cents) = ((abs / 100).to_string(), format!("{:02}", abs % 100));
+    let grouped = |separator: &str| {
+        let mut out = String::new();
+        for (i, digit) in euros.chars().enumerate() {
+            if i > 0 && (euros.len() - i).is_multiple_of(3) {
+                out.push_str(separator);
+            }
+            out.push(digit);
+        }
+        out
+    };
+    let is_digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    ["", ".", ",", " ", "\u{a0}", "\u{202f}", "'", "\u{2019}"]
+        .iter()
+        .flat_map(|group| [",", "."].map(|point| (group, point)))
+        .filter(|(group, point)| **group != *point)
+        .any(|(group, point)| {
+            let wanted = format!("{}{point}{cents}", grouped(group));
+            line.match_indices(&wanted).any(|(at, _)| {
+                // Not the end or the beginning of a longer number.
+                let mut before = line[..at].chars().rev();
+                let previous = before.next();
+                let continued = matches!(previous, Some('.' | ',' | '\'' | '\u{2019}'))
+                    && is_digit(before.next());
+                let after = line[at + wanted.len()..].chars().next();
+                !(is_digit(previous) || continued || is_digit(after))
+            })
+        })
 }
 
 /// The amounts and texts found so far.
@@ -372,8 +490,7 @@ fn root(name: &str) -> Result<Syntax, EInvoiceError> {
     }
 }
 
-/// Reads an XML file.
-pub fn read_einvoice(bytes: &[u8]) -> Result<EInvoice, EInvoiceError> {
+fn read_xml(bytes: &[u8]) -> Result<EInvoice, EInvoiceError> {
     if bytes.len() > MAX_BYTES {
         return Err(EInvoiceError::TooLarge);
     }
@@ -767,11 +884,14 @@ fn finish(syntax: Syntax, f: Found) -> Result<EInvoice, EInvoiceError> {
         iban: f.iban.unwrap_or_default(),
         payment_reference: f.payment_reference.unwrap_or_default(),
         notes: f.notes,
+        picture: None,
     })
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::fmt::Write as _;
+
     use jiff::civil::date;
 
     use super::*;
@@ -1139,5 +1259,149 @@ mod tests {
             }
         }
         assert!(read > 100, "only {read} were readable at all");
+    }
+
+    /// A PDF with one line of text and files inside, as invoices come.
+    pub(crate) fn pdf(text: &str, files: &[(&str, &str)]) -> Vec<u8> {
+        let stream = format!("BT /F 12 Tf 50 700 Td ({text}) Tj ET");
+        let mut objects = vec![
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources \
+             << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>"
+                .to_owned(),
+            format!(
+                "<< /Length {} >>\nstream\n{stream}\nendstream",
+                stream.len()
+            ),
+        ];
+        // Listed twice, as the standard wants it.
+        let (mut names, mut associated) = (String::new(), String::new());
+        for (name, data) in files {
+            let no = objects.len() + 2;
+            objects.push(format!(
+                "<< /Type /EmbeddedFile /Length {} >>\nstream\n{data}\nendstream",
+                data.len()
+            ));
+            objects.push(format!(
+                "<< /Type /Filespec /F ({name}) /EF << /F {no} 0 R >> >>"
+            ));
+            write!(names, "({name}) {} 0 R ", no + 1).unwrap();
+            write!(associated, "{} 0 R ", no + 1).unwrap();
+        }
+        let catalog = format!(
+            "<< /Type /Catalog /Pages 2 0 R /AF [{associated}] /Names \
+             << /EmbeddedFiles << /Names [{names}] >> >> >>"
+        );
+        objects.insert(0, catalog);
+        let mut out = "%PDF-1.7\n".to_owned();
+        let mut table = String::new();
+        for (i, object) in objects.iter().enumerate() {
+            writeln!(table, "{:010} 00000 n ", out.len()).unwrap();
+            write!(out, "{} 0 obj\n{object}\nendobj\n", i + 1).unwrap();
+        }
+        let (start, size) = (out.len(), objects.len() + 1);
+        write!(
+            out,
+            "xref\n0 {size}\n0000000000 65535 f \n{table}trailer\n<< /Size {size} /Root 1 0 R \
+             >>\nstartxref\n{start}\n%%EOF"
+        )
+        .unwrap();
+        out.into_bytes()
+    }
+
+    fn total(xml: &str) -> String {
+        let gross = read_einvoice(xml.as_bytes()).unwrap().gross;
+        gross.to_string().replace(" €", "")
+    }
+
+    /// REQ-ACC-3: the XML counts, the pages are only compared.
+    #[test]
+    fn an_invoice_inside_a_pdf_is_read() {
+        let plain = read_einvoice(CII.as_bytes()).unwrap();
+        assert_eq!(plain.picture, None);
+        let text = format!("Zu zahlen: {} EUR", total(CII));
+        let file = pdf(&text, &[("factur-x.xml", CII)]);
+        assert!(is_einvoice(&file));
+        let read = read_einvoice(&file).unwrap();
+        assert_eq!(read.picture, Some(Picture::ShowsTotal));
+        let same = EInvoice {
+            picture: None,
+            ..read
+        };
+        assert_eq!(same, plain);
+
+        let forged = pdf("Zu zahlen: 1,00 EUR", &[("factur-x.xml", CII)]);
+        let read = read_einvoice(&forged).unwrap();
+        assert_eq!(read.picture, Some(Picture::TotalNotFound));
+        assert_eq!(read.proposal(), plain.proposal());
+    }
+
+    #[test]
+    fn which_file_inside_a_pdf_counts() {
+        let read = |files: &[(&str, &str)]| {
+            let file = pdf("x", files);
+            let read = read_einvoice(&file);
+            let none = matches!(read, Err(EInvoiceError::NotEInvoice));
+            assert_eq!(is_einvoice(&file), !none);
+            read.map(|i| i.syntax)
+        };
+        assert_eq!(read(&[]), Err(EInvoiceError::NotEInvoice));
+        let other = ("daten.xml", "<Bestellung/>");
+        assert_eq!(read(&[other]), Err(EInvoiceError::NotEInvoice));
+        assert_eq!(read(&[other, ("rechnung.xml", UBL)]), Ok(Syntax::Ubl));
+        assert_eq!(read(&[("a.xml", UBL), ("b.xml", UBL)]), Ok(Syntax::Ubl));
+        // The name of the standard decides.
+        let named = ("ZUGFeRD-invoice.xml", CII);
+        assert_eq!(read(&[("a.xml", UBL), named]), Ok(Syntax::Cii));
+        assert_eq!(read(&[named, ("factur-x.xml", CII)]), Ok(Syntax::Cii));
+        for two in [
+            [named, ("xrechnung.xml", UBL)],
+            [("a.xml", CII), ("b.xml", UBL)],
+        ] {
+            let e = read(&two).unwrap_err().to_string();
+            assert!(e.contains("mehrere Rechnungen"), "{e}");
+        }
+        // Kept as an e-invoice, with the reason why it cannot be read.
+        let broken = ("factur-x.xml", &CII[..CII.len() / 2]);
+        assert!(matches!(read(&[broken]), Err(EInvoiceError::Damaged(_))));
+        let locked = |name| {
+            let file = pdf("x", &[(name, CII)]);
+            let file = String::from_utf8(file).unwrap();
+            let file = file.replace("/Type /EmbeddedFile", "/Filter /Crypt     ");
+            read_einvoice(file.as_bytes()).unwrap_err()
+        };
+        assert!(matches!(locked("factur-x.xml"), EInvoiceError::Damaged(_)));
+        assert_eq!(locked("a.xml"), EInvoiceError::NotEInvoice);
+        assert!(!is_einvoice(b"%PDF-1.7 kaputt"));
+    }
+
+    #[test]
+    fn a_total_is_found_as_people_write_it() {
+        let amount = Cents(123_450);
+        for line in [
+            "1234,50",
+            "Summe: 1.234,50 €",
+            "EUR 1 234,50",
+            "1,234.50 EUR",
+            "1'234.50",
+            "Gesamt 1.234,50.",
+            "bis 5.6., 1.234,50",
+        ] {
+            assert!(shows(line, amount), "{line}");
+            assert!(shows(line, Cents(-123_450)), "{line}");
+        }
+        for line in [
+            "11.234,50",
+            "1.234,500",
+            "1.234,5",
+            "12.34,50",
+            "9.1.234,50",
+            "",
+        ] {
+            assert!(!shows(line, amount), "{line}");
+        }
+        assert!(!shows("5.234,50", Cents(23_450)));
+        assert!(shows("0,05", Cents(5)));
+        assert!(shows("1.234.567,89", Cents(123_456_789)));
     }
 }

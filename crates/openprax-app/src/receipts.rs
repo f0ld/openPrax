@@ -229,6 +229,7 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
+    use crate::einvoice::Picture;
     use openprax_domain::Role;
 
     use super::*;
@@ -327,6 +328,15 @@ mod tests {
         let e = s.receipt_einvoice(&damaged.id).unwrap_err().to_string();
         assert!(e.contains("lässt sich nicht lesen"), "{e}");
         assert_eq!(s.receipt_einvoice(&pdf.id).unwrap(), None);
+
+        // Inside a PDF (P7-13).
+        let xml = std::str::from_utf8(xml).unwrap();
+        let hybrid = crate::einvoice::tests::pdf("1,00 EUR", &[("factur-x.xml", xml)]);
+        let added = s.add_receipt("r.pdf", &hybrid, true, today()).unwrap();
+        let Added::New(r) = added else { panic!("new") };
+        assert_eq!((r.kind, r.mime.as_str()), (e_invoice, "application/pdf"));
+        let read = s.receipt_einvoice(&r.id).unwrap().unwrap();
+        assert_eq!(read.picture, Some(Picture::TotalNotFound));
     }
 
     #[test]

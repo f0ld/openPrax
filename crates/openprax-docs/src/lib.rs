@@ -15,6 +15,7 @@ pub mod invoice;
 pub mod own_receipt;
 #[cfg(test)]
 mod page_text;
+pub mod pdf_files;
 pub mod pdf_text;
 pub mod prescription;
 pub mod preview;

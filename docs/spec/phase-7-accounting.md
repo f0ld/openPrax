@@ -512,7 +512,7 @@ Work continues with the assumption meanwhile.
 | 11 | Pay a tax adviser for the test cases and the mapping? | Yes; without it, release only as „Vorschau“ | Built, marked „Vorschau“ |
 | 12 | Read e-invoices with an own reader or a library? | Own reader (below) | Own reader |
 
-**On 12.** Needed are about 15 fields, read-only. `quick-xml` is already used for bank statements. `hayro-syntax` 0.7.2 is already in `Cargo.lock` through the PDF preview; it exposes the document's object table, so embedded files should be reachable (seen in its source, not tried). Alternatives on crates.io: `en16931-formats` 0.15.0 (MIT/Apache-2.0, Rust 1.88, brings `lopdf` and `roxmltree`; its version numbers rise quickly) and `einvoice-pdf` 0.4.0 (MIT, needs Rust 1.99; openPrax has 1.92). None of these libraries was tested or reviewed.
+**On 12.** Needed are about 15 fields, read-only. `quick-xml` is already used for bank statements. `hayro-syntax` 0.7.2 is already in `Cargo.lock` through the PDF preview; it exposes the document's object table, so embedded files are reachable (built with P7-13, `pdf_files.rs`; they are unpacked by `miniz_oxide` with a limit, which the library does not have). Alternatives on crates.io: `en16931-formats` 0.15.0 (MIT/Apache-2.0, Rust 1.88, brings `lopdf` and `roxmltree`; its version numbers rise quickly) and `einvoice-pdf` 0.4.0 (MIT, needs Rust 1.99; openPrax has 1.92). None of these libraries was tested or reviewed.
 
 **Other assumptions to record**
 
@@ -543,7 +543,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 - [ ] **P7-10** Tab „Belege“ with preview, drop, watched folder and booking form.
 - [ ] **P7-11** Tab „Buchungen“ with search, reversal and other income.
 - [x] **P7-12** Read e-invoices (UBL, CII) with fuzz target.
-- [ ] **P7-13** E-invoices embedded in PDF; readable view; warning on differences.
+- [x] **P7-13** E-invoices embedded in PDF; warning on differences (`EInvoice::picture`, `PICTURE_WARNING`). The view belongs to P7-10.
 - [x] **P7-14** Debits in the bank statement reader, extended fuzz target.
 - [ ] **P7-15** Match debits with receipts and earlier bookings; section „Abbuchungen“.
 
