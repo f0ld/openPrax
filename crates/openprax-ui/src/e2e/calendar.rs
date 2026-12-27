@@ -772,7 +772,10 @@ async fn names_in_a_kept_file(ui: &AppWindow) {
     press(ui, "Drucken …");
     focus_on(ui, "Tag").await;
     assert!(!p.get_kept_warning() && !p.get_kept_note().contains("noch Namen"));
-    assert_eq!(p.get_kept_note(), "");
+    assert_eq!(
+        p.get_kept_note(),
+        "Diese Datei enthält nur Zeiten, keine Namen."
+    );
 
     // On and off again with the stick in place: rewritten at once, both ways.
     activate(ui, "Zurück");

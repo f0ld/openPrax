@@ -212,20 +212,24 @@ fn choose(file: Option<CalendarFile>) -> Option<CalendarFile> {
     })
 }
 
-/// What to add about the file that is kept when it does not hold what the
-/// practice has set: the text, and whether that is a reason to worry. The usual
-/// cases are said above it already.
-fn kept_note(holds_names: bool, names_on: bool) -> Option<(&'static str, bool)> {
+/// What the file that is kept holds, as the program knows it, and whether that
+/// is a reason to worry: it is, when it holds what the practice has switched
+/// off.
+fn kept_note(holds_names: bool, names_on: bool) -> (&'static str, bool) {
     match (holds_names, names_on) {
-        (false, false) | (true, true) => None,
-        (true, false) => Some((
+        (false, false) => ("Diese Datei enthält nur Zeiten, keine Namen.", false),
+        (true, true) => (
+            "Diese Datei enthält die Namen der Personen mit Termin.",
+            false,
+        ),
+        (true, false) => (
             "Diese Datei enthält noch Namen: Sie konnte nicht neu geschrieben werden. Bitte löschen Sie sie, wenn das so bleibt.",
             true,
-        )),
-        (false, true) => Some((
+        ),
+        (false, true) => (
             "Diese Datei enthält noch keine Namen. Sie wird bei der nächsten Änderung neu geschrieben.",
             false,
-        )),
+        ),
     }
 }
 
@@ -240,7 +244,7 @@ fn show_kept(ui: &AppWindow) {
         c.set_kept_warning(false);
         return;
     };
-    let (note, warning) = kept_note(file.holds_names, names_on).unwrap_or_default();
+    let (note, warning) = kept_note(file.holds_names, names_on);
     c.set_kept(file.path.display().to_string().into());
     c.set_kept_note(note.into());
     c.set_kept_warning(warning);
@@ -386,11 +390,13 @@ mod tests {
     /// gone.
     #[test]
     fn the_kept_file_is_described_by_what_it_holds_and_what_is_set() {
-        assert_eq!(kept_note(false, false), None);
-        assert_eq!(kept_note(true, true), None);
-        let (text, warning) = kept_note(true, false).unwrap();
+        let (text, warning) = kept_note(false, false);
+        assert!(!warning && text.contains("nur Zeiten"));
+        let (text, warning) = kept_note(true, true);
+        assert!(!warning && text.contains("die Namen"));
+        let (text, warning) = kept_note(true, false);
         assert!(warning && text.contains("noch Namen") && text.contains("löschen"));
-        assert_eq!(kept_note(false, true).map(|n| n.1), Some(false));
+        assert!(!kept_note(false, true).1);
     }
 
     #[test]
