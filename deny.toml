@@ -16,6 +16,12 @@ ignore = [
     # no untrusted XML reaches it. Remove once citationberg moves to >= 0.41.
     { id = "RUSTSEC-2026-0194", reason = "quick-xml in typst's CSL parser; no untrusted XML" },
     { id = "RUSTSEC-2026-0195", reason = "quick-xml in typst's CSL parser; no untrusted XML" },
+    # zbus 5 via slint -> winit/accesskit/ksni: any program of the same user on
+    # the session bus can cut off the screen reader or the file dialog until
+    # openPrax is started again. No data is at risk. Our own connection, the
+    # lock before sleep, uses the corrected 6.9 and connects again (power.rs).
+    # Remove once Slint moves to zbus >= 6.9.
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5 only for Slint's own session bus connections; no data at risk" },
 ]
 
 [licenses]

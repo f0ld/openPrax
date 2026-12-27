@@ -5,6 +5,13 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+### Sicherheit
+- Linux: Verliert openPrax die Verbindung zum Systemdienst, der den Ruhezustand
+  ankündigt, baut es sie jetzt von selbst wieder auf. Bisher sperrte es sich
+  dann bis zum nächsten Start nicht mehr vor dem Einschlafen, sondern erst
+  danach. Ein anderes Programm auf demselben Rechner konnte das auslösen
+  (Sicherheitslücke RUSTSEC-2026-0724 in der Bibliothek zbus).
+
 ## [0.1.0-alpha.4] – 2026-12-25
 
 Vorabversion (nur Testdaten).

@@ -35,6 +35,10 @@ png = { version = "0.18", optional = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus.workspace = true
 
+# The tests stand in for logind.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true, features = ["service"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
 
