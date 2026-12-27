@@ -7,6 +7,27 @@ Akte verwenden.
 
 Neu in dieser Version:
 
+- **Kalender:** Tag, Woche, Monat und Liste für jede behandelnde Person und
+  jeden Raum, Termine mit einer Zeile eintragen („fr 9:30 müller
+  folgetermin“), Serien, freie Zeiten suchen, Tagesliste und Terminzettel
+  drucken, Kalenderdatei für das Handy. „Erledigt“ führt zur Karteikarte und
+  schlägt die Leistungen vor. Vergangene Termine löscht openPrax nach einer
+  Frist, die Sie einstellen.
+- **Rezepte und Produkte:** Privatrezepte und Empfehlungen drucken, eigene
+  Produktliste, angewendete Mittel mit Charge, auf Wunsch Verkauf. openPrax
+  prüft keine Dosierung und keine Wechselwirkungen.
+- **Patienteninformation neu freigeben:** Sie beschreibt jetzt auch Termine,
+  Rezepte und Produkte und ist deshalb wieder ein Entwurf, auch wenn Sie sie
+  schon freigegeben hatten.
+- **Zuverlässiger gesperrt vor dem Ruhezustand (Linux):** Verlor openPrax die
+  Verbindung zum Systemdienst, der den Ruhezustand ankündigt, sperrte es sich
+  bis zum nächsten Start erst nach dem Aufwachen. Jetzt baut es die Verbindung
+  von selbst wieder auf. Ein anderes Programm auf demselben Rechner konnte das
+  auslösen (Sicherheitslücke RUSTSEC-2026-0724 in der Bibliothek zbus, jetzt
+  geschlossen).
+
+Seit den vorigen Versionen dabei:
+
 - **Karteikarten aus SoliPrax:** openPrax ergänzt Patienten um ihre Einträge
   aus SoliPrax, einzeln oder für einen ganzen Ordner. Je Patient gehören zwei
   Dateien dazu: die „Patientenakte … .rps“ und die Auskunft nach DSGVO (PDF).
@@ -14,9 +35,6 @@ Neu in dieser Version:
   nichts kommt doppelt, nichts wird überschrieben. Eine Anleitung steht auf der
   Importseite. Bisher kennen wir diese Dateien nur aus einer Installation: Bitte
   einige Karteikarten vergleichen und SoliPrax weiter lesbar halten.
-
-Seit den vorigen Versionen dabei:
-
 - **Aktualisieren mit einem Klick:** openPrax sieht einmal pro Woche nach neuen
   Versionen, wenn Sie das erlauben. „Jetzt aktualisieren“ lädt die neue
   Version, prüft ihre Echtheit, sichert die Praxis und startet neu. Wer noch
@@ -32,8 +50,8 @@ Seit den vorigen Versionen dabei:
 
 Dazu die Karteikarte mit Schnelleinträgen, Verlauf, Diagnosen, Anhängen,
 Einwilligungen, Volltextsuche, Aufbewahrungsfristen, Datenauskunft und
-verschlüsselter Datensicherung. Alles bleibt auf dem eigenen Rechner. Termine
-und Rezepte fehlen noch. Alle Änderungen stehen im
+verschlüsselter Datensicherung. Alles bleibt auf dem eigenen Rechner. Die
+Buchhaltung mit Ausgaben fehlt noch. Alle Änderungen stehen im
 [Änderungsprotokoll](https://github.com/f0ld/openPrax/blob/main/CHANGELOG.md).
 
 | Datei | System |

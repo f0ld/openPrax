@@ -5,6 +5,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+## [0.1.0-alpha.5] – 2026-12-27
+
+Vorabversion (nur Testdaten).
+
 ### Neu
 - **Kalender** (Seitenleiste „Kalender“, Strg+T):
   - Tag, Woche, Monat und Liste, für jede behandelnde Person und jeden Raum.
