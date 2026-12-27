@@ -502,6 +502,41 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 
+    /// A booking of this amount in these days that knows nothing of a bank
+    /// statement: the payment on the statement may be the same one.
+    pub fn booking_without_statement(
+        &self,
+        gross: Cents,
+        from: Date,
+        to: Date,
+    ) -> Result<Option<BookingNumber>, StoreError> {
+        Ok(self
+            .conn()
+            .prepare_cached(
+                "SELECT b.tax_year, b.no FROM booking b \
+                 WHERE b.tax_year BETWEEN ?1 AND ?2 AND b.day BETWEEN ?3 AND ?4 AND b.gross = ?5 \
+                 AND b.bank_key = '' AND b.way <> 'private' AND +b.reverses_id IS NULL \
+                 AND NOT EXISTS (SELECT 1 FROM booking r WHERE r.reverses_id = b.id) \
+                 ORDER BY b.day, b.no LIMIT 1",
+            )?
+            .query_row(
+                params![
+                    from.year() - 1,
+                    to.year() + 1,
+                    from.to_string(),
+                    to.to_string(),
+                    gross.0
+                ],
+                |r| {
+                    Ok(BookingNumber {
+                        year: r.get(0)?,
+                        no: r.get(1)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
     /// The last booking for the same name, as a proposal: first by the name on
     /// the bank statement, then by the name that was entered.
     pub fn last_booking_with(&self, name: &str) -> Result<Option<StoredBooking>, StoreError> {

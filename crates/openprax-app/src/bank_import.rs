@@ -20,6 +20,7 @@ use openprax_store::invoices::{
 };
 use openprax_store::retention::today;
 
+use crate::bank_debits::BankDebits;
 use crate::camt::{self, Credit};
 use crate::{AppError, Session};
 
@@ -65,6 +66,8 @@ pub struct BankImport {
     /// Dated in the future: at weekends banks list the next working day.
     pub later: usize,
     pub debits: usize,
+    /// The payments that went out, only for those who enter expenses.
+    pub paid_out: Option<BankDebits>,
     pub returned: usize,
     pub foreign: usize,
     /// Equal entries in several files of the ZIP, counted once.
@@ -466,6 +469,7 @@ impl Session {
             booked,
             later,
             debits: statement.debits,
+            paid_out: self.bank_debits(statement.paid_out)?,
             returned: statement.returned,
             foreign: statement.foreign,
             repeated: statement.repeated,

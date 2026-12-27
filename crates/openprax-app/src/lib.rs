@@ -7,6 +7,7 @@ pub mod access_db;
 mod accounting;
 mod appointments;
 mod assets;
+mod bank_debits;
 mod bank_import;
 mod billing;
 mod bookkeeping;
@@ -46,6 +47,7 @@ pub use accounting::BookingView;
 pub use appointments::{
     AppointmentRef, AppointmentView, CalendarView, ConflictHint, Hints, Who, initials,
 };
+pub use bank_debits::{BankDebit, BankDebits};
 pub use bank_import::{BankEntry, BankImport, Fit, Part};
 pub use billing::{
     BillingSettings, FeeList, InvoiceDraft, InvoicePreview, InvoiceProposal, InvoiceView,
