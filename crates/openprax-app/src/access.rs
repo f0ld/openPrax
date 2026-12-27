@@ -62,7 +62,11 @@ pub fn action_label(action: &str) -> String {
             return format!("Patienten importiert: {}", detail.unwrap_or_default());
         }
         "day_list" => return format!("Tagesliste gedruckt: {}", detail.unwrap_or_default()),
-        "calendar_file" => "Kalenderdatei gespeichert",
+        "calendar_file" => "Kalenderdatei gespeichert (nur Zeiten)",
+        "calendar_file_names" => "Kalenderdatei gespeichert (mit Namen)",
+        "calendar_file_kept_names" => {
+            "Kalenderdatei, die aktuell gehalten wird, enthält jetzt Namen"
+        }
         "contact_sheet" => "Datenauskunft für eine Person ohne Akte erstellt",
         "retention_review" => "Aufbewahrungsfristen geprüft",
         VIEW_ACTION => "Zugriffsprotokoll angesehen",

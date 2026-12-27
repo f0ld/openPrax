@@ -350,11 +350,12 @@ fn refused(fx: &mut Fx, id: &str) -> Vec<&'static str> {
         ("delete absence", forbidden(&s.delete_absence("x"))),
         ("due", forbidden(&s.appointments_due(3, now()))),
         ("confirm date", forbidden(&s.confirm_date(now()))),
+        ("save names", forbidden(&s.set_calendar_file_names(true))),
     ];
     checks.into_iter().filter(|c| c.1).map(|c| c.0).collect()
 }
 
-const PRACTICE_ONLY: [&str; 10] = [
+const PRACTICE_ONLY: [&str; 11] = [
     "save settings",
     "save resource",
     "order",
@@ -365,6 +366,7 @@ const PRACTICE_ONLY: [&str; 10] = [
     "delete absence",
     "due",
     "confirm date",
+    "save names",
 ];
 
 #[test]
@@ -380,7 +382,7 @@ fn req_cal_9_rights_of_every_role() {
     let expected = [&["file", "sheet"][..], &PRACTICE_ONLY].concat();
     assert_eq!(refused(&mut fx, &id), expected);
     let mut fx = fx.sign_in("abrechnung");
-    assert_eq!(refused(&mut fx, &id).len(), 39, "nothing at all");
+    assert_eq!(refused(&mut fx, &id).len(), 40, "nothing at all");
 }
 
 // --- Blocked records (REQ-CAL-10) --------------------------------------------
@@ -1731,6 +1733,8 @@ fn req_cal_14_the_file_says_when_and_nothing_else() {
     fx.s.set_blocked(patient, true, "Geheimgrund").unwrap();
 
     let file = fx.s.calendar_file(&fx.person, now()).unwrap();
+    assert!(!file.names);
+    let file = file.text;
     let mut private = vec!["geheim".to_owned(), "gabi".into(), "030 1234".into()];
     private.extend(ids.iter().cloned());
     private.extend([patient.to_string(), fx.person.clone(), fx.room.clone()]);
@@ -1771,7 +1775,7 @@ fn req_cal_14_the_file_says_when_and_nothing_else() {
         lines.map(Into::into).collect()
     };
     let next = fx.s.calendar_file(&fx.person, at(DAY, 9, 0)).unwrap();
-    assert_eq!(names(&file), names(&next));
+    assert_eq!(names(&file), names(&next.text));
     assert_eq!(fx.log(1), ["calendar_file"]);
     assert!(forbidden(&fx.s.calendar_file(&fx.room, now())));
 }
@@ -1808,6 +1812,217 @@ fn req_cal_9_a_therapist_gets_only_their_own_file() {
     let mut fx = fx.sign_in("empfang");
     assert_eq!(people(&fx), [""; 0]);
     assert!(forbidden(&fx.s.calendar_file(&desk, now())));
+}
+
+// --- The file with names (owner's decision E-19, A-31) -----------------------
+
+/// The summaries of a file, as a program that reads it understands them.
+fn summaries(file: &str) -> Vec<String> {
+    use icalendar::{Calendar, Component};
+    let calendar: Calendar = file.parse().unwrap();
+    let mut all: Vec<String> = calendar
+        .iter()
+        .filter_map(|c| c.as_event())
+        .map(|e| e.get_summary().unwrap().to_owned())
+        .collect();
+    all.sort();
+    all
+}
+
+/// The name of every line of a file, after unfolding: what a file with a name
+/// may differ in is the text of one line, never the lines.
+fn properties(file: &str) -> Vec<String> {
+    let lines = file.replace("\r\n ", "");
+    let lines = lines.split("\r\n");
+    lines
+        .map(|l| l.split([':', ';']).next().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn req_cal_14_names_are_off_until_the_inhaber_switches_them_on() {
+    let mut fx = setup();
+    assert!(!fx.s.calendar_file_names().unwrap());
+    fx.book(DAY, 600);
+    // Saving the other settings does not switch it on.
+    fx.s.set_calendar_settings(&CalendarSettings::default())
+        .unwrap();
+    assert!(!fx.s.calendar_file_names().unwrap());
+    let file = fx.s.calendar_file(&fx.person, now()).unwrap();
+    assert!(!file.names);
+    assert_eq!(summaries(&file.text), ["Belegt"]);
+
+    // Only the Inhaber; the check is in openprax-app.
+    for login in ["therapeut", "empfang", "abrechnung"] {
+        fx = fx.sign_in(login);
+        assert!(forbidden(&fx.s.set_calendar_file_names(true)), "{login}");
+    }
+    fx = fx.sign_in("inhaber");
+    assert!(!fx.s.calendar_file_names().unwrap());
+    fx.s.set_calendar_file_names(true).unwrap();
+    assert!(fx.s.calendar_file_names().unwrap());
+    fx.assert_chain();
+    // Saving the other settings does not switch it off either.
+    fx.s.set_calendar_settings(&CalendarSettings::default())
+        .unwrap();
+    assert!(fx.s.calendar_file_names().unwrap());
+    // Everybody who works with the calendar reads it, nobody else.
+    fx = fx.sign_in("empfang");
+    assert!(fx.s.calendar_file_names().unwrap());
+    fx = fx.sign_in("abrechnung");
+    assert!(forbidden(&fx.s.calendar_file_names()));
+    assert!(forbidden(&fx.s.note_kept_file_names()));
+    fx = fx.sign_in("inhaber");
+    fx.s.set_calendar_file_names(false).unwrap();
+    assert!(!fx.s.calendar_file_names().unwrap());
+    fx.assert_chain();
+}
+
+#[test]
+fn req_cal_14_with_names_the_file_has_the_name_and_nothing_else() {
+    let mut fx = setup();
+    let kind = AppointmentTypeData {
+        title: "Geheimart".into(),
+        minutes: 60,
+        colour: 0,
+        active: true,
+        services: vec![],
+    };
+    let kind = fx.s.save_appointment_type(None, &kind).unwrap();
+    let room = resource(ResourceKind::Room, "Geheimraum");
+    fx.room = fx.s.save_calendar_resource(None, &room).unwrap();
+    let secret = |d: AppointmentData| AppointmentData {
+        type_id: Some(kind.clone()),
+        title: "Geheimtitel".into(),
+        note: "Geheimnotiz".into(),
+        ..d
+    };
+    let mut master = MasterData::new("Muster", "Max", date(1971, 2, 3));
+    master.phone = "0761 5551234".into();
+    fx.patient = fx.s.create_patient(&master).unwrap().id;
+    let mut ids = vec![fx.book(date(2027, 7, 1), 600)];
+    let book = |fx: &mut Fx, who: &NewAttendee, day: Date| {
+        let data = secret(fx.data(day, 600));
+        fx.s.book_appointments(who, &[data], now()).unwrap()
+    };
+    // A name that is full of what a calendar file treats as its own.
+    let tricky = MasterData::new("Berg; von, \\n", "Anna", date(1980, 1, 1));
+    let tricky = fx.s.create_patient(&tricky).unwrap().id;
+    ids.extend(book(
+        &mut fx,
+        &NewAttendee::Patient(tricky),
+        date(2027, 7, 2),
+    ));
+    // Without a record, with a name that tries to add a property.
+    let hostile = "Gast\r\nATTENDEE:mailto:x@example.org\r\nSUMMARY:Mehr";
+    ids.extend(book(&mut fx, &contact(hostile), date(2027, 7, 3)));
+    // A blocked time.
+    let mut data = fx.data(date(2027, 7, 4), 600);
+    data.title = "Urlaub bei Familie Geheim".into();
+    let nobody = NewAttendee::Nobody;
+    ids.extend(fx.s.book_appointments(&nobody, &[data], now()).unwrap());
+    // A record that is blocked later, when the names are on already.
+    let blocked = MasterData::new("Gesperrt", "Gerda", date(1960, 5, 5));
+    let blocked = fx.s.create_patient(&blocked).unwrap().id;
+    ids.extend(book(
+        &mut fx,
+        &NewAttendee::Patient(blocked),
+        date(2027, 7, 5),
+    ));
+    // Cancelled ones leave the time free and are not in the file at all.
+    let gone = fx.book(date(2027, 7, 6), 600);
+    fx.set(&gone, State::CancelledByPractice, None).unwrap();
+
+    let off = fx.s.calendar_file(&fx.person, now()).unwrap();
+    assert_eq!(summaries(&off.text), ["Belegt"; 5]);
+    fx.s.set_calendar_file_names(true).unwrap();
+    fx.s.set_blocked(blocked, true, "Widerspruch").unwrap();
+    let on = fx.s.calendar_file(&fx.person, now()).unwrap();
+    assert!(on.names);
+    // The reader undoes the escaping: the name comes back as it is.
+    let expected = [
+        "Belegt",
+        "Belegt",
+        "Berg; von, \\n, Anna",
+        "Gast  ATTENDEE:mailto:x@example.org  SUMMARY:Mehr",
+        "Muster, Max",
+    ];
+    assert_eq!(summaries(&on.text), expected, "{}", on.text);
+
+    // Nothing else changed: the same lines, and not one of the other data.
+    assert_eq!(properties(&on.text), properties(&off.text));
+    let lower = on.text.to_lowercase();
+    let mut private = [
+        "geheim", "gesperrt", "gerda", "5551234", "19710203", "1971-02",
+    ];
+    let mut private: Vec<String> = private.iter_mut().map(|s| s.to_string()).collect();
+    private.extend(ids.iter().cloned());
+    private.extend([fx.patient.to_string(), fx.person.clone(), fx.room.clone()]);
+    for text in &private {
+        assert!(
+            !lower.contains(&text.to_lowercase()),
+            "{text} in {}",
+            on.text
+        );
+    }
+    assert!(on.text.split("\r\n").all(|line| line.len() <= 75));
+    // The access log says which of the two it was.
+    assert_eq!(fx.log(2), ["calendar_file_names", "calendar_file"]);
+    fx.assert_chain();
+
+    // Switched off again, the next file is the old one, byte for byte.
+    fx.s.set_calendar_file_names(false).unwrap();
+    let again = fx.s.calendar_file(&fx.person, now()).unwrap();
+    assert!(!again.names);
+    assert_eq!(again.text, off.text);
+}
+
+/// The same for the roles that may have a file.
+#[test]
+fn req_cal_9_with_names_a_therapist_names_only_their_own() {
+    let mut fx = setup();
+    let user = |fx: &Fx, login: &str| {
+        let all = fx.s.users().unwrap();
+        all.into_iter().find(|u| u.login == login).unwrap().id
+    };
+    let data = ResourceData {
+        user: Some(user(&fx, "therapeut")),
+        ..resource(ResourceKind::Person, "Tom")
+    };
+    let own = fx.s.save_calendar_resource(None, &data).unwrap();
+    let mut mine = fx.data(DAY, 600);
+    mine.person.clone_from(&own);
+    fx.s.book_appointments(&fx.who(), &[mine], now()).unwrap();
+    let ghost = MasterData::new("Fremd", "Frieda", date(1970, 1, 1));
+    let ghost = fx.s.create_patient(&ghost).unwrap().id;
+    let other = NewAttendee::Patient(ghost);
+    fx.s.book_appointments(&other, &[fx.data(DAY, 660)], now())
+        .unwrap();
+    fx.s.set_calendar_file_names(true).unwrap();
+
+    let mut fx = fx.sign_in("therapeut");
+    let file = fx.s.calendar_file(&own, now()).unwrap();
+    assert_eq!(summaries(&file.text), ["Muster, Max"]);
+    assert!(file.names);
+    assert!(!file.text.contains("Fremd"));
+    assert!(forbidden(&fx.s.calendar_file(&fx.person, now())));
+    // Whoever books writes the kept file again, with the names as well.
+    let mut fx = fx.sign_in("empfang");
+    assert!(forbidden(&fx.s.calendar_file(&own, now())));
+    let kept = fx.s.calendar_file_kept(&own, now()).unwrap();
+    assert_eq!(summaries(&kept.text), ["Muster, Max"]);
+    fx.s.note_kept_file_names().unwrap();
+    let mut fx = fx.sign_in("inhaber");
+    assert_eq!(
+        fx.log(3),
+        ["calendar_file_kept_names", "calendar_file_names"]
+    );
+    // And the other way round: nothing is left after switching them off.
+    fx.s.set_calendar_file_names(false).unwrap();
+    let fx = fx.sign_in("empfang");
+    let kept = fx.s.calendar_file_kept(&own, now()).unwrap();
+    assert!(!kept.names);
+    assert_eq!(summaries(&kept.text), ["Belegt"]);
 }
 
 // --- On paper (REQ-CAL-13) ---------------------------------------------------

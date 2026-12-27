@@ -40,6 +40,7 @@ pub use billing::{
 };
 pub use bookkeeping::{DatevSettings, ExportSummary, LedgerExport};
 pub use calendar::{CalendarSettings, CleanUp, GRID_MINUTES, MonthDay, local_holidays};
+pub use calendar_file::IcsFile;
 pub use calendar_print::DayListOptions;
 pub use documents::{NoticeStatus, Workstation};
 pub use export::entry_note;

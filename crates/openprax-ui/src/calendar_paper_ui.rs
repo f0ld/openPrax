@@ -151,7 +151,7 @@ fn save(ui: &AppWindow) {
             return Err(format!("{} existiert bereits.", path.display()));
         }
         let file = attempt(|s, _| s.calendar_file(&person, now()))?;
-        write(&path, &file)?;
+        write(&path, &file.text)?;
         Ok(person)
     });
     let person = match saved {
@@ -194,7 +194,7 @@ pub fn keep_up_to_date(ui: &AppWindow) {
         return;
     };
     let written = attempt(|s, _| s.calendar_file_kept(&file.person, now()))
-        .and_then(|content| write(&file.path, &content));
+        .and_then(|content| write(&file.path, &content.text));
     if let Err(e) = written {
         let text = format!("Die Kalenderdatei wurde nicht aktualisiert: {e}");
         say(ui, &text, true);

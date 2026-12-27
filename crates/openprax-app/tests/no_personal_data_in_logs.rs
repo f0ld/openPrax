@@ -135,6 +135,9 @@ fn plan(s: &mut Session) {
         .unwrap();
     let person = appointment.person.clone();
     s.calendar_file(&person, now).unwrap();
+    s.set_calendar_file_names(true).unwrap();
+    s.calendar_file(&person, now).unwrap();
+    s.note_kept_file_names().unwrap();
     s.set_appointment_state(
         std::slice::from_ref(&first),
         AppointmentState::CancelledByPatient,

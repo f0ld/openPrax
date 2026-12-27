@@ -1,16 +1,59 @@
 //! What a practitioner has in the calendar, as a file for other programs
-//! (P5-19, REQ-CAL-14): times and „Belegt“, nothing else.
+//! (P5-19, REQ-CAL-14): times and „Belegt“, nothing else. If the Inhaber
+//! chose so (owner's decision of 2026-12-27, A-31), the name of the person
+//! instead of „Belegt“, and still nothing else.
 
 use jiff::{Timestamp, ToSpan};
 use openprax_domain::calendar::MAX_MONTHS_AHEAD;
 use openprax_domain::ics::{self, Busy};
 use openprax_domain::{Permission, Role};
+use openprax_store::appointments::Attendee;
 use openprax_store::calendar::{Resource, ResourceKind};
 use sha2::{Digest, Sha256};
 
 use crate::{AppError, Session};
 
+/// The key in `practice_detail`; "1" is on, anything else is off. Not one of
+/// the keys of [`crate::CalendarSettings`]: the page of the rules saves those
+/// all at once, and this one needs its own, deliberate step.
+const NAMES_KEY: &str = "calendar.file_names";
+
+/// A calendar file, and what it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IcsFile {
+    pub text: String,
+    /// It names the persons with an appointment (not those of blocked records
+    /// or blocked times). The user is told this wherever the file is saved.
+    pub names: bool,
+}
+
 impl Session {
+    /// Whether the calendar file holds names. Off until the Inhaber says so.
+    pub fn calendar_file_names(&self) -> Result<bool, AppError> {
+        self.require(Permission::ReadCalendar)?;
+        Ok(self.store.details(&[NAMES_KEY])?[0] == "1")
+    }
+
+    /// Switches names in the calendar file on or off, for the whole practice.
+    /// The change is in the audit log. Files that are kept up to date are
+    /// written again by the program that holds them, not here.
+    pub fn set_calendar_file_names(&mut self, on: bool) -> Result<(), AppError> {
+        self.require(Permission::ManagePractice)?;
+        let me = self.me();
+        let value = if on { "1" } else { "0" };
+        Ok(self.store.set_details(me, &[(NAMES_KEY, value)])?)
+    }
+
+    /// A file that is kept up to date holds names from now on: noted in the
+    /// access log, because the one entry of its first saving says „Belegt“.
+    pub fn note_kept_file_names(&mut self) -> Result<(), AppError> {
+        self.require(Permission::ReadCalendar)?;
+        let me = self.me();
+        Ok(self
+            .store
+            .log_access(me, None, "calendar_file_kept_names")?)
+    }
+
     /// The practitioners whose file this user may have: all of them for the
     /// Inhaber, a Therapeut only their own times, the Empfang none.
     pub fn calendar_file_people(&self) -> Result<Vec<Resource>, AppError> {
@@ -30,26 +73,33 @@ impl Session {
     }
 
     /// The file for one practitioner: today and everything booked after it.
-    /// Cancelled and missed appointments leave the time free. Logged.
-    pub fn calendar_file(&mut self, person: &str, now: Timestamp) -> Result<String, AppError> {
+    /// Cancelled and missed appointments leave the time free. Logged, with
+    /// whether the file holds names.
+    pub fn calendar_file(&mut self, person: &str, now: Timestamp) -> Result<IcsFile, AppError> {
         if !self.calendar_file_people()?.iter().any(|r| r.id == person) {
             return Err(AppError::Forbidden);
         }
         let file = self.busy_times(person, now)?;
         let me = self.me();
-        self.store.log_access(me, None, "calendar_file")?;
+        let action = if file.names {
+            "calendar_file_names"
+        } else {
+            "calendar_file"
+        };
+        self.store.log_access(me, None, action)?;
         Ok(file)
     }
 
     /// The same file again after a change, for one that is kept up to date.
     /// Whoever books does this, also without the right to choose the file, and
     /// it is not logged again.
-    pub fn calendar_file_kept(&self, person: &str, now: Timestamp) -> Result<String, AppError> {
+    pub fn calendar_file_kept(&self, person: &str, now: Timestamp) -> Result<IcsFile, AppError> {
         self.require(Permission::ReadCalendar)?;
         self.busy_times(person, now)
     }
 
-    fn busy_times(&self, person: &str, now: Timestamp) -> Result<String, AppError> {
+    fn busy_times(&self, person: &str, now: Timestamp) -> Result<IcsFile, AppError> {
+        let names = self.calendar_file_names()?;
         let zone = self.calendar_settings()?.zone;
         let today = zone.today(now);
         let last = today.saturating_add(MAX_MONTHS_AHEAD.months());
@@ -62,9 +112,24 @@ impl Session {
                 uid: uid(&a.id),
                 start: zone.instant(a.data.day, a.data.time.start()),
                 end: zone.instant(a.data.day, a.data.time.end()),
+                name: names.then(|| name(&a.attendee)).flatten(),
             })
             .collect();
-        Ok(ics::write(&busy, now))
+        Ok(IcsFile {
+            text: ics::write(&busy, now),
+            names,
+        })
+    }
+}
+
+/// The name of the person, if there is one that may be named: not for a blocked
+/// time, and not for a blocked record (REQ-CAL-10), whatever the screen shows
+/// (T40 is about the screen only).
+fn name(attendee: &Attendee) -> Option<String> {
+    match attendee {
+        Attendee::Patient(p) if !p.blocked => Some(p.display_name.clone()),
+        Attendee::Contact(c) => Some(c.data.name.clone()),
+        Attendee::Patient(_) | Attendee::Nobody => None,
     }
 }
 
