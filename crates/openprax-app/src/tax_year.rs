@@ -15,7 +15,8 @@ use openprax_domain::billing::VatKind;
 use openprax_domain::booking::{BookingWay, LineData};
 use openprax_domain::depreciation::AssetYear;
 use openprax_domain::tax_year::{FIRST_YEAR, Gift, YearAnswers, gifts, other_interest};
-use openprax_domain::year_items::YearItemData;
+use openprax_domain::typed::month_name;
+use openprax_domain::year_items::{Basis, CashMonth, YearItemData};
 use openprax_domain::{Cents, Permission};
 use openprax_store::assets::StoredAsset;
 use openprax_store::bookings::StoredBooking;
@@ -29,9 +30,24 @@ use crate::calendar::invalid;
 use crate::{AppError, Session};
 
 /// Key of the answer whether the practice takes cash, in
-/// [`YearAnswers::other`]: [`NO_CASH`], or anything else for not answered.
+/// [`YearAnswers::other`]: [`NO_CASH`] or [`CASH_BOOK`].
 pub const CASH: &str = "cash";
 pub const NO_CASH: &str = "none";
+/// It does, and enters the totals of the months.
+pub const CASH_BOOK: &str = "book";
+
+/// To be shown wherever a total of cash income is entered or printed (E-29).
+pub const CASH_NOTE: &str = "openPrax ist keine Kasse und kein Kassenbuch. Hier steht nur die \
+    Summe eines abgeschlossenen Monats, übernommen aus Ihrem Kassenbuch auf Papier. Ihre \
+    täglichen Aufzeichnungen über Bargeld führen Sie weiter wie bisher, mit jeder einzelnen \
+    Einnahme. Einzelne Barzahlungen gehören nicht in openPrax. Ob ein Programm, das Rechnungen schreibt, diese \
+    Summen übernehmen darf, hat noch keine Steuerberatung bestätigt.";
+
+/// To be shown above the figures, on the page and on paper (E-32).
+pub const PREVIEW_NOTE: &str = "Vorschau, nicht geprüft: Keine Steuerberatung und keine Behörde \
+    hat bisher geprüft, ob openPrax diese Zahlen richtig berechnet und den richtigen Zeilen \
+    zuordnet. Bitte lassen Sie jede Zahl prüfen, bevor Sie sie dem Finanzamt angeben. openPrax \
+    ersetzt keine Steuerberatung und sendet nichts an das Finanzamt.";
 
 /// Where a row comes from, to open it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,6 +117,8 @@ pub enum Finding {
     /// To whom: input tax was deducted that is lost above the limit.
     GiftTax(Vec<String>),
     Cash,
+    /// The first days of the months without a total.
+    CashMonths(Vec<Date>),
     UnbookedReceipts(usize),
     NoReceipt(usize),
     UnpaidAssets(Vec<String>),
@@ -137,7 +155,7 @@ impl Finding {
             Self::VatContradicts(_) | Self::GiftTax(_) | Self::NoReceipt(_) => Place::Bookings,
             Self::UnbookedReceipts(_) => Place::Receipts,
             Self::UnpaidAssets(_) => Place::Assets,
-            Self::CarPrivateUse => Place::YearItems,
+            Self::CarPrivateUse | Self::CashMonths(_) => Place::YearItems,
             _ => Place::Elsewhere,
         }
     }
@@ -186,9 +204,19 @@ impl Finding {
                  diese Buchungen zurücknehmen und ohne Vorsteuer neu eingeben.",
                 names.join(", ")
             ),
-            Self::Cash => "Bareinnahmen und Barausgaben kennt openPrax nicht. Gab es welche, sind \
-                die Summen und der Gewinn unvollständig."
+            Self::Cash => "Es ist noch nicht angegeben, ob die Praxis Bargeld einnimmt. Einzelne \
+                Barzahlungen kennt openPrax nicht. Gab es welche, sind die Summen und der Gewinn \
+                unvollständig."
                 .into(),
+            Self::CashMonths(months) => format!(
+                "Ohne Summe der Bareinnahmen: {}. Gab es in diesen Monaten keine, ist nichts zu \
+                 tun; sonst sind die Summen und der Gewinn unvollständig.",
+                months
+                    .iter()
+                    .map(|m| month_name(*m))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
             Self::UnbookedReceipts(n) => format!(
                 "{} noch nicht gebucht.",
                 count(*n, "Ein Beleg ist", "Belege sind")
@@ -247,6 +275,7 @@ impl YearSheet {
 /// Everything a year is computed from.
 struct Books {
     year: i16,
+    today: Date,
     answers: YearAnswers,
     billing: BillingSettings,
     ledger: Ledger,
@@ -279,7 +308,7 @@ impl Sheet {
         rows.fold(Cents::ZERO, |sum, r| sum + r.amount)
     }
 
-    /// Payments of invoices (REQ-ACC-6), as in section 4.4 of the spec.
+    /// Payments of invoices (REQ-ACC-6).
     fn payments(&mut self, books: &Books) {
         let by_id: ById<'_> = books
             .ledger
@@ -308,24 +337,14 @@ impl Sheet {
             };
             let (parts, excess) = taxed_parts(p, &invoice.totals);
             for part in parts {
-                let net = part.gross - part.tax;
-                match (part.kind, small) {
-                    (VatKind::Healing, _) => self.exempt(small, &row, part.gross),
-                    (VatKind::SmallBusiness, true) => {
-                        self.add(euer::SMALL_BUSINESS_INCOME, &row, part.gross);
-                    }
-                    // Exempt too (§ 19 Abs. 1 UStG).
-                    (VatKind::SmallBusiness, false) => {
-                        other = other + part.gross;
-                        self.add(euer::EXEMPT_INCOME, &row, part.gross);
-                    }
-                    (VatKind::Standard | VatKind::Reduced, small) => {
-                        if small {
-                            other = other + part.gross;
-                        }
-                        self.add(euer::TAXED_INCOME, &row, net);
-                        self.add(euer::VAT_RECEIVED, &row, part.tax);
-                    }
+                self.income(small, &row, (part.kind, part.gross, part.tax));
+                let fits = match part.kind {
+                    VatKind::Healing => true,
+                    VatKind::SmallBusiness => small,
+                    VatKind::Standard | VatKind::Reduced => !small,
+                };
+                if !fits {
+                    other = other + part.gross;
                 }
             }
             // Overpaid, or costs of a reminder (A-55).
@@ -333,6 +352,34 @@ impl Sheet {
         }
         if other != Cents::ZERO {
             self.findings.push(Finding::OtherRegime(other));
+        }
+    }
+
+    /// Income by kind of VAT, as in section 4.4 of the spec.
+    fn income(&mut self, small: bool, row: &SheetRow, (kind, gross, tax): (VatKind, Cents, Cents)) {
+        match kind {
+            VatKind::Healing => self.exempt(small, row, gross),
+            VatKind::SmallBusiness if small => {
+                self.add(euer::SMALL_BUSINESS_INCOME, row, gross);
+            }
+            // Exempt too (§ 19 Abs. 1 UStG).
+            VatKind::SmallBusiness => self.add(euer::EXEMPT_INCOME, row, gross),
+            VatKind::Standard | VatKind::Reduced => {
+                self.add(euer::TAXED_INCOME, row, gross - tax);
+                self.add(euer::VAT_RECEIVED, row, tax);
+            }
+        }
+    }
+
+    /// The total of a month from the cash book on paper (P7-26).
+    fn cash(&mut self, books: &Books, cash: &CashMonth, row: &SheetRow) {
+        let Some(regime) = books.answers.vat_regime else {
+            self.without_line.push(row.clone());
+            return;
+        };
+        let small = regime == VatRegime::SmallBusiness;
+        for part in cash.parts(books.year, small) {
+            self.income(small, row, part);
         }
     }
 
@@ -583,7 +630,21 @@ impl Sheet {
                     .join(" · "),
                 amount: i.amount,
             };
-            self.add(euer::year_item_field(kind), &row, i.amount);
+            if let Basis::Cash(cash) = &i.data.basis {
+                let row = SheetRow {
+                    text: format!(
+                        "{}, {}",
+                        kind.label(),
+                        month_name(date(books.year, cash.month, 1))
+                    ),
+                    ..row
+                };
+                self.cash(books, cash, &row);
+                continue;
+            }
+            if let Some(field) = euer::year_item_field(kind) {
+                self.add(field, &row, i.amount);
+            }
             if matches!(
                 kind,
                 YearItemKind::CarPrivateUse
@@ -612,8 +673,31 @@ impl Sheet {
         {
             self.findings.push(Finding::RegimeChanges);
         }
-        if books.answers.other.get(CASH).map(String::as_str) != Some(NO_CASH) {
-            self.findings.push(Finding::Cash);
+        self.missing_cash(books);
+    }
+
+    fn missing_cash(&mut self, books: &Books) {
+        match books.answers.other.get(CASH).map(String::as_str) {
+            Some(NO_CASH) => {}
+            Some(CASH_BOOK) => {
+                let entered: BTreeSet<i8> = books
+                    .items
+                    .iter()
+                    .filter_map(|i| match &i.data.basis {
+                        Basis::Cash(c) => Some(c.month),
+                        _ => None,
+                    })
+                    .collect();
+                let missing: Vec<Date> = (1..=12)
+                    .filter(|m| !entered.contains(m))
+                    .map(|m| date(books.year, m, 1))
+                    .filter(|first| *first < books.today.first_of_month())
+                    .collect();
+                if !missing.is_empty() {
+                    self.findings.push(Finding::CashMonths(missing));
+                }
+            }
+            _ => self.findings.push(Finding::Cash),
         }
     }
 
@@ -709,12 +793,13 @@ fn known_year(year: i16, today: Date) -> Result<(), AppError> {
 }
 
 impl Session {
-    fn books(&self, year: i16) -> Result<Books, AppError> {
+    fn books(&self, year: i16, today: Date) -> Result<Books, AppError> {
         let mut bookings = self.store.year_bookings(year)?;
         // A booking and what undid it count in the same year and cancel out.
         bookings.retain(|b| b.reverses.is_none() && b.reversed_by.is_none());
         Ok(Books {
             year,
+            today,
             answers: self.store.year_answers(year)?,
             billing: self.billing_settings()?,
             ledger: self.store.ledger(date(year, 1, 1), date(year, 12, 31))?,
@@ -728,7 +813,7 @@ impl Session {
     pub fn year_sheet(&self, year: i16, today: Date) -> Result<YearSheet, AppError> {
         self.require(Permission::Accounting)?;
         known_year(year, today)?;
-        let mut sheet = compute(&self.books(year)?)?;
+        let mut sheet = compute(&self.books(year, today)?)?;
         let open = self.store.receipts(ReceiptFilter::Open)?;
         let open = open.iter().filter(|r| r.received_on.year() == year).count();
         if open > 0 {
@@ -770,7 +855,6 @@ mod tests {
     use openprax_domain::billing::PaymentWay;
     use openprax_domain::booking::{BookingData, Entertainment, GiftTo};
     use openprax_domain::depreciation::Method;
-    use openprax_domain::year_items::Basis;
     use openprax_store::bookings::{BookedAsset, NewBooking};
     use openprax_store::invoices::NewPayment;
     use openprax_store::retention::today;
@@ -1075,7 +1159,7 @@ mod tests {
         assert_eq!(cents(&small, euer::SMALL_BUSINESS_EXEMPT), Some(healing));
         assert_eq!(cents(&small, euer::INCOME_SUM), Some(invoice.gross.0));
         // Costs of a reminder come on top of the invoice.
-        let mut books = s.books(year).unwrap();
+        let mut books = s.books(year, today()).unwrap();
         let last = &mut books.ledger.payments[1].amount;
         *last = *last + Cents(500);
         for (regime, field) in [
@@ -1188,6 +1272,81 @@ mod tests {
             assert_eq!(cents(&year, kz(40, field)), Some(sum), "{field}");
         }
         assert_eq!(cents(&year, euer::EXPENSE_SUM), Some(20_000));
+    }
+
+    /// P7-26: only totals of months that are over, once each, without a word.
+    #[test]
+    fn cash_comes_as_totals_of_months() {
+        let (_t, _d, mut s, _) = setup();
+        let year = YEAR - 1;
+        let mut a = answers(Some(VatRegime::Regular), false);
+        s.save_year_answers(year, &a).unwrap();
+        assert!(sheet_of(&s, year).findings.contains(&Finding::Cash));
+        let entry = |month, healing, standard| YearItemData {
+            basis: Basis::Cash(CashMonth {
+                month,
+                healing: Cents(healing),
+                standard: Cents(standard),
+                reduced: Cents::ZERO,
+            }),
+            note: String::new(),
+        };
+        let march = s.add_year_item(year, &entry(3, 40_000, 11_900)).unwrap();
+        assert!(s.add_year_item(year, &entry(3, 100, 0)).is_err(), "twice");
+        for month in 5..=12 {
+            s.add_year_item(year, &entry(month, 1_000, 0)).unwrap();
+        }
+        a.other.insert(CASH.into(), CASH_BOOK.into());
+        s.save_year_answers(year, &a).unwrap();
+        let sheet = sheet_of(&s, year);
+        let missing = [1, 2, 4].map(|m| date(year, m, 1)).to_vec();
+        assert!(sheet.findings.contains(&Finding::CashMonths(missing)));
+        assert_eq!(cents(&sheet, euer::EXEMPT_INCOME), Some(48_000));
+        assert_eq!(cents(&sheet, euer::TAXED_INCOME), Some(10_000));
+        assert_eq!(cents(&sheet, euer::VAT_RECEIVED), Some(1_900));
+        let rows = &sheet.line(euer::TAXED_INCOME).unwrap().rows;
+        assert_eq!(rows[0].text, "Bareinnahmen laut Kassenbuch, März");
+
+        // A small business charges no VAT, whatever the drawer was called.
+        a.vat_regime = Some(VatRegime::SmallBusiness);
+        s.save_year_answers(year, &a).unwrap();
+        let sheet = sheet_of(&s, year);
+        assert_eq!(cents(&sheet, euer::SMALL_BUSINESS_INCOME), Some(59_900));
+        assert_eq!(cents(&sheet, euer::SMALL_BUSINESS_EXEMPT), Some(48_000));
+        assert_eq!(cents(&sheet, euer::INCOME_SUM), Some(59_900));
+        a.vat_regime = None;
+        s.save_year_answers(year, &a).unwrap();
+        assert_eq!(sheet_of(&s, year).income_without_line.len(), 9);
+
+        s.undo_year_item(year, &march.id).unwrap();
+        s.add_year_item(year, &entry(3, 100, 0)).unwrap();
+        a.other.insert(CASH.into(), NO_CASH.into());
+        s.save_year_answers(year, &a).unwrap();
+        let findings = sheet_of(&s, year).findings;
+        let about = |f: &Finding| matches!(f, Finding::Cash | Finding::CashMonths(_));
+        assert!(!findings.iter().any(about), "{findings:?}");
+    }
+
+    /// What must be said about cash and about the preview is said.
+    #[test]
+    fn the_notes_say_what_matters() {
+        for part in [
+            "keine Kasse",
+            "Einzelne Barzahlungen",
+            "keine Steuerberatung",
+        ] {
+            assert!(CASH_NOTE.contains(part), "{part}");
+        }
+        for part in [
+            "nicht geprüft",
+            "ersetzt keine Steuerberatung",
+            "sendet nichts",
+        ] {
+            assert!(PREVIEW_NOTE.contains(part), "{part}");
+        }
+        for note in [CASH_NOTE, PREVIEW_NOTE] {
+            assert!(!note.contains("  ") && !note.contains('\n'), "{note}");
+        }
     }
 
     /// REQ-ACC-14: no line is guessed.

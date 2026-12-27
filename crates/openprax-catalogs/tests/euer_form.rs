@@ -140,7 +140,11 @@ fn everything_has_a_line_in_every_year() {
         fields.extend(f.opening.into_iter().chain(f.closing));
     }
     assert!(euer::pool_fields(5).is_none());
-    fields.extend(YearItemKind::ALL.map(euer::year_item_field));
+    fields.extend(
+        YearItemKind::ALL
+            .into_iter()
+            .filter_map(euer::year_item_field),
+    );
     for year in YEARS {
         for f in &fields {
             assert!(euer::line_of(year, *f).is_some(), "{year}: {f:?}");
@@ -258,11 +262,11 @@ fn signs() {
         let sign = |f| euer::line_of(year, f).unwrap().sign;
         assert_eq!(sign(euer::SMALL_BUSINESS_EXEMPT), Sign::None, "davon");
         assert_eq!(
-            sign(euer::year_item_field(YearItemKind::CommutingCosts)),
+            sign(euer::year_item_field(YearItemKind::CommutingCosts).unwrap()),
             Sign::Minus
         );
         assert_eq!(
-            sign(euer::year_item_field(YearItemKind::Commuting)),
+            sign(euer::year_item_field(YearItemKind::Commuting).unwrap()),
             Sign::Plus
         );
         assert_eq!(sign(euer::INCOME_SUM), Sign::Sum);

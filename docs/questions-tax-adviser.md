@@ -1,6 +1,6 @@
 # Fragen an eine Steuerberatung
 
-Stand: 24. Dezember 2026
+Stand: 27. Dezember 2026
 
 openPrax ist ein freies Programm für Heilpraktiker-Praxen. Es schreibt
 Rechnungen und soll künftig auch Belege, Ausgaben und Anlagen erfassen und
@@ -12,14 +12,23 @@ Es genügt, die Nummern zu nennen, die falsch oder ungenau sind.
 
 ## 1. Bareinnahmen
 
-**1.1** openPrax schreibt Rechnungen und kann deshalb keine Barzahlungen
-erfassen: Sonst wäre es eine Kasse im Sinne von § 146a AO. Darf ein solches
-Programm trotzdem je Monat und Steuersatz eine Summe aus dem Kassenbuch auf
-Papier übernehmen, ohne Bezug zu Patient, Rechnung oder Leistung (AEAO zu
-§ 146a, FAQ des BMF, Frage 15)? *Bitte schriftlich.*
+**1.1** openPrax schreibt Rechnungen und erfasst deshalb keine
+Barzahlungen: Sonst wäre es eine Kasse im Sinne von § 146a AO. Für die Anlage
+EÜR kann die Praxis aber die Summe der Bareinnahmen eines abgeschlossenen
+Monats aus dem Kassenbuch auf Papier übernehmen, getrennt nach steuerfrei, 19 %
+und 7 %. Es gibt dabei kein Textfeld und keinen Bezug zu Patient, Rechnung
+oder Leistung, und für den laufenden Monat geht es nicht. Darf ein Programm, das
+auch Rechnungen schreibt, das (AEAO zu § 146a, FAQ des BMF, Frage 15)? *Bitte
+schriftlich.*
 
-> Annahme: Nein. Im Jahresblatt bleibt die Zeile „Bareinnahmen“ leer, mit dem
-> Hinweis, dass der Gewinn ohne sie unvollständig ist.
+> Annahme: Ja, wie bei anderen Buchhaltungsprogrammen. Das ist nicht sicher und
+> steht so auch im Programm. Bei einem Nein fällt die Eingabe weg, und die Zeile
+> bleibt mit einem Hinweis leer.
+
+**1.2** Barausgaben kennt openPrax nur als „privat ausgelegt“ (siehe unten). Genügt
+das für eine Praxis mit einer kleinen Barkasse?
+
+> Annahme: Ja, solange die Praxis ihre Aufzeichnungen über Bargeld weiter führt.
 
 ## 2. Zeilen der Anlage EÜR
 

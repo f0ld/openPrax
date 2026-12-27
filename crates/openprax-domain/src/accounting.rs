@@ -240,10 +240,13 @@ pub enum YearItemKind {
     PrivateUseVat,
     Withdrawal,
     Deposit,
+    /// The total of a month from the cash book on paper (P7-26). openPrax is no
+    /// cash register: never a single payment, and no text.
+    CashIncome,
 }
 
 impl YearItemKind {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::HomeOfficeYear,
         Self::HomeOfficeDays,
         Self::Meals,
@@ -255,6 +258,7 @@ impl YearItemKind {
         Self::PrivateUseVat,
         Self::Withdrawal,
         Self::Deposit,
+        Self::CashIncome,
     ];
 
     /// As stored in the database.
@@ -272,6 +276,7 @@ impl YearItemKind {
             Self::PrivateUseVat => "private_use_vat",
             Self::Withdrawal => "withdrawal",
             Self::Deposit => "deposit",
+            Self::CashIncome => "cash_income",
         }
     }
 
@@ -280,7 +285,8 @@ impl YearItemKind {
         Self::ALL.into_iter().find(|k| k.code() == code)
     }
 
-    /// From a flat rate. The other amounts are entered by hand.
+    /// Has a form of its own: from a flat rate, or by kind of VAT. The other
+    /// amounts are entered by hand.
     #[must_use]
     pub fn is_computed(self) -> bool {
         matches!(
@@ -290,6 +296,7 @@ impl YearItemKind {
                 | Self::Meals
                 | Self::PrivateCar
                 | Self::Commuting
+                | Self::CashIncome
         )
     }
 
@@ -317,6 +324,7 @@ impl YearItemKind {
             Self::PrivateUseVat => "Umsatzsteuer auf private Nutzung",
             Self::Withdrawal => "Privatentnahme",
             Self::Deposit => "Privateinlage",
+            Self::CashIncome => "Bareinnahmen laut Kassenbuch",
         }
     }
 }

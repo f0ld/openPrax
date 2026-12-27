@@ -364,10 +364,11 @@ pub fn pool_fields(years_ago: u8) -> Option<PoolFields> {
     })
 }
 
-/// Where a yearly item is entered.
+/// Where a yearly item is entered. `None` for cash income, which goes to
+/// several fields like the payments of invoices.
 #[must_use]
-pub fn year_item_field(kind: YearItemKind) -> Field {
-    match kind {
+pub fn year_item_field(kind: YearItemKind) -> Option<Field> {
+    Some(match kind {
         YearItemKind::HomeOfficeYear => field(25, 172),
         YearItemKind::HomeOfficeDays => field(25, 163),
         YearItemKind::Meals => field(25, 171),
@@ -379,5 +380,6 @@ pub fn year_item_field(kind: YearItemKind) -> Field {
         YearItemKind::PrivateUseVat => VAT_RECEIVED,
         YearItemKind::Withdrawal => WITHDRAWALS,
         YearItemKind::Deposit => DEPOSITS,
-    }
+        YearItemKind::CashIncome => return None,
+    })
 }

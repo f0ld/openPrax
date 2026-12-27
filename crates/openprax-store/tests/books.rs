@@ -14,7 +14,7 @@ use openprax_domain::booking::{
 use openprax_domain::depreciation::{Method, Opening};
 use openprax_domain::patient::MasterData;
 use openprax_domain::tax_year::{SmallAssets, YearAnswers};
-use openprax_domain::year_items::{Basis, YearItemData};
+use openprax_domain::year_items::{Basis, CashMonth, YearItemData};
 use openprax_domain::{Cents, Role, UserId};
 use openprax_store::assets::{AssetLink, StoredAsset};
 use openprax_store::audit::{self, Op};
@@ -1353,4 +1353,38 @@ fn yearly_items_that_are_refused() {
         fx.store.undo_year_item(fx.user, 2025, &old.id),
         "festgeschrieben",
     );
+}
+
+#[test]
+fn a_month_of_cash_is_entered_when_it_is_over() {
+    let mut fx = setup();
+    let cash = |month| YearItemData {
+        basis: Basis::Cash(CashMonth {
+            month,
+            healing: Cents(10_000),
+            ..CashMonth::default()
+        }),
+        note: String::new(),
+    };
+    let now = today();
+    let running = fx
+        .store
+        .add_year_item(fx.user, now.year(), &cash(now.month()));
+    refused(running, "wenn der Monat vorbei ist");
+    let last = now.first_of_month().yesterday().unwrap();
+    let last = (last.year(), last.month());
+    fx.store
+        .add_year_item(fx.user, last.0, &cash(last.1))
+        .unwrap();
+    refused(
+        fx.store.add_year_item(fx.user, last.0, &cash(last.1)),
+        "Für diesen Monat",
+    );
+    let mut told = cash(1);
+    told.note = "Anna Müller, 60 €".into();
+    refused(
+        fx.store.add_year_item(fx.user, 2025, &told),
+        "gehört kein Text",
+    );
+    fx.assert_chain();
 }

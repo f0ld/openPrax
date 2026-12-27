@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Cents;
 use crate::accounting::YearItemKind;
-use crate::billing::MAX_AMOUNT;
+use crate::billing::{MAX_AMOUNT, VatKind, contained_tax};
 use crate::tax_year::{COMMUTING_UP_TO, FlatRates, MealDay, flat_rates};
 
 const MAX_NOTE: usize = 2_000;
@@ -20,6 +20,55 @@ pub struct Way {
     /// Shortest way in full kilometres, one direction.
     pub distance: u32,
     pub own_car: bool,
+}
+
+/// What was received in a month, by kind of VAT, as the cash book on paper says
+/// (P7-26). Tax is contained.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CashMonth {
+    /// 1 to 12
+    pub month: i8,
+    pub healing: Cents,
+    pub standard: Cents,
+    pub reduced: Cents,
+}
+
+impl CashMonth {
+    /// Kind, amount and the tax in it, without empty ones. A small business
+    /// charges none.
+    #[must_use]
+    pub fn parts(&self, year: i16, small_business: bool) -> Vec<(VatKind, Cents, Cents)> {
+        [
+            (VatKind::Healing, self.healing),
+            (VatKind::Standard, self.standard),
+            (VatKind::Reduced, self.reduced),
+        ]
+        .into_iter()
+        .filter(|(_, gross)| *gross != Cents::ZERO)
+        .map(|(kind, gross)| {
+            let kind = kind.for_practice(small_business);
+            let percent = kind.percent(date(year, self.month, 1));
+            (kind, gross, contained_tax(gross, percent))
+        })
+        .collect()
+    }
+
+    fn total(&self) -> Result<Cents, YearItemError> {
+        if !(1..=12).contains(&self.month) {
+            return Err(YearItemError::TooMuch);
+        }
+        let mut sum = Cents::ZERO;
+        for part in [self.healing, self.standard, self.reduced] {
+            if part < Cents::ZERO {
+                return Err(YearItemError::Amount);
+            }
+            sum = sum.checked_add(part).ok_or(YearItemError::TooMuch)?;
+        }
+        if sum == Cents::ZERO {
+            return Err(YearItemError::Amount);
+        }
+        Ok(sum)
+    }
 }
 
 /// What an amount is computed from.
@@ -44,6 +93,7 @@ pub enum Basis {
     Commuting {
         ways: Vec<Way>,
     },
+    Cash(CashMonth),
     /// What openPrax does not compute.
     ByHand {
         kind: YearItemKind,
@@ -74,6 +124,10 @@ pub enum YearItemError {
     Note,
     #[error("Bitte angeben, für welche Reise die Verpflegung gilt: wann, wohin und warum.")]
     Trip,
+    #[error(
+        "Zu einer Monatssumme gehört kein Text. Einzelheiten stehen in Ihrem Kassenbuch auf Papier."
+    )]
+    NoText,
     #[error("Die Bemerkung ist zu lang.")]
     TooLong,
     /// Asked for by a caller, never by the interface.
@@ -98,6 +152,7 @@ impl Basis {
             Self::Meals { .. } => YearItemKind::Meals,
             Self::PrivateCar { .. } => YearItemKind::PrivateCar,
             Self::Commuting { .. } => YearItemKind::Commuting,
+            Self::Cash(_) => YearItemKind::CashIncome,
             Self::ByHand { kind, .. } => *kind,
         }
     }
@@ -139,7 +194,7 @@ impl Basis {
                     _ => None,
                 }
             }
-            Self::ByHand { .. } => None,
+            Self::Cash(_) | Self::ByHand { .. } => None,
         };
         sum.ok_or(E::TooMuch)
     }
@@ -169,6 +224,12 @@ impl YearItemData {
                 return Err(E::Note);
             }
             *amount
+        } else if let Basis::Cash(cash) = &self.basis {
+            // Otherwise a single payment could be described here.
+            if noted {
+                return Err(E::NoText);
+            }
+            cash.total()?
         } else {
             let rates = flat_rates(year).ok_or(E::NoRates(year))?;
             let sum = self.basis.flat(year, rates)?;
@@ -326,6 +387,40 @@ mod tests {
         assert_eq!(silent(by_hand).amount(2026), Err(E::Note));
         let car = silent(Basis::PrivateCar { kilometres: 10 });
         assert_eq!(car.amount(2026), Ok(Cents(300)));
+    }
+
+    #[test]
+    fn a_month_of_cash_has_kinds_and_no_text() {
+        use YearItemError as E;
+        let of = |month, healing, standard, reduced| {
+            Basis::Cash(CashMonth {
+                month,
+                healing: Cents(healing),
+                standard: Cents(standard),
+                reduced: Cents(reduced),
+            })
+        };
+        let silent = |basis| YearItemData {
+            basis,
+            note: " ".into(),
+        };
+        let full = of(5, 100, 11_900, 10_700);
+        // Also in a year without flat rates.
+        assert_eq!(silent(full.clone()).amount(2040), Ok(Cents(22_700)));
+        assert_eq!(item(full).amount(2026), Err(E::NoText));
+        for (basis, why) in [
+            (of(0, 1, 0, 0), E::TooMuch),
+            (of(13, 1, 0, 0), E::TooMuch),
+            (of(1, 0, 0, 0), E::Amount),
+            (of(1, 200, -100, 0), E::Amount),
+        ] {
+            assert_eq!(silent(basis.clone()).amount(2026), Err(why), "{basis:?}");
+        }
+        let by_hand = Basis::ByHand {
+            kind: YearItemKind::CashIncome,
+            amount: Cents(1),
+        };
+        assert_eq!(item(by_hand).amount(2026), Err(E::Computed));
     }
 
     #[test]

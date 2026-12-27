@@ -185,7 +185,7 @@ fn billing(
     s: &mut Session,
     ids: &[PatientId],
     dir: &std::path::Path,
-    check: &mut impl FnMut(&'static str, Option<u64>, Duration),
+    check: &mut impl FnMut(&str, Option<u64>, Duration),
 ) {
     let open = InvoiceFilter {
         only_open: true,
@@ -373,7 +373,7 @@ fn main() {
 
     let mut failed = false;
     println!("\n{:<44} {:>12} {:>10}", "Metric", "Median", "Budget");
-    let mut check = |name, budget: Option<u64>, median: Duration| {
+    let mut check = |name: &str, budget: Option<u64>, median: Duration| {
         let over = budget.is_some_and(|b| median > Duration::from_millis(b));
         failed |= over;
         println!(

@@ -67,7 +67,8 @@ pub use openprax_store::appointments::{
 pub use patient_file::{EntryState, FileCheck, FileEntry, Owners, PatientFile, read_patient_file};
 pub use series::{Scope, SeriesLine};
 pub use tax_year::{
-    CASH, Finding, NO_CASH, Place, RowSource, SheetLine, SheetRow, SheetValue, YearSheet,
+    CASH, CASH_BOOK, CASH_NOTE, Finding, NO_CASH, PREVIEW_NOTE, Place, RowSource, SheetLine,
+    SheetRow, SheetValue, YearSheet,
 };
 
 pub use openprax_store::assets::{

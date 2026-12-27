@@ -20,12 +20,13 @@ Anlage EÜR. Three things shape it:
 
 ## Decision
 
-- **No cash anywhere.** Neither payments nor bookings have a way „bar“; the
-  database refuses it. The year sheet names cash income as missing and leaves
-  its row empty. There is no cash book, also not of daily totals: one cash
-  patient on a day makes the total a single payment. Monthly totals from a
-  paper cash book (P7-26) wait for the written yes of a tax adviser and would
-  get a migration of their own.
+- **No cash payment anywhere.** Neither payments nor bookings have a way „bar“; the
+  database refuses it. There is no cash book, also not of daily totals: one cash
+  patient on a day makes the total a single payment. *Changed on 27 December
+  2026 by decision of the owner (E-29):* the totals of finished months can be
+  taken over from the cash book on paper, by kind of VAT and without any text,
+  as a yearly item (P7-26). Whether a program that writes invoices may do that
+  is not confirmed; the program says so where they are entered.
 - **No transmission to ELSTER.** The licence of ERiC does not go with the GPL.
   openPrax prints line, Kennzahl and amount to copy.
 - **No figure where the case is not covered.** Every rule returns either an
@@ -74,7 +75,7 @@ Anlage EÜR. Three things shape it:
 
 ## Open decisions of the owner
 
-Work goes on with these assumptions (A-50 to A-54): no cash figure; no
+Work goes on with these assumptions (A-50 to A-54): only monthly totals of cash; no
 ELSTER; Abrechnung records expenses but sees no wages and no year page; private
 debits are not remembered; no categories of one's own; car by hand; receipts ten
 years like the books; tables of lines maintained once a year; the function stays

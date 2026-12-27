@@ -36,14 +36,24 @@ The EÜR of a practice that takes cash is incomplete without the cash income. Ye
 
 | | Variant | Legal position | Judgement |
 | --- | --- | --- | --- |
-| **A** | No cash figure at all. The year sheet has an empty row „Bareinnahmen laut Kassenbuch (von Hand ergänzen)“ and says that the profit is incomplete without it | Safe | **Build now** |
-| **B** | One total per month and VAT kind, carried over from the paper cash book („Übernahme aus dem Kassenbuch“). No patient, invoice, service or free text; a scan of the cash report is required | Matches what the AEAO describes for accounting programs; not decided for a program that also invoices | **Recommended for later**, only after a written yes of a tax adviser |
+| **A** | No cash figure at all. The year sheet has an empty row „Bareinnahmen laut Kassenbuch (von Hand ergänzen)“ and says that the profit is incomplete without it | Safe | Until 27 Dec 2026 |
+| **B** | One total per month and VAT kind, carried over from the paper cash book („Übernahme aus dem Kassenbuch“). No patient, invoice, service or free text; a scan of the cash report is required | Matches what the AEAO describes for accounting programs; not decided for a program that also invoices | **Built** by decision of the owner, see below |
 | **C** | Electronic cash book with daily values, opening and closing balance | FAQ 15 allows it for a pure cash book. In a program that also records services and bills them, the exception is doubtful. The practice would also have to enter it daily, unchangeably, and show it at a Kassen-Nachschau | No |
 | **D** | Recording single cash payments, with TSE | A cash register: certified TSE, DSFinV-K export, receipts, notification to the tax office; its mere presence affects every user | No (REQ-KASSE-2) |
 
 Section 8.4 used to plan a „cash book (daily totals only)“, i.e. variant C. In a small practice a daily total often is a single payment: with one cash patient on a day, the „total“ is that patient's payment. A total per month avoids this in most cases, and it is enough for the EÜR.
 
-Variant B cannot be a switch: a function that can be activated counts as present (FAQ 11). It is either in the program for everyone or not at all. So it is a separate ticket at the end (P7-26) that is not merged before the answer.
+**Decision of the owner (E-29, 2026-12-27): B is built, without waiting for the answer, with a clear notice that openPrax is no cash register.** The risk is accepted by the owner and stays open for a tax adviser (question 1.1). To keep single payments out:
+
+- a total can be entered only when its month is over, once per month and kind of VAT (healing, 19 %, 7 %);
+- it takes no text at all: no patient, no invoice, no service, no remark; the program refuses one;
+- it is a yearly item, not a payment or booking: nothing in patients, invoices, receipts or bookings knows cash, and the way „bar“ stays refused by the database;
+- the notice (`CASH_NOTE`) stands where it is entered and on the sheet, also on paper;
+- a scan of the cash report is not demanded: it would be a receipt that belongs to no booking. The practice keeps its own records as before.
+
+Expenses paid in cash are not covered; what the owner paid from the private purse is „privat ausgelegt“.
+
+Variant B cannot be a switch: a function that can be activated counts as present (FAQ 11). It is either in the program for everyone or not at all. So it is in the program for everyone (P7-26).
 
 ## 2. Requirements
 
@@ -75,7 +85,7 @@ Each requirement gets a test with its ID (section 9.4). Amounts below assume a p
 
 - **REQ-ACC-14** The year sheet maps every category to form, block and Kz; line numbers come from a table per year that is shipped as data. *Accept:* room rent appears as line 39 for 2025 and line 40 for 2026, both Kz 150; for a year without a table the sheet shows Kz only and says that the line numbers are not known yet.
 - **REQ-ACC-15** openPrax transmits nothing and says so on the sheet: the Anlage EÜR has to be sent electronically, for example with „Mein ELSTER“. *Accept:* the sentence is on the page and in the PDF.
-- **REQ-ACC-16** Unsupported cases are named prominently, in the program and in its description (§ 87c Abs. 2 AO). *Accept:* the year page shows a warning, not a number, for: interest above 2,050 € that is not for assets, a change of the VAT regime within the year, more than one car, missing cash income.
+- **REQ-ACC-16** Unsupported cases are named prominently, in the program and in its description (§ 87c Abs. 2 AO). *Accept:* the year page shows a warning, not a number, for: interest above 2,050 € that is not for assets, a change of the VAT regime within the year, more than one car. Missing cash income is a warning next to the numbers.
 - **REQ-ACC-17** Every value of the sheet can be opened down to the bookings and receipts behind it. *Accept:* for each line, the sum of the listed rows equals the value.
 - **REQ-ACC-18** After locking, no payment and no booking can be added with a day or a tax year in the locked period. Reopening needs a reason and is audited. *Accept:* the database refuses the insert also when it bypasses the program.
 - **REQ-ACC-19** Closing a year freezes its figures, the journal behind them and the PDF. *Accept:* the closed sheet stays the same byte for byte when a later version of openPrax computes differently; a second closing adds a new row and shows the differences.
@@ -479,7 +489,7 @@ For `docs/security/threat-model.md`, heading „Accounting (P7-28)“, T63 to T7
 | T69 | I | Receipts contain data of patients (laboratory bills) | Encrypted like attachments; hint when adding; not part of the statistics; the export of receipt files is a separate choice with a warning |
 | T70 | I | Exported year data lies unencrypted on the disk | Log entry before writing, hint in the dialog, no names of patients in the journal |
 | T71 | I | Statistics reveal individuals | REQ-STAT-1 to -3; no filter by patient features |
-| T72 | R | openPrax is used as a cash register through a free-text field | No way „bar“; hint in the form; the declaration in the documentation says that cash must not be entered as text. It cannot be prevented completely |
+| T72 | R | openPrax is used as a cash register through a free-text field | No way „bar“; totals of cash only for months that are over, without any text (P7-26); hint in the form; the declaration in the documentation says that cash must not be entered as text. It cannot be prevented completely |
 | T73 | T/E | Text from bills acts as code in PDF, CSV or DATEV | The protections of T36 apply to the new files, with tests |
 | T74 | D | Deleting a tax year removes files still used elsewhere | `blob_use` is checked by the database; test with one file as attachment and as receipt |
 
@@ -489,7 +499,7 @@ Work continues with the assumption meanwhile.
 
 | # | Question | Recommendation | Assumption meanwhile |
 | --- | --- | --- | --- |
-| 1 | Cash income in the EÜR: not at all (A), or monthly totals from the paper cash book (B)? | B, but only with a written yes of a tax adviser | **A**. P7-26 is not merged |
+| 1 | Cash income in the EÜR: not at all (A), or monthly totals from the paper cash book (B)? | B, but only with a written yes of a tax adviser | **B**, without waiting for it (E-29) |
 | 2 | Drop the cash book planned in 8.4 (daily totals)? | Yes | Yes |
 | 3 | Transmission to ELSTER? | No, help for filling in only | No |
 | 4 | May the role Abrechnung record expenses? | Yes, without wages and year page | Yes |
@@ -555,7 +565,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 **Behind Legal review**
 
-- [ ] **P7-26** Monthly totals from the cash book (variant B). Only after a written yes; otherwise closed.
+- [ ] **P7-26** Monthly totals from the cash book (variant B, E-29). **Rules and figures done** (`CashMonth`); the page belongs to P7-19.
 
 **Compliance and gate**
 
@@ -593,7 +603,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 | P7-23 | store `purge.rs`, `retention.rs`, page „Fristen“ | P7-07, -16, -21 | P7-25 | **purge, retention** |
 | P7-24 | store `statistics.rs`, app `statistics.rs` | P7-05 | all except -07, -08, -16 | `lib.rs` of store and app |
 | P7-25 | `ui/statistics.slint`, `ui/chart.slint` | P7-24; expenses need P7-08 | P7-22, -23 | **main.rs, shell.slint, commands.rs** |
-| P7-26 | migration of its own, `tax_year.rs`, `year.slint` | P7-21, decision 1 | – | **migrations, audit, purge** |
+| P7-26 | `year_items.rs`, `tax_year.rs`, `year.slint`; no table of its own | P7-18, -19 | – | `year.slint` |
 | P7-27 | `openprax-docs/templates/`, `docs/` | P7-15, -21 | P7-28, -29 | – |
 | P7-28 | `docs/security/threat-model.md` | P7-23, -25 | P7-27, -29 | – |
 | P7-29 | `benches/budgets.rs`, `demo.rs`, `docs/performance.md` | P7-22, -25 | P7-27, -28 | `budgets.rs`, `demo.rs` |

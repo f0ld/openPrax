@@ -94,6 +94,18 @@ fn refuse_overlap(
             kind.label()
         )));
     }
+    let cash = |b: &Basis| match b {
+        Basis::Cash(c) => Some(c.month),
+        _ => None,
+    };
+    if let Some(month) = cash(&data.basis)
+        && others.iter().any(|o| cash(&o.data.basis) == Some(month))
+    {
+        return Err(invalid(
+            "Für diesen Monat ist schon eine Summe eingetragen. Bitte den Eintrag zuerst \
+             zurücknehmen.",
+        ));
+    }
     let months = |b: &Basis| match b {
         Basis::HomeOfficeYear { months } => Some(months.clone()),
         _ => None,
@@ -136,6 +148,15 @@ impl Store {
             ..data.clone()
         };
         let amount = data.amount(year).map_err(|e| invalid(e.to_string()))?;
+        // A total of a month that still runs would grow with every payment.
+        let now = today();
+        if let Basis::Cash(c) = &data.basis
+            && (year, c.month) >= (now.year(), now.month())
+        {
+            return Err(invalid(
+                "Die Summe eines Monats lässt sich erst eintragen, wenn der Monat vorbei ist.",
+            ));
+        }
         self.write(Some(actor), |tx| {
             refuse_locked_year(tx, year)?;
             refuse_overlap(&year_items(tx, year)?, year, &data)?;
