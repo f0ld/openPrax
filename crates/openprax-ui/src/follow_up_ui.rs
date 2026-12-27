@@ -103,25 +103,21 @@ fn say(ui: &AppWindow, text: &str, is_error: bool) {
 /// Counts what is left of earlier days. Not every minute like the rest of the
 /// start page: it changes when somebody does something about it.
 pub fn show_due(ui: &AppWindow) {
-    let due = match attempt(|s, _| s.open_ends(now())) {
-        Ok(ends) => due_text(&ends),
+    let due = match attempt(|s, _| s.open_end_counts(now())) {
+        Ok((open, unrecorded)) => due_text(open, unrecorded),
         Err(e) => e,
     };
     ui.global::<FollowUp>().set_due(due.into());
 }
 
 /// „Von früheren Tagen: 3 Termine noch offen, 1 erledigter ohne Eintrag.“
-fn due_text(ends: &[OpenEnd]) -> String {
-    let open = ends
-        .iter()
-        .filter(|e| e.missing == Unfinished::State)
-        .count();
+fn due_text(open: usize, unrecorded: usize) -> String {
     let open_text = match open {
         0 => None,
         1 => Some("1 Termin noch offen".to_owned()),
         n => Some(format!("{n} Termine noch offen")),
     };
-    let done_text = match (ends.len() - open, open) {
+    let done_text = match (unrecorded, open) {
         (0, _) => None,
         (1, 0) => Some("1 erledigter Termin ohne Eintrag".to_owned()),
         (n, 0) => Some(format!("{n} erledigte Termine ohne Eintrag")),
@@ -448,27 +444,16 @@ mod tests {
     use super::*;
     use crate::calendar_view::tests::{MONDAY, appointment};
 
-    fn ends(open: usize, done: usize) -> String {
-        let end = |missing| OpenEnd {
-            appointment: appointment("a", MONDAY, 600, 60, "eva"),
-            missing,
-            deleted_on: MONDAY,
-        };
-        let mut all = vec![end(Unfinished::State); open];
-        all.extend(vec![end(Unfinished::Entry); done]);
-        due_text(&all)
-    }
-
     #[test]
     fn a_count_only_if_there_is_something() {
-        assert_eq!(ends(0, 0), "");
-        assert_eq!(ends(1, 0), "Von früheren Tagen: 1 Termin noch offen.");
+        assert_eq!(due_text(0, 0), "");
+        assert_eq!(due_text(1, 0), "Von früheren Tagen: 1 Termin noch offen.");
         assert_eq!(
-            ends(0, 1),
+            due_text(0, 1),
             "Von früheren Tagen: 1 erledigter Termin ohne Eintrag."
         );
         assert_eq!(
-            ends(3, 2),
+            due_text(3, 2),
             "Von früheren Tagen: 3 Termine noch offen, 2 erledigte ohne Eintrag."
         );
     }

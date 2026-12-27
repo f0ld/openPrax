@@ -542,6 +542,7 @@ fn e18_a_therapist_reads_only_their_own() {
     let open = fx.s.open_ends(tomorrow).unwrap();
     assert!(!open.is_empty());
     assert!(open.iter().all(|o| o.appointment.data.person == own));
+    assert_eq!(fx.s.open_end_counts(tomorrow).unwrap(), (open.len(), 0));
     fx = fx.sign_in("inhaber");
     for id in [&mine, &theirs] {
         let r = fx.get(id).reference();
@@ -1338,8 +1339,14 @@ fn later() -> Timestamp {
 }
 
 fn open_ends(fx: &Fx) -> Vec<(String, Unfinished)> {
-    let ends = fx.s.open_ends(later()).unwrap().into_iter();
-    ends.map(|e| (e.appointment.id, e.missing)).collect()
+    let ends = fx.s.open_ends(later()).unwrap();
+    // The start page only counts; it must say the same as the list.
+    let open = ends.iter().filter(|e| e.missing == Unfinished::State);
+    let counts = (open.clone().count(), ends.len() - open.count());
+    assert_eq!(fx.s.open_end_counts(later()).unwrap(), counts);
+    ends.into_iter()
+        .map(|e| (e.appointment.id, e.missing))
+        .collect()
 }
 
 fn service(fx: &mut Fx, number: &str, euros: i64, active: bool) -> openprax_app::Service {
@@ -1474,6 +1481,7 @@ fn req_cal_12_who_sees_what_is_missing() {
     assert_eq!(open_ends(&fx), all[..1], "nothing about entries");
     fx = fx.sign_in("abrechnung");
     assert!(forbidden(&fx.s.open_ends(later())));
+    assert!(forbidden(&fx.s.open_end_counts(later())));
     assert!(forbidden(&fx.s.missed_appointments(later())));
 
     // Nothing may be added to a blocked record, so there is nothing to do.

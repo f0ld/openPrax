@@ -115,8 +115,7 @@
   Schließtag ein.
 - **„Namen verbergen“ ist nur für den Bildschirm:** „Namen verbergen“ gilt nicht
   für Ausdrucke und nicht für die Kalenderdatei.
-- **Arbeitsspeicher im Leerlauf** und ein Bedientest mit Zielgruppe stehen noch
-  aus (P5-24, P5-27).
+- **Ein Bedientest mit Zielgruppe** steht noch aus (P5-27).
 
 ## Rezepte und Produkte
 

@@ -49,14 +49,15 @@ times as long, so the budgets for billing leave room for that.
 | Export a year: lists, Buchungsstapel, audit data | < 1.0 s | 125–185 ms |
 | Input latency | < 16 ms | not measured automatically; no perceptible lag in manual use |
 | Idle memory (unlocked, list and card shown, after the check at start) | < 150 MB | 136 MB; 172 MB for a moment while unlocking (Argon2id) |
-| Installer size | < 40 MB | binary 77 MB, 22 MB compressed (xz) |
+| Idle memory with the week view open (100 appointments of one practitioner; calendar dataset below) | < 150 MB | **147–148 MB, little room left** (2026-12-27, P5-24) |
+| Installer size | < 40 MB | binary 83 MB, 24 MB compressed (xz), 2026-12-27 |
 
 While the check after the start or a backup runs in the background (P3-31,
 P3-32), search stays at 1.0 ms and saving at 1.1 ms. On this dataset the check
 takes 20 s. The first backup takes 92 s when each of the 100,000 invoices has a
 PDF of its own, 27 s when they share 1,000.
 
-Of the idle memory, 67 MB are graphics drivers and system libraries, 32 MB the
+Of the idle memory (136 MB, 2026-12-24), 67 MB are graphics drivers and system libraries, 32 MB the
 program file and 35 MB what openPrax allocates (6 MB of it the page cache of the
 database, which can grow to 64 MB with use). After a first backup of 100,000 PDF
 files, 180 MB stay in use until the program is closed: the list of files is large,
@@ -111,8 +112,22 @@ appointments kept. A narrower index would need a schema change (v15 is final).
 The check of the whole audit log, in the background, takes 5.1 s on this
 dataset, where 450,000 events belong to deleted appointments.
 
-Not measured here: idle memory with the week view open (P5-24 stays open for
-it), and drawing the page.
+Idle memory on this dataset, release build, five runs: 143–144 MB with list and
+card shown, 147–148 MB with the week of today; at most 170 MB for a moment while
+unlocking. Before the changes of P5-24 it was 151–155 and 156–159 MB. The week
+view itself needs 4 MB; the rest came with the growth of the program and with
+what is read after unlocking. To repeat it (the dates of the dataset are fixed,
+so „today“ has to be before October 2027):
+
+```sh
+OPENPRAX_BUDGETS_DIR=/tmp/kalender cargo bench -p openprax-app --bench calendar
+echo '{"data_dir": "/tmp/kalender", "recovery_confirmed": true}' > /tmp/probe.json
+OPENPRAX_CONFIG=/tmp/probe.json OPENPRAX_STARTUP_PROBE=1 OPENPRAX_PROBE_CALENDAR=1 \
+  OPENPRAX_PROBE_LOGIN=bench OPENPRAX_PROBE_PASSWORD=referenz-passwort-123 \
+  target/release/openprax
+```
+
+Not measured here: drawing the page.
 
 Not budgeted, tracked for regressions: Karteikarte PDF with 2,000 entries and
 250 invoices 350 ms; Art. 15 export of that record 480 ms; audit data of ten
@@ -136,6 +151,11 @@ review list 1.5 ms.
 - Background jobs have a page cache of 2 MB instead of 16 MB (P4-25). The C
   library often did not give that memory back after the check, so idle memory
   was 134 or 150 MB by chance. The check takes as long as before.
+- Idle memory with the calendar (P5-24), 10 MB less: the code of the pages is
+  compiled for size (`openprax-ui` with `opt-level = "s"`, 12 MB less on disk;
+  the time to the first frame stays the same), the log keeps room for 4,096
+  waiting lines instead of 128,000, and the start page counts the open ends of
+  earlier days without loading them.
 - PDF fonts: only the six font files the templates use are compiled in
   (−8 MB); Typst's memo cache is cleared after each document, which keeps
   idle memory down at the cost of rendering repeat documents from scratch.

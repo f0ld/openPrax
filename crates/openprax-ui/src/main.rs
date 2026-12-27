@@ -186,7 +186,8 @@ pub(crate) fn memory_mb(field: &str) -> String {
 /// and the memory in use, then quits (spec 4 cold-start budget, P2-24).
 /// With `OPENPRAX_PROBE_LOGIN` and `OPENPRAX_PROBE_PASSWORD` (synthetic
 /// reference data only) it then unlocks, searches, opens the first card and
-/// prints the memory again (idle-memory budget).
+/// prints the memory again (idle-memory budget). With `OPENPRAX_PROBE_CALENDAR`
+/// it goes on to the week of today in the calendar (P5-24).
 fn startup_probe(ui: &AppWindow, started: Instant) {
     let done = std::cell::Cell::new(false);
     let weak = ui.as_weak();
@@ -219,6 +220,7 @@ fn startup_probe(ui: &AppWindow, started: Instant) {
 }
 
 fn probe_after_unlock(ui: &AppWindow) {
+    let calendar = std::env::var_os("OPENPRAX_PROBE_CALENDAR").is_some();
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     let step = std::cell::Cell::new(0);
@@ -239,15 +241,29 @@ fn probe_after_unlock(ui: &AppWindow) {
                 0 => ui.invoke_show_patients(),
                 1 => p.invoke_search("m".into()),
                 2 => p.invoke_open(0),
-                3..=7 => {} // let it settle
-                _ => {
+                8 => {
                     println!(
                         "probe: unlocked, list and card shown, resident {} MB, at most {} MB",
                         memory_mb("VmRSS"),
                         memory_mb("VmHWM")
                     );
+                    if calendar {
+                        ui.global::<Calendar>().invoke_load();
+                        ui.global::<Calendar>().invoke_go("week".into());
+                    } else {
+                        let _ = slint::quit_event_loop();
+                    }
+                }
+                14 => {
+                    println!(
+                        "probe: week with {} appointments shown, resident {} MB, at most {} MB",
+                        slint::Model::row_count(&ui.global::<Calendar>().get_blocks()),
+                        memory_mb("VmRSS"),
+                        memory_mb("VmHWM")
+                    );
                     let _ = slint::quit_event_loop();
                 }
+                _ => {} // let it settle
             }
         },
     );

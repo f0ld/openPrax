@@ -6,8 +6,9 @@
 
 use jiff::Timestamp;
 use jiff::civil::Date;
-use openprax_domain::Permission;
 use openprax_domain::calendar::{AppointmentState, claim_until, deletion_day};
+use openprax_domain::{PatientId, Permission};
+use openprax_store::StoreError;
 use openprax_store::services::PerformedData;
 
 use crate::appointments::{AppointmentView, Place, Who, view};
@@ -84,12 +85,7 @@ impl Session {
             } else if !clinical {
                 continue;
             } else if let Who::Patient(p) = &a.who {
-                let day = |day| settings.zone.instant(day, 0);
-                let next = a.data.day.tomorrow().unwrap_or(Date::MAX);
-                if self
-                    .store
-                    .has_entry_between(p.id, day(a.data.day), day(next))?
-                {
+                if self.has_entry_on(&settings, Some(p.id), a.data.day)? {
                     continue;
                 }
                 Unfinished::Entry
@@ -103,6 +99,45 @@ impl Session {
             });
         }
         Ok(out)
+    }
+
+    /// How many [`Session::open_ends`] there are: first those that nobody said
+    /// anything about, then those that are done without an entry. For the start
+    /// page, which does not need the appointments themselves.
+    pub fn open_end_counts(&self, now: Timestamp) -> Result<(usize, usize), AppError> {
+        self.require(Permission::ReadCalendar)?;
+        let clinical = self.user().role.allows(Permission::ReadClinical);
+        let settings = self.calendar_settings()?;
+        let sight = self.sight(&settings)?;
+        let (mut open, mut unrecorded) = (0, 0);
+        self.store.each_unfinished(settings.zone.today(now), |a| {
+            if !sight.has(&a.person) {
+                return Ok(());
+            }
+            if !a.done {
+                open += 1;
+            } else if clinical && !self.has_entry_on(&settings, a.patient, a.day)? {
+                unrecorded += 1;
+            }
+            Ok(())
+        })?;
+        Ok((open, unrecorded))
+    }
+
+    /// Whether there is an entry of this day in the record, if there is one.
+    fn has_entry_on(
+        &self,
+        settings: &CalendarSettings,
+        patient: Option<PatientId>,
+        day: Date,
+    ) -> Result<bool, StoreError> {
+        let Some(patient) = patient else {
+            return Ok(false);
+        };
+        let start = |day| settings.zone.instant(day, 0);
+        let next = day.tomorrow().unwrap_or(Date::MAX);
+        self.store
+            .has_entry_between(patient, start(day), start(next))
     }
 
     /// Appointments that were missed or cancelled late, and those kept for a

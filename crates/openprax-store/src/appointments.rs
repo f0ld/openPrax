@@ -178,6 +178,27 @@ const APPOINTMENT: &str = "SELECT v.appointment_id, v.version, v.series_id, v.pe
 const NEWEST: &str = "NOT EXISTS (SELECT 1 FROM appointment_version n \
      WHERE n.appointment_id = v.appointment_id AND n.version > v.version)";
 
+/// Restricts [`APPOINTMENT`] to those before a day that nobody said anything
+/// about, and those that are done without a service on their day.
+const UNFINISHED: &str = "v.day < ?1 AND (v.contact_id IS NOT NULL OR c.hidden = 0) \
+     AND (v.status IN ('planned', 'arrived') OR (v.status = 'done' AND NOT EXISTS \
+       (SELECT 1 FROM performed_service p \
+        JOIN performed_service_version w ON w.performed_id = p.id \
+        WHERE p.patient_id = v.patient_id AND w.day = v.day AND w.withdrawn = 0 \
+        AND NOT EXISTS (SELECT 1 FROM performed_service_version x \
+          WHERE x.performed_id = w.performed_id AND x.version > w.version))))";
+
+/// What [`Store::each_unfinished`] says of an appointment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnfinishedRow {
+    pub person: String,
+    pub day: Date,
+    /// Done, but without a service; otherwise nobody said anything about it.
+    pub done: bool,
+    /// `None` is somebody without a record.
+    pub patient: Option<PatientId>,
+}
+
 fn unknown(column: usize, what: &str) -> rusqlite::Error {
     bad_column(column, std::io::Error::other(what.to_owned()))
 }
@@ -472,18 +493,37 @@ impl Store {
     pub fn unfinished_appointments(&self, before: Date) -> Result<Vec<Appointment>, StoreError> {
         list(
             self.conn(),
-            &format!(
-                "v.day < ?1 AND (v.contact_id IS NOT NULL OR c.hidden = 0) \
-                 AND (v.status IN ('planned', 'arrived') OR (v.status = 'done' AND NOT EXISTS \
-                   (SELECT 1 FROM performed_service p \
-                    JOIN performed_service_version w ON w.performed_id = p.id \
-                    WHERE p.patient_id = v.patient_id AND w.day = v.day AND w.withdrawn = 0 \
-                    AND NOT EXISTS (SELECT 1 FROM performed_service_version x \
-                      WHERE x.performed_id = w.performed_id AND x.version > w.version)))) \
-                 AND {NEWEST} ORDER BY v.day, v.start_min, v.appointment_id"
-            ),
+            &format!("{UNFINISHED} AND {NEWEST} ORDER BY v.day, v.start_min, v.appointment_id"),
             [before.to_string()],
         )
+    }
+
+    /// The same ones, for counting: one after the other instead of all at once,
+    /// and only what decides whether something is missing. There can be
+    /// thousands, and the start page asks after every unlock.
+    pub fn each_unfinished(
+        &self,
+        before: Date,
+        mut f: impl FnMut(UnfinishedRow) -> Result<(), StoreError>,
+    ) -> Result<(), StoreError> {
+        let mut stmt = self.conn().prepare_cached(&format!(
+            "SELECT v.person_id, v.day, v.status, v.patient_id FROM appointment_version v \
+             LEFT JOIN patient_current c ON c.patient_id = v.patient_id \
+             WHERE {UNFINISHED} AND {NEWEST}"
+        ))?;
+        let mut rows = stmt.query([before.to_string()])?;
+        while let Some(r) = rows.next()? {
+            f(UnfinishedRow {
+                person: r.get(0)?,
+                day: date_at(r, 1)?,
+                done: r.get::<_, String>(2)? == "done",
+                patient: r
+                    .get::<_, Option<String>>(3)?
+                    .map(|p| p.parse().map_err(|e| bad_column(3, e)))
+                    .transpose()?,
+            })?;
+        }
+        Ok(())
     }
 
     /// Appointments that the patient missed or cancelled, the newest first,

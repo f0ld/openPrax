@@ -238,7 +238,12 @@ fn draw(s: &Session, from: Date, to: Date, now: Timestamp) -> usize {
 #[allow(clippy::too_many_lines)] // a linear script
 fn main() {
     let tmp = tempfile::TempDir::new().unwrap();
-    let dir = DataDir::new(tmp.path().join("praxis"));
+    // OPENPRAX_BUDGETS_DIR keeps the dataset for the memory probe, as in
+    // budgets.rs; it must not exist yet.
+    let dir = DataDir::new(
+        std::env::var_os("OPENPRAX_BUDGETS_DIR")
+            .map_or_else(|| tmp.path().join("praxis"), std::path::PathBuf::from),
+    );
     let now: Timestamp = NOW.parse().unwrap();
     let begin = Instant::now();
     setup(&dir);

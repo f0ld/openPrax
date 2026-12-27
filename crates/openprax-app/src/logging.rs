@@ -8,12 +8,15 @@
 
 use std::path::Path;
 
-use tracing_appender::non_blocking::WorkerGuard;
+use tracing_appender::non_blocking::{NonBlockingBuilder, WorkerGuard};
 use tracing_appender::rolling::{Builder, Rotation};
 use tracing_subscriber::EnvFilter;
 
 /// Number of daily log files kept.
 pub const KEEP_LOG_FILES: usize = 30;
+/// Lines that may wait to be written. The place for all of them is taken at the
+/// start: the default of 128,000 lines costs 4 MB (P5-24).
+const WAITING_LINES: usize = 4_096;
 
 /// Keeps the background log writer alive; drop it on exit to flush.
 #[derive(Debug)]
@@ -29,7 +32,9 @@ pub fn init_file_logging(dir: &Path) -> Result<LogGuard, std::io::Error> {
         .max_log_files(KEEP_LOG_FILES)
         .build(dir)
         .map_err(std::io::Error::other)?;
-    let (writer, guard) = tracing_appender::non_blocking(appender);
+    let (writer, guard) = NonBlockingBuilder::default()
+        .buffered_lines_limit(WAITING_LINES)
+        .finish(appender);
     let filter = EnvFilter::try_from_env("OPENPRAX_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt()
         .with_writer(writer)

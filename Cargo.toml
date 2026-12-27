@@ -106,6 +106,14 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 
+# The code of the pages is large and runs once per click: small is worth more
+# than fast here (P5-24: 12 MB less on disk, 4 MB less in memory). Without the
+# second line cargo forgets `strip` for this package, and the program would be
+# larger than before.
+[profile.release.package.openprax-ui]
+opt-level = "s"
+strip = "symbols"
+
 # `jetdb` calculates with page numbers from the file it reads. In a damaged
 # file they can overflow; that must be reported, not end in reading another
 # page than the one that was meant.
