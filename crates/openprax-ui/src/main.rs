@@ -10,6 +10,7 @@
 #[cfg(test)]
 mod a11y_check;
 mod accesslog_ui;
+mod accounting_ui;
 mod appointment_series_ui;
 mod appointment_ui;
 mod billing_ui;
@@ -91,7 +92,7 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AttachmentRow, BackupInfo, BankRow,
-    BatchRow, Billing, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointment,
+    BatchRow, Billing, Booking, Books, Calendar, CalendarPaper, CalendarSetup, CardAppointment,
     CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands, ConsentRow, Consents, DocumentRow,
     Documents, Dx, DxItem, EntryRow, Files, FollowGroup, FollowUp, FulltextRow, GridBlock,
     GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import, ImportColumn,
@@ -445,6 +446,7 @@ fn start(
     documents_ui::wire(&ui);
     services_ui::wire(&ui);
     billing_ui::wire(&ui);
+    accounting_ui::wire(&ui);
     calendar_ui::wire(&ui);
     products_ui::wire(&ui);
     rx_ui::wire(&ui);
@@ -811,6 +813,7 @@ fn enter_main(ui: &AppWindow) {
             documents_ui::on_unlocked(ui, s);
             services_ui::on_unlocked(ui, s);
             billing_ui::on_unlocked(ui, s);
+            accounting_ui::on_unlocked(ui, s);
             calendar_ui::on_unlocked(ui, s, app.config.hide_names);
             products_ui::on_unlocked(ui, s);
             rx_ui::on_unlocked(ui, s);
@@ -880,6 +883,7 @@ fn lock(ui: &AppWindow) {
         documents_ui::clear(ui);
         services_ui::clear(ui);
         billing_ui::clear(ui);
+        accounting_ui::clear(ui);
         calendar_ui::clear(ui);
         products_ui::clear(ui);
         rx_ui::clear(ui);

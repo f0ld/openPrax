@@ -21,6 +21,8 @@ import { CleanUp, CleanUpNotice } from "clean-up.slint";
 import { CalendarPaper } from "calendar-paper.slint";
 import { Products, ProductsPage } from "products.slint";
 import { Rx, RxPage } from "rx.slint";
+import { Books } from "accounting-common.slint";
+import { AccountingPage } from "accounting.slint";
 
 export struct BackupInfo {
     last-backup: string,
@@ -324,6 +326,11 @@ export component Shell inherits Rectangle {
                     active: root.page == "billing" || root.page == "invoice" || root.page == "invoice-edit";
                     clicked => { Billing.load("open"); }
                 }
+                if Books.allowed: NavButton {
+                    text: "Buchhaltung";
+                    active: root.page == "accounting";
+                    clicked => { Books.load("receipts"); }
+                }
                 if Products.allowed: NavButton {
                     text: "Produkte";
                     active: root.page == "products";
@@ -384,6 +391,7 @@ export component Shell inherits Rectangle {
             if root.page == "calendar": CalendarPage { }
             if root.page == "calendar-setup": CalendarSetupPage { }
             if root.page == "follow-up": FollowUpPage { }
+            if root.page == "accounting": AccountingPage { }
             if root.page == "products": ProductsPage { }
             if root.page == "rx": RxPage { }
             if root.page == "users": UsersPage { }

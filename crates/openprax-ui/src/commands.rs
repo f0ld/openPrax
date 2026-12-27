@@ -16,6 +16,9 @@ pub enum Action {
     OpenInvoices,
     Unbilled,
     PriceList,
+    RecordExpense,
+    AddReceipt,
+    Bookings,
     Calendar,
     NewAppointment,
     NewSeries,
@@ -51,7 +54,7 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 28] = [
+    pub const ALL: [Action; 31] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
@@ -61,6 +64,9 @@ impl Action {
         Action::OpenInvoices,
         Action::Unbilled,
         Action::PriceList,
+        Action::RecordExpense,
+        Action::AddReceipt,
+        Action::Bookings,
         Action::Calendar,
         Action::NewAppointment,
         Action::NewSeries,
@@ -94,6 +100,9 @@ impl Action {
             Action::OpenInvoices => "Offene Rechnungen",
             Action::Unbilled => "Nicht abgerechnete Leistungen",
             Action::PriceList => "Preisliste",
+            Action::RecordExpense => "Ausgabe buchen",
+            Action::AddReceipt => "Beleg hinzufügen",
+            Action::Bookings => "Buchungen",
             Action::Calendar => "Kalender",
             Action::NewAppointment => "Neuer Termin",
             Action::NewSeries => "Terminserie anlegen",
@@ -130,6 +139,9 @@ impl Action {
             Action::OpenInvoices => "zahlung mahnung erinnerung überfällig storno",
             Action::Unbilled => "abrechnung rechnung offen",
             Action::PriceList => "gebührenverzeichnis gebüh beihilfe honorar",
+            Action::RecordExpense => "buchhaltung beleg kosten bezahlt",
+            Action::AddReceipt => "buchhaltung quittung scan datei",
+            Action::Bookings => "buchhaltung journal einnahme zurücknehmen storno ausgaben",
             Action::Calendar => "termine woche tag heute",
             Action::NewAppointment => "vereinbaren buchen kalender",
             Action::NewSeries => "wiederholen serie regelmäßig wöchentlich vorschau",
@@ -166,12 +178,15 @@ impl Action {
             Action::Calendar => "Strg+T",
             Action::NewAppointment => "Strg+Umschalt+T",
             Action::WritePrescription => "Strg+R",
+            Action::RecordExpense => "Strg+Umschalt+E",
             Action::ApplyProduct => "Strg+M",
             Action::Patients
             | Action::WriteInvoice
             | Action::OpenInvoices
             | Action::Unbilled
             | Action::PriceList
+            | Action::AddReceipt
+            | Action::Bookings
             | Action::FollowUp
             | Action::NewSeries
             | Action::FreeTime
@@ -199,6 +214,9 @@ impl Action {
             Action::WriteInvoice => ctx.card_open && ctx.can(Permission::Billing),
             Action::OpenInvoices | Action::Unbilled | Action::PriceList => {
                 ctx.can(Permission::Billing)
+            }
+            Action::RecordExpense | Action::AddReceipt | Action::Bookings => {
+                ctx.can(Permission::RecordExpenses)
             }
             Action::Calendar | Action::FollowUp => ctx.can(Permission::ReadCalendar),
             Action::NewAppointment | Action::NewSeries | Action::FreeTime => {
@@ -262,9 +280,10 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     (
         "Strg+Enter",
-        "Karteikarte: Eintrag, Korrektur, Diagnosen oder Leistungen speichern; Rezept ausstellen",
+        "Karteikarte: Eintrag, Korrektur, Diagnosen oder Leistungen speichern; Rezept ausstellen; Buchhaltung: buchen",
     ),
     ("Strg+D", "Karteikarte: Diagnose erfassen"),
+    ("Strg+Umschalt+E", "Ausgabe buchen (Buchhaltung)"),
     ("Strg+G", "Karteikarte: Leistungen erfassen"),
     ("Strg+M", "Karteikarte: angewendetes Mittel eintragen"),
     ("Strg+R", "Karteikarte: Rezept oder Empfehlung schreiben"),

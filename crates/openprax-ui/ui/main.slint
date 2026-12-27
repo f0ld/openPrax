@@ -29,9 +29,11 @@ import { CleanUp } from "clean-up.slint";
 import { Products, ProductRow, ProductColumn, ImportQuestion, BatchRow } from "products.slint";
 import { Rx, RxHit, RxItem, Sheets, SheetRow } from "rx.slint";
 import { Screen } from "widgets.slint";
+import { Books } from "accounting-common.slint";
 import { Used, UseHit } from "productuse.slint";
 
 export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow, Updates, Svc, ServiceHit, ServiceItem, ServiceRow, Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow }
+export { Books }
 export { ActionRow, BatchRow, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointment, CardAppointments, CleanUp, FollowGroup, FollowUp, GridBlock, GridColumn, GridShade, HistoryLine, HoursRow, ImportQuestion, ListRow, MonthCell, PersonHit, ProductColumn, ProductRow, Products, Rx, RxHit, RxItem, Screen, SeriesRow, SetupRow, SheetRow, Sheets, StepRow, SwitchRow, Today, UseHit, Used, RecordEntryRow, RecordFileRow, RecordFiles }
 
 export component AppWindow inherits Window {
@@ -168,6 +170,10 @@ export component AppWindow inherits Window {
                 } else {
                     Calendar.load();
                 }
+                return accept;
+            }
+            if (root.screen == "main" && Books.allowed && event.modifiers.control && event.modifiers.shift && (event.text == "e" || event.text == "E")) {
+                Books.record-expense();
                 return accept;
             }
             if (root.screen == "main" && root.page == "card" && Rx.allowed && !Records.blocked && event.modifiers.control && (event.text == "r" || event.text == "R")) {
