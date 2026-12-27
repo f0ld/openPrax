@@ -264,7 +264,13 @@ async fn writing_a_sheet_by_keyboard(ui: &AppWindow, anna: PatientId) {
     assert_eq!(item.instructions, "3 x täglich 20 Tropfen in Wasser");
     // The cursor is in the intake text now.
     tab_to(ui, "Mittel 1, Einnahmetext");
-    shortcut(ui, &[Key::Control], Key::End);
+    // To the end of the text: a Mac has Cmd (here: Control) and the down arrow.
+    let end = if cfg!(target_os = "macos") {
+        Key::DownArrow
+    } else {
+        Key::End
+    };
+    shortcut(ui, &[Key::Control], end);
     type_text(ui, ", vor dem Essen");
     let item = r.get_items().row_data(0).unwrap();
     assert!(

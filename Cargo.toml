@@ -101,6 +101,8 @@ module_name_repetitions = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 assert_is_empty = "allow"
+# Some tests compare whole PDF files; `assert_eq!` would print all their bytes.
+manual_assert_eq = "allow"
 
 [profile.release]
 lto = "thin"
