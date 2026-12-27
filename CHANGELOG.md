@@ -37,6 +37,9 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     alte Datei noch Namen enthält.
   - Fehler beim Speichern der Kalenderdatei werden auf Deutsch erklärt (Ordner
     nicht erreichbar, keine Berechtigung, kein Platz).
+  - Bei großer Schrift bleibt die Leiste unten mit den Warnungen (Sicherung,
+    Auffälligkeiten in den Daten, Datum, Kalenderdatei) immer im Fenster; die
+    Seitenleiste lässt sich dafür scrollen, mit Tab wie bisher.
   - Im schmalen Fenster oder bei großer Schrift lässt sich die Seite zum
     Drucken und zur Kalenderdatei jetzt bis zum Ende erreichen.
   - Die Datenschutz-Unterlagen kennen jetzt den Kalender: Verzeichnis von

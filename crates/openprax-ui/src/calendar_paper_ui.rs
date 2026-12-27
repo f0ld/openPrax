@@ -206,7 +206,7 @@ fn stop(ui: &AppWindow) {
         return say(ui, &sentence(&e), true);
     }
     show_kept(ui);
-    ui.global::<CalendarPaper>().set_kept_failure("".into());
+    clear_failure(ui);
     let text = if old.is_some_and(|o| o.holds_names) {
         "Die Datei bleibt, wie sie ist, und enthält Namen. Sie können sie löschen."
     } else {
@@ -386,12 +386,14 @@ pub enum Cause {
 /// window, which every page has, and stays until the file has been written.
 fn announce(ui: &AppWindow, kept: &Kept, cause: Cause) -> Option<String> {
     let bar = ui.global::<CalendarPaper>();
+    if !matches!(kept, Kept::NotWritten { .. }) {
+        clear_failure(ui);
+    }
     match kept {
         Kept::Written {
             names: false,
             before: true,
         } => {
-            bar.set_kept_failure("".into());
             say(
                 ui,
                 "Die Kalenderdatei wurde ohne Namen neu geschrieben.",
@@ -399,17 +401,38 @@ fn announce(ui: &AppWindow, kept: &Kept, cause: Cause) -> Option<String> {
             );
             None
         }
-        Kept::Nothing | Kept::Written { .. } => {
-            bar.set_kept_failure("".into());
-            None
-        }
+        Kept::Nothing | Kept::Written { .. } => None,
         Kept::NotWritten { error, holds_names } => {
             let text = not_updated(error, *holds_names, cause);
             bar.set_kept_failure(text.as_str().into());
+            let allowed = ui.global::<Calendar>().get_allowed();
+            bar.set_kept_failure_short(short_failure(*holds_names, allowed).into());
             say(ui, &text, true);
             Some(text)
         }
     }
+}
+
+fn clear_failure(ui: &AppWindow) {
+    let c = ui.global::<CalendarPaper>();
+    c.set_kept_failure("".into());
+    c.set_kept_failure_short("".into());
+}
+
+/// The line in the bar, which has little room: what matters, and where to go.
+/// Whoever has no calendar is told whom to tell.
+fn short_failure(holds_names: bool, has_calendar: bool) -> String {
+    let what = if holds_names {
+        "Kalenderdatei nicht aktualisiert, sie enthält noch alte Namen."
+    } else {
+        "Kalenderdatei nicht aktualisiert."
+    };
+    let next = if has_calendar {
+        "Siehe Kalender."
+    } else {
+        "Bitte der Praxisleitung sagen."
+    };
+    format!("{what} {next}")
 }
 
 /// When the calendar opens: a file that is kept is written again if it holds
@@ -570,5 +593,16 @@ mod tests {
         ));
         assert!(!holds_meanwhile(false, None, here));
         assert!(holds_meanwhile(true, None, here));
+    }
+
+    /// The bar has little room: the fact that matters is in the short line, and
+    /// somebody without a calendar is not sent to one.
+    #[test]
+    fn the_line_in_the_bar_says_what_matters() {
+        assert!(short_failure(true, true).contains("noch alte Namen"));
+        assert!(short_failure(true, true).ends_with("Siehe Kalender."));
+        assert!(!short_failure(false, true).contains("Namen"));
+        let billing = short_failure(true, false);
+        assert!(billing.contains("Praxisleitung") && !billing.contains("Siehe"));
     }
 }

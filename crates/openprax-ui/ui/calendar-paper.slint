@@ -21,7 +21,8 @@ export global CalendarPaper {
     in-out property <string> kept-note; // what is in it
     in-out property <bool> kept-warning; // it holds names that should be gone
     in-out property <bool> names; // the practice has switched names on
-    in-out property <string> kept-failure; // the kept file was not written; shown on every page
+    in-out property <string> kept-failure; // why the kept file was not written
+    in-out property <string> kept-failure-short; // the same for the bar on every page
     callback save();
     callback stop();
 }
@@ -32,6 +33,7 @@ component FileForm inherits VerticalLayout {
     Hint { text: "Für das Handy oder ein anderes Kalenderprogramm. Die Datei ist nicht verschlüsselt."; }
     if !CalendarPaper.names: Hint { text: "Eine neue Datei enthält nur Zeiten, keine Namen."; }
     if CalendarPaper.names: ErrorText { text: "Eine neue Datei enthält die Namen der Personen mit Termin. Kopien auf Handys lassen sich nicht zurückholen."; }
+    if CalendarPaper.kept-failure != "": ErrorText { text: CalendarPaper.kept-failure; }
     if CalendarPaper.kept != "": VerticalLayout {
         spacing: 8px;
         Text { text: "Wird nach jeder Änderung aktualisiert: " + CalendarPaper.kept; wrap: word-wrap; }

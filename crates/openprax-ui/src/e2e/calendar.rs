@@ -1644,7 +1644,7 @@ async fn at_large_text(ui: &AppWindow) {
     // The series and the search for free times: everything can be reached, the
     // dates are not cut off, the button stays in view.
     new_line(ui, "di 25.5. 9:30 voss 30").await;
-    press(ui, "Freie Zeit suchen");
+    activate(ui, "Freie Zeit suchen");
     for field in ["Mittwoch", "Tageszeit", "Suchen"] {
         tab_to(ui, field);
         in_view(field);

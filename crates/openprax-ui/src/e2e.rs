@@ -273,6 +273,7 @@ fn workflows_of_spec_7_2() {
         search_everything(&ui).await;
         import_from_access(&ui);
         calendar::all(&ui).await;
+        the_bar_stays_in_the_window(&ui).await;
         import_from_soliprax(&ui, &dir);
         crate::e2e_rx::workflows(&ui, &dir).await;
         automatic_backup(&ui, &dir).await;
@@ -283,6 +284,114 @@ fn workflows_of_spec_7_2() {
     .unwrap();
     ui.run().unwrap();
     assert!(done.get(), "the script did not finish");
+}
+
+/// The bar at the bottom holds the warnings, so it must be in the window at
+/// every text size and in the smallest window the program allows, however much
+/// the pages want; the navigation scrolls for it and stays usable with Tab.
+async fn the_bar_stays_in_the_window(ui: &AppWindow) {
+    let paper = ui.global::<crate::CalendarPaper>();
+    let clean = ui.global::<crate::CleanUp>();
+    let size = ui.window().size();
+    clean.set_text("Bitte das Datum prüfen".into());
+    let patient = session(|s| s.search_patients("", 1).unwrap().hits[0].id);
+    for (width, height) in [(1100.0, 720.0), (760.0, 520.0)] {
+        for scale in [1.0, 1.5, 2.0] {
+            ui.window().set_size(slint::LogicalSize::new(width, height));
+            ui.set_font_scale(scale);
+            for page in ["start", "card", "calendar"] {
+                match page {
+                    // The navigation may have scrolled „Start“ away.
+                    "start" => ui.set_page("start".into()),
+                    "card" => crate::patients_ui::open_patient(ui, patient),
+                    _ => shortcut(ui, &[Key::Control], "t"),
+                }
+                sleep(Duration::from_millis(30)).await;
+                assert_eq!(ui.get_page(), page);
+                // After the page: opening the calendar writes the kept file.
+                paper.set_kept_failure_short(
+                    "Kalenderdatei nicht aktualisiert, sie enthält noch alte Namen. Siehe Kalender."
+                        .into(),
+                );
+                sleep(Duration::from_millis(30)).await;
+                let at = |label: &str| {
+                    let e = el_containing(ui, label);
+                    let (p, s) = (e.absolute_position(), e.size());
+                    (p.x, p.y, p.x + s.width, p.y + s.height)
+                };
+                let what = format!("{width}x{height} at {scale} on {page}");
+                let (_, top, _, bottom) = at("Statusleiste");
+                assert!(bottom <= height + 0.5, "{what}: the bar ends at {bottom}");
+                assert!(
+                    bottom - top <= height * 0.34,
+                    "{what}: the bar takes {}",
+                    bottom - top
+                );
+                for part in [
+                    "Kalenderdatei nicht aktualisiert",
+                    "prüfen, siehe Startseite",
+                ] {
+                    let (left, above, right, below) = at(part);
+                    assert!(
+                        left >= 0.0
+                            && above >= top
+                            && right <= width + 0.5
+                            && below <= height + 0.5,
+                        "{what}: „{part}“ is at {left},{above} to {right},{below}"
+                    );
+                }
+            }
+            // The tightest cases.
+            if scale > 1.5 || (scale <= 1.0 && width < 800.0) {
+                navigation_is_reachable(ui, height, &format!("{width}x{height} at {scale}")).await;
+            }
+        }
+    }
+    paper.set_kept_failure_short("".into());
+    clean.set_text("".into());
+    ui.set_font_scale(1.0);
+    ui.window().set_size(size);
+    ui.set_page("start".into());
+    sleep(Duration::from_millis(30)).await;
+}
+
+/// Every item gets the focus with Tab and is then in view, above the bar.
+async fn navigation_is_reachable(ui: &AppWindow, height: f32, what: &str) {
+    ui.set_page("start".into());
+    sleep(Duration::from_millis(30)).await;
+    let bar = el(ui, "Statusleiste").absolute_position().y;
+    assert!(bar < height, "{what}");
+    let mut left = vec![
+        "Start",
+        "Kalender",
+        "Patienten",
+        "Volltextsuche",
+        "Rechnungen",
+        "Produkte",
+        "Aufbewahrung",
+        "Zugriffsprotokoll",
+        "Benutzer",
+        "Datenschutz",
+        "Einstellungen",
+    ];
+    for _ in 0..200 {
+        let now = focused(ui);
+        if let Some(i) = left.iter().position(|l| now.as_deref() == Some(*l)) {
+            let item = left.remove(i);
+            let e = el(ui, item);
+            let top = e.absolute_position().y;
+            let bottom = top + e.size().height;
+            assert!(
+                top >= 0.0 && bottom <= bar + 0.5,
+                "{what}: „{item}“ is at {top} to {bottom}, the bar at {bar}"
+            );
+        }
+        if left.is_empty() {
+            return;
+        }
+        shortcut(ui, &[], Key::Tab);
+    }
+    panic!("{what}: not reached with Tab: {left:?}");
 }
 
 /// First run: practice, account, storage locations, recovery key.
