@@ -81,8 +81,9 @@ i-slint-backend-testing = "~1.18.1"
 i-slint-core = "~1.18.1"
 rpassword = "7"
 rfd = "0.18"
-# Lock before sleep (P3-10, ADR-005); all already in the tree via slint/winit/rfd.
-zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+# Lock before sleep (P3-10, ADR-005). zbus from 6.9: before, any program on the bus
+# could cut the connection off (RUSTSEC-2026-0724). Slint brings its own 5.x.
+zbus = { version = "6.9", default-features = false, features = ["default-rt", "proxy"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSNotification", "NSOperation", "NSString"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace"] }

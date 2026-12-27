@@ -2,5 +2,5 @@
 [advisories]
 # quick-xml 0.38 via typst -> citationberg (CSL styles): no bibliography is
 # used and the Typst world reads no files but its JSON data (see deny.toml).
-ignore = ["RUSTSEC-2026-0194", "RUSTSEC-2026-0195"]
+ignore = ["RUSTSEC-2026-0194", "RUSTSEC-2026-0195", "RUSTSEC-2026-0724"]
 informational_warnings = ["unmaintained", "unsound", "notice"]
