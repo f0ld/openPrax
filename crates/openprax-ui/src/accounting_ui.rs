@@ -9,12 +9,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use openprax_app::{Receipt, Session};
+use openprax_app::{BookingView, Receipt, Session};
 use openprax_domain::Permission;
 use slint::{ComponentHandle, ModelRc, SharedString};
 
 use crate::form_ui::{self, FormState};
-use crate::{AppWindow, Books, Phase, Receipts, receipts_ui, with_app};
+use crate::{AppWindow, Books, Journal, Phase, Receipts, journal_ui, receipts_ui, with_app};
 
 /// Until the element that takes the focus is there to be scrolled to.
 const SCROLL_DELAY: Duration = Duration::from_millis(30);
@@ -35,6 +35,11 @@ pub struct AccountingState {
     // The form
     pub form: Option<FormState>,
     pub draft_timer: slint::Timer,
+    // Tab „Buchungen“
+    pub journal: Vec<BookingView>,
+    pub journal_years: Vec<i16>,
+    pub shown: Vec<usize>,
+    pub opened: Option<String>,
 }
 
 pub fn with_session<R>(f: impl FnOnce(&mut Session, &mut AccountingState) -> R) -> Option<R> {
@@ -66,6 +71,7 @@ pub fn wire(ui: &AppWindow) {
     b.on_submit(move || submit(&w.unwrap()));
     receipts_ui::wire(ui);
     form_ui::wire(ui);
+    journal_ui::wire(ui);
 }
 
 pub fn on_unlocked(ui: &AppWindow, s: &Session, folder: Option<&std::path::Path>) {
@@ -111,10 +117,17 @@ pub fn load(ui: &AppWindow, tab: &str) {
     message(ui, "", false);
     b.set_tab(tab.into());
     ui.set_page("accounting".into());
-    if tab == "receipts" {
-        receipts_ui::load(ui);
-        receipts_ui::watch(ui);
-        focus(ui, "list");
+    match tab {
+        "receipts" => {
+            receipts_ui::load(ui);
+            receipts_ui::watch(ui);
+            focus(ui, "list");
+        }
+        "bookings" => {
+            journal_ui::load(ui);
+            focus(ui, "journal");
+        }
+        _ => {}
     }
 }
 
@@ -132,12 +145,21 @@ fn back(ui: &AppWindow) -> bool {
     }
     let tab = ui.global::<Books>().get_tab();
     let r = ui.global::<Receipts>();
+    let j = ui.global::<Journal>();
     let form = with_state(|a| a.form.is_some());
     match tab.as_str() {
         "receipts" if form || r.get_own_open() || r.get_selected() => {
             form_ui::put_away(ui);
             receipts_ui::close(ui);
             focus(ui, "list");
+        }
+        "bookings" if form => {
+            form_ui::put_away(ui);
+            focus(ui, "journal");
+        }
+        "bookings" if j.get_selected() => {
+            journal_ui::close(ui);
+            focus(ui, "journal");
         }
         _ => return false,
     }
@@ -163,6 +185,7 @@ fn submit(ui: &AppWindow) -> bool {
 fn leave(ui: &AppWindow) {
     form_ui::put_away(ui);
     receipts_ui::clear(ui);
+    journal_ui::clear(ui);
     with_state(|a| *a = AccountingState::default());
 }
 
@@ -181,6 +204,7 @@ pub fn flush(ui: &AppWindow) {
 /// Forgets everything (lock); the draft is in the database.
 pub fn clear(ui: &AppWindow) {
     receipts_ui::clear(ui);
+    journal_ui::clear(ui);
     form_ui::clear(ui);
     with_state(|a| *a = AccountingState::default());
     let b = ui.global::<Books>();

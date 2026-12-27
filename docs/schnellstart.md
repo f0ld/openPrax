@@ -190,6 +190,11 @@ Danach:
 Eine ausgestellte Rechnung lässt sich nicht mehr ändern oder löschen. Das
 verlangt das Steuerrecht.
 
+Ausgaben erfassen (Vorschau, nicht fachlich geprüft; Inhaber und Abrechnung):
+„Buchhaltung“ öffnen, Beleg-Datei hineinziehen oder Strg+Umschalt+E drücken,
+ausfüllen und mit Strg+Enter buchen. Eine falsche Buchung nehmen Sie unter
+„Buchungen“ zurück und erfassen sie neu.
+
 ## 5. Rezepte und Produkte
 
 Einmalig einrichten (Praxisinhaber):

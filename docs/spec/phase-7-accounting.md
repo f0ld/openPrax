@@ -531,7 +531,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 - [x] **P7-08** Store and session: bookings with lines, drafts, reversal, bank entry only once.
 - [x] **P7-09** Page shell „Buchhaltung“ with empty tabs, navigation, commands, shortcuts.
 - [x] **P7-10** Tab „Belege“ with preview, drop, watched folder and booking form.
-- [ ] **P7-11** Tab „Buchungen“ with search, reversal and other income.
+- [x] **P7-11** Tab „Buchungen“ with search, reversal and other income.
 - [x] **P7-12** Read e-invoices (UBL, CII) with fuzz target.
 - [ ] **P7-13** E-invoices embedded in PDF; readable view; warning on differences.
 - [x] **P7-14** Debits in the bank statement reader, extended fuzz target.

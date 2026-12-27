@@ -967,6 +967,7 @@ mod tests {
             include_str!("../ui/accounting-common.slint"),
             include_str!("../ui/accounting-form.slint"),
             include_str!("../ui/accounting-receipts.slint"),
+            include_str!("../ui/accounting-bookings.slint"),
             include_str!("../ui/accounting-assets.slint"),
             include_str!("../ui/accounting-year.slint"),
         ];

@@ -6,6 +6,20 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- **Buchhaltung, Vorschau** (Seitenleiste „Buchhaltung“, für Inhaber und
+  Abrechnung). Noch niemand hat sie fachlich geprüft, sie ersetzt keine
+  Steuerberatung, und openPrax sendet nichts an das Finanzamt.
+  - Belege hinzufügen, hineinziehen oder aus einem eigenen Beleg-Ordner
+    übernehmen (unter „Einstellungen“, aus, bis Sie ihn wählen), ansehen,
+    mit Grund aussortieren und zurückholen; Eigenbeleg, wenn es keine
+    Rechnung gibt.
+  - „Ausgabe buchen“ (Strg+Umschalt+E) neben dem Beleg: was fehlt, steht am
+    Feld. Kategorie und privater Anteil werden wie beim letzten Mal
+    vorgeschlagen, eine E-Rechnung füllt das Formular aus, Eingaben bleiben
+    auch beim Sperren erhalten.
+  - Journal mit Suche, „Sonstige Einnahme“, Zurücknehmen mit Grund und neu
+    Erfassen mit den alten Werten.
+  - „Anlagen“ und „Jahr“ folgen.
 - **Kalender** (Seitenleiste „Kalender“, Strg+T):
   - Tag, Woche, Monat und Liste, für jede behandelnde Person und jeden Raum.
     Alles geht auch ohne Maus; F1 zeigt die Tasten.

@@ -29,6 +29,8 @@ mod consents_ui;
 #[cfg(feature = "demo")]
 mod demo;
 #[cfg(feature = "demo")]
+mod demo_accounting;
+#[cfg(feature = "demo")]
 mod demo_calendar;
 #[cfg(feature = "demo")]
 mod demo_rx;
@@ -45,6 +47,7 @@ mod form_ui;
 mod import_ui;
 mod install_ui;
 mod jobs;
+mod journal_ui;
 mod patients_ui;
 mod power;
 mod printing;
@@ -99,12 +102,12 @@ pub use crate::ui::{
     CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands, ConsentRow, Consents, DocumentRow,
     Documents, Dx, DxItem, EntryRow, Files, FollowGroup, FollowUp, Form, FormLine, FulltextRow,
     GridBlock, GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import,
-    ImportColumn, ImportPreviewRow, ImportQuestion, InvoiceRow, ListRow, MonthCell, PatientForm,
-    PatientRow, Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow, Products,
-    ReceiptRow, Receipts, RecordEntryRow, RecordFileRow, RecordFiles, Records, ReviewRow, Rx,
-    RxHit, RxItem, Screen, SeriesRow, ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow,
-    Sheets, ShortcutRow, SnippetRow, Snippets, StepRow, SumLine, Svc, SwitchRow, Today,
-    UnbilledRow, Updates, UseHit, Used, UserRow, Users,
+    ImportColumn, ImportPreviewRow, ImportQuestion, InvoiceRow, Journal, JournalRow, ListRow,
+    MonthCell, PatientForm, PatientRow, Patients, PaymentRow, PersonHit, PriceRow, ProductColumn,
+    ProductRow, Products, ReceiptRow, Receipts, RecordEntryRow, RecordFileRow, RecordFiles,
+    Records, ReviewRow, Rx, RxHit, RxItem, Screen, SeriesRow, ServiceHit, ServiceItem, ServiceRow,
+    SetupRow, SheetRow, Sheets, ShortcutRow, SnippetRow, Snippets, StepRow, SumLine, Svc,
+    SwitchRow, Today, UnbilledRow, Updates, UseHit, Used, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,

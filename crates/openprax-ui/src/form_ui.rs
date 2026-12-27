@@ -6,13 +6,16 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::time::Duration;
 
+use jiff::civil::Date;
 use openprax_app::einvoice::{DocumentKind, EInvoice};
-use openprax_app::{AppError, BookedAsset, NewBooking, OwnReceipt, ReceiptFilter, Session, today};
+use openprax_app::{
+    AppError, BookedAsset, NewBooking, OwnReceipt, ReceiptFilter, Session, StoredBooking, today,
+};
 use openprax_catalogs::euer;
 use openprax_domain::Cents;
 use openprax_domain::accounting::{Category, ReceiptKind, Rule};
 use openprax_domain::billing::contained_tax;
-use openprax_domain::booking::{BookingWay, VAT_RATES};
+use openprax_domain::booking::{BookingWay, LineData, VAT_RATES};
 use openprax_domain::depreciation::Method;
 use openprax_domain::tax_year::YearAnswers;
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
@@ -21,7 +24,7 @@ use crate::accounting_ui::{focus, message, with_session, with_state};
 use crate::billing_ui::model;
 use crate::booking_input::{self as input, Asks, Field, FormInput, LINEAR, LineInput, Problem};
 use crate::services_ui::german;
-use crate::{AppWindow, Books, Form, FormLine, Receipts, receipts_ui};
+use crate::{AppWindow, Books, Form, FormLine, Receipts, journal_ui, receipts_ui};
 
 /// Typing pauses this long before it is saved.
 const DRAFT_DELAY: Duration = Duration::from_millis(500);
@@ -415,6 +418,118 @@ pub fn open_for_receipt(ui: &AppWindow, id: &str) {
         Some(Err(e)) => message(ui, e.to_string(), true),
         Some(Ok(None)) | None => {}
     }
+}
+
+/// The values of a line of a booking that was undone, without their signs.
+fn again(line: &LineData, asset: Option<&String>) -> LineInput {
+    let abs = |c: Cents| Cents(c.0.saturating_abs());
+    let gross = abs(line.gross);
+    let vat = abs(line.vat);
+    let text = |c: Cents, only: bool| if only { c.plain() } else { String::new() };
+    let entertainment = line.details.entertainment.clone().unwrap_or_default();
+    let day = |d: Option<Date>| d.map(german).unwrap_or_default();
+    let (private, private_euro) = match line.details.private_percent {
+        Some(p) => (p.to_string(), false),
+        None => (text(abs(line.private), line.private != Cents::ZERO), true),
+    };
+    LineInput {
+        category: line.category.clone(),
+        amount: gross.plain(),
+        vat: vat_index(line.vat_percent),
+        vat_amount: text(vat, vat != contained_tax(gross, line.vat_percent)),
+        apart: String::new(),
+        private,
+        private_euro,
+        pieces: if line.pieces > 1 {
+            line.pieces.to_string()
+        } else {
+            String::new()
+        },
+        note: line.text.clone(),
+        recipient: line
+            .details
+            .gifts
+            .first()
+            .map(|g| g.recipient.clone())
+            .unwrap_or_default(),
+        participants: entertainment.participants,
+        occasion: entertainment.occasion,
+        restaurant: entertainment.restaurant,
+        place: entertainment.place,
+        meal_day: day(entertainment.day),
+        delivered: day(line.details.delivered_on),
+        keeps_asset: asset.cloned(),
+        ..LineInput::default()
+    }
+}
+
+/// Opens the form with what a booking said that was undone.
+pub fn open_again(ui: &AppWindow, old: &StoredBooking) {
+    put_away(ui);
+    let income = old.gross < Cents::ZERO;
+    let prepared = with_session(|s, _| {
+        let answers = s.year_answers(old.number.year)?;
+        let lines: Vec<LineInput> = old
+            .data
+            .lines
+            .iter()
+            .enumerate()
+            .map(|(i, l)| {
+                let asset = old.assets.iter().find(|(line, _)| *line == i);
+                // One that was never bought is entered anew. Only the Inhaber
+                // can see that; for others the form offers it.
+                let asset = asset
+                    .map(|(_, id)| id)
+                    .filter(|id| s.asset(id).map_or(true, |a| a.void.is_none()));
+                let mut typed = again(l, asset);
+                // Input tax that was deducted in part, not as computed.
+                if let Some(c) = euer::category(&l.category) {
+                    let usual = input::default_apart(l, c, &answers);
+                    if answers.deducts_input_tax() && usual != l.vat_apart {
+                        typed.apart = Cents(l.vat_apart.0.saturating_abs()).plain();
+                    }
+                }
+                typed
+            })
+            .collect();
+        Ok::<_, AppError>(lines)
+    });
+    let lines = match prepared {
+        Some(Ok(lines)) => lines,
+        Some(Err(e)) => return message(ui, e.to_string(), true),
+        None => return,
+    };
+    let recurrence = old.data.recurrence;
+    let typed = FormInput {
+        income,
+        party: old.data.party.clone(),
+        day: german(old.data.day),
+        way: old.data.way,
+        recurring: recurrence.is_some(),
+        due: recurrence.map(|r| german(r.due_on)).unwrap_or_default(),
+        belongs: recurrence
+            .map(|r| r.belongs_to.to_string())
+            .unwrap_or_default(),
+        lines,
+        receipts: old.receipts.iter().map(|(id, _)| id.clone()).collect(),
+        bank: old.data.bank.clone(),
+    };
+    let numbers: Vec<String> = old.receipts.iter().map(|(_, n)| n.to_string()).collect();
+    let receipt_label = if numbers.is_empty() {
+        "Ohne Beleg.".to_owned()
+    } else {
+        format!("Mit Beleg {}.", numbers.join(", "))
+    };
+    open(
+        ui,
+        Start {
+            input: typed,
+            draft: None,
+            from_journal: true,
+            receipt_label,
+            note: format!("Die Werte der Buchung {}. Bitte berichtigen.", old.number),
+        },
+    );
 }
 
 /// An Eigenbeleg says who, when and how much.
@@ -919,6 +1034,7 @@ pub fn book(ui: &AppWindow) {
         Cents(booked.gross.0.saturating_abs())
     );
     if from_journal {
+        journal_ui::load(ui);
         focus(ui, "journal");
     } else {
         next_receipt(ui, typed.receipts.first().map(String::as_str));
