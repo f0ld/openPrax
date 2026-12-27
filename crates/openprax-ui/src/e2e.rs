@@ -307,6 +307,9 @@ async fn the_bar_stays_in_the_window(ui: &AppWindow) {
     let clean = ui.global::<crate::CleanUp>();
     let size = ui.window().size();
     clean.set_text("Bitte das Datum prüfen".into());
+    let names = (ui.get_practice_name(), ui.get_user_name());
+    ui.set_practice_name("Naturheilpraxis am Lindenplatz".into());
+    ui.set_user_name("Dr. Katharina Müller-Lüdenscheidt".into());
     let patient = session(|s| s.search_patients("", 1).unwrap().hits[0].id);
     for (width, height) in [(1100.0, 720.0), (760.0, 520.0)] {
         for scale in [1.0, 1.5, 2.0] {
@@ -333,6 +336,11 @@ async fn the_bar_stays_in_the_window(ui: &AppWindow) {
                     (p.x, p.y, p.x + s.width, p.y + s.height)
                 };
                 let what = format!("{width}x{height} at {scale} on {page}");
+                let (left, _, right, _) = at("Sperren (Strg+L)");
+                assert!(
+                    left > 0.0 && right <= width + 0.5,
+                    "{what}: „Sperren“ is at {left} to {right}"
+                );
                 let (_, top, _, bottom) = at("Statusleiste");
                 assert!(bottom <= height + 0.5, "{what}: the bar ends at {bottom}");
                 assert!(
@@ -362,6 +370,8 @@ async fn the_bar_stays_in_the_window(ui: &AppWindow) {
     }
     paper.set_kept_failure_short("".into());
     clean.set_text("".into());
+    ui.set_practice_name(names.0);
+    ui.set_user_name(names.1);
     ui.set_font_scale(1.0);
     ui.window().set_size(size);
     ui.set_page("start".into());

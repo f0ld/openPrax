@@ -33,7 +33,7 @@ steht darin nur „Belegt“.
 **1.1** Darf die Praxis einschalten, dass der Name der Person mit Termin in der
 Datei steht? Braucht es dafür eine Einwilligung oder genügt die Information in
 der Patienteninformation? Braucht es einen Vertrag mit dem Anbieter der Cloud?
-(A-31, L-36)
+(A-31, L-43)
 
 > Annahme: Die Praxis darf es, wenn die Inhaberin oder der Inhaber es nach
 > einem Hinweis selbst einschaltet. Ausgeschaltet ist es voreingestellt.
@@ -93,7 +93,7 @@ Mitarbeitenden. Wäre eine solche Auswertung zulässig?
 
 **2.5** Passen die Aussagen zum Kalender in den Vorlagen der Praxis
 (Verzeichnis der Verarbeitungstätigkeiten, Maßnahmen,
-Datenschutz-Folgenabschätzung, Patienteninformation)? (L-37)
+Datenschutz-Folgenabschätzung, Patienteninformation)? (L-44)
 
 > Annahme: Ja, als Entwurf, den die Praxis prüft und freigibt.
 

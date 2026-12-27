@@ -278,10 +278,11 @@ export component Shell inherits Rectangle {
             HorizontalLayout {
                 padding: 10px;
                 spacing: 12px;
-                Text { text: root.practice-name; font-weight: 700; font-size: 1.1rem; vertical-alignment: center; }
+                Text { text: root.practice-name; font-weight: 700; font-size: 1.1rem; vertical-alignment: center; overflow: elide; }
                 Rectangle { }
-                Text { text: root.user-name + " · " + root.user-role; vertical-alignment: center; }
-                Button { text: "Sperren (Strg+L)"; clicked => { root.lock(); } }
+                Text { text: root.user-name + " · " + root.user-role; vertical-alignment: center; overflow: elide; }
+                // Long names give way, never the button.
+                Button { horizontal-stretch: 0; text: "Sperren (Strg+L)"; clicked => { root.lock(); } }
             }
         }
         // Whatever the pages want, the bar below stays in the window: this part
