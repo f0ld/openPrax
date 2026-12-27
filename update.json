@@ -1,0 +1,65 @@
+{
+  "date": "2026-12-27",
+  "files": [
+    {
+      "name": "openprax-cli-v0.1.0-alpha.4-sbom.cdx.json",
+      "sha256": "6c1bb0f12886d23c132a220ad34a912f8d85ef7f0fecd6bf2d23cdea826daca3"
+    },
+    {
+      "name": "openprax-v0.1.0-alpha.4-linux-aarch64.AppImage",
+      "sha256": "c5a0b4f0aa90d964fc7bf377ef483385edcd9693512e022febd42cf190eda5da"
+    },
+    {
+      "name": "openprax-v0.1.0-alpha.4-linux-aarch64.tar.gz",
+      "sha256": "16e6a4555b1d398b2760453b1e7085ee64eb6ea6f55714515511e2a04158cfa7"
+    },
+    {
+      "name": "openprax-v0.1.0-alpha.4-linux-x86_64.AppImage",
+      "sha256": "00d3a3d5dd77820d86d18c3fe7d121e5a606e8c8c64c3ac20c02d4b3e3cddab0"
+    },
+    {
+      "name": "openprax-v0.1.0-alpha.4-linux-x86_64.flatpak",
+      "sha256": "d7c7d938948c9f62521215536cc1526c106c9e39d153ea8ec60e4db96917926a"
+    },
+    {
+      "name": "openprax-v0.1.0-alpha.4-linux-x86_64.tar.gz",
+      "sha256": "eaf3d3a371c8a77c00c23ba83a2861de88cc9a923f59c26b75a69b81e6fc1283"
+    },
+    {
+      "name": "openprax-v0.1.0-alpha.4-macos-universal.dmg",
+      "sha256": "e3c8d05c64a167ec2df412a53a0a10680dbcc442d35bdfa4dd5b41deb2e96017"
+    },
+    {
+      "name": "openprax-v0.1.0-alpha.4-sbom.cdx.json",
+      "sha256": "744b10c1f9757b81d9096ccaf0b8f970f690c0ef912d83ad793ff9b913686665"
+    },
+    {
+      "name": "openprax-v0.1.0-alpha.4-windows-aarch64.msi",
+      "sha256": "56593a303c4b522dd19c418d2bf75eeff85945a84ff415e5b7dad01c3bc49482"
+    },
+    {
+      "name": "openprax-v0.1.0-alpha.4-windows-aarch64.zip",
+      "sha256": "9a5241451f01d2efc49b37f96174005a6c74e058bd825f427bb64fbc129d67a4"
+    },
+    {
+      "name": "openprax-v0.1.0-alpha.4-windows-x86_64.msi",
+      "sha256": "0e750fc36cba76d907189c9c28f55210bd48f4ac5ff2cd8a523bdaf7a43e89c6"
+    },
+    {
+      "name": "openprax-v0.1.0-alpha.4-windows-x86_64.zip",
+      "sha256": "61da40977112fbcbe590f589b9ddb568deb86104057ed3dfc133a9d336136583"
+    },
+    {
+      "name": "openprax_0.1.0.alpha.4-1_amd64.deb",
+      "sha256": "ae4e5d6fe1c9c622de0ce42dd1fa7486c194cfb755770614b730e938d53f2b2a"
+    },
+    {
+      "name": "openprax_0.1.0.alpha.4-1_arm64.deb",
+      "sha256": "f8eadd732919904fc53cffd263045b3817dbe61390fc7a4225229848110ca01c"
+    }
+  ],
+  "format": 1,
+  "security": false,
+  "summary": "Karteikarten aus SoliPrax übernehmen, mit Anleitung.",
+  "version": "0.1.0-alpha.4"
+}
