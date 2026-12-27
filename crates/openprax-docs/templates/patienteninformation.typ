@@ -43,7 +43,7 @@ Wir verarbeiten Ihre Daten, um Sie zu behandeln, die Behandlung zu dokumentieren
 abzurechnen. Das sind Ihre Kontaktdaten und Ihr Geburtsdatum, Angaben zu Ihrer Versicherung und
 Ihre Gesundheitsdaten: Vorgeschichte, Beschwerden, Befunde, Diagnosen, Behandlungen und deren
 Verlauf, angewendete, verordnete oder empfohlene Mittel sowie Unterlagen, die Sie uns geben.
-Dazu kommen Ihre Termine mit Tag, Uhrzeit und Art, Rechnungen und Ihre Zahlungen, die wir anhand unserer Kontoauszüge zuordnen. Zahlt
+Dazu kommen Termine, Rechnungen und Ihre Zahlungen, die wir anhand unserer Kontoauszüge zuordnen. Zahlt
 jemand anderes für Sie, speichern wir auch dessen Namen. Von anderen Behandelnden oder Laboren
 erhalten wir Daten nur, wenn Sie einverstanden sind oder den Auftrag dazu gegeben haben.
 
@@ -71,8 +71,8 @@ Ihre Behandlungsunterlagen bewahren wir zehn Jahre nach dem Abschluss der Behand
 (§ 630f Abs. 3 BGB). Rechnungen und Buchungsbelege müssen wir nach den steuerlichen Vorschriften in
 der Regel acht Jahre aufbewahren (§ 147 Abgabenordnung). Rechnungen gehören zu Ihrer Akte und werden
 mit ihr gelöscht, sobald beide Fristen abgelaufen sind. Länger bewahren wir sie nur im Einzelfall auf, zum
-Beispiel solange Ansprüche geklärt werden. Danach löschen wir sie. Termine löschen wir nach einer kurzen Frist, in der Regel drei Monate nach dem Termin; was für die Behandlung wichtig ist, steht in Ihrer Akte. In verschlüsselten
-Sicherungskopien können Akten und Termine noch etwa ein Jahr länger enthalten sein.
+Beispiel solange Ansprüche geklärt werden. Danach löschen wir sie. Termine löschen wir in der Regel #period nach dem Termin. In verschlüsselten
+Sicherungskopien können sie noch etwa ein Jahr länger enthalten sein.
 
 == Welche Rechte haben Sie?
 Sie können Auskunft über Ihre Daten und eine Kopie verlangen (Art. 15 DSGVO, § 630g BGB); die

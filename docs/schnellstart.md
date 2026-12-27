@@ -109,14 +109,14 @@ Strg+Umschalt+T.
 
 | Aufgabe | So geht es |
 | --- | --- |
-| Termin eintragen | Eine Zeile tippen, zum Beispiel „fr 9:30 müller folgetermin“; was nicht eindeutig ist, fragt openPrax nach. Auch für Personen ohne Akte (Name und Telefon) |
-| Verschieben, absagen | Termin wählen; bei einer Serie „Nur dieser Termin“ oder „Dieser und alle folgenden“ |
+| Termin eintragen | „Neuer Termin“ oder Strg+Umschalt+T, dann eine Zeile tippen, zum Beispiel „fr 9:30 müller 45“ (Tag, Uhrzeit, Name, Länge in Minuten; die Reihenfolge ist egal, auch der Name einer Terminart geht). Was nicht eindeutig ist, fragt openPrax nach. Auch für Personen ohne Akte (Name und Telefon) |
+| Verschieben, absagen | Termin wählen, dann „Verschieben (V)“ oder „Absagen (Entf)“; bei einer Serie „Nur dieser Termin“ oder „Dieser und alle folgenden“ |
 | Serie | „Wiederholen“ im Terminformular; die Vorschau zeigt Feiertage, Abwesenheiten und Überschneidungen |
-| Freie Zeit | „Freie Zeit suchen“ nennt die nächsten zehn freien Zeiten |
+| Freie Zeit | „Freie Zeit suchen“, ebenfalls im Terminformular, nennt die nächsten zehn freien Zeiten |
 | Wartende am Bildschirm | „Namen verbergen“ blendet die Namen aus (nur der Bildschirm) |
-| Nach dem Termin | „Erledigt“ öffnet die Karteikarte; „Nachbereitung“ zeigt, was noch offen ist, und die versäumten Termine |
-| Drucken | „Drucken …“: Tagesliste und Terminzettel |
-| Handy | „Einrichten“ → Kalenderdatei (`.ics`), auf Wunsch nach jeder Änderung neu geschrieben |
+| Nach dem Termin | „Erledigt“ öffnet für Benutzer, die Leistungen erfassen, die Karteikarte mit den vorgeschlagenen Leistungen (nicht bei verborgenen Namen); „Nachbereitung“ zeigt, was noch offen ist, und die versäumten Termine |
+| Drucken | „Drucken …“: die Tagesliste. Den Terminzettel zum Mitgeben druckt die Karteikarte unter „Termine“ („Terminzettel drucken“) |
+| Handy | „Drucken …“ → „Kalenderdatei“: Datei (`.ics`) speichern, auf Wunsch „Nach jeder Änderung aktualisieren“. Ob Namen darin stehen, stellt die Inhaberin oder der Inhaber unter „Einrichten“ ein |
 
 Zu wissen:
 
