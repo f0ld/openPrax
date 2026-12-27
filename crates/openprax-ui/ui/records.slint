@@ -24,6 +24,8 @@ export global Records {
     // Appointments that are still ahead, in words, and whether the practice
     // cancels them together with the end or the block (P5-16).
     in-out property <string> coming;
+    // For whoever sees only their own appointments (E-18).
+    in-out property <string> coming-limit;
     in-out property <bool> cancel-coming;
     // Keeping the record longer than required (P3-30, Inhaber)
     in-out property <bool> can-extend;
@@ -97,6 +99,7 @@ export component TreatmentPanel inherits VerticalLayout {
         Button { text: "Behandlung abschließen"; clicked => { Records.blocking = false; Records.closing = true; } }
     }
     if Records.can-close && Records.closing && Records.coming != "": Text { text: Records.coming; wrap: word-wrap; }
+    if Records.can-close && Records.closing && Records.coming-limit != "": Text { text: Records.coming-limit; wrap: word-wrap; }
     if Records.can-close && Records.closing && Records.coming != "": LongCheckBox {
         text: "Kommende Termine absagen";
         checked <=> Records.cancel-coming;
@@ -175,6 +178,7 @@ export component TreatmentPanel inherits VerticalLayout {
         text: Records.coming + " Im Kalender steht dann nur noch „Gesperrte Akte“.";
         wrap: word-wrap;
     }
+    if Records.can-block && Records.blocking && Records.coming-limit != "": Text { text: Records.coming-limit; wrap: word-wrap; }
     if Records.can-block && Records.blocking && Records.coming != "": LongCheckBox {
         text: "Kommende Termine absagen";
         checked <=> Records.cancel-coming;

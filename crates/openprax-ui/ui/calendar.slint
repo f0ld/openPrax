@@ -77,6 +77,8 @@ export global Calendar {
     in-out property <bool> can-manage;
     // No practitioner has been entered yet.
     in-out property <bool> empty;
+    // Limited to the own calendar, and none is theirs (E-18).
+    in-out property <bool> no-own;
     in-out property <string> first-person;
     callback load();
     callback new-appointment();
@@ -871,13 +873,14 @@ component MoveBar inherits Rectangle {
 component FirstSteps inherits VerticalLayout {
     spacing: 12px;
     alignment: start;
-    Text { text: "Für den Kalender braucht openPrax zuerst jemanden, bei dem Termine stattfinden."; wrap: word-wrap; }
+    if Calendar.no-own: Text { text: "Sie haben noch keinen eigenen Kalender und sehen deshalb keine Termine. Bitte die Praxisinhaberin oder den Praxisinhaber, unter „Kalender einrichten“ Ihren Kalender mit Ihrem Zugang zu verbinden."; wrap: word-wrap; }
+    if !Calendar.no-own: Text { text: "Für den Kalender braucht openPrax zuerst jemanden, bei dem Termine stattfinden."; wrap: word-wrap; }
     if Calendar.can-manage: VerticalLayout {
         spacing: 8px;
         Button { text: "Mit „" + Calendar.first-person + "“ beginnen"; primary: true; clicked => { Calendar.start-with-me(); } }
         Button { text: "Kalender einrichten"; clicked => { Calendar.setup(); } }
     }
-    if !Calendar.can-manage: Hint { text: "Das kann nur die Praxisinhaberin oder der Praxisinhaber eintragen."; }
+    if !Calendar.can-manage && !Calendar.no-own: Hint { text: "Das kann nur die Praxisinhaberin oder der Praxisinhaber eintragen."; }
 }
 
 export component CalendarPage inherits HorizontalLayout {

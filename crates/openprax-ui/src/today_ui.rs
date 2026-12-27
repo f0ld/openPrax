@@ -220,6 +220,8 @@ fn read(hide: bool, write: bool) -> Result<Read, String> {
         state.shown = shown;
         let closed = view::day_note(day, None, &data);
         let nothing = match (rows.is_empty(), past) {
+            _ if stock.without_own() => calendar_ui::NO_OWN,
+            (true, 0) if stock.limited() => "In Ihrem Kalender ist heute kein Termin eingetragen.",
             (true, 0) => "Heute ist kein Termin eingetragen.",
             (true, _) => "Für heute ist alles erledigt.",
             _ => "",

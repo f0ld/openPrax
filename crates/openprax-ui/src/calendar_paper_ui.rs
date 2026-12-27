@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use openprax_app::{AppointmentView, DayListOptions, ResourceKind, Who};
+use openprax_app::{AppointmentView, DayListOptions, ResourceKind, Sight, Who};
 use openprax_domain::PatientId;
 use openprax_domain::typed::{Towards, parse_day};
 use slint::{ComponentHandle, ModelRc, SharedString};
@@ -58,13 +58,27 @@ fn people() -> Result<(People, People), String> {
     attempt(|s, _| {
         let pair = |r: openprax_app::Resource| (r.id, r.data.name);
         let mut all = s.calendar_resources()?;
-        all.retain(|r| r.data.kind == ResourceKind::Person && r.data.active);
+        let sight = s.calendar_sight()?;
+        all.retain(|r| r.data.kind == ResourceKind::Person && r.data.active && sight.has(&r.id));
         let of_files = s.calendar_file_people()?;
         Ok((
             all.into_iter().map(pair).collect(),
             of_files.into_iter().map(pair).collect(),
         ))
     })
+}
+
+/// The first line of the day list: all that this user sees.
+fn everyone() -> &'static str {
+    if limited() {
+        "Meine Termine"
+    } else {
+        "Alle Behandler"
+    }
+}
+
+fn limited() -> bool {
+    attempt(|s, _| s.calendar_sight()).is_ok_and(|sight| sight != Sight::Everybody)
 }
 
 fn open(ui: &AppWindow) {
@@ -81,7 +95,7 @@ fn open(ui: &AppWindow) {
     let c = ui.global::<CalendarPaper>();
     c.set_day(day.map(german).unwrap_or_default().into());
     let names = |people: People| people.into_iter().map(|(_, name)| SharedString::from(name));
-    let everyone = std::iter::once("Alle Behandler".into());
+    let everyone = std::iter::once(everyone().into());
     c.set_people(model(everyone.chain(names(all)).collect()));
     c.set_file_people(model(names(of_files).collect()));
     show_kept(ui);
@@ -127,7 +141,13 @@ pub fn print_slip(ui: &AppWindow, a: &AppointmentView) {
 /// Returns what to say about the open file.
 pub fn print_slip_of(patient: PatientId) -> Result<&'static str, String> {
     let pdf = attempt(|s, _| s.appointment_slip(patient, now()))?;
-    let pdf = pdf.ok_or("Es gibt keine kommenden Termine.")?;
+    let pdf = pdf.ok_or_else(|| {
+        if limited() {
+            "In Ihrem Kalender gibt es keine kommenden Termine dieser Person."
+        } else {
+            "Es gibt keine kommenden Termine."
+        }
+    })?;
     printing::print_pdf(&pdf).map(|()| printing::NOTE)
 }
 
@@ -405,8 +425,10 @@ fn announce(ui: &AppWindow, kept: &Kept, cause: Cause) -> Option<String> {
         Kept::NotWritten { error, holds_names } => {
             let text = not_updated(error, *holds_names, cause);
             bar.set_kept_failure(text.as_str().into());
-            let allowed = ui.global::<Calendar>().get_allowed();
-            bar.set_kept_failure_short(short_failure(*holds_names, allowed).into());
+            // Without a calendar of their own the page has nothing to show.
+            let none = attempt(|s, _| s.calendar_sight()) == Ok(Sight::Own(Vec::new()));
+            let page = ui.global::<Calendar>().get_allowed() && !none;
+            bar.set_kept_failure_short(short_failure(*holds_names, page).into());
             say(ui, &text, true);
             Some(text)
         }

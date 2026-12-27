@@ -3,7 +3,7 @@
 
 use openprax_app::{
     AppError, BlockedItem, DeletionLogEntry, InvoiceFilter, RetentionInfo, ReviewItem, Session,
-    today,
+    Sight, today,
 };
 use openprax_domain::patient::born;
 use openprax_domain::retention::RetentionState;
@@ -165,9 +165,40 @@ fn coming(patient: PatientId) -> String {
     };
     let day = long_day(next.data.day);
     let start = openprax_domain::calendar::clock(next.data.time.start());
+    let mine = limited();
     match coming.len() {
-        1 => format!("Es ist noch ein Termin eingetragen, am {day} um {start} Uhr."),
-        n => format!("Es sind noch {n} Termine eingetragen, der nächste am {day} um {start} Uhr."),
+        1 => {
+            let is = if mine {
+                "In Ihrem Kalender ist"
+            } else {
+                "Es ist"
+            };
+            format!("{is} noch ein Termin eingetragen, am {day} um {start} Uhr.")
+        }
+        n => {
+            let are = if mine {
+                "In Ihrem Kalender sind"
+            } else {
+                "Es sind"
+            };
+            format!("{are} noch {n} Termine eingetragen, der nächste am {day} um {start} Uhr.")
+        }
+    }
+}
+
+/// Whether this user sees only their own appointments (E-18).
+fn limited() -> bool {
+    let sight = with_session(|s, _| s.calendar_sight());
+    sight.is_some_and(|s| s.is_ok_and(|s| s != Sight::Everybody))
+}
+
+/// Said wherever the end of a treatment or a block is decided: the sentence
+/// about what is still booked must not be taken for all there is.
+fn coming_limit() -> &'static str {
+    if limited() {
+        "Termine bei anderen sehen Sie nicht. Sie werden hier auch nicht abgesagt."
+    } else {
+        ""
     }
 }
 
@@ -249,6 +280,7 @@ pub fn refresh(ui: &AppWindow) {
             let deletable = can_delete && info.state(day).may_delete();
             r.set_deletable(deletable);
             r.set_coming(coming(patient).into());
+            r.set_coming_limit(coming_limit().into());
             let kept = with_session(|s, _| s.appointments_keep_record(patient, day));
             let kept = kept.filter(|_| deletable).and_then(|k| k.ok().flatten());
             r.set_delete_hindered(kept.unwrap_or_default().into());
@@ -290,6 +322,7 @@ pub fn clear(ui: &AppWindow) {
     r.set_deletable(false);
     r.set_delete_hindered("".into());
     r.set_coming("".into());
+    r.set_coming_limit("".into());
     r.set_cancel_coming(false);
     r.set_delete_confirm(false);
     r.set_delete_text("".into());

@@ -135,8 +135,10 @@ fn form(page: &Page, change: Option<AppointmentView>) -> Form {
     let stock = &page.stock;
     let old = change.as_ref().map(|a| &a.data);
     let of_kind = |kind, id: Option<&str>| -> Vec<Resource> {
-        let used =
-            |r: &&Resource| r.data.kind == kind && (r.data.active || Some(r.id.as_str()) == id);
+        let used = |r: &&Resource| {
+            let offered = r.data.active && stock.sees(r);
+            r.data.kind == kind && (offered || Some(r.id.as_str()) == id)
+        };
         stock.resources.iter().filter(used).cloned().collect()
     };
     let persons = of_kind(ResourceKind::Person, old.map(|d| d.person.as_str()));
@@ -211,6 +213,15 @@ pub fn open(ui: &AppWindow, here: bool) {
         Some(())
     });
     if opened.is_none() {
+        // Without any calendar of their own the page says why it is empty.
+        if with_app(|app| {
+            let page = app.calendar.page.as_ref();
+            page.is_some_and(|p| p.stock.limited() && !p.stock.without_own())
+        }) {
+            let why = "Ihr Kalender wird nicht mehr angeboten. Bitte fragen Sie die Praxisinhaberin \
+                       oder den Praxisinhaber.";
+            calendar_ui::say(ui, why, true);
+        }
         return;
     }
     calendar_ui::say(ui, "", false);
