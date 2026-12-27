@@ -1,42 +1,196 @@
-//! The page „Buchhaltung“ (P7-09): navigation and tabs.
+//! The page „Buchhaltung“ (P7-09): tabs, focus, keys, and what happens to it
+//! on lock. Its contents are in `receipts_ui`, `form_ui` and `journal_ui`.
+//!
+//! Nothing of the page is kept while it is closed (memory budget), and no name
+//! of a file, payee or amount goes into a log.
 
-use openprax_app::Session;
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use openprax_app::{Receipt, Session};
 use openprax_domain::Permission;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, ModelRc, SharedString};
 
-use crate::{AppWindow, Books};
+use crate::form_ui::{self, FormState};
+use crate::{AppWindow, Books, Phase, Receipts, receipts_ui, with_app};
+
+/// Until the element that takes the focus is there to be scrolled to.
+const SCROLL_DELAY: Duration = Duration::from_millis(30);
+
+#[derive(Default)]
+pub struct AccountingState {
+    // Tab „Belege“
+    pub receipts: Vec<Receipt>,
+    pub receipt_years: Vec<i16>,
+    pub selected: Option<String>,
+    pub preview_pdf: Option<Arc<Vec<u8>>>,
+    pub preview_gen: u64,
+    pub waiting: Vec<PathBuf>,
+    pub snapshot: crate::scan_inbox::Snapshot,
+    /// Stored, but the original could not be deleted: not offered again.
+    pub taken: HashSet<PathBuf>,
+    pub folder_timer: slint::Timer,
+    // The form
+    pub form: Option<FormState>,
+    pub draft_timer: slint::Timer,
+}
+
+pub fn with_session<R>(f: impl FnOnce(&mut Session, &mut AccountingState) -> R) -> Option<R> {
+    with_app(|app| match &mut app.phase {
+        Phase::Unlocked(s) => Some(f(s, &mut app.accounting)),
+        _ => None,
+    })
+}
+
+pub fn with_state<R>(f: impl FnOnce(&mut AccountingState) -> R) -> R {
+    with_app(|app| f(&mut app.accounting))
+}
 
 pub fn wire(ui: &AppWindow) {
     let b = ui.global::<Books>();
     let w = ui.as_weak();
     b.on_load(move |tab| load(&w.unwrap(), &tab));
     let w = ui.as_weak();
-    b.on_record_expense(move || load(&w.unwrap(), "receipts"));
+    b.on_record_expense(move || record_expense(&w.unwrap()));
     let w = ui.as_weak();
-    b.on_add_receipt(move || load(&w.unwrap(), "receipts"));
+    b.on_add_receipt(move || {
+        let ui = w.unwrap();
+        load(&ui, "receipts");
+        focus(&ui, "path");
+    });
+    let w = ui.as_weak();
+    b.on_back(move || back(&w.unwrap()));
+    let w = ui.as_weak();
+    b.on_submit(move || submit(&w.unwrap()));
+    receipts_ui::wire(ui);
+    form_ui::wire(ui);
 }
 
-pub fn on_unlocked(ui: &AppWindow, s: &Session) {
+pub fn on_unlocked(ui: &AppWindow, s: &Session, folder: Option<&std::path::Path>) {
     let b = ui.global::<Books>();
     let role = s.user().role;
     b.set_allowed(role.allows(Permission::RecordExpenses));
     b.set_owner(role.allows(Permission::Accounting));
+    ui.global::<Receipts>().set_folder(
+        folder
+            .map(|d| d.to_string_lossy().into_owned())
+            .unwrap_or_default()
+            .into(),
+    );
 }
 
-/// Opens the page on a tab.
-fn load(ui: &AppWindow, tab: &str) {
+pub fn focus(ui: &AppWindow, key: &str) {
+    let b = ui.global::<Books>();
+    b.set_focus(key.into());
+    b.set_focus_tick(b.get_focus_tick().wrapping_add(1));
+    // Only keys scroll to the focus by themselves, and the element may only
+    // exist after the next frame.
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(SCROLL_DELAY, move || {
+        if let Some(ui) = weak.upgrade() {
+            crate::scroll::to_focus(&ui);
+        }
+    });
+}
+
+pub fn message(ui: &AppWindow, text: impl Into<SharedString>, error: bool) {
+    let b = ui.global::<Books>();
+    b.set_message(text.into());
+    b.set_message_is_error(error);
+}
+
+/// Opens the page on a tab, with nothing open.
+pub fn load(ui: &AppWindow, tab: &str) {
     let b = ui.global::<Books>();
     if !b.get_allowed() || (matches!(tab, "assets" | "year") && !b.get_owner()) {
         return;
     }
+    leave(ui);
+    message(ui, "", false);
     b.set_tab(tab.into());
     ui.set_page("accounting".into());
+    if tab == "receipts" {
+        receipts_ui::load(ui);
+        receipts_ui::watch(ui);
+        focus(ui, "list");
+    }
 }
 
-/// On lock.
+fn record_expense(ui: &AppWindow) {
+    if !ui.global::<Books>().get_allowed() {
+        return;
+    }
+    load(ui, "receipts");
+    form_ui::open_blank(ui, false, false);
+}
+
+fn back(ui: &AppWindow) -> bool {
+    if ui.get_page() != "accounting" {
+        return false;
+    }
+    let tab = ui.global::<Books>().get_tab();
+    let r = ui.global::<Receipts>();
+    let form = with_state(|a| a.form.is_some());
+    match tab.as_str() {
+        "receipts" if form || r.get_own_open() || r.get_selected() => {
+            form_ui::put_away(ui);
+            receipts_ui::close(ui);
+            focus(ui, "list");
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn submit(ui: &AppWindow) -> bool {
+    if ui.get_page() != "accounting" {
+        return false;
+    }
+    if with_state(|a| a.form.is_some()) {
+        form_ui::book(ui);
+        true
+    } else if ui.global::<Receipts>().get_own_open() {
+        ui.global::<Receipts>().invoke_own_save();
+        true
+    } else {
+        false
+    }
+}
+
+/// Saves what is typed and drops everything of the page.
+fn leave(ui: &AppWindow) {
+    form_ui::put_away(ui);
+    receipts_ui::clear(ui);
+    with_state(|a| *a = AccountingState::default());
+}
+
+/// Another page is shown.
+pub fn page_changed(ui: &AppWindow) {
+    if ui.get_page() != "accounting" {
+        leave(ui);
+    }
+}
+
+/// Before the session is locked.
+pub fn flush(ui: &AppWindow) {
+    form_ui::save_draft(ui);
+}
+
+/// Forgets everything (lock); the draft is in the database.
 pub fn clear(ui: &AppWindow) {
+    receipts_ui::clear(ui);
+    form_ui::clear(ui);
+    with_state(|a| *a = AccountingState::default());
     let b = ui.global::<Books>();
     b.set_allowed(false);
     b.set_owner(false);
     b.set_tab("receipts".into());
+    b.set_focus("".into());
+    message(ui, "", false);
+    let r = ui.global::<Receipts>();
+    r.set_folder("".into());
+    r.set_folder_status("".into());
+    r.set_years(ModelRc::default());
 }

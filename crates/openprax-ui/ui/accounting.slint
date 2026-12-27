@@ -1,6 +1,7 @@
 import { Palette } from "std-widgets.slint";
 import { ErrorText, Heading, Hint, Pressable, Screen } from "widgets.slint";
 import { Books } from "accounting-common.slint";
+import { ReceiptsTab } from "accounting-receipts.slint";
 import { AssetsTab } from "accounting-assets.slint";
 import { YearTab } from "accounting-year.slint";
 
@@ -52,7 +53,7 @@ export component AccountingPage inherits FocusScope {
         }
         if Books.message != "" && Books.message-is-error: ErrorText { height: self.preferred-height; text: Books.message; accessible-live-region: polite; }
         if Books.message != "" && !Books.message-is-error: Text { height: self.preferred-height; text: Books.message; wrap: word-wrap; font-weight: 700; accessible-role: text; accessible-live-region: polite; }
-        if Books.tab == "receipts": Hint { height: self.preferred-height; text: "Das Erfassen der Belege folgt."; }
+        if Books.tab == "receipts": ReceiptsTab { vertical-stretch: 1; }
         if Books.tab == "bookings": Hint { height: self.preferred-height; text: "Das Journal folgt."; }
         if Books.tab == "assets": AssetsTab { vertical-stretch: 1; }
         if Books.tab == "year": YearTab { vertical-stretch: 1; }

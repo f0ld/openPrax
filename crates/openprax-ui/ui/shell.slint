@@ -23,6 +23,7 @@ import { Products, ProductsPage } from "products.slint";
 import { Rx, RxPage } from "rx.slint";
 import { Books } from "accounting-common.slint";
 import { AccountingPage } from "accounting.slint";
+import { Receipts } from "accounting-receipts.slint";
 
 export struct BackupInfo {
     last-backup: string,
@@ -228,6 +229,26 @@ component SettingsPage inherits ScrollView {
                     Button { text: "Speichern"; horizontal-stretch: 0; clicked => { Patients.save-scan-dir(); } }
                 }
                 if Patients.scan-status != "": Text { text: Patients.scan-status; wrap: word-wrap; }
+            }
+        }
+        if Books.allowed: GroupBox {
+            title: "Beleg-Eingang";
+            VerticalLayout {
+                spacing: 8px;
+                Hint { text: "Ein eigener Ordner für gescannte oder gespeicherte Belege. Neue Dateien erscheinen unter „Buchhaltung“. Beim Übernehmen speichert openPrax sie verschlüsselt und löscht das Original aus dem Ordner. Leer lassen, um die Funktion abzuschalten."; }
+                PathInput {
+                    kind: PathKind.folder;
+                    stacked: Screen.narrow;
+                    text <=> Receipts.folder;
+                    dialog-title: "Beleg-Ordner wählen";
+                    label: "Beleg-Ordner";
+                    accepted => { Receipts.save-folder(); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button { text: "Beleg-Ordner speichern"; clicked => { Receipts.save-folder(); } }
+                }
+                if Receipts.folder-status != "": Text { text: Receipts.folder-status; wrap: word-wrap; }
             }
         }
         if Updates.available: UpdateSettings { }

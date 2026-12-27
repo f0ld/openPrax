@@ -40,9 +40,10 @@ export component PathInput inherits VerticalLayout {
         }
     }
     spacing: 4px;
+    forward-focus: field;
     HorizontalLayout {
         spacing: 8px;
-        LineEdit {
+        field := LineEdit {
             text <=> root.text;
             enabled: root.enabled;
             placeholder-text: root.placeholder;

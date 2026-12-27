@@ -35,6 +35,8 @@ pub struct Config {
     pub reported_backups: Vec<String>,
     /// Folder the scanner writes into (Scan-Eingang); none if empty.
     pub scan_dir: Option<PathBuf>,
+    /// Folder for receipts of the accounting; none if empty.
+    pub receipt_dir: Option<PathBuf>,
     /// Search for new versions once a week (P3-19); off unless chosen.
     pub update_check: bool,
     pub update_checked_on: Option<Date>,
@@ -82,6 +84,7 @@ impl Default for Config {
             backup_hour: 12,
             reported_backups: Vec::new(),
             scan_dir: None,
+            receipt_dir: None,
             update_check: false,
             update_checked_on: None,
             update_known: None,
