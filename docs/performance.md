@@ -141,6 +141,8 @@ the year that is read, 40,200 small receipt files, 500 assets:
 | 500 assets with their depreciation | < 200 ms | 14 ms |
 | Figures of a year for the Anlage EÜR (5,000 bookings, 500 assets) | < 500 ms | 74 ms |
 | The same with 10,000 payments of invoices | < 1.0 s | 135 ms |
+| Statistics on billing, 100,000 invoices | < 500 ms | 186 ms |
+| Statistics on the practice, 100,000 invoices | < 500 ms | 330 ms |
 | Add a receipt of 5 MB | < 300 ms | 14 ms |
 | Read an e-invoice (small) | < 200 ms | below 0.1 ms |
 | Read a statement with 500 credits and 500 debits, with proposals | < 1.0 s | 26 ms |

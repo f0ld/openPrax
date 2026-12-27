@@ -124,17 +124,23 @@ impl Store {
     /// Who was treated in each month of a year. New is who had the first
     /// service ever in that month.
     pub fn treated_patients(&self, year: i16) -> Result<[Treated; 12], StoreError> {
-        let mut stmt = self.conn().prepare_cached(
-            "WITH done AS (SELECT s.patient_id, v.day FROM performed_service s \
-                JOIN performed_service_version v ON v.performed_id = s.id AND v.version = \
-                   (SELECT max(version) FROM performed_service_version WHERE performed_id = s.id) \
-                WHERE v.withdrawn = 0 \
-                AND NOT EXISTS (SELECT 1 FROM performed_product x WHERE x.performed_id = s.id)) \
-             SELECT DISTINCT CAST(substr(d.day, 6, 2) AS INTEGER), p.patient_no, \
-             substr(d.day, 1, 7) = \
-                (SELECT substr(min(day), 1, 7) FROM done f WHERE f.patient_id = d.patient_id) \
-             FROM done d JOIN patient p ON p.id = d.patient_id WHERE d.day BETWEEN ?1 AND ?2",
-        )?;
+        // A row that counts: the newest version, not taken back, no product.
+        const COUNTS: &str = "v.withdrawn = 0 AND v.version = \
+             (SELECT max(version) FROM performed_service_version WHERE performed_id = s.id) \
+             AND NOT EXISTS (SELECT 1 FROM performed_product x WHERE x.performed_id = s.id)";
+        // First the few months of a year, then one look back for each of them:
+        // most patients have an earlier service, and the first one found is
+        // enough.
+        let mut stmt = self.conn().prepare_cached(&format!(
+            "WITH seen AS MATERIALIZED (SELECT DISTINCT s.patient_id, substr(v.day, 1, 7) AS month \
+                FROM performed_service_version v JOIN performed_service s ON s.id = v.performed_id \
+                WHERE v.day BETWEEN ?1 AND ?2 AND {COUNTS}) \
+             SELECT CAST(substr(m.month, 6) AS INTEGER), p.patient_no, NOT EXISTS \
+                (SELECT 1 FROM performed_service s \
+                 JOIN performed_service_version v ON v.performed_id = s.id \
+                 WHERE s.patient_id = m.patient_id AND v.day < m.month AND {COUNTS}) \
+             FROM seen m JOIN patient p ON p.id = m.patient_id"
+        ))?;
         let mut months: [Treated; 12] = Default::default();
         let mut rows = stmt.query(whole_year(year))?;
         while let Some(r) = rows.next()? {

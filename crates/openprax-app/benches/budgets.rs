@@ -282,6 +282,14 @@ fn billing(
     check("Buchungsstapel of a year", Some(1_000), m);
     let m = export(s, from, to, &audit);
     check("Audit data of a year", Some(1_000), m);
+    let start = today().checked_sub(11.years()).unwrap();
+    let m = export(s, start, today(), &audit);
+    check("Audit data of ten years (100,000)", None, m);
+    figures(s, last_year, check);
+}
+
+/// The pages that sum up a year of invoices and payments.
+fn figures(s: &Session, last_year: i16, check: &mut impl FnMut(&str, Option<u64>, Duration)) {
     let mut payments = 0;
     let m = measure(3, || {
         let sheet = s.year_sheet(last_year, today()).unwrap();
@@ -289,13 +297,13 @@ fn billing(
     });
     check(&format!("Year sheet ({payments} payments)"), Some(1_000), m);
     let m = measure(3, || {
-        s.billing_statistics(last_year, today()).unwrap();
-        s.practice_statistics(last_year, today()).unwrap();
+        std::hint::black_box(s.billing_statistics(last_year, today()).unwrap());
     });
-    check("Statistics of a year", Some(1_000), m);
-    let start = today().checked_sub(11.years()).unwrap();
-    let m = export(s, start, today(), &audit);
-    check("Audit data of ten years (100,000)", None, m);
+    check("Statistics on billing", Some(500), m);
+    let m = measure(3, || {
+        std::hint::black_box(s.practice_statistics(last_year, today()).unwrap());
+    });
+    check("Statistics on the practice", Some(500), m);
 }
 
 #[allow(clippy::too_many_lines)] // a linear script
