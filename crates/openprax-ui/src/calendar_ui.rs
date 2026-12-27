@@ -276,7 +276,7 @@ fn forget_page(ui: &AppWindow) {
 /// For whoever is limited to their own calendar and has none (E-18). The
 /// calendar page has the same words.
 pub const NO_OWN: &str = "Sie haben noch keinen eigenen Kalender und sehen deshalb keine \
-                          Termine. Bitte die Praxisinhaberin oder den Praxisinhaber, unter \
+                          Termine. Bitten Sie die Praxisinhaberin oder den Praxisinhaber, unter \
                           „Kalender einrichten“ Ihren Kalender mit Ihrem Zugang zu verbinden.";
 
 /// What the practice has set, for texts about appointments anywhere.

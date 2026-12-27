@@ -873,7 +873,7 @@ component MoveBar inherits Rectangle {
 component FirstSteps inherits VerticalLayout {
     spacing: 12px;
     alignment: start;
-    if Calendar.no-own: Text { text: "Sie haben noch keinen eigenen Kalender und sehen deshalb keine Termine. Bitte die Praxisinhaberin oder den Praxisinhaber, unter „Kalender einrichten“ Ihren Kalender mit Ihrem Zugang zu verbinden."; wrap: word-wrap; }
+    if Calendar.no-own: Text { text: "Sie haben noch keinen eigenen Kalender und sehen deshalb keine Termine. Bitten Sie die Praxisinhaberin oder den Praxisinhaber, unter „Kalender einrichten“ Ihren Kalender mit Ihrem Zugang zu verbinden."; wrap: word-wrap; }
     if !Calendar.no-own: Text { text: "Für den Kalender braucht openPrax zuerst jemanden, bei dem Termine stattfinden."; wrap: word-wrap; }
     if Calendar.can-manage: VerticalLayout {
         spacing: 8px;
