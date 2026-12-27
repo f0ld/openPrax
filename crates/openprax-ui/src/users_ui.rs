@@ -3,7 +3,7 @@
 //! Creating a user and setting a password wrap the master key with Argon2id,
 //! which takes about a second, so both run with the session on a worker thread.
 
-use openprax_app::{Session, User};
+use openprax_app::{AppError, Session, User};
 use openprax_domain::{Permission, Role, UserId};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
@@ -16,6 +16,29 @@ pub struct UsersState {
     editing: Option<UserId>,
 }
 
+/// With the own password if it was typed. Without one, whatever needs it is
+/// refused with a text that says so.
+fn confirmed<R>(
+    s: &mut Session,
+    own: &str,
+    act: impl FnOnce(&mut Session) -> Result<R, AppError>,
+) -> Result<R, String> {
+    if own.is_empty() {
+        act(s)
+    } else {
+        s.with_password(own, act)
+    }
+    .map_err(|e| e.to_string())
+}
+
+/// What was typed, taken out of the form.
+fn own_password(ui: &AppWindow) -> SharedString {
+    let u = ui.global::<Users>();
+    let own = u.get_own_password();
+    u.set_own_password("".into());
+    own
+}
+
 pub fn wire(ui: &AppWindow) {
     let u = ui.global::<Users>();
     u.set_role_labels(ModelRc::new(VecModel::from(
@@ -24,6 +47,9 @@ pub fn wire(ui: &AppWindow) {
             .map(|r| SharedString::from(r.as_str()))
             .collect::<Vec<_>>(),
     )));
+    u.set_inhaber(role_index(Role::Inhaber));
+    let w = ui.as_weak();
+    u.on_promote_now(move || promote(&w.unwrap()));
     let w = ui.as_weak();
     u.on_load(move || load(&w.unwrap()));
     let w = ui.as_weak();
@@ -60,9 +86,16 @@ fn clear_forms(u: &Users<'_>) {
     u.set_new_role(1);
     u.set_new_password("".into());
     u.set_new_password2("".into());
+    clear_open(u);
+}
+
+/// Closes what is open below a row.
+fn clear_open(u: &Users<'_>) {
     u.set_pw_user(-1);
     u.set_pw1("".into());
     u.set_pw2("".into());
+    u.set_own_password("".into());
+    u.set_promote(-1);
     u.set_confirm_deactivate(-1);
     close_edit(u);
 }
@@ -159,12 +192,17 @@ fn create(ui: &AppWindow) {
     let Some(role) = role_at(u.get_new_role()) else {
         return;
     };
+    let own = own_password(ui);
+    let own = if role == Role::Inhaber {
+        own
+    } else {
+        "".into()
+    };
     crate::with_session_in_background(
         ui,
         move |s| {
-            s.create_user(&login, &name, role, &password)
+            confirmed(s, &own, |s| s.create_user(&login, &name, role, &password))
                 .map(|u| u.display_name)
-                .map_err(|e| e.to_string())
         },
         |ui, r| {
             match r {
@@ -186,25 +224,56 @@ fn set_role(ui: &AppWindow, row: i32, role: i32) {
     if user.role == role {
         return;
     }
+    let u = ui.global::<Users>();
+    if role == Role::Inhaber {
+        // The list shows the present role until it is confirmed.
+        load(ui);
+        clear_open(&u);
+        status(ui, "", false);
+        return u.set_promote(row);
+    }
+    u.set_promote(-1);
     let result = with_app(|app| match &mut app.phase {
         Phase::Unlocked(s) => Some(s.set_role(user.id, role)),
         _ => None,
     });
     match result {
-        Some(Ok(())) => status(
-            ui,
-            format!(
-                "{} hat jetzt die Rolle {}. Die Änderung gilt ab der nächsten Anmeldung.",
-                user.display_name,
-                role.as_str()
-            ),
-            false,
-        ),
+        Some(Ok(())) => status(ui, new_role(&user, role), false),
         Some(Err(e)) => status(ui, e.to_string(), true),
         None => {}
     }
     // Also resets the combo box when the change was refused.
     load(ui);
+}
+
+fn new_role(user: &User, role: Role) -> String {
+    format!(
+        "{} hat jetzt die Rolle {}. Die Änderung gilt ab der nächsten Anmeldung.",
+        user.display_name,
+        role.as_str()
+    )
+}
+
+fn promote(ui: &AppWindow) {
+    let Some(user) = user_at(ui.global::<Users>().get_promote()) else {
+        return;
+    };
+    let own = own_password(ui);
+    let id = user.id;
+    crate::with_session_in_background(
+        ui,
+        move |s| confirmed(s, &own, |s| s.set_role(id, Role::Inhaber)),
+        move |ui, r| {
+            match r {
+                Ok(()) => {
+                    ui.global::<Users>().set_promote(-1);
+                    status(ui, new_role(&user, Role::Inhaber), false);
+                }
+                Err(e) => status(ui, e, true),
+            }
+            load(ui);
+        },
+    );
 }
 
 fn set_password(ui: &AppWindow) {
@@ -218,15 +287,17 @@ fn set_password(ui: &AppWindow) {
     };
     let reactivate = !user.active;
     let name = user.display_name.clone();
+    let own = own_password(ui);
     crate::with_session_in_background(
         ui,
         move |s| {
-            if reactivate {
-                s.reactivate_user(user.id, &password)
-            } else {
-                s.change_password(user.id, &password)
-            }
-            .map_err(|e| e.to_string())
+            confirmed(s, &own, |s| {
+                if reactivate {
+                    s.reactivate_user(user.id, &password)
+                } else {
+                    s.change_password(user.id, &password)
+                }
+            })
         },
         move |ui, r| {
             match r {
@@ -278,8 +349,7 @@ fn edit(ui: &AppWindow, row: i32) {
         Some(Ok((profession, former))) => {
             with_app(|app| app.users.editing = Some(user.id));
             let u = ui.global::<Users>();
-            u.set_pw_user(-1);
-            u.set_confirm_deactivate(-1);
+            clear_open(&u);
             u.set_edit_name(user.display_name.into());
             u.set_edit_profession(profession.into());
             u.set_former_names(former.into());

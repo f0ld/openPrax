@@ -136,7 +136,8 @@ Zu wissen:
 
 Einmalig einrichten (Praxisinhaber):
 
-1. „Rechnungen“ → „Angaben“: Anschrift, Steuernummer und IBAN eintragen. Wer
+1. „Rechnungen“ → „Angaben“: Anschrift, Steuernummer und IBAN eintragen. Die
+   Bankverbindung bestätigen Sie mit Ihrem Passwort, auch bei jeder Änderung. Wer
    während des Jahres von einem anderen Programm wechselt, legt dort auch fest,
    mit welcher Nummer es weitergeht. Nach dem Wiederherstellen einer älteren
    Sicherung bitte ebenso prüfen.
@@ -252,7 +253,9 @@ vergeben, die behandeln dürfen), Abrechnung (Stammdaten, Leistungen und
 Rechnungen, keine Karteikarte) und Empfang (nur Stammdaten). Weitere
 Benutzer legt die Inhaberin oder der Inhaber unter „Benutzer“ in der
 Seitenleiste an; dort lassen sich auch Name, Beruf und Rolle ändern,
-Passwörter zurücksetzen und Benutzer deaktivieren.
+Passwörter zurücksetzen und Benutzer deaktivieren. Für das eigene Passwort und
+für alles, was jemandem die Rolle Inhaber oder Zugang zu einem Inhaber-Konto
+gibt, fragt openPrax nach Ihrem jetzigen Passwort.
 
 Für die Einrichtung per Skript geht es auch mit dem mitgelieferten
 Kommandozeilenprogramm (openPrax vorher schließen):

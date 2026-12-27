@@ -292,6 +292,18 @@ impl Store {
     }
 }
 
+impl Store {
+    /// Whether this is the password of the account, for asking again before
+    /// something important. Takes as long as signing in.
+    pub fn is_password_of(&self, login: &str, password: &str) -> Result<bool, StoreError> {
+        match self.key_slots()?.unlock_user(login, password) {
+            Ok(_) => Ok(true),
+            Err(StoreError::Crypto(_)) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+}
+
 /// Unlocks a practice with login and password. Returns the user's ID and the
 /// master key; the caller then opens the [`Store`] and checks the account is active.
 pub fn unlock(

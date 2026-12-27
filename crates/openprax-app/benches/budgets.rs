@@ -118,13 +118,14 @@ fn measure(runs: usize, mut f: impl FnMut()) -> Duration {
 
 const INVOICES: usize = 100_000;
 
-fn fill_billing(s: &mut Session, ids: &[PatientId]) {
+fn fill_billing(s: &mut Session, password: &str, ids: &[PatientId]) {
     let t = Instant::now();
-    s.set_billing_settings(&BillingSettings {
+    let settings = BillingSettings {
         iban: "DE89370400440532013000".into(),
         ..Default::default()
-    })
-    .unwrap();
+    };
+    s.with_password(password, |s| s.set_billing_settings(&settings))
+        .unwrap();
     let pdfs = std::env::var("OPENPRAX_BUDGETS_PDFS").map_or(1_000, |n| n.parse().unwrap());
     s.demo_invoices(ids, INVOICES, pdfs).unwrap();
     for i in 0..300 {
@@ -383,7 +384,7 @@ fn main() {
     check("Unlock (Argon2id + DB open)", Some(1_500), unlock);
 
     let mut s = Session::unlock(&dir, "bench", password).unwrap();
-    fill_billing(&mut s, &ids);
+    fill_billing(&mut s, password, &ids);
     let keystrokes = [
         "m",
         "mü",

@@ -396,7 +396,8 @@ fn user_add(
     name: &str,
     role: openprax_domain::Role,
 ) -> Result<ExitCode> {
-    let mut session = Session::unlock(dir, login, &password("Ihr Passwort: ")?)?;
+    let own = password("Ihr Passwort: ")?;
+    let mut session = Session::unlock(dir, login, &own)?;
     let new_password = if let Ok(pw) = std::env::var("OPENPRAX_NEW_PASSWORD") {
         pw
     } else {
@@ -406,7 +407,9 @@ fn user_add(
         }
         pw
     };
-    let user = session.create_user(new_login, name, role, &new_password)?;
+    let user = session.with_password(&own, |s| {
+        s.create_user(new_login, name, role, &new_password)
+    })?;
     println!("Benutzer „{}“ ({}) angelegt.", user.display_name, user.role);
     Ok(ExitCode::SUCCESS)
 }

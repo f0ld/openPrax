@@ -260,6 +260,7 @@ fn workflows_of_spec_7_2() {
         correcting_an_entry(&ui);
         diagnosis_with_icd(&ui);
         price_list(&ui);
+        bank_details(&ui).await;
         recording_services(&ui);
         cost_information(&ui);
         writing_an_invoice(&ui).await;
@@ -276,6 +277,7 @@ fn workflows_of_spec_7_2() {
         the_bar_stays_in_the_window(&ui).await;
         import_from_soliprax(&ui, &dir);
         crate::e2e_rx::workflows(&ui, &dir).await;
+        access_of_an_inhaber(&ui).await;
         automatic_backup(&ui, &dir).await;
         closing_with_a_backup(&ui, &dir).await;
         finished.set(true);
@@ -652,7 +654,12 @@ fn price_list(ui: &AppWindow) {
     let titles: Vec<String> = b.get_prices().iter().map(|p| p.title.into()).collect();
     assert_eq!(titles.len(), 3);
     assert!(titles.contains(&"Blutegel, 4 Stück".to_owned()));
+}
 
+/// The bank details are only saved with the password (threat T30, E-14).
+async fn bank_details(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    let iban = || session(|s| s.billing_settings().unwrap().iban);
     press(ui, "Angaben");
     assert_eq!(b.get_tab(), "settings");
     fill(
@@ -664,9 +671,129 @@ fn price_list(ui: &AppWindow) {
     fill(ui, "IBAN", "DE89 3704 0044 0532 0130 01");
     press(ui, "Rechnungsangaben speichern");
     assert!(b.get_settings_error(), "a wrong IBAN is refused");
+    assert!(find(ui, "Ihr Passwort").is_none(), "one thing at a time");
     fill(ui, "IBAN", "DE89 3704 0044 0532 0130 00");
     press(ui, "Rechnungsangaben speichern");
+    assert_eq!(b.get_settings_status(), "", "asked, not told off");
+    assert_eq!(iban(), "");
+    el(ui, "Ihr Passwort"); // looking makes the new field
+    sleep(Duration::from_millis(30)).await;
+    assert_eq!(focused(ui).as_deref(), Some("Ihr Passwort"));
+
+    // Without one, and with a wrong one.
+    shortcut(ui, &[], Key::Return);
+    assert!(b.get_settings_status().contains("mit Ihrem eigenen"));
+    type_text(ui, "falsches-passwort");
+    shortcut(ui, &[], Key::Return);
+    until("the wrong password", || !ui.get_busy()).await;
+    assert!(b.get_settings_status().contains("Passwort ist falsch"));
+    assert_eq!(b.get_bank_password(), "");
+    assert_eq!(iban(), "");
+    assert!(b.get_iban().starts_with("DE89"), "what was typed stays");
+
+    fill(ui, "Ihr Passwort", PASSWORD);
+    press(ui, "Rechnungsangaben speichern");
+    until("saving", || !ui.get_busy()).await;
     assert!(!b.get_settings_error(), "{}", b.get_settings_status());
+    assert_eq!(iban(), "DE89 3704 0044 0532 0130 00");
+    assert!(find(ui, "Ihr Passwort").is_none());
+
+    // The next change asks again, everything else does not.
+    fill(ui, "Berufsbezeichnung", "Heilpraktikerin");
+    press(ui, "Rechnungsangaben speichern");
+    assert_eq!(b.get_settings_status(), "Gespeichert.");
+    fill(ui, "BIC (optional)", "COBADEFFXXX");
+    press(ui, "Rechnungsangaben speichern");
+    fill(ui, "Ihr Passwort", "halb getippt");
+    press(ui, "Preisliste");
+    press(ui, "Angaben");
+    assert!(find(ui, "Ihr Passwort").is_none(), "gone with the change");
+    assert_eq!((b.get_bic(), b.get_bank_password()), Default::default());
+}
+
+/// Whoever is Inhaber can change the bank details, so an unlocked screen is not
+/// enough to become one or to take over such an account (T30).
+async fn access_of_an_inhaber(ui: &AppWindow) {
+    const OWN: &str = "Ihr eigenes, jetziges Passwort";
+    let u = ui.global::<crate::Users>();
+    let has = |login: &str, role: openprax_domain::Role| {
+        session(|s| s.users().unwrap())
+            .iter()
+            .any(|u| u.login == login && u.role == role)
+    };
+    let inhaber = u.get_inhaber();
+    press(ui, "Benutzer");
+    let form = |own: Option<&str>| {
+        fill(ui, "Name *", "Ida Zweite");
+        fill(ui, "Anmeldename *", "ida");
+        u.set_new_role(inhaber);
+        fill(ui, "Passwort * (mindestens 10 Zeichen)", "idas-passwort");
+        fill(ui, "Passwort wiederholen *", "idas-passwort");
+        if let Some(own) = own {
+            fill(ui, OWN, own);
+        }
+        press(ui, "Benutzer anlegen");
+    };
+    for (own, error) in [(None, "mit Ihrem eigenen"), (Some("falsch"), "falsch")] {
+        form(own);
+        until("creating", || !ui.get_busy()).await;
+        assert!(u.get_status_is_error() && u.get_status().contains(error));
+        assert!(!has("ida", openprax_domain::Role::Inhaber));
+    }
+    form(Some(PASSWORD));
+    until("creating", || !ui.get_busy()).await;
+    assert!(!u.get_status_is_error(), "{}", u.get_status());
+    assert!(has("ida", openprax_domain::Role::Inhaber));
+
+    // Down again without, up only with the password.
+    let row = |login: &str| {
+        let at = u.get_rows().iter().position(|r| r.login == login).unwrap();
+        i32::try_from(at).unwrap()
+    };
+    u.invoke_set_role(row("ida"), 1);
+    assert!(!has("ida", openprax_domain::Role::Inhaber));
+    u.invoke_set_role(row("ida"), inhaber);
+    assert!(!has("ida", openprax_domain::Role::Inhaber), "asks first");
+    el(ui, OWN); // looking makes the new field
+    sleep(Duration::from_millis(30)).await;
+    assert_eq!(focused(ui).as_deref(), Some(OWN));
+    type_text(ui, PASSWORD);
+    shortcut(ui, &[], Key::Return);
+    until("the role", || !ui.get_busy()).await;
+    assert!(
+        has("ida", openprax_domain::Role::Inhaber),
+        "{}",
+        u.get_status()
+    );
+
+    // The own password, and back.
+    let me = ui.get_user_name();
+    for (old, new, works) in [
+        ("falsch-falsch", "ganz-neues-passwort", false),
+        (PASSWORD, "ganz-neues-passwort", true),
+        ("ganz-neues-passwort", PASSWORD, true),
+    ] {
+        press(ui, "Passwort ändern …");
+        el(ui, OWN);
+        sleep(Duration::from_millis(30)).await;
+        assert_eq!(focused(ui).as_deref(), Some(OWN));
+        type_text(ui, old);
+        fill(
+            ui,
+            &format!("Neues Passwort für {me} (mindestens 10 Zeichen)"),
+            new,
+        );
+        fill(ui, "Neues Passwort wiederholen", new);
+        press(ui, "Neues Passwort speichern");
+        until("the password", || !ui.get_busy()).await;
+        assert_eq!(!u.get_status_is_error(), works, "{}", u.get_status());
+        assert_eq!(u.get_own_password(), "", "never left in the form");
+    }
+    session(|s| {
+        let ida = s.users().unwrap().into_iter().find(|u| u.login == "ida");
+        s.deactivate_user(ida.unwrap().id).unwrap();
+    });
+    press(ui, "Start");
 }
 
 /// Ctrl+G and three services without a mouse (P4-06), then a correction.

@@ -25,6 +25,11 @@ export global Users {
     in-out property <int> new-role: 1;
     in-out property <string> new-password;
     in-out property <string> new-password2;
+    // An Inhaber may do everything, so such an account needs the own password (T30).
+    in-out property <int> inhaber: 0; // its index in `role-labels`
+    in-out property <string> own-password;
+    // Row that is to become Inhaber; -1 = none.
+    in-out property <int> promote: -1;
 
     // New password for row `pw-user` (reset, or reactivation of a deactivated user); -1 = closed.
     in-out property <int> pw-user: -1;
@@ -42,10 +47,57 @@ export global Users {
     callback load();
     callback create();
     callback set-role(/* row */ int, /* role index */ int);
+    callback promote-now();
     callback set-password();
     callback deactivate(/* row */ int);
     callback edit(/* row */ int);
     callback save-edit();
+}
+
+component OwnPassword inherits Field {
+    label: "Ihr eigenes, jetziges Passwort";
+    password: true;
+    text <=> Users.own-password;
+}
+
+/// Somebody is to become Inhaber.
+component PromoteForm inherits VerticalLayout {
+    in property <string> name;
+    spacing: 8px;
+    padding-left: 12px;
+    Text { text: root.name + " darf danach alles, auch die Bankverbindung ändern und Benutzer verwalten. Bitte bestätigen Sie das mit Ihrem Passwort."; wrap: word-wrap; }
+    OwnPassword {
+        init => { self.focus(); }
+        accepted => { Users.promote-now(); }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button { text: "Zum Inhaber machen"; primary: true; clicked => { Users.promote-now(); } }
+        Button { text: "Abbrechen"; clicked => { Users.promote = -1; Users.own-password = ""; } }
+    }
+}
+
+component PasswordForm inherits VerticalLayout {
+    in property <UserRow> user;
+    spacing: 8px;
+    padding-left: 12px;
+    if root.user.is-me || root.user.role-index == Users.inhaber: OwnPassword {
+        init => { self.focus(); }
+    }
+    Field { label: "Neues Passwort für " + root.user.name + " (mindestens 10 Zeichen)"; password: true; text <=> Users.pw1; }
+    Field {
+        label: "Neues Passwort wiederholen";
+        password: true;
+        text <=> Users.pw2;
+        accepted => { Users.set-password(); }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button { text: "Speichern"; primary: true; accessible-label: "Neues Passwort speichern"; clicked => { Users.set-password(); } }
+        Button { text: "Abbrechen"; clicked => { Users.pw-user = -1; Users.own-password = ""; } }
+    }
 }
 
 component EditForm inherits VerticalLayout {
@@ -110,21 +162,24 @@ export component UsersPage inherits ScrollView {
                     clicked => { Users.edit(i); }
                 }
                 Button {
-                    text: u.active ? "Passwort zurücksetzen …" : "Reaktivieren …";
+                    text: !u.active ? "Reaktivieren …" : u.is-me ? "Passwort ändern …" : "Passwort zurücksetzen …";
                     clicked => {
                         Users.pw-user = i;
                         Users.pw1 = "";
                         Users.pw2 = "";
+                        Users.own-password = "";
+                        Users.promote = -1;
                         Users.confirm-deactivate = -1;
                         Users.edit-user = -1;
                     }
                 }
                 if u.active && !u.is-me: Button {
                     text: "Deaktivieren …";
-                    clicked => { Users.confirm-deactivate = i; Users.pw-user = -1; Users.edit-user = -1; }
+                    clicked => { Users.confirm-deactivate = i; Users.pw-user = -1; Users.edit-user = -1; Users.promote = -1; }
                 }
             }
             if Users.edit-user == i: EditForm { }
+            if Users.promote == i: PromoteForm { name: u.name; }
             if Users.confirm-deactivate == i: HorizontalLayout {
                 spacing: 8px;
                 ErrorText {
@@ -134,31 +189,7 @@ export component UsersPage inherits ScrollView {
                 Button { text: "Abbrechen"; clicked => { Users.confirm-deactivate = -1; } }
                 Button { text: "Ja, deaktivieren"; primary: true; clicked => { Users.deactivate(i); } }
             }
-            if Users.pw-user == i: HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                LineEdit {
-                    horizontal-stretch: 1;
-                    max-width: 14rem;
-                    min-width: 6rem;
-                    text <=> Users.pw1;
-                    input-type: password;
-                    placeholder-text: "Neues Passwort";
-                    accessible-label: "Neues Passwort für " + u.name;
-                }
-                LineEdit {
-                    horizontal-stretch: 1;
-                    max-width: 14rem;
-                    min-width: 6rem;
-                    text <=> Users.pw2;
-                    input-type: password;
-                    placeholder-text: "Wiederholen";
-                    accessible-label: "Neues Passwort wiederholen";
-                    accepted => { Users.set-password(); }
-                }
-                Button { text: "Abbrechen"; clicked => { Users.pw-user = -1; } }
-                Button { text: "Speichern"; primary: true; clicked => { Users.set-password(); } }
-            }
+            if Users.pw-user == i: PasswordForm { user: u; }
             Rectangle { height: 1px; background: Palette.border; }
         }
 
@@ -187,6 +218,7 @@ export component UsersPage inherits ScrollView {
                     Field { label: "Passwort wiederholen *"; text <=> Users.new-password2; password: true; accepted => { Users.create(); } }
                 }
                 Hint { text: "Teilen Sie das Passwort persönlich mit, nicht per E-Mail."; }
+                if Users.new-role == Users.inhaber: OwnPassword { accepted => { Users.create(); } }
                 HorizontalLayout {
                     alignment: start;
                     Button { text: "Benutzer anlegen"; primary: true; clicked => { Users.create(); } }

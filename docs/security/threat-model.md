@@ -75,7 +75,7 @@ Trust boundary 3: the machine (backups and exports leave it).
 | # | STRIDE | Threat | Mitigation | Status |
 | --- | --- | --- | --- | --- |
 | T29 | T | An issued invoice is changed, renumbered or removed to hide income | Append-only triggers; numbers without gaps, enforced by the database; printed content and hash of the PDF in the audit chain (T5, T6); correction only by a Stornorechnung; the date is always today and never before the last invoice. Deleting is possible only together with the whole record, after its retention period | Done; whoever has the master key is limited by T6 only |
-| T30 | T | Someone at an unlocked screen changes the practice's bank account, so patients pay to a stranger | Only the Inhaber can change it; audited with name and time. The next invoice, and every reminder for an older one, shows a warning with the old and the new account, who changed it and when, also to the role Abrechnung | Done; the warning ends with the first invoice that has the new account |
+| T30 | T | Someone at an unlocked screen changes the practice's bank account, so patients pay to a stranger | Only the Inhaber can change it, and only with their password, which is asked for again (`Session::with_password`, enforced below the interface; good for one change). The same holds for every way to an account that could do it: one's own password, a new Inhaber, somebody becoming Inhaber, the password of another Inhaber. Audited with name and time. The next invoice, and every reminder for an older one, shows a warning with the old and the new account, who changed it and when, also to the role Abrechnung | Done (E-14); the warning ends with the first invoice that has the new account. Not covered: another account written into the free text of an invoice, or into its address, which needs no password; and accounts of the other roles, which cannot change the bank account |
 | T31 | T | A forged or altered bank statement marks invoices as paid | Nothing is booked without a click; only number and amount together count as certain; a statement of another account is pointed out; each entry is booked once | Done; a CAMT file has no signature, so it is as trustworthy as the way it came |
 | T32 | D/T | A crafted statement attacks the reader | Safe Rust; no DTD or external entities; at most 50 MiB unpacked, 1,000 files, 40 levels; what is unclear is an error, never a guess; fuzz target | Done |
 | T33 | I | The statement holds payments of uninvolved people, also private ones | Only read; not kept; entries without an invoice stay hidden until asked for; the list is dropped on lock | Done; the downloaded file itself is up to the practice (template of the measures) |
@@ -124,9 +124,6 @@ Reviewed with the finished pages on 2026-12-24 (P6-19).
 
 - Shortcuts depend on the keyboard focus. When the focused element disappears,
   the main window takes over (`keep_focus`), so that Ctrl+L always locks.
-- Asking for the password again before the bank account is changed (T30). Not
-  built: the warning on the next document covers the damage, and the decision
-  is listed for the maintainer.
 - mlock / disabling core dumps for key pages (T13).
 - Lock before sleep: manual sleep test on Windows and macOS (T3, ADR-005).
 - Reasons for opening a blocked record stay in the access log after deletion;

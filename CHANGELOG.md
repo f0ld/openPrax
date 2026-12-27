@@ -130,6 +130,15 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ### Geändert
 - Datenauskunft (Art. 15 DSGVO): enthält jetzt auch Rezepte und verkaufte
   Produkte. Neuer Aufbau: `schema/patient-export-v3.json`.
+- Das Programm ist trotz Kalender und Rezepten kaum größer geworden und braucht
+  im Leerlauf weniger als 150 MB Arbeitsspeicher.
+
+### Sicherheit
+- Eine andere Bankverbindung für Rechnungen speichert openPrax nur noch mit
+  Ihrem Passwort. So kann niemand an einem offenen Bildschirm Zahlungen
+  umleiten.
+- Auch das eigene Passwort, ein weiterer Inhaber und das Passwort eines anderen
+  Inhabers lassen sich nur noch mit Ihrem jetzigen Passwort ändern oder anlegen.
 
 ## [0.1.0-alpha.2] – 2026-12-25
 

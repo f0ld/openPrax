@@ -39,12 +39,13 @@ impl Write for Capture {
 /// A patient from the first entry to the export, with an invoice and a bank
 /// statement; also what goes wrong on the way.
 fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
-    s.set_billing_settings(&BillingSettings {
+    let settings = BillingSettings {
         iban: "DE89370400440532013000".into(),
         profession: "Heilpraktikerin".into(),
         ..Default::default()
-    })
-    .unwrap();
+    };
+    s.with_password("geheimes-passwort-1", |s| s.set_billing_settings(&settings))
+        .unwrap();
     let mut data = MasterData::new("Patientin", "Paula", jiff::civil::date(1980, 3, 12));
     data.street = "Rosenweg 12".into();
     let patient = s.create_patient(&data).unwrap().id;

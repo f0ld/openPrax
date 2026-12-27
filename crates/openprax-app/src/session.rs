@@ -59,6 +59,11 @@ pub enum AppError {
     Forbidden,
     #[error("Anmeldename oder Passwort falsch")]
     BadCredentials,
+    /// Bank details and access for an Inhaber: see [`Session::with_password`].
+    #[error("Bitte bestätigen Sie die Änderung mit Ihrem eigenen Passwort.")]
+    PasswordNeeded,
+    #[error("Das Passwort ist falsch. Es wurde nichts geändert.")]
+    WrongPassword,
     #[error("Die Sitzung ist gesperrt")]
     Locked,
     #[error(
@@ -114,6 +119,8 @@ pub struct Session {
     /// The blocked record the Inhaber opened with a logged reason; it stays
     /// readable (not writable) until another record is opened.
     blocked_open: Option<PatientId>,
+    /// Only while [`Session::with_password`] runs.
+    confirmed: bool,
 }
 
 /// An entry is about something that has happened.
@@ -134,6 +141,7 @@ impl Session {
             last_activity: Instant::now(),
             idle_timeout: DEFAULT_IDLE_TIMEOUT,
             blocked_open: None,
+            confirmed: false,
         }
     }
 
@@ -212,6 +220,41 @@ impl Session {
         self.user.id
     }
 
+    /// Does one thing for which the password is asked again: somebody at an
+    /// unlocked screen must not send the money of the patients elsewhere (threat
+    /// T30), nor get around that with a password or an account of their own.
+    /// Nothing stays allowed afterwards. Takes as long as signing in.
+    pub fn with_password<R>(
+        &mut self,
+        password: &str,
+        act: impl FnOnce(&mut Self) -> Result<R, AppError>,
+    ) -> Result<R, AppError> {
+        if !self.store.is_password_of(&self.user.login, password)? {
+            tracing::warn!("Falsches Passwort bei einer Bestätigung");
+            return Err(AppError::WrongPassword);
+        }
+        self.confirmed = true;
+        let result = act(self);
+        self.confirmed = false;
+        result
+    }
+
+    /// For what is only done within [`Session::with_password`].
+    pub(crate) fn require_password(&self) -> Result<(), AppError> {
+        if self.confirmed {
+            Ok(())
+        } else {
+            Err(AppError::PasswordNeeded)
+        }
+    }
+
+    fn is_inhaber(&self, user: UserId) -> Result<bool, AppError> {
+        Ok(self
+            .store
+            .user(user)?
+            .is_some_and(|u| u.role == Role::Inhaber))
+    }
+
     // --- Practice ---
 
     pub fn practice(&self) -> Result<PracticeInfo, AppError> {
@@ -238,21 +281,31 @@ impl Session {
         password: &str,
     ) -> Result<User, AppError> {
         self.require(Permission::ManageUsers)?;
+        if role == Role::Inhaber {
+            self.require_password()?;
+        }
         Ok(self
             .store
             .create_user(Some(self.me()), login, name, role, password)?)
     }
 
-    /// Users change their own password; the Inhaber may reset anyone's.
+    /// Users change their own password; the Inhaber may reset anyone's. One's
+    /// own and that of an Inhaber only [with the password](Self::with_password).
     pub fn change_password(&mut self, user: UserId, new_password: &str) -> Result<(), AppError> {
         if user != self.me() {
             self.require(Permission::ManageUsers)?;
+        }
+        if user == self.me() || self.is_inhaber(user)? {
+            self.require_password()?;
         }
         Ok(self.store.change_password(self.me(), user, new_password)?)
     }
 
     pub fn set_role(&mut self, user: UserId, role: Role) -> Result<(), AppError> {
         self.require(Permission::ManageUsers)?;
+        if role == Role::Inhaber && !self.is_inhaber(user)? {
+            self.require_password()?;
+        }
         Ok(self.store.set_role(self.me(), user, role)?)
     }
 
@@ -324,6 +377,9 @@ impl Session {
 
     pub fn reactivate_user(&mut self, user: UserId, new_password: &str) -> Result<(), AppError> {
         self.require(Permission::ManageUsers)?;
+        if self.is_inhaber(user)? {
+            self.require_password()?;
+        }
         Ok(self
             .store
             .set_active(self.me(), user, true, Some(new_password))?)
@@ -1249,6 +1305,7 @@ mod tests {
     use super::*;
 
     const KDF: KdfParams = KdfParams::insecure_for_tests();
+    const OWNER_PASSWORD: &str = "ein-langes-passwort";
 
     fn setup() -> (TempDir, DataDir, Session) {
         let tmp = TempDir::new().unwrap();
@@ -1261,7 +1318,7 @@ mod tests {
             },
             owner_login: "erika".into(),
             owner_name: "Erika".into(),
-            owner_password: "ein-langes-passwort".into(),
+            owner_password: OWNER_PASSWORD.into(),
         };
         let (s, _rk) = setup_practice(&dir, &req, KDF).unwrap();
         (tmp, dir, s)
@@ -1318,7 +1375,65 @@ mod tests {
             Err(AppError::Forbidden)
         ));
         let me = eva.user().id;
-        eva.change_password(me, "eigenes-neues-pw").unwrap();
+        assert!(matches!(
+            eva.change_password(me, "eigenes-neues-pw"),
+            Err(AppError::PasswordNeeded)
+        ));
+        eva.with_password("noch-ein-passwort", |s| {
+            s.change_password(me, "eigenes-neues-pw")
+        })
+        .unwrap();
+    }
+
+    /// Threat T30: an unlocked screen is not enough for an account that could
+    /// change the bank details.
+    #[test]
+    fn e14_access_of_an_inhaber_needs_the_password() {
+        let needed = |r: Result<(), AppError>| {
+            assert!(matches!(r, Err(AppError::PasswordNeeded)), "{r:?}");
+        };
+        let (_t, dir, mut s) = setup();
+        let me = s.user().id;
+        let new = "ein-anderes-passwort";
+        let add = |s: &mut Session, login: &str, role| s.create_user(login, login, role, new);
+
+        needed(s.change_password(me, new));
+        needed(add(&mut s, "zwei", Role::Inhaber).map(drop));
+        let tom = add(&mut s, "tom", Role::Therapeut).unwrap().id;
+        s.change_password(tom, new).unwrap();
+        s.set_role(tom, Role::Empfang).unwrap();
+        needed(s.set_role(tom, Role::Inhaber));
+
+        // The wrong password: nothing is even tried.
+        let wrong = s.with_password("falsches-passwort", |_| -> Result<(), _> {
+            panic!("must not run")
+        });
+        assert!(matches!(wrong, Err(AppError::WrongPassword)));
+        // That of somebody else does not count either.
+        let other = s.with_password(new, |s| s.set_role(tom, Role::Inhaber));
+        assert!(matches!(other, Err(AppError::WrongPassword)));
+
+        s.with_password(OWNER_PASSWORD, |s| s.set_role(tom, Role::Inhaber))
+            .unwrap();
+        // Good for one thing only, also if that failed.
+        needed(s.change_password(tom, new));
+        let short = s.with_password(OWNER_PASSWORD, |s| s.change_password(tom, "kurz"));
+        assert!(matches!(short, Err(AppError::Store(_))));
+        needed(s.change_password(tom, new));
+        s.set_role(tom, Role::Inhaber).unwrap(); // which they are
+
+        s.deactivate_user(tom).unwrap();
+        needed(s.reactivate_user(tom, new));
+        s.with_password(OWNER_PASSWORD, |s| {
+            s.reactivate_user(tom, new)?;
+            s.change_password(me, new)?;
+            add(s, "zwei", Role::Inhaber)
+        })
+        .unwrap();
+        let _ = s.lock();
+        for login in ["erika", "tom", "zwei"] {
+            Session::unlock_with_kdf(&dir, login, new, KDF).unwrap();
+        }
     }
 
     #[test]

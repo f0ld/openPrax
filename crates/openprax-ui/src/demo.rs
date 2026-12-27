@@ -586,6 +586,8 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         .find(|&i| u.get_rows().row_data(i).is_some_and(|r| r.login == "tom"));
                     println!("demo: user created={}", tom.is_some());
                     if let Some(i) = tom.and_then(|i| i32::try_from(i).ok()) {
+                        u.invoke_set_role(i, u.get_inhaber());
+                        snapshot(&ui, &dir, "53b-inhaber-passwort");
                         u.invoke_set_role(i, 2); // Empfang
                         u.set_confirm_deactivate(i);
                     }
@@ -654,6 +656,9 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     b.set_bank("Musterbank".into());
                     b.set_default_closing("Vielen Dank für Ihr Vertrauen.\nErika Musterfrau".into());
                     b.set_reminder_fee("1,10".into());
+                    b.invoke_save_settings();
+                    snapshot(&ui, &dir, "61b-bankverbindung-passwort");
+                    b.set_bank_password("ein-langes-passwort".into());
                     b.invoke_save_settings();
                 }
                 118 => {
@@ -825,7 +830,10 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     crate::billing_ui::with_session(|s, _| {
                         let mut settings = s.billing_settings().unwrap();
                         settings.iban = "GB82 WEST 1234 5698 7654 32".into();
-                        s.set_billing_settings(&settings).unwrap();
+                        s.with_password("ein-langes-passwort", |s| {
+                            s.set_billing_settings(&settings)
+                        })
+                        .unwrap();
                     });
                     ui.global::<Svc>().invoke_write_invoice();
                 }
