@@ -48,7 +48,6 @@ fn invalid(message: impl Into<String>) -> AppError {
     AppError::Store(StoreError::Invalid(message.into()))
 }
 
-/// Identifies the wording: the template and every answer in it.
 /// What an approval holds for: the wording of the template, the answers that
 /// are printed in it, and the period after which appointments are deleted.
 fn fingerprint(
