@@ -4,8 +4,9 @@
 
 use std::collections::HashMap;
 
-use jiff::Timestamp;
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan};
 use openprax_domain::Cents;
 use openprax_domain::billing::{InvoiceNumber, PaymentWay, Totals};
 use rusqlite::{Connection, Row, params};
@@ -95,12 +96,26 @@ pub struct SeriesChange {
     pub origin: Origin,
 }
 
+/// The days from `from` to `to` as times: from the first, up to and without the
+/// second. Saved times are UTC, but a day begins at midnight in the practice: a
+/// decision of New Year's night belongs to the new year.
+fn times(from: Date, to: Date, zone: &TimeZone) -> Result<[String; 2], StoreError> {
+    let midnight = |day: Date| -> Result<String, StoreError> {
+        let at = zone
+            .to_zoned(day.at(0, 0, 0, 0))
+            .map_err(|e| StoreError::Invalid(format!("Ungültiges Datum: {e}")))?;
+        // Without the „Z“: „…:00.5Z“ sorts before „…:00Z“.
+        Ok(at.timestamp().to_string().trim_end_matches('Z').to_owned())
+    };
+    Ok([midnight(from)?, midnight(to.saturating_add(1.day()))?])
+}
+
 /// Invoices the period is about.
 const USED: &str = "(SELECT id FROM invoice WHERE issued_on BETWEEN ?1 AND ?2 \
      UNION SELECT cancels_id FROM invoice WHERE issued_on BETWEEN ?1 AND ?2 AND cancels_id IS NOT NULL \
      UNION SELECT invoice_id FROM payment WHERE day BETWEEN ?1 AND ?2 \
      UNION SELECT invoice_id FROM dunning WHERE issued_on BETWEEN ?1 AND ?2 \
-     UNION SELECT invoice_id FROM invoice_closing WHERE substr(created_at, 1, 10) BETWEEN ?1 AND ?2)";
+     UNION SELECT invoice_id FROM invoice_closing WHERE created_at >= ?3 AND created_at < ?4)";
 
 fn origin_at(r: &Row<'_>, column: usize) -> rusqlite::Result<Origin> {
     Ok(Origin {
@@ -110,7 +125,8 @@ fn origin_at(r: &Row<'_>, column: usize) -> rusqlite::Result<Origin> {
 }
 
 fn invoices(conn: &Connection, from: Date, to: Date) -> Result<Vec<LedgerInvoice>, StoreError> {
-    let period = params![from.to_string(), to.to_string()];
+    let [start, end] = times(from, to, &TimeZone::system())?;
+    let period = params![from.to_string(), to.to_string(), start, end];
     let mut lines: HashMap<String, Vec<InvoiceLine>> = HashMap::new();
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT performed_id, day, number, title, by_analogy, quantity, fee, vat, vat_percent, \
@@ -268,13 +284,14 @@ impl Store {
             })?
             .collect::<Result<_, _>>()?;
 
+        let [start, end] = times(from, to, &TimeZone::system())?;
         let closings = conn
             .prepare_cached(
                 "SELECT c.invoice_id, c.kind, c.created_at, u.display_name \
                  FROM invoice_closing c JOIN user u ON u.id = c.author_id \
-                 WHERE substr(c.created_at, 1, 10) BETWEEN ?1 AND ?2 ORDER BY c.rowid",
+                 WHERE c.created_at >= ?1 AND c.created_at < ?2 ORDER BY c.rowid",
             )?
-            .query_map(period, |r| {
+            .query_map([start, end], |r| {
                 Ok(LedgerClosing {
                     invoice_id: r.get(0)?,
                     kind: r.get(1)?,
@@ -289,5 +306,31 @@ impl Store {
             reminders,
             closings,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::civil::date;
+
+    use super::*;
+
+    /// 00:30 on 1 January is still the old year in UTC.
+    #[test]
+    fn a_day_begins_at_midnight_in_the_practice() {
+        let berlin = TimeZone::get("Europe/Berlin").unwrap();
+        let year = |y| times(date(y, 1, 1), date(y, 12, 31), &berlin).unwrap();
+        assert_eq!(year(2026), ["2025-12-31T23:00:00", "2026-12-31T23:00:00"]);
+        assert_eq!(year(2027)[0], year(2026)[1], "no gap and nothing twice");
+        for (at, y) in [
+            ("2026-12-31T22:59:59.9Z", 2026),
+            ("2026-12-31T23:00:00Z", 2027),
+            ("2026-12-31T23:00:00.5Z", 2027),
+        ] {
+            let [start, end] = year(y);
+            assert!(*start <= *at && *at < *end, "{at}");
+        }
+        let summer = times(date(2026, 7, 1), date(2026, 7, 1), &berlin).unwrap();
+        assert_eq!(summer, ["2026-06-30T22:00:00", "2026-07-01T22:00:00"]);
     }
 }
