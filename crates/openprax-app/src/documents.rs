@@ -246,6 +246,7 @@ impl Session {
             schema: SCHEMA_VERSION,
             date: german(today),
             appointment_months: months,
+            therapists_own_only: !self.calendar_values()?.therapists_see_all,
             approved,
         };
         Ok(compliance::pdf(doc, &data)?)
@@ -391,6 +392,29 @@ mod tests {
         s.set_calendar_settings(&settings).unwrap();
         assert_eq!(s.notice_status().unwrap(), NoticeStatus::Changed);
         s.approve_notice(DAY).unwrap();
+        assert_eq!(s.notice_status().unwrap(), NoticeStatus::Approved(DAY));
+    }
+
+    /// The records of processing follow the setting of who sees whose
+    /// appointments (E-18). The patient information does not mention it, so
+    /// its approval holds.
+    #[test]
+    fn the_records_of_processing_follow_the_calendar_rights() {
+        let (_t, _d, mut s) = setup();
+        let (practice, details) = answers();
+        s.set_practice_details(&practice, &details).unwrap();
+        s.approve_notice(DAY).unwrap();
+        let w = Workstation::default();
+        let records = |s: &Session| {
+            s.compliance_pdf(ComplianceDoc::ProcessingRecords, &w, DAY)
+                .unwrap()
+        };
+        let before = records(&s);
+        assert!(before == records(&s), "nothing else differs");
+        let mut settings = s.calendar_settings().unwrap();
+        settings.therapists_see_all = false;
+        s.set_calendar_settings(&settings).unwrap();
+        assert!(before != records(&s));
         assert_eq!(s.notice_status().unwrap(), NoticeStatus::Approved(DAY));
     }
 
