@@ -8,6 +8,7 @@ use openprax_domain::Permission;
 use openprax_domain::typed::long_day;
 use slint::ComponentHandle;
 
+use crate::calendar_paper_ui;
 use crate::calendar_ui::{self, attempt, now, with_session};
 use crate::{AppWindow, CleanUp};
 
@@ -62,6 +63,9 @@ pub fn run(ui: &AppWindow) {
         }
         Ok((Step::Done(report), _)) if report.appointments > 0 => {
             calendar_ui::refresh_if_open(ui);
+            // Whether or not the calendar is open: the kept file must not name
+            // people whose appointments are gone.
+            calendar_paper_ui::keep_up_to_date_after_deletion(ui);
         }
         Ok(_) => {}
         Err(e) => {

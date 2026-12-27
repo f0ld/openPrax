@@ -15,7 +15,7 @@ use openprax_domain::planning::{DayPart, FreeSearch};
 use super::*;
 use crate::{
     Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointments, CleanUp, FollowUp, OPENED,
-    Today, calendar_ui, clean_up_ui, patients_ui, today_ui,
+    Records, Today, calendar_paper_ui, calendar_ui, clean_up_ui, patients_ui, today_ui,
 };
 
 const MONDAY: Date = date(2027, 5, 3);
@@ -44,6 +44,8 @@ pub async fn all(ui: &AppWindow) {
     on_paper(ui).await;
     names_in_the_file(ui, 1.0).await;
     names_in_the_file(ui, 2.0).await;
+    the_kept_file_follows_the_people(ui).await;
+    choosing_the_kept_file_with_care(ui).await;
     a_blocked_record(ui, people[0]).await;
     today_on_the_start_page(ui, people).await;
     on_the_card(ui, people[2]).await;
@@ -57,6 +59,7 @@ pub async fn all(ui: &AppWindow) {
     nothing_stays_on_screen(ui).await;
     at_large_text(ui).await;
     a_wrong_date_is_noticed(ui).await;
+    the_kept_file_after_the_daily_deletion(ui).await;
     reception_and_billing(ui).await;
     calendar_ui::set_clock(None);
 }
@@ -744,6 +747,21 @@ async fn names_in_a_kept_file(ui: &AppWindow) {
     );
     let held = std::fs::read_to_string(dir.path().join("weg").join("praxis.ics")).unwrap();
     assert!(held.contains("SUMMARY:Voss"));
+    // On again with the stick still gone: the page says what the file holds,
+    // which is names, not what is set.
+    tab_to(ui, sure);
+    press(ui, sure);
+    activate(ui, on);
+    let again = c.get_names_status();
+    assert!(
+        c.get_names_error()
+            && again.contains("enthält noch Namen")
+            && !again.contains("keine Namen"),
+        "{again}"
+    );
+    tab_to(ui, "Namen ausschalten");
+    activate(ui, "Namen ausschalten");
+    assert!(!stored() && kept().unwrap().holds_names);
     tab_to(ui, "← Kalender");
     shortcut(ui, &[], Key::Return);
     assert!(message(ui).contains("noch Namen"), "{}", message(ui));
@@ -777,7 +795,15 @@ async fn names_in_a_kept_file(ui: &AppWindow) {
         "Diese Datei enthält nur Zeiten, keine Namen."
     );
 
-    // On and off again with the stick in place: rewritten at once, both ways.
+    names_on_and_off_with_the_stick(ui, &path).await;
+}
+
+/// On and off again with the stick in place: rewritten at once, both ways.
+async fn names_on_and_off_with_the_stick(ui: &AppWindow, path: &std::path::Path) {
+    let c = ui.global::<CalendarSetup>();
+    let (on, sure) = (NAMES_ON, NAMES_SURE);
+    let (kept, log) = (kept_file, access_lines);
+    let read = || std::fs::read_to_string(path).unwrap();
     activate(ui, "Zurück");
     more(ui);
     press(ui, "Kalender einrichten");
@@ -799,6 +825,257 @@ async fn names_in_a_kept_file(ui: &AppWindow) {
     activate(ui, "Nicht mehr aktualisieren");
     activate(ui, "Zurück");
     assert!(kept().is_none());
+}
+
+/// Names on: the file that is to be kept is only written if the program can
+/// write down that it holds names. At the same place it holds them until the
+/// new text is there.
+async fn choosing_the_kept_file_with_care(ui: &AppWindow) {
+    let p = ui.global::<CalendarPaper>();
+    let dir = tempfile::Builder::new().prefix("stick-").tempdir().unwrap();
+    let path = dir.path().join("praxis.ics");
+    session(|s| s.set_calendar_file_names(true).unwrap());
+    let save = |ui: &AppWindow| {
+        fill(ui, "Zieldatei der Kalenderdatei", path.to_str().unwrap());
+        activate(ui, "Datei speichern");
+    };
+
+    // The settings of this computer cannot be written: nothing is written.
+    let good = with_app(|app| app.config_path.clone());
+    let broken = dir.path().join("einstellungen.json");
+    std::fs::create_dir(&broken).unwrap();
+    with_app(|app| app.config_path = broken.clone());
+    open_paper_page(ui).await;
+    tab_to(ui, "Nach jeder Änderung aktualisieren");
+    press(ui, "Nach jeder Änderung aktualisieren");
+    save(ui);
+    with_app(|app| app.config_path = good);
+    assert!(
+        message(ui).contains("ließ sich nicht speichern"),
+        "{}",
+        message(ui)
+    );
+    assert!(!path.exists(), "a file with names without a note of it");
+    assert!(kept_file().is_none());
+
+    // At the same place: it holds names, and is replaced by one that does not.
+    // (The page is open first: opening the calendar would already write it.)
+    session(|s| s.set_calendar_file_names(false).unwrap());
+    let person = session(|s| s.calendar_resources().unwrap().remove(0).id);
+    open_paper_page(ui).await;
+    let text = session(|s| s.calendar_file(&person, calendar_ui::now()).unwrap().text);
+    std::fs::write(&path, text).unwrap();
+    with_app(|app| {
+        app.config.calendar_file = Some(crate::config::CalendarFile {
+            person: person.clone(),
+            path: path.clone(),
+            holds_names: true,
+        });
+    });
+    tab_to(ui, "Nach jeder Änderung aktualisieren");
+    press(ui, "Nach jeder Änderung aktualisieren");
+    save(ui);
+    assert!(file_text(&path).contains("Belegt"));
+    assert!(!kept_file().unwrap().holds_names);
+    assert!(!p.get_kept_warning());
+    keep_off();
+    press(ui, "Start");
+}
+
+async fn open_paper_page(ui: &AppWindow) {
+    open_calendar(ui).await;
+    more(ui);
+    press(ui, "Drucken …");
+    focus_on(ui, "Tag").await;
+}
+
+/// A kept file in a folder of its own, for the first person of the calendar;
+/// names on. Returns the path. The Inhaber is signed in.
+fn keep_here(holds_names: bool) -> std::path::PathBuf {
+    let dir = tempfile::Builder::new()
+        .prefix("stick-")
+        .tempdir()
+        .unwrap()
+        .keep();
+    let path = dir.join("praxis.ics");
+    let person = session(|s| {
+        s.set_calendar_file_names(true).unwrap();
+        s.calendar_resources().unwrap().remove(0).id
+    });
+    with_app(|app| {
+        app.config.calendar_file = Some(crate::config::CalendarFile {
+            person,
+            path: path.clone(),
+            holds_names,
+        });
+    });
+    path
+}
+
+fn keep_off() {
+    session(|s| s.set_calendar_file_names(false).unwrap());
+    with_app(|app| app.config.calendar_file = None);
+}
+
+fn file_text(path: &std::path::Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+/// REQ-CAL-10: what the file that is kept says about a person changes with the
+/// person, not only with an appointment. Each of these changes must write it
+/// again; without that the name of a blocked person stays in a file that lies
+/// on a phone.
+async fn the_kept_file_follows_the_people(ui: &AppWindow) {
+    let path = keep_here(false);
+    let (dora, emil) = (new_patient("Teil", "Dora"), new_patient("Teil", "Emil"));
+    for who in [dora, emil] {
+        book(who, date(2027, 5, 25), 10 * 60);
+    }
+    let day = date(2027, 5, 26);
+    book(emil, day, 11 * 60);
+    // The first writing: with names, and the program knows it.
+    calendar_paper_ui::keep_up_to_date(ui);
+    let held = || with_app(|app| app.config.calendar_file.clone().unwrap().holds_names);
+    assert!(file_text(&path).contains("Teil\\, Dora") && held());
+
+    // A blocked record, without cancelling what is ahead.
+    patients_ui::open_patient(ui, dora);
+    press(ui, "Akte sperren …");
+    fill(ui, "Grund der Sperrung", "Löschwunsch");
+    press(ui, "Sperren");
+    assert_eq!(ui.global::<Records>().get_error(), "");
+    let blocked = file_text(&path);
+    assert!(
+        !blocked.contains("Dora"),
+        "a blocked record is named: {blocked}"
+    );
+    assert!(
+        blocked.contains("Teil\\, Emil"),
+        "the others stay: {blocked}"
+    );
+    assert!(blocked.contains("SUMMARY:Belegt"));
+    press(ui, "Sperrung aufheben");
+    assert!(file_text(&path).contains("Teil\\, Dora"), "named again");
+
+    // A corrected name (Art. 16 DSGVO).
+    patients_ui::open_patient(ui, emil);
+    press(ui, "Bearbeiten");
+    fill(ui, "Nachname *", "Neumann");
+    press(ui, "Speichern");
+    let corrected = file_text(&path);
+    assert!(corrected.contains("Neumann\\, Emil"), "{corrected}");
+    assert!(
+        !corrected.contains("Teil\\, Emil"),
+        "the old name stays: {corrected}"
+    );
+
+    // The stick is gone: the page it happens on says so, and says that the
+    // file still holds the name of the person who was just blocked.
+    let folder = path.parent().unwrap().to_owned();
+    let away = folder.with_file_name(format!(
+        "{}-weg",
+        folder.file_name().unwrap().to_string_lossy()
+    ));
+    std::fs::rename(&folder, &away).unwrap();
+    patients_ui::open_patient(ui, dora);
+    press(ui, "Akte sperren …");
+    fill(ui, "Grund der Sperrung", "Löschwunsch");
+    press(ui, "Sperren");
+    let said = ui.global::<CalendarPaper>().get_kept_failure();
+    assert!(
+        said.contains("nicht aktualisiert")
+            && said.contains("gesperrt")
+            && said.contains("noch Namen"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("os error") && !said.contains(".tmp") && !said.contains(".."),
+        "{said}"
+    );
+    assert_eq!(ui.get_page(), "card", "this is not the calendar page");
+    let on_the_card = ui.global::<Records>().get_error();
+    assert!(on_the_card.contains("nicht aktualisiert"), "{on_the_card}");
+    let _ = el_containing(ui, "Die Kalenderdatei wurde nicht aktualisiert");
+    assert!(held(), "still on the stick, with the name");
+    // Back: the next change writes it, and the message is gone.
+    std::fs::rename(&away, &folder).unwrap();
+    press(ui, "Sperrung aufheben");
+    assert_eq!(ui.global::<CalendarPaper>().get_kept_failure(), "");
+    assert!(file_text(&path).contains("Dora"));
+
+    // Names on and an old file: opening the calendar writes it again, it holds
+    // past days and people that are gone.
+    std::fs::write(
+        &path,
+        "BEGIN:VCALENDAR\r\nSUMMARY:Alt\\, Name\r\nEND:VCALENDAR\r\n",
+    )
+    .unwrap();
+    open_calendar(ui).await;
+    calendar_paper_ui::catch_up(ui);
+    assert!(!file_text(&path).contains("Alt"), "{}", file_text(&path));
+    press(ui, "Start");
+    keep_off();
+}
+
+/// The daily deletion removes appointments; the kept file must not go on
+/// naming the people. The calendar is not open then.
+async fn the_kept_file_after_the_daily_deletion(ui: &AppWindow) {
+    session(|s| {
+        let mut st = s.calendar_settings().unwrap();
+        st.delete_after_months = 1;
+        s.set_calendar_settings(&st).unwrap();
+    });
+    clock("2029-05-05T08:20:00Z");
+    let path = keep_here(false);
+    let ina = new_patient("Alt", "Ina");
+    book(ina, date(2029, 5, 20), 9 * 60);
+    calendar_paper_ui::keep_up_to_date(ui);
+    assert!(file_text(&path).contains("Alt\\, Ina"));
+    press(ui, "Start");
+    // Day by day, as the program is used; nothing is due before the period is over.
+    for at in ["2029-05-30T08:20:00Z", "2029-06-20T08:20:00Z"] {
+        clock(at);
+        clean_up_ui::run(ui);
+    }
+    assert!(file_text(&path).contains("Alt\\, Ina"), "not yet due");
+    clock("2029-06-25T08:20:00Z");
+    clean_up_ui::run(ui);
+    assert!(session(|s| s.coming_appointments(ina, calendar_ui::now()).unwrap()).is_empty());
+    let after = file_text(&path);
+    assert!(
+        !after.contains("Ina"),
+        "a deleted appointment is named: {after}"
+    );
+    keep_off();
+    session(|s| {
+        let mut st = s.calendar_settings().unwrap();
+        st.delete_after_months = 3;
+        s.set_calendar_settings(&st).unwrap();
+    });
+    clock("2029-05-05T08:20:00Z");
+    sleep(Duration::from_millis(30)).await;
+}
+
+/// Abrechnung may not see the calendar, but corrects names: the kept file is
+/// written for it, and it sees nothing of it.
+fn billing_corrects_a_name(ui: &AppWindow) {
+    let path = with_app(|app| app.config.calendar_file.clone().unwrap().path);
+    let clara = session(|s| s.search_patients("Voss", 10).unwrap().hits)
+        .into_iter()
+        .find(|h| h.display_name.contains("Clara"))
+        .unwrap()
+        .id;
+    patients_ui::open_patient(ui, clara);
+    press(ui, "Bearbeiten");
+    fill(ui, "Nachname *", "Vossen");
+    press(ui, "Speichern");
+    let text = file_text(&path);
+    assert!(text.contains("Vossen\\, Clara"), "{text}");
+    assert_eq!(ui.global::<CalendarPaper>().get_kept_failure(), "");
+    assert!(
+        find(ui, "Kalender").is_none(),
+        "and nothing of the calendar shows"
+    );
 }
 
 /// The calendar does not say whose it is. The Inhaber gets to the record with a
@@ -2120,6 +2397,7 @@ async fn reception_and_billing(ui: &AppWindow) {
             s.create_user(login, login, role, PASSWORD).unwrap();
         }
     });
+    let _ = keep_here(true);
     sign_in(ui, "rita").await;
     // A date that nobody has confirmed: the reception cannot, and is told who can.
     clock("2030-05-06T08:20:00Z");
@@ -2132,6 +2410,7 @@ async fn reception_and_billing(ui: &AppWindow) {
     assert!(find(ui, "Kalender einrichten").is_none());
 
     sign_in(ui, "bernd").await;
+    billing_corrects_a_name(ui);
     assert!(find(ui, "Kalender").is_none());
     shortcut(ui, &[Key::Control], "t");
     assert_ne!(ui.get_page(), "calendar");

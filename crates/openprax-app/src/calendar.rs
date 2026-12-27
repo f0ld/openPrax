@@ -211,7 +211,7 @@ impl Session {
     }
 
     /// For the program itself, whoever is signed in.
-    fn calendar_values(&self) -> Result<CalendarSettings, AppError> {
+    pub(crate) fn calendar_values(&self) -> Result<CalendarSettings, AppError> {
         Ok(CalendarSettings::from_values(self.store.details(&KEYS)?))
     }
 

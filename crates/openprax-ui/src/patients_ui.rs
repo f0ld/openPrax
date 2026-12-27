@@ -736,6 +736,11 @@ fn save_form(ui: &AppWindow, force: bool) {
     });
     match result {
         Some(Ok(Outcome::Saved(id))) => {
+            if editing {
+                // A corrected name (Art. 16 DSGVO) must not stay in the kept
+                // calendar file.
+                let _ = crate::calendar_paper_ui::keep_up_to_date_after_person(ui);
+            }
             p.set_duplicates(ModelRc::default());
             p.set_form_error("".into());
             if !crate::calendar_ui::patient_ready(ui, id, &data) {

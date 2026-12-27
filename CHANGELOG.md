@@ -29,6 +29,14 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     klappt das nicht, sagt es, dass sie noch Namen enthält. Kopien auf
     Handys lassen sich nicht zurückholen. Das Zugriffsprotokoll vermerkt, ob
     eine Datei Namen enthielt.
+  - Die Kalenderdatei, die openPrax aktuell hält, wird jetzt auch nach dem
+    Sperren und Entsperren einer Akte, nach einer Namenskorrektur, nach dem
+    Löschen einer Akte und nach dem täglichen Löschen alter Termine neu
+    geschrieben, nicht nur nach einer Terminänderung. Klappt das nicht, steht
+    unten im Fenster eine Meldung, auf jeder Seite, und sie sagt, wenn die
+    alte Datei noch Namen enthält.
+  - Fehler beim Speichern der Kalenderdatei werden auf Deutsch erklärt (Ordner
+    nicht erreichbar, keine Berechtigung, kein Platz).
   - Im schmalen Fenster oder bei großer Schrift lässt sich die Seite zum
     Drucken und zur Kalenderdatei jetzt bis zum Ende erreichen.
   - Die Datenschutz-Unterlagen kennen jetzt den Kalender: Verzeichnis von

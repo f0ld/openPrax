@@ -18,6 +18,7 @@ import { Import, ImportPage, ImportSettings } from "import.slint";
 import { Calendar, CalendarPage } from "calendar.slint";
 import { CalendarSetupPage } from "calendar-setup.slint";
 import { CleanUp, CleanUpNotice } from "clean-up.slint";
+import { CalendarPaper } from "calendar-paper.slint";
 import { Products, ProductsPage } from "products.slint";
 import { Rx, RxPage } from "rx.slint";
 
@@ -402,6 +403,11 @@ export component Shell inherits Rectangle {
                 if root.backup.warning != "" || root.backup.problems != "": ErrorText {
                     text: "Achtung: " + (root.backup.problems != "" ? "Auffälligkeiten in den Daten" : "Problem mit der Datensicherung") + ", siehe Startseite";
                     font-size: 0.9rem;
+                }
+                if CalendarPaper.kept-failure != "": ErrorText {
+                    text: CalendarPaper.kept-failure;
+                    font-size: 0.9rem;
+                    accessible-live-region: polite;
                 }
                 if CleanUp.text != "" && root.backup.warning == "" && root.backup.problems == "": ErrorText {
                     text: "Bitte das Datum prüfen, siehe Startseite";

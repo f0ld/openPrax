@@ -27,10 +27,23 @@ pub struct IcsFile {
     pub names: bool,
 }
 
+/// What [`Session::write_kept_file`] wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeptWritten {
+    /// The file names people.
+    pub names: bool,
+    /// The file held names before.
+    pub before: bool,
+}
+
 impl Session {
     /// Whether the calendar file holds names. Off until the Inhaber says so.
     pub fn calendar_file_names(&self) -> Result<bool, AppError> {
         self.require(Permission::ReadCalendar)?;
+        self.names_set()
+    }
+
+    fn names_set(&self) -> Result<bool, AppError> {
         Ok(self.store.details(&[NAMES_KEY])?[0] == "1")
     }
 
@@ -42,16 +55,6 @@ impl Session {
         let me = self.me();
         let value = if on { "1" } else { "0" };
         Ok(self.store.set_details(me, &[(NAMES_KEY, value)])?)
-    }
-
-    /// A file that is kept up to date holds names from now on: noted in the
-    /// access log, because the one entry of its first saving says „Belegt“.
-    pub fn note_kept_file_names(&mut self) -> Result<(), AppError> {
-        self.require(Permission::ReadCalendar)?;
-        let me = self.me();
-        Ok(self
-            .store
-            .log_access(me, None, "calendar_file_kept_names")?)
     }
 
     /// The practitioners whose file this user may have: all of them for the
@@ -90,17 +93,46 @@ impl Session {
         Ok(file)
     }
 
-    /// The same file again after a change, for one that is kept up to date.
-    /// Whoever books does this, also without the right to choose the file, and
-    /// it is not logged again.
-    pub fn calendar_file_kept(&self, person: &str, now: Timestamp) -> Result<IcsFile, AppError> {
-        self.require(Permission::ReadCalendar)?;
-        self.busy_times(person, now)
+    /// Writes the file that is kept up to date again, after a change of an
+    /// appointment, of a name, of a blocked record or of a deletion. Whoever
+    /// is signed in does this, also a role that may not see the calendar
+    /// (Abrechnung changes master data, and the clean-up runs for everybody):
+    /// the content goes to `write` and nowhere else, and only the fact whether
+    /// it names people comes back. Nothing is logged unless the file starts to
+    /// hold names; that is noted in the access log first (the entry of its
+    /// first saving says „Belegt“), and `remember(true)` is called before the
+    /// file is written, so that neither can say less than the disk does.
+    /// `remember(false)` follows only a successful write without names.
+    pub fn write_kept_file(
+        &mut self,
+        person: &str,
+        now: Timestamp,
+        before: bool,
+        remember: &mut dyn FnMut(bool) -> Result<(), String>,
+        write: &mut dyn FnMut(&str) -> Result<(), String>,
+    ) -> Result<KeptWritten, String> {
+        let file = self.busy_times(person, now).map_err(|e| e.to_string())?;
+        if file.names && !before {
+            let me = self.me();
+            self.store
+                .log_access(me, None, "calendar_file_kept_names")
+                .map_err(|e| AppError::from(e).to_string())?;
+            remember(true)?;
+        }
+        write(&file.text)?;
+        if !file.names && before {
+            // If this fails the file is taken for one with names for a while.
+            let _ = remember(false);
+        }
+        Ok(KeptWritten {
+            names: file.names,
+            before,
+        })
     }
 
     fn busy_times(&self, person: &str, now: Timestamp) -> Result<IcsFile, AppError> {
-        let names = self.calendar_file_names()?;
-        let zone = self.calendar_settings()?.zone;
+        let names = self.names_set()?;
+        let zone = self.calendar_values()?.zone;
         let today = zone.today(now);
         let last = today.saturating_add(MAX_MONTHS_AHEAD.months());
         let busy: Vec<Busy> = self

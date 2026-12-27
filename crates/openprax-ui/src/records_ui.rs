@@ -441,6 +441,13 @@ fn block(ui: &AppWindow, blocked: bool) {
     match result {
         Some(Ok(())) => {
             let error = blocked.then(|| cancel_coming(ui, patient)).flatten();
+            // Blocked or not: the kept calendar file names or no longer names
+            // the person (REQ-CAL-10), whether or not appointments were cancelled.
+            let kept = calendar_paper_ui::keep_up_to_date_after_person(ui);
+            let error = match (error, kept) {
+                (Some(a), Some(b)) => Some(format!("{a} {b}")),
+                (a, b) => a.or(b),
+            };
             changed(ui, error);
             crate::consents_ui::refresh(ui);
         }
@@ -464,15 +471,22 @@ fn delete(ui: &AppWindow) {
     match result {
         Some(Ok(report)) => {
             patients_ui::forget_card(ui);
+            // The appointments of the record went with it.
+            let kept = calendar_paper_ui::keep_up_to_date_after_person(ui);
             clear(ui);
             crate::consents_ui::clear(ui);
             load_review(ui);
             refresh_due(ui);
             r.set_page_message(
                 format!(
-                    "Akte Nr. {} gelöscht ({} Einträge, {} Anhänge).",
-                    report.patient_no, report.entries, report.attachments
+                    "Akte Nr. {} gelöscht ({} Einträge, {} Anhänge). {}",
+                    report.patient_no,
+                    report.entries,
+                    report.attachments,
+                    kept.unwrap_or_default()
                 )
+                .trim_end()
+                .to_owned()
                 .into(),
             );
         }

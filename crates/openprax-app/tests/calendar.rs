@@ -1871,7 +1871,6 @@ fn req_cal_14_names_are_off_until_the_inhaber_switches_them_on() {
     assert!(fx.s.calendar_file_names().unwrap());
     fx = fx.sign_in("abrechnung");
     assert!(forbidden(&fx.s.calendar_file_names()));
-    assert!(forbidden(&fx.s.note_kept_file_names()));
     fx = fx.sign_in("inhaber");
     fx.s.set_calendar_file_names(false).unwrap();
     assert!(!fx.s.calendar_file_names().unwrap());
@@ -2009,9 +2008,9 @@ fn req_cal_9_with_names_a_therapist_names_only_their_own() {
     // Whoever books writes the kept file again, with the names as well.
     let mut fx = fx.sign_in("empfang");
     assert!(forbidden(&fx.s.calendar_file(&own, now())));
-    let kept = fx.s.calendar_file_kept(&own, now()).unwrap();
-    assert_eq!(summaries(&kept.text), ["Muster, Max"]);
-    fx.s.note_kept_file_names().unwrap();
+    let (kept, done) = kept_file(&mut fx.s, &own, false);
+    assert_eq!(summaries(&kept), ["Muster, Max"]);
+    assert!(done.names);
     let mut fx = fx.sign_in("inhaber");
     assert_eq!(
         fx.log(3),
@@ -2019,10 +2018,67 @@ fn req_cal_9_with_names_a_therapist_names_only_their_own() {
     );
     // And the other way round: nothing is left after switching them off.
     fx.s.set_calendar_file_names(false).unwrap();
-    let fx = fx.sign_in("empfang");
-    let kept = fx.s.calendar_file_kept(&own, now()).unwrap();
-    assert!(!kept.names);
-    assert_eq!(summaries(&kept.text), ["Belegt"]);
+    let mut fx = fx.sign_in("empfang");
+    let (kept, done) = kept_file(&mut fx.s, &own, true);
+    assert!(!done.names);
+    assert_eq!(summaries(&kept), ["Belegt"]);
+}
+
+/// The kept file as the program writes it: its text, and what was done. The
+/// content reaches only the closure, whoever is signed in.
+fn kept_file(s: &mut Session, person: &str, before: bool) -> (String, openprax_app::KeptWritten) {
+    let mut text = String::new();
+    let done = s
+        .write_kept_file(person, now(), before, &mut |_| Ok(()), &mut |t| {
+            t.clone_into(&mut text);
+            Ok(())
+        })
+        .unwrap();
+    (text, done)
+}
+
+/// Abrechnung may not see the calendar, but changes master data and runs the
+/// daily clean-up: the kept file is written for it as well, and it is told
+/// nothing but whether the write worked. Without the permission being left out
+/// of this path the file would go stale and keep the name of a blocked person.
+#[test]
+fn req_cal_10_the_kept_file_is_written_for_a_role_without_the_calendar() {
+    let mut fx = setup();
+    fx.book(DAY, 600);
+    fx.s.set_calendar_file_names(true).unwrap();
+    let person = fx.person.clone();
+    let mut fx = fx.sign_in("abrechnung");
+    assert!(forbidden(&fx.s.calendar_file_names()));
+    assert!(forbidden(&fx.s.calendar_file(&person, now())));
+    let remembered = std::cell::RefCell::new(Vec::new());
+    let mut written = String::new();
+    let done =
+        fx.s.write_kept_file(
+            &person,
+            now(),
+            false,
+            &mut |on| {
+                remembered.borrow_mut().push(on);
+                Ok(())
+            },
+            &mut |t| {
+                // Noted and remembered before the file with names is written.
+                assert_eq!(*remembered.borrow(), [true]);
+                t.clone_into(&mut written);
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert!(done.names && !done.before);
+    assert_eq!(summaries(&written), ["Muster, Max"]);
+    let mut fx = fx.sign_in("inhaber");
+    assert_eq!(fx.log(1), ["calendar_file_kept_names"]);
+    // A failing write is told as it is and leaves nothing behind.
+    let failed =
+        fx.s.write_kept_file(&person, now(), true, &mut |_| Ok(()), &mut |_| {
+            Err("x".into())
+        });
+    assert_eq!(failed, Err("x".to_owned()));
 }
 
 // --- On paper (REQ-CAL-13) ---------------------------------------------------

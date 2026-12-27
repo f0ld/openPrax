@@ -850,19 +850,96 @@ fn set_names(ui: &AppWindow, on: bool) {
 }
 
 /// What to tell after switching names on or off, and whether it is bad news.
+/// What is said about the file follows what it held (`Kept::NotWritten`), never
+/// what is set now.
 fn names_result(on: bool, kept: &calendar_paper_ui::Kept) -> (String, bool) {
-    use calendar_paper_ui::Kept;
+    use calendar_paper_ui::{Kept, sentence};
     let gone =
         "Kopien, die schon auf Handys oder in einer Cloud liegen, lassen sich nicht zurückholen.";
+    let head = if on {
+        "Namen sind eingeschaltet."
+    } else {
+        "Namen sind ausgeschaltet."
+    };
+    let kept_file = "die Kalenderdatei, die openPrax aktuell hält";
     match (on, kept) {
-        (true, Kept::Nothing) => ("Namen sind eingeschaltet. Dateien, die Sie ab jetzt speichern, enthalten sie.".into(), false),
-        (true, Kept::Written { .. }) => ("Namen sind eingeschaltet. Die Kalenderdatei, die openPrax aktuell hält, wurde mit Namen neu geschrieben.".into(), false),
-        (true, Kept::NotWritten(e) | Kept::NotWrittenWithNames(e)) => (format!("Namen sind eingeschaltet. Die Kalenderdatei, die openPrax aktuell hält, wurde nicht neu geschrieben: {e}. Sie enthält noch keine Namen, bekommt sie aber bei der nächsten Änderung."), true),
-        (false, Kept::Nothing) => (format!("Namen sind ausgeschaltet. Dateien, die Sie schon gespeichert haben, enthalten sie weiterhin. {gone}"), false),
-        (false, Kept::Written { .. }) => (format!("Namen sind ausgeschaltet. Die Kalenderdatei, die openPrax aktuell hält, wurde ohne Namen neu geschrieben. Dateien, die Sie früher gespeichert haben, enthalten sie weiterhin. {gone}"), false),
-        (false, Kept::NotWrittenWithNames(e)) => (format!("Namen sind ausgeschaltet, aber die Kalenderdatei, die openPrax aktuell hält, konnte nicht neu geschrieben werden: {e}. Sie enthält noch Namen. Bitte schließen Sie den Datenträger wieder an, dann wird sie ersetzt, oder löschen Sie die Datei. {gone}"), true),
-        (false, Kept::NotWritten(e)) => (format!("Namen sind ausgeschaltet. Die Kalenderdatei, die openPrax aktuell hält, wurde nicht neu geschrieben: {e}. {gone}"), true),
+        (true, Kept::Nothing) => (
+            format!("{head} Dateien, die Sie ab jetzt speichern, enthalten sie."),
+            false,
+        ),
+        (true, Kept::Written { .. }) => (
+            format!(
+                "{head} Die Kalenderdatei, die openPrax aktuell hält, wurde mit Namen neu geschrieben."
+            ),
+            false,
+        ),
+        (false, Kept::Nothing) => (
+            format!(
+                "{head} Dateien, die Sie schon gespeichert haben, enthalten sie weiterhin. {gone}"
+            ),
+            false,
+        ),
+        (false, Kept::Written { .. }) => (
+            format!(
+                "{head} Die Kalenderdatei, die openPrax aktuell hält, wurde ohne Namen neu geschrieben. Dateien, die Sie früher gespeichert haben, enthalten sie weiterhin. {gone}"
+            ),
+            false,
+        ),
+        (
+            _,
+            Kept::NotWritten {
+                error,
+                holds_names: true,
+            },
+        ) => (
+            format!(
+                "{head} Aber {kept_file}, konnte nicht neu geschrieben werden: {} Sie enthält noch Namen{} Bitte schließen Sie den Datenträger wieder an, dann wird sie ersetzt, oder löschen Sie die Datei. {gone}",
+                sentence(error),
+                if on {
+                    ", nicht die aktuellen Termine."
+                } else {
+                    "."
+                }
+            ),
+            true,
+        ),
+        (
+            true,
+            Kept::NotWritten {
+                error,
+                holds_names: false,
+            },
+        ) => (
+            format!(
+                "{head} {} wurde nicht neu geschrieben: {} Sie enthält noch keine Namen, bekommt sie aber bei der nächsten Änderung.",
+                capital(kept_file),
+                sentence(error)
+            ),
+            true,
+        ),
+        (
+            false,
+            Kept::NotWritten {
+                error,
+                holds_names: false,
+            },
+        ) => (
+            format!(
+                "{head} {} wurde nicht neu geschrieben: {} Sie enthält keine Namen. {gone}",
+                capital(kept_file),
+                sentence(error)
+            ),
+            true,
+        ),
     }
+}
+
+fn capital(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 
 fn local_rows(state: Option<State>, on: &[String]) -> Vec<SwitchRow> {
@@ -1051,5 +1128,59 @@ mod tests {
             absence_text(&a),
             "07.05.2027 bis 09.05.2027, 13:00 bis 15:00 Uhr"
         );
+    }
+
+    /// What is said about the file follows what it holds, for every way of
+    /// switching on or off and every result: never „keine Namen“ about a file
+    /// that has them (wrong in the harmful direction), never two full stops,
+    /// never the words of the system.
+    #[test]
+    fn what_is_said_about_the_file_follows_what_it_holds() {
+        use crate::calendar_paper_ui::Kept;
+        let error = "/stick/praxis.ics: Der Ordner ist nicht erreichbar.".to_owned();
+        for on in [true, false] {
+            let mut all = vec![
+                Kept::Nothing,
+                Kept::Written {
+                    names: on,
+                    before: true,
+                },
+                Kept::Written {
+                    names: on,
+                    before: false,
+                },
+            ];
+            for holds_names in [true, false] {
+                all.push(Kept::NotWritten {
+                    error: error.clone(),
+                    holds_names,
+                });
+            }
+            for kept in all {
+                let (text, bad) = names_result(on, &kept);
+                assert!(!text.contains(".."), "{on} {kept:?}: {text}");
+                assert!(!text.contains("os error"), "{text}");
+                assert!(text.starts_with(if on {
+                    "Namen sind eingeschaltet."
+                } else {
+                    "Namen sind ausgeschaltet."
+                }));
+                match &kept {
+                    Kept::NotWritten {
+                        holds_names: true, ..
+                    } => {
+                        assert!(bad && text.contains("enthält noch Namen"), "{on}: {text}");
+                        assert!(!text.contains("keine Namen"), "{on}: {text}");
+                    }
+                    Kept::NotWritten {
+                        holds_names: false, ..
+                    } => {
+                        assert!(bad && !text.contains("noch Namen"), "{on}: {text}");
+                        assert!(text.contains("keine Namen"), "{on}: {text}");
+                    }
+                    _ => assert!(!bad, "{text}"),
+                }
+            }
+        }
     }
 }
