@@ -10,6 +10,7 @@
 #[cfg(test)]
 mod a11y_check;
 mod accesslog_ui;
+mod appointment_series_ui;
 mod appointment_ui;
 mod billing_ui;
 mod calendar_page;
@@ -94,8 +95,8 @@ pub use crate::ui::{
     GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import, ImportColumn,
     ImportPreviewRow, ImportQuestion, InvoiceRow, ListRow, MonthCell, PatientForm, PatientRow,
     Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow, Products, Records,
-    ReviewRow, Rx, RxHit, RxItem, Screen, ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow,
-    Sheets, ShortcutRow, SnippetRow, Snippets, StepRow, SumLine, Svc, SwitchRow, Today,
+    ReviewRow, Rx, RxHit, RxItem, Screen, SeriesRow, ServiceHit, ServiceItem, ServiceRow, SetupRow,
+    SheetRow, Sheets, ShortcutRow, SnippetRow, Snippets, StepRow, SumLine, Svc, SwitchRow, Today,
     UnbilledRow, Updates, UseHit, Used, UserRow, Users,
 };
 

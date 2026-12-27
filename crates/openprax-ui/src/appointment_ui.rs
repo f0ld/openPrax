@@ -16,6 +16,7 @@ use openprax_domain::quick_line::{self, Names, Part, QuickLine};
 use openprax_domain::typed::{Towards, long_day, parse_clock, parse_day, parse_length};
 use slint::{ComponentHandle, ModelRc, SharedString};
 
+use crate::appointment_series_ui::{self, Draft, Search};
 use crate::billing_ui::model;
 use crate::calendar_page::{Cursor, Ghost, Page};
 use crate::calendar_ui::{self, Against, Waiting, attempt, index};
@@ -56,9 +57,9 @@ pub struct Form {
     names: Names,
     base: Base,
     /// The line as it was understood last.
-    line: QuickLine,
+    pub(crate) line: QuickLine,
     /// Entered in a field and not in the line.
-    by_hand: HashSet<Part>,
+    pub(crate) by_hand: HashSet<Part>,
     who: Option<NewAttendee>,
     /// Chosen otherwise than by the line, such as on the card. Holds as long as
     /// the line names nobody.
@@ -66,6 +67,10 @@ pub struct Form {
     hits: Vec<Hit>,
     /// Where the calendar was before it followed the form.
     before: Cursor,
+    /// „Wiederholen“, once the preview was made.
+    pub(crate) series: Option<Draft>,
+    /// „Freie Zeit suchen“.
+    pub(crate) search: Search,
 }
 
 impl Form {
@@ -111,9 +116,10 @@ pub fn wire(ui: &AppWindow) {
     on!(on_reopen, reopen);
     on!(on_save, save, force);
     on!(on_cancel, cancel);
+    appointment_series_ui::wire(ui);
 }
 
-fn with_form<R>(f: impl FnOnce(&mut Form) -> R) -> Option<R> {
+pub(crate) fn with_form<R>(f: impl FnOnce(&mut Form) -> R) -> Option<R> {
     with_app(|app| app.calendar.booking.as_mut().map(f))
 }
 
@@ -154,6 +160,8 @@ fn form(page: &Page, change: Option<AppointmentView>) -> Form {
         given: None,
         hits: Vec::new(),
         before: page.cursor.clone(),
+        series: None,
+        search: Search::default(),
         change,
     }
 }
@@ -235,6 +243,14 @@ pub fn edit(ui: &AppWindow, a: &AppointmentView) {
     });
     let Some(info) = opened else { return };
     let only_note = !a.state.is_open();
+    // A series: the change can reach the later dates as well.
+    let reach = a.series.as_ref().and_then(|_| {
+        let all =
+            attempt(|s, _| s.series_reach(&a.reference(), openprax_app::Scope::ThisAndFollowing));
+        all.ok().map(|all| all.len())
+    });
+    b.set_scope_all(false);
+    b.set_scope_count(reach.map_or(0, |n| i32::try_from(n).unwrap_or(0)));
     b.set_editing(true);
     b.set_only_note(only_note);
     b.set_title(
@@ -334,6 +350,7 @@ pub fn clear(ui: &AppWindow) {
     b.set_questions(ModelRc::default());
     b.set_conflicts(ModelRc::default());
     b.set_can_reopen(false);
+    appointment_series_ui::clear(ui);
     b.set_types(ModelRc::default());
     b.set_persons(ModelRc::default());
     b.set_rooms(ModelRc::default());
@@ -379,7 +396,7 @@ pub fn cancel(ui: &AppWindow) {
 
 // --- The line ----------------------------------------------------------------
 
-fn today() -> Option<Date> {
+pub(crate) fn today() -> Option<Date> {
     with_app(|app| app.calendar.page.as_ref().map(|p| p.data.now.0))
 }
 
@@ -742,7 +759,7 @@ fn set_blocked(ui: &AppWindow, blocked: bool) {
 // --- Checking and saving ------------------------------------------------------
 
 /// Whom and what the fields say, or what is missing.
-fn collect(ui: &AppWindow) -> Result<(NewAttendee, AppointmentData), String> {
+pub(crate) fn collect(ui: &AppWindow) -> Result<(NewAttendee, AppointmentData), String> {
     let b = ui.global::<Booking>();
     let today = today().ok_or("Der Kalender ist nicht geöffnet.")?;
     let open = with_form(|f| f.line.questions.first().map(|(_, q)| q.clone()));
@@ -777,6 +794,21 @@ fn missing_person(ui: &AppWindow) -> String {
         "Mehrere Personen passen. Bitte mit ↓ und Enter auswählen."
     }
     .into()
+}
+
+/// The practitioner and the room that the fields say, for a search that does not
+/// care about the day yet.
+pub(crate) fn person_and_room(ui: &AppWindow) -> Result<(String, Option<String>), String> {
+    let b = ui.global::<Booking>();
+    let (person, room) = (index(b.get_person_index()), index(b.get_room_index() - 1));
+    with_form(|f| {
+        let person = f.persons.get(person).cloned();
+        Ok((
+            person.ok_or("Bitte auswählen, bei wem der Termin ist.")?,
+            f.rooms.get(room).cloned(),
+        ))
+    })
+    .unwrap_or_else(|| Err("Das Formular ist nicht mehr geöffnet.".into()))
 }
 
 /// Day, time and place, whoever it is for.
@@ -819,6 +851,7 @@ pub fn refresh(ui: &AppWindow) {
     let Some(today) = today().filter(|_| with_form(|_| ()).is_some()) else {
         return;
     };
+    appointment_series_ui::void_if_changed(ui);
     let day = parse_day(&b.get_day(), today, Towards::Future);
     let name = day.as_ref().map_or(String::new(), |d| long_day(*d));
     b.set_day_name(name.into());
@@ -827,7 +860,11 @@ pub fn refresh(ui: &AppWindow) {
         format!("bis {} Uhr", clock(d.time.end()))
     });
     b.set_end_text(end.into());
-    let against = data.as_ref().map(|d| hints(ui, d)).unwrap_or_default();
+    // A series has the hints of every date in its preview.
+    let against = match &data {
+        Ok(d) if !b.get_series_on() => hints(ui, d),
+        _ => Against::default(),
+    };
     b.set_can_reopen(against.treatment_ended && ui.get_can_write_clinical());
     b.set_conflicts(model(against.texts.into_iter().map(Into::into).collect()));
     with_app(|app| {
@@ -868,15 +905,33 @@ pub fn refresh(ui: &AppWindow) {
     calendar_ui::show(ui);
 }
 
-/// What speaks against it. Nothing if an appointment stays where it is.
+/// Whether a change reaches the later appointments of the series as well.
+fn scope_all(ui: &AppWindow) -> bool {
+    let b = ui.global::<Booking>();
+    b.get_scope_all() && b.get_scope_count() > 1
+}
+
+/// What speaks against it. Nothing if an appointment stays where it is. If the
+/// change reaches the later ones of a series, theirs are looked at too.
 fn hints(ui: &AppWindow, data: &AppointmentData) -> Against {
     if with_form(|f| f.stays(data)) != Some(false) {
         return Against::default();
     }
     let (old, who) = with_form(|f| (f.change.clone(), f.who.clone())).unwrap_or_default();
-    let moved: Vec<_> = old.iter().map(AppointmentView::reference).collect();
     let who = who.unwrap_or(NewAttendee::Nobody);
-    match calendar_ui::hints(&who, data, &moved) {
+    let plan = match &old {
+        Some(a) => calendar_ui::plan(a, data, scope_all(ui)),
+        None => Ok(Vec::new()),
+    };
+    let found = match plan {
+        Ok(plan) if !plan.is_empty() => {
+            let (datas, refs): (Vec<_>, Vec<_>) = plan.into_iter().map(|(r, d)| (d, r)).unzip();
+            calendar_ui::hints_for(&who, &datas, &refs)
+        }
+        Ok(_) => calendar_ui::hints(&who, data, &[]),
+        Err(e) => Err(e),
+    };
+    match found {
         Ok(hints) => hints,
         Err(e) => {
             ui.global::<Booking>().set_error(e.into());
@@ -911,6 +966,9 @@ fn save(ui: &AppWindow, force: bool) {
     if b.get_mode() == "search" && b.get_hit() >= 0 {
         return pick(ui, b.get_hit());
     }
+    if appointment_series_ui::save(ui, force) {
+        return;
+    }
     let (who, data) = match collect(ui) {
         Ok(all) => all,
         Err(e) => return b.set_error(e.into()),
@@ -926,23 +984,29 @@ fn save(ui: &AppWindow, force: bool) {
         return b.set_confirm_request(b.get_confirm_request() + 1);
     }
     let change = with_form(|f| f.change.clone()).flatten();
-    let saved = attempt(|s, _| {
-        if let Some(a) = &change {
-            s.change_appointments(&[(a.reference(), data.clone())], calendar_ui::now())?;
-            return Ok(a.id.clone());
-        }
-        let ids = s.book_appointments(&who, std::slice::from_ref(&data), calendar_ui::now())?;
-        Ok(ids.into_iter().next().unwrap_or_default())
+    let plan = match &change {
+        Some(a) => calendar_ui::plan(a, &data, scope_all(ui)),
+        None => Ok(Vec::new()),
+    };
+    let saved = plan.and_then(|plan| {
+        attempt(|s, _| {
+            if let Some(a) = &change {
+                s.change_appointments(&plan, calendar_ui::now())?;
+                return Ok((a.id.clone(), plan.len().saturating_sub(1)));
+            }
+            let ids = s.book_appointments(&who, std::slice::from_ref(&data), calendar_ui::now())?;
+            Ok((ids.into_iter().next().unwrap_or_default(), 0))
+        })
     });
     match saved {
-        Ok(id) => saved_as(ui, &id, &data, change.is_some()),
+        Ok((id, also)) => saved_as(ui, &id, &data, change.is_some(), also),
         Err(e) => refused(ui, &e),
     }
 }
 
 /// Shows the appointment in the calendar, and says it as it can be repeated on
 /// the phone.
-fn saved_as(ui: &AppWindow, id: &str, data: &AppointmentData, changed: bool) {
+fn saved_as(ui: &AppWindow, id: &str, data: &AppointmentData, changed: bool, also: usize) {
     clear(ui);
     with_app(|app| {
         if let Some(p) = &mut app.calendar.page {
@@ -960,7 +1024,11 @@ fn saved_as(ui: &AppWindow, id: &str, data: &AppointmentData, changed: bool) {
         let a = page.find(id)?;
         let what = if changed { "Geändert" } else { "Eingetragen" };
         let place = place_of(a, &page.stock);
-        Some(format!("{what}: {}, {place}.", page.stock.who(a)))
+        let more = match also {
+            0 => String::new(),
+            n => format!(" Dazu {n} spätere Termine der Serie."),
+        };
+        Some(format!("{what}: {}, {place}.{more}", page.stock.who(a)))
     });
     calendar_ui::say(ui, &text.unwrap_or_default(), false);
     calendar_ui::focus(ui);

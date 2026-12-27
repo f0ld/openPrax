@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use openprax_app::{
-    AppError, AppointmentRef, AppointmentView, ConflictHint, ContactData, Hints, NewAttendee,
-    Resource, ResourceKind, Session, Who, initials,
+    AppError, AppointmentData, AppointmentRef, AppointmentView, ConflictHint, ContactData, Hints,
+    NewAttendee, Resource, ResourceKind, Scope, Session, Who, initials,
 };
 use openprax_domain::calendar::{AppointmentState, TimeRange};
 use openprax_domain::patient::{MasterData, born};
@@ -514,7 +514,10 @@ pub fn show(ui: &AppWindow) {
 
 /// Puts rows into a model. Rows that stay keep their elements: a click that
 /// chooses an appointment must not take it away before the second one comes.
-fn put<T: Clone + PartialEq + 'static>(old: &ModelRc<T>, rows: Vec<T>) -> Option<ModelRc<T>> {
+pub(crate) fn put<T: Clone + PartialEq + 'static>(
+    old: &ModelRc<T>,
+    rows: Vec<T>,
+) -> Option<ModelRc<T>> {
     let Some(known) = old.as_any().downcast_ref::<VecModel<T>>() else {
         return Some(model(rows));
     };
@@ -1000,6 +1003,12 @@ fn act(ui: &AppWindow, id: &str) {
         close_question(ui);
         return appointment_ui::open(ui, true);
     }
+    // What is being moved is not under the cursor any more: the place it goes to
+    // is.
+    if id == "move-save" {
+        say(ui, "", false);
+        return finish_moving(ui);
+    }
     let Some(a) = chosen() else { return };
     say(ui, "", false);
     match id {
@@ -1014,7 +1023,6 @@ fn act(ui: &AppWindow, id: &str) {
         "withdraw-save" => set_state(ui, &a, AppointmentState::Withdrawn, None),
         "cancel-save" => cancel(ui, &a),
         "move" => start_moving(ui, a),
-        "move-save" => finish_moving(ui),
         "edit" => {
             close_question(ui);
             appointment_ui::edit(ui, &a);
@@ -1064,6 +1072,7 @@ fn ask(ui: &AppWindow, a: AppointmentView, question: &str) {
     let c = ui.global::<Calendar>();
     match (question, &a.who) {
         ("cancel", _) => {
+            offer_scope(ui, &a);
             let (day, minute) = with_app(|app| {
                 let page = app.calendar.page.as_ref();
                 page.map_or((a.data.day, 0), |p| p.stock.settings.zone.wall_clock(now()))
@@ -1104,6 +1113,8 @@ pub fn close_question(ui: &AppWindow) {
     });
     let c = ui.global::<Calendar>();
     c.set_action("".into());
+    c.set_series_all(false);
+    c.set_series_count(0);
     c.set_history(ModelRc::default());
     c.set_assign_hits(ModelRc::default());
     for set in [
@@ -1168,14 +1179,45 @@ fn refused(ui: &AppWindow, a: &AppointmentView, error: &str) {
     say(ui, &text, true);
 }
 
+/// The appointments a change reaches: this one, or with „dieser und alle
+/// folgenden“ also the later ones of its series that are still planned.
+fn reach(ui: &AppWindow, a: &AppointmentView) -> Result<Vec<AppointmentRef>, String> {
+    let c = ui.global::<Calendar>();
+    if !(c.get_series_all() && c.get_series_count() > 1) {
+        return Ok(vec![a.reference()]);
+    }
+    attempt(|s, _| {
+        let all = s.series_reach(&a.reference(), Scope::ThisAndFollowing)?;
+        Ok(all.iter().map(AppointmentView::reference).collect())
+    })
+}
+
+/// Tells the panel how many appointments „dieser und alle folgenden“ would
+/// reach. Nothing to choose if there is only this one.
+fn offer_scope(ui: &AppWindow, a: &AppointmentView) {
+    let c = ui.global::<Calendar>();
+    c.set_series_all(false);
+    let count = match a.series {
+        Some(_) => {
+            let all = attempt(|s, _| s.series_reach(&a.reference(), Scope::ThisAndFollowing));
+            all.map_or(0, |all| all.len())
+        }
+        None => 0,
+    };
+    c.set_series_count(count.try_into().unwrap_or(0));
+}
+
 fn set_state(
     ui: &AppWindow,
     a: &AppointmentView,
     next: AppointmentState,
     cancelled_at: Option<Timestamp>,
 ) {
-    let changed =
-        attempt(|s, _| s.set_appointment_state(&[a.reference()], next, cancelled_at, now()));
+    let refs = match reach(ui, a) {
+        Ok(refs) => refs,
+        Err(e) => return say(ui, &e, true),
+    };
+    let changed = attempt(|s, _| s.set_appointment_state(&refs, next, cancelled_at, now()));
     if let Err(e) = changed {
         return refused(ui, a, &e);
     }
@@ -1191,7 +1233,11 @@ fn set_state(
         AppointmentState::CancelledByPatient | AppointmentState::CancelledByPractice => "abgesagt",
         AppointmentState::Withdrawn => "entfernt",
     };
-    done(ui, &format!("{who}: {what}."));
+    let more = match refs.len() {
+        0 | 1 => String::new(),
+        n => format!(" Dazu {} spätere Termine der Serie.", n - 1),
+    };
+    done(ui, &format!("{who}: {what}.{more}"));
     if next == AppointmentState::Done {
         let newest = attempt(|s, _| Ok(s.appointment_history(&a.id)?.pop()));
         let further = newest.and_then(|a| a.map_or(Ok(false), |a| follow_up_ui::go_on(ui, &a)));
@@ -1297,6 +1343,7 @@ fn start_moving(ui: &AppWindow, a: AppointmentView) {
         // Without a grid there is no place to choose with the arrows.
         return appointment_ui::edit(ui, &a);
     }
+    offer_scope(ui, &a);
     with_page(|p| {
         p.point_at(&a);
         p.moving = Some(Moving {
@@ -1376,7 +1423,14 @@ fn finish_moving(ui: &AppWindow) {
     if data == a.data {
         return back(ui);
     }
-    let hints = match hints(&attendee(&a.who), &data, &[a.reference()]) {
+    let c = ui.global::<Calendar>();
+    let all = c.get_series_all() && c.get_series_count() > 1;
+    let plan = match plan(&a, &data, all) {
+        Ok(plan) => plan,
+        Err(e) => return say(ui, &e, true),
+    };
+    let (datas, refs): (Vec<_>, Vec<_>) = plan.iter().cloned().map(|(r, d)| (d, r)).unzip();
+    let hints = match hints_for(&attendee(&a.who), &datas, &refs) {
         Ok(hints) => hints.texts,
         Err(e) => return say(ui, &e, true),
     };
@@ -1391,7 +1445,7 @@ fn finish_moving(ui: &AppWindow) {
         c.set_spoken(format!("{} Enter verschiebt trotzdem.", hints.join(" ")).into());
         return c.set_move_hints(model(hints.into_iter().map(Into::into).collect()));
     }
-    let moved = attempt(|s, _| s.change_appointments(&[(a.reference(), data.clone())], now()));
+    let moved = attempt(|s, _| s.change_appointments(&plan, now()));
     match moved {
         Ok(()) => {
             let mut new = a;
@@ -1399,7 +1453,14 @@ fn finish_moving(ui: &AppWindow) {
             let text = with_app(|app| {
                 let page = app.calendar.page.as_ref()?;
                 let place = view::place_of(&new, &page.stock);
-                Some(format!("Verschoben: {}, {place}.", page.stock.who(&new)))
+                let more = match plan.len() {
+                    0 | 1 => String::new(),
+                    n => format!(" Dazu {} spätere Termine der Serie.", n - 1),
+                };
+                Some(format!(
+                    "Verschoben: {}, {place}.{more}",
+                    page.stock.who(&new)
+                ))
             });
             close_question(ui);
             with_page(|p| p.point_at(&new));
@@ -1410,6 +1471,19 @@ fn finish_moving(ui: &AppWindow) {
             refused(ui, &a, &e);
         }
     }
+}
+
+/// What a change to `a` makes of the appointments it reaches: `data` for `a`,
+/// and for the later ones of its series what the session carries over.
+pub fn plan(
+    a: &AppointmentView,
+    data: &AppointmentData,
+    all: bool,
+) -> Result<Vec<(AppointmentRef, AppointmentData)>, String> {
+    if !all {
+        return Ok(vec![(a.reference(), data.clone())]);
+    }
+    attempt(|s, _| s.series_changes(&a.reference(), data, Scope::ThisAndFollowing))
 }
 
 /// Whom an appointment is for, as the session wants to know it.
@@ -1431,38 +1505,51 @@ pub struct Against {
 /// Checks a place in the calendar that nothing was written to yet.
 pub fn hints(
     who: &NewAttendee,
-    data: &openprax_app::AppointmentData,
+    data: &AppointmentData,
+    moved: &[AppointmentRef],
+) -> Result<Against, String> {
+    hints_for(who, std::slice::from_ref(data), moved)
+}
+
+/// The same for several at once, such as a change to „dieser und alle
+/// folgenden“. With more than one every sentence says for which day it is.
+pub fn hints_for(
+    who: &NewAttendee,
+    wanted: &[AppointmentData],
     moved: &[AppointmentRef],
 ) -> Result<Against, String> {
     attempt(|s, state| {
-        let found = s.check_appointments(who, std::slice::from_ref(data), moved)?;
+        let found = s.check_appointments(who, wanted, moved)?;
         let page = state.page.as_ref();
         let hide = page.is_some_and(|p| p.stock.hide_names);
         let mut out = Against::default();
         let zone = s.calendar_settings()?.zone;
-        if (data.day, data.time.end()) <= zone.wall_clock(now()) {
-            out.texts.push("Diese Zeit ist schon vorbei.".to_owned());
-        }
-        for Hints {
-            conflicts,
-            treatment_ended,
-        } in found
-        {
-            out.texts
-                .extend(conflicts.into_iter().map(|c| hidden(c, hide)));
+        let many = wanted.len() > 1;
+        for (data, found) in wanted.iter().zip(found) {
+            let Hints {
+                conflicts,
+                treatment_ended,
+            } = found;
+            let mut texts = Vec::new();
+            if (data.day, data.time.end()) <= zone.wall_clock(now()) {
+                texts.push("Diese Zeit ist schon vorbei.".to_owned());
+            }
+            texts.extend(conflicts.into_iter().map(|c| hidden(c, hide)));
             if let Some(day) = treatment_ended {
                 out.treatment_ended = true;
                 let day = german(day);
-                out.texts
-                    .push(format!("Die Behandlung wurde am {day} beendet."));
+                texts.push(format!("Die Behandlung wurde am {day} beendet."));
             }
+            let day = german(data.day);
+            let prefix = |t: String| if many { format!("{day}: {t}") } else { t };
+            out.texts.extend(texts.into_iter().map(prefix));
         }
         Ok(out)
     })
 }
 
 /// Threat T40: also a warning can name somebody.
-fn hidden(mut c: ConflictHint, hide: bool) -> String {
+pub(crate) fn hidden(mut c: ConflictHint, hide: bool) -> String {
     if hide {
         c.who = c.who.map(|who| {
             let plain = who == Who::Hidden.label() || who == Who::Nobody.label();

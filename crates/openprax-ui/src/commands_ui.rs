@@ -113,6 +113,14 @@ fn run(ui: &AppWindow, i: i32) {
             Action::PriceList => ui.global::<Billing>().invoke_load("prices".into()),
             Action::Calendar => ui.global::<crate::Calendar>().invoke_load(),
             Action::NewAppointment => ui.global::<crate::Calendar>().invoke_new_appointment(),
+            Action::NewSeries => {
+                ui.global::<crate::Calendar>().invoke_new_appointment();
+                crate::appointment_series_ui::open_series(ui);
+            }
+            Action::FreeTime => {
+                ui.global::<crate::Calendar>().invoke_new_appointment();
+                crate::appointment_series_ui::open_free(ui);
+            }
             Action::FollowUp => ui.global::<crate::FollowUp>().invoke_load(),
             Action::CalendarSetup => ui.global::<crate::CalendarSetup>().invoke_load(),
             Action::WritePrescription => ui.global::<crate::Rx>().invoke_start(),

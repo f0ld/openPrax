@@ -18,6 +18,8 @@ pub enum Action {
     PriceList,
     Calendar,
     NewAppointment,
+    NewSeries,
+    FreeTime,
     FollowUp,
     CalendarSetup,
     WritePrescription,
@@ -49,7 +51,7 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 26] = [
+    pub const ALL: [Action; 28] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
@@ -61,6 +63,8 @@ impl Action {
         Action::PriceList,
         Action::Calendar,
         Action::NewAppointment,
+        Action::NewSeries,
+        Action::FreeTime,
         Action::FollowUp,
         Action::CalendarSetup,
         Action::WritePrescription,
@@ -92,6 +96,8 @@ impl Action {
             Action::PriceList => "Preisliste",
             Action::Calendar => "Kalender",
             Action::NewAppointment => "Neuer Termin",
+            Action::NewSeries => "Terminserie anlegen",
+            Action::FreeTime => "Freie Zeit suchen",
             Action::FollowUp => "Termine nachbereiten",
             Action::CalendarSetup => "Kalender einrichten",
             Action::WritePrescription => "Rezept schreiben",
@@ -124,6 +130,8 @@ impl Action {
             Action::PriceList => "gebührenverzeichnis gebüh beihilfe honorar",
             Action::Calendar => "termine woche tag heute",
             Action::NewAppointment => "vereinbaren buchen kalender",
+            Action::NewSeries => "wiederholen serie regelmäßig wöchentlich vorschau",
+            Action::FreeTime => "nächster freier termin lücke suchen frei",
             Action::FollowUp => "offen erledigt nicht erschienen versäumt abgesagt forderung",
             Action::CalendarSetup => {
                 "behandler räume arbeitszeiten urlaub abwesenheit terminarten feiertage bundesland"
@@ -163,6 +171,8 @@ impl Action {
             | Action::Unbilled
             | Action::PriceList
             | Action::FollowUp
+            | Action::NewSeries
+            | Action::FreeTime
             | Action::CalendarSetup
             | Action::FindBatch
             | Action::Products
@@ -189,7 +199,9 @@ impl Action {
                 ctx.can(Permission::Billing)
             }
             Action::Calendar | Action::FollowUp => ctx.can(Permission::ReadCalendar),
-            Action::NewAppointment => ctx.can(Permission::WriteAppointments),
+            Action::NewAppointment | Action::NewSeries | Action::FreeTime => {
+                ctx.can(Permission::WriteAppointments)
+            }
             Action::WritePrescription | Action::ApplyProduct => {
                 ctx.card_open && ctx.can(Permission::WriteClinical)
             }

@@ -1,4 +1,4 @@
-import { CheckBox, LineEdit, Palette } from "std-widgets.slint";
+import { CheckBox, ComboBox, LineEdit, Palette } from "std-widgets.slint";
 
 export component Heading inherits Text {
     font-size: 1.5rem;
@@ -104,5 +104,22 @@ export component LongCheckBox inherits HorizontalLayout {
         VerticalLayout {
             Text { text: root.text; wrap: word-wrap; accessible-role: none; }
         }
+    }
+}
+
+/// For a change to an appointment of a series: only this one, or this one and
+/// all the later ones that nobody has touched (P5-14). „Nur dieser Termin“ is
+/// what is chosen until the user says otherwise.
+export component ScopeChoice inherits VerticalLayout {
+    /// This one and the later ones.
+    in property <int> count;
+    in-out property <bool> all;
+    spacing: 4px;
+    Text { text: "Gilt für"; }
+    ComboBox {
+        model: ["Nur dieser Termin", "Dieser und alle folgenden (" + root.count + " Termine)"];
+        current-index: root.all ? 1 : 0;
+        accessible-label: "Gilt für";
+        selected => { root.all = self.current-index == 1; }
     }
 }

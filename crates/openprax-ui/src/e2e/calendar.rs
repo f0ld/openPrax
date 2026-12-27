@@ -10,6 +10,7 @@ use openprax_domain::PatientId;
 use openprax_domain::Role;
 use openprax_domain::calendar::{AppointmentState as State, TimeRange};
 use openprax_domain::patient::MasterData;
+use openprax_domain::planning::{DayPart, FreeSearch};
 
 use super::*;
 use crate::{
@@ -48,6 +49,8 @@ pub async fn all(ui: &AppWindow) {
     done_leads_to_the_services(ui, people[2]).await;
     what_is_left_of_earlier_days(ui, people[2]).await;
     before_the_treatment_ends(ui, people).await;
+    a_series_with_a_preview(ui).await;
+    the_next_free_time(ui).await;
     nothing_stays_on_screen(ui).await;
     at_large_text(ui).await;
     a_wrong_date_is_noticed(ui).await;
@@ -1068,6 +1071,10 @@ async fn nothing_stays_on_screen(ui: &AppWindow) {
         assert_eq!(b.get_note(), "", "{after}");
         assert_eq!(b.get_hits().row_count(), 0, "{after}");
         assert_eq!(b.get_conflicts().row_count(), 0, "{after}");
+        assert_eq!(b.get_series_rows().row_count(), 0, "{after}");
+        assert_eq!(b.get_free_rows().row_count(), 0, "{after}");
+        assert!(!b.get_series_on() && !b.get_free_on(), "{after}");
+        assert_eq!(b.get_series_every(), "", "{after}");
         assert_eq!(c.get_blocks().row_count(), 0, "{after}");
         assert_eq!(c.get_rows().row_count(), 0, "{after}");
         for text in [c.get_who(), c.get_spoken(), c.get_message(), c.get_reason()] {
@@ -1091,6 +1098,14 @@ async fn nothing_stays_on_screen(ui: &AppWindow) {
     open_calendar(ui).await;
     new_line(ui, "mi 9:30 voss 30").await;
     fill(ui, "Notiz", "bringt Befunde mit");
+    // The preview of a series and a search for free times are gone with it.
+    press(ui, "Wiederholen");
+    fill(ui, "Abstand in Wochen", "1");
+    fill(ui, "Anzahl der Termine, 2 bis 52", "2");
+    press(ui, "Vorschau");
+    assert_eq!(b.get_series_rows().row_count(), 2, "{}", b.get_error());
+    press(ui, "Freie Zeit suchen");
+    assert_eq!(b.get_free_rows().row_count(), 10, "{}", b.get_error());
     press(ui, "Start");
     until("today", || ui.global::<Today>().get_rows().row_count() > 0).await;
     shortcut(ui, &[Key::Control], "l");
@@ -1152,6 +1167,40 @@ async fn at_large_text(ui: &AppWindow) {
     assert!(!b.get_open(), "{}", b.get_error());
     assert_eq!(booked(date(2027, 5, 11))[0].0, "Voss, Clara");
 
+    // The series and the search for free times: everything can be reached, the
+    // dates are not cut off, the button stays in view.
+    new_line(ui, "di 25.5. 9:30 voss 30").await;
+    press(ui, "Freie Zeit suchen");
+    for field in ["Mittwoch", "Tageszeit", "Suchen"] {
+        tab_to(ui, field);
+        in_view(field);
+    }
+    assert_eq!(b.get_free_rows().row_count(), 10, "{}", b.get_error());
+    assert!(!b.get_editing() && b.get_open(), "{}", b.get_error());
+    // Below the fold: the focus brings it into view.
+    tab_to(ui, "Wiederholen");
+    press(ui, "Wiederholen");
+    for (field, text) in [
+        ("Abstand in Wochen", "1"),
+        ("Anzahl der Termine, 2 bis 52", "3"),
+    ] {
+        tab_to(ui, field);
+        in_view(field);
+        fill(ui, field, text);
+    }
+    // Enter in the last field shows the preview.
+    shortcut(ui, &[], Key::Return);
+    assert_eq!(b.get_series_rows().row_count(), 3, "{}", b.get_error());
+    focus_on(ui, "Dienstag, 25. Mai 2027").await;
+    tab_to(ui, "Uhrzeit des gewählten Termins");
+    in_view("Uhrzeit des gewählten Termins");
+    // The marks wrap: no row is higher than the window.
+    let row = el_containing(ui, "Dienstag, 8. Juni 2027");
+    assert!(row.size().height < window, "{}", row.size().height);
+    shortcut(ui, &[Key::Control], Key::Return);
+    assert!(!b.get_open(), "{}", b.get_error());
+    assert_eq!(booked(date(2027, 6, 8)).len(), 1);
+
     // The start page is as wide as the window, and its list can be reached.
     press(ui, "Start");
     let t = ui.global::<Today>();
@@ -1176,6 +1225,371 @@ async fn at_large_text(ui: &AppWindow) {
     ui.set_font_scale(1.0);
     ui.window().set_size(size);
     sleep(Duration::from_millis(30)).await;
+}
+
+// --- Series and the next free time (P5-14, P5-15) --------------------------------
+
+fn appointments_of(who: PatientId) -> Vec<AppointmentView> {
+    session(|s| s.patient_appointments(who).unwrap())
+}
+
+/// The dates of a series: the first one typed, interval and count typed too, the
+/// preview marks what speaks against a date, one is skipped and one moved with
+/// the keyboard, and what changed since the preview is noticed.
+async fn a_series_with_a_preview(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    let patient = |s: &str, g: &str| {
+        let data = MasterData::new(s, g, date(1980, 5, 5));
+        session(|s| s.create_patient(&data).unwrap().id)
+    };
+    let (jan, eva) = (patient("Lenz", "Jan"), patient("Brandt", "Eva"));
+    // Somebody else has the practitioner on 19 May at two.
+    book(eva, date(2027, 5, 19), 14 * 60);
+    open_calendar(ui).await;
+    new_line(ui, "12.5. 14:00 lenz 30").await;
+    assert_eq!(b.get_person(), "Lenz, Jan");
+
+    // Nothing is proposed: without an interval the form asks.
+    press(ui, "Wiederholen");
+    focus_on(ui, "Abstand in Wochen").await;
+    shortcut(ui, &[], Key::Return);
+    assert!(
+        b.get_error().contains("alle wie viele Wochen"),
+        "{}",
+        b.get_error()
+    );
+    assert_eq!(b.get_series_rows().row_count(), 0);
+    type_text(ui, "1");
+    shortcut(ui, &[], Key::Tab);
+    type_text(ui, "4\n");
+    assert_eq!(b.get_series_rows().row_count(), 4, "{}", b.get_error());
+    // The first date that needs a look has the focus.
+    focus_on(ui, "Mittwoch, 19. Mai 2027").await;
+    let rows: Vec<_> = b.get_series_rows().iter().collect();
+    assert_eq!(rows[0].marks, "");
+    assert!(
+        rows[1].marks.contains("schon einen Termin"),
+        "{}",
+        rows[1].marks
+    );
+    assert!(
+        rows[1].marks.contains("Brandt, Eva"),
+        "the name of the other one is shown"
+    );
+    assert!(b.get_conflicts().row_count() == 0 && appointments_of(jan).is_empty());
+
+    // Skip it; move the 26th to Friday three o'clock; all by keyboard.
+    press(ui, "Überspringen");
+    assert_eq!(
+        b.get_series_rows().row_data(1).unwrap().marks,
+        "Übersprungen."
+    );
+    assert_eq!(
+        el(ui, "Wieder aufnehmen").accessible_label().as_deref(),
+        Some("Wieder aufnehmen")
+    );
+    el_containing(ui, "Mittwoch, 26. Mai 2027").invoke_accessible_default_action();
+    assert_eq!(b.get_series_row(), 2);
+    fill(ui, "Tag des gewählten Termins", "28.5.");
+    fill(ui, "Uhrzeit des gewählten Termins", "15:00");
+    press(ui, "Auf diesen Tag und diese Uhrzeit legen");
+    let moved = b.get_series_rows().row_data(2).unwrap();
+    assert!(
+        moved.text.contains("28. Mai 2027") && moved.text.contains("15:00"),
+        "{}",
+        moved.text
+    );
+    focus_on(ui, "Freitag, 28. Mai 2027").await;
+    shortcut(ui, &[], Key::UpArrow);
+    assert_eq!(b.get_series_row(), 1);
+    shortcut(ui, &[], Key::DownArrow);
+    assert_eq!(b.get_series_row(), 2);
+    assert!(appointments_of(jan).is_empty(), "nothing is saved yet");
+
+    press(ui, "Serie eintragen");
+    assert!(!b.get_open(), "{}", b.get_error());
+    assert!(
+        message(ui).starts_with("Serie eingetragen: Lenz, Jan, 3 Termine"),
+        "{}",
+        message(ui)
+    );
+    let all = appointments_of(jan);
+    let at: Vec<_> = all
+        .iter()
+        .map(|a| (a.data.day, a.data.time.start()))
+        .collect();
+    assert_eq!(
+        at,
+        [
+            (date(2027, 5, 12), 840),
+            (date(2027, 5, 28), 900),
+            (date(2027, 6, 2), 840)
+        ]
+    );
+    assert!(all[0].series.is_some() && all.iter().all(|a| a.series == all[0].series));
+
+    a_series_that_changes(ui, jan, eva).await;
+    this_and_all_following(ui, jan, eva).await;
+}
+
+/// A preview is void when a field changes; a change in the calendar after it is
+/// noticed when saving.
+async fn a_series_that_changes(ui: &AppWindow, jan: PatientId, eva: PatientId) {
+    let b = ui.global::<Booking>();
+    // If a field changes after the preview, the preview is void.
+    new_line(ui, "9.6. 14:00 lenz 30").await;
+    press(ui, "Wiederholen");
+    fill(ui, "Abstand in Wochen", "1");
+    fill(ui, "Anzahl der Termine, 2 bis 52", "3");
+    press(ui, "Vorschau");
+    assert_eq!(b.get_series_rows().row_count(), 3, "{}", b.get_error());
+    fill(ui, "Uhrzeit", "15:00");
+    b.invoke_field_edited("start".into());
+    assert_eq!(b.get_series_rows().row_count(), 0);
+    assert!(
+        b.get_error().contains("Eingaben haben sich geändert"),
+        "{}",
+        b.get_error()
+    );
+    fill(ui, "Uhrzeit", "14:00");
+    b.invoke_field_edited("start".into());
+
+    // Somebody takes the 16th after the preview: nothing is saved, the preview
+    // shows it, and saving then is a decision.
+    press(ui, "Vorschau");
+    assert_eq!(b.get_series_rows().row_count(), 3, "{}", b.get_error());
+    book(eva, date(2027, 6, 16), 14 * 60);
+    press(ui, "Serie eintragen");
+    assert!(
+        b.get_error().contains("Seit der Vorschau"),
+        "{}",
+        b.get_error()
+    );
+    assert_eq!(appointments_of(jan).len(), 3);
+    assert!(
+        b.get_series_rows()
+            .row_data(1)
+            .unwrap()
+            .marks
+            .contains("schon einen Termin")
+    );
+    press(ui, "Serie eintragen");
+    assert_eq!(
+        b.get_conflicts().row_count(),
+        1,
+        "the first press only says so"
+    );
+    assert_eq!(appointments_of(jan).len(), 3);
+    press(ui, "Serie trotzdem eintragen");
+    assert!(!b.get_open(), "{}", b.get_error());
+    assert_eq!(appointments_of(jan).len(), 6);
+}
+
+/// Moving and cancelling reach the later dates of a series if asked to.
+async fn this_and_all_following(ui: &AppWindow, jan: PatientId, eva: PatientId) {
+    let c = ui.global::<Calendar>();
+    let b = ui.global::<Booking>();
+    // This and all following: moving, then cancelling.
+    go_to(ui, "12.5.");
+    el_containing(ui, "Lenz, Jan").invoke_accessible_default_action();
+    press(ui, "Ändern …");
+    assert_eq!(b.get_scope_count(), 3, "12 May, 28 May and 2 June");
+    b.set_scope_all(true);
+    fill(ui, "Uhrzeit", "16:00");
+    press(ui, "Speichern");
+    assert!(!b.get_open(), "{}", b.get_error());
+    assert!(
+        message(ui).contains("Dazu 2 spätere Termine"),
+        "{}",
+        message(ui)
+    );
+    let starts: Vec<_> = appointments_of(jan)
+        .iter()
+        .map(|a| a.data.time.start())
+        .collect();
+    assert_eq!(starts[..3], [960, 960, 960]);
+    assert_eq!(
+        starts[3..],
+        [840, 840, 840],
+        "the other series is untouched"
+    );
+
+    go_to(ui, "12.5.");
+    el_containing(ui, "Lenz, Jan").invoke_accessible_default_action();
+    shortcut(ui, &[], Key::Delete);
+    focus_on(ui, "Wer hat abgesagt?").await;
+    assert_eq!(c.get_series_count(), 3);
+    press(ui, "Absagen");
+    let states: Vec<_> = appointments_of(jan)
+        .iter()
+        .take(3)
+        .map(|a| a.state)
+        .collect();
+    assert_eq!(
+        states,
+        [State::CancelledByPatient, State::Planned, State::Planned]
+    );
+    go_to(ui, "28.5.");
+    el_containing(ui, "Lenz, Jan").invoke_accessible_default_action();
+    shortcut(ui, &[], Key::Delete);
+    focus_on(ui, "Wer hat abgesagt?").await;
+    assert_eq!(c.get_series_count(), 2, "the cancelled one is not reached");
+    c.set_series_all(true);
+    press(ui, "Absagen");
+    let states: Vec<_> = appointments_of(jan)
+        .iter()
+        .take(3)
+        .map(|a| a.state)
+        .collect();
+    assert_eq!(states, [State::CancelledByPatient; 3]);
+    assert!(
+        message(ui).contains("Dazu 1 spätere Termine"),
+        "{}",
+        message(ui)
+    );
+    assert_eq!(
+        c.get_series_count(),
+        0,
+        "the next form begins again with only this one"
+    );
+
+    moving_a_series(ui, jan, eva).await;
+}
+
+async fn moving_a_series(ui: &AppWindow, jan: PatientId, eva: PatientId) {
+    let c = ui.global::<Calendar>();
+    // Moving in the calendar reaches the later ones if asked to.
+    let template = appointments_of(jan)[0].data.clone();
+    let eva_series = session(|s| {
+        let data = AppointmentData {
+            day: date(2027, 7, 6),
+            time: TimeRange::lasting(11 * 60, 30).unwrap(),
+            ..template
+        };
+        let who = NewAttendee::Patient(eva);
+        let lines = s
+            .preview_series(&who, &data, 1, 3, calendar_ui::now())
+            .unwrap();
+        s.book_series(&who, &lines, calendar_ui::now()).unwrap()
+    });
+    go_to(ui, "6.7.");
+    el_containing(ui, "Brandt, Eva").invoke_accessible_default_action();
+    focus_on(ui, "Kalender, ").await;
+    type_text(ui, "v");
+    assert_eq!(c.get_series_count(), 3);
+    c.set_series_all(true);
+    focus_on(ui, "Kalender, ").await;
+    let before = c.get_move_text();
+    shortcut(ui, &[], Key::DownArrow);
+    let first = c.get_move_text();
+    shortcut(ui, &[], Key::DownArrow);
+    assert!(
+        c.get_move_text().contains("11:30 bis"),
+        "{before}|{first}|{}",
+        c.get_move_text()
+    );
+    shortcut(ui, &[], Key::Return);
+    let hints = texts(&c.get_move_hints());
+    assert_eq!(
+        c.get_action(),
+        "",
+        "{hints} {} {} {} {}",
+        c.get_move_text(),
+        message(ui),
+        c.get_spoken(),
+        c.get_message_is_error()
+    );
+    assert!(
+        message(ui).contains("Dazu 2 spätere Termine"),
+        "{}",
+        message(ui)
+    );
+    let ours = appointments_of(eva);
+    let ours = ours.iter().filter(|a| eva_series.contains(&a.id));
+    let at: Vec<_> = ours.map(|a| (a.data.day, a.data.time.start())).collect();
+    let expected = [date(2027, 7, 6), date(2027, 7, 13), date(2027, 7, 20)];
+    assert_eq!(at, expected.map(|d| (d, 11 * 60 + 30)));
+    assert_eq!(eva_series.len(), 3);
+}
+
+/// Length, practitioner and room from the form, weekdays and part of the day
+/// beside it: the next ten times, one of which goes into the form.
+async fn the_next_free_time(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    open_calendar(ui).await;
+    new_line(ui, "lenz 30").await;
+    press(ui, "Freie Zeit suchen");
+    assert_eq!(b.get_free_rows().row_count(), 10, "{}", b.get_error());
+    let person = b
+        .get_persons()
+        .row_data(usize::try_from(b.get_person_index()).unwrap());
+    let expected = |weekdays: Vec<jiff::civil::Weekday>, part| {
+        session(|s| {
+            let all = s.calendar_resources().unwrap();
+            let person = all
+                .iter()
+                .find(|r| Some(r.data.name.as_str()) == person.as_deref());
+            let search = FreeSearch {
+                person: person.unwrap().id.clone(),
+                room: None,
+                minutes: 30,
+                weekdays,
+                part,
+                from: (TUESDAY, 0),
+                until: date(2027, 11, 4),
+                grid: 15,
+                limit: 10,
+            };
+            s.free_times(&search, calendar_ui::now()).unwrap()
+        })
+    };
+    let first = expected(Vec::new(), DayPart::Any);
+    let row = |(day, start): (Date, u16)| {
+        let time = TimeRange::lasting(start, 30).unwrap();
+        format!("{}, {time} Uhr", openprax_domain::typed::long_day(day))
+    };
+    let shown: Vec<_> = b.get_free_rows().iter().map(|r| r.to_string()).collect();
+    assert_eq!(shown, first.iter().map(|f| row(*f)).collect::<Vec<_>>());
+    assert!(
+        first[0].0 > TUESDAY || first[0].1 > 10 * 60 + 20,
+        "not in the past"
+    );
+    assert!(
+        !on_screen(ui).contains("Berta"),
+        "a blocked record is named nowhere"
+    );
+
+    // Choosing one takes it into the form.
+    el_containing(ui, &format!("Übernehmen: {}", row(first[0]))).invoke_accessible_default_action();
+    assert_eq!(
+        b.get_day().to_string(),
+        crate::services_ui::german(first[0].0)
+    );
+    assert_eq!(
+        b.get_start().to_string(),
+        openprax_domain::calendar::clock(first[0].1)
+    );
+    assert!(b.get_free_note().contains("Übernommen"));
+
+    // Only Wednesdays, only the afternoon.
+    press(ui, "Mittwoch");
+    press(ui, "Suchen");
+    let wednesdays = expected(vec![jiff::civil::Weekday::Wednesday], DayPart::Any);
+    let shown: Vec<_> = b.get_free_rows().iter().map(|r| r.to_string()).collect();
+    assert_eq!(
+        shown,
+        wednesdays.iter().map(|f| row(*f)).collect::<Vec<_>>()
+    );
+    assert!(shown.iter().all(|r| r.starts_with("Mittwoch")));
+    b.set_free_part(2);
+    press(ui, "Suchen");
+    let afternoon = expected(vec![jiff::civil::Weekday::Wednesday], DayPart::Afternoon);
+    assert!(afternoon.iter().all(|(_, start)| *start >= 12 * 60));
+    assert_eq!(b.get_free_rows().row_count(), afternoon.len());
+    shortcut(ui, &[], Key::Escape);
+    assert!(!b.get_open());
+    // Back where the next workflow expects to be.
+    go_to(ui, "5.5.");
 }
 
 /// A computer that believes it is a year later would delete all of them.

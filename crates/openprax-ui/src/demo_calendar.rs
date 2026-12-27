@@ -579,6 +579,83 @@ fn card_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
         }
         47 => {
             snapshot(ui, dir, "c42-erledigt-leistungen");
+            ui.set_page("calendar".into());
+            ui.global::<Calendar>().invoke_new_appointment();
+        }
+        48.. => return series_step(ui, dir, n),
+        _ => return false,
+    }
+    true
+}
+
+/// A series with its preview, the search for free times, and the choice for
+/// „dieser und alle folgenden“.
+fn series_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
+    let b = ui.global::<Booking>();
+    match n {
+        48 => {
+            line(ui, "do 6.5. 10:00 schneider 30");
+            b.set_series_on(true);
+            b.invoke_series_toggled(true);
+            b.set_series_every("1".into());
+            b.set_series_times("4".into());
+            b.invoke_series_preview();
+        }
+        49 => {
+            snapshot(ui, dir, "c43-serie-vorschau");
+            b.invoke_series_pick(1);
+            b.invoke_series_skip();
+        }
+        50 => {
+            snapshot(ui, dir, "c44-serie-uebersprungen");
+            b.invoke_series_pick(2);
+            b.set_series_day("28.5.".into());
+            b.set_series_start("15:00".into());
+            b.invoke_series_move();
+        }
+        51 => {
+            snapshot(ui, dir, "c45-serie-verlegt");
+            // The first Enter only says what the hints are about.
+            b.invoke_save(false);
+        }
+        52 => {
+            snapshot(ui, dir, "c46-serie-hinweise");
+            b.invoke_save(true);
+        }
+        53 => {
+            snapshot(ui, dir, "c47-serie-eingetragen");
+            b.invoke_cancel();
+            ui.global::<Calendar>().invoke_new_appointment();
+        }
+        54 => {
+            line(ui, "15:00 schneider 30");
+            b.set_free_on(true);
+            b.invoke_free_toggled(true);
+            tab_to(ui, "Suchen");
+        }
+        55 => {
+            snapshot(ui, dir, "c48-freie-zeit");
+            b.invoke_free_pick(1);
+        }
+        56 => {
+            snapshot(ui, dir, "c49-freie-zeit-uebernommen");
+            b.invoke_cancel();
+            let found = calendar_ui::with_session(|s, _| {
+                let id = s.search_patients("Schneider", 1).unwrap().hits.first()?.id;
+                s.patient_appointments(id)
+                    .unwrap()
+                    .into_iter()
+                    .find(|a| a.series.is_some())
+            });
+            let a = found.flatten().unwrap();
+            calendar_ui::show_appointment(ui, &a);
+            let c = ui.global::<Calendar>();
+            c.invoke_act("cancel".into());
+            c.set_panel_open(true);
+        }
+        57 => {
+            snapshot(ui, dir, "c50-serie-absagen");
+            ui.global::<Calendar>().invoke_back();
         }
         _ => return false,
     }

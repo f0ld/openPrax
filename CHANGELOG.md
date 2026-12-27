@@ -32,6 +32,18 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     Die Startseite nennt, wie viele es sind. Dazu die Liste der versäumten und
     kurzfristig abgesagten Termine; wer eine Forderung hat, kann sie dort
     behalten. Bei jedem steht, wann er gelöscht wird.
+  - Serien: „Wiederholen“ im Terminformular. Sie geben Abstand in Wochen und
+    Anzahl selbst ein (höchstens 52 Termine, höchstens 24 Monate voraus). Die
+    Vorschau nennt je Datum Feiertag, Abwesenheit, Zeiten außerhalb der
+    Arbeitszeit und Überschneidungen; einzelne Termine lassen sich überspringen
+    oder verlegen, bevor etwas gespeichert wird. Die Uhrzeit bleibt auch bei
+    der Zeitumstellung gleich; eine Zeit, die es nicht gibt, wird abgelehnt.
+    Beim Verschieben und Absagen: „Nur dieser Termin“ oder „Dieser und alle
+    folgenden“.
+  - „Freie Zeit suchen“: die nächsten zehn freien Zeiten für Dauer, Behandler
+    und Raum, auf Wunsch nach Wochentagen und Vor- oder Nachmittag. Ein Klick
+    oder Enter übernimmt die Zeit in den Termin. Die Befehlspalette kennt
+    „Terminserie anlegen“ und „Freie Zeit suchen“.
   - Termine auf der Karteikarte: die nächsten, auf Wunsch alle, dazu neuer
     Termin und Terminzettel.
   - Wer die Karteikarte von einem früheren Termin aus öffnet, dokumentiert mit

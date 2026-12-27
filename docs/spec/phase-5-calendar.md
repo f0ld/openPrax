@@ -1,6 +1,6 @@
 # Phase 5: Calendar and appointments
 
-Details for section 8.2 of the specification. Law was read on 24 December 2026; what was not read in the original is marked as secondary. Nothing here is legal advice. Built so far: the foundation (P5-02 to P5-07, P5-22), automatic deletion (P5-09), the page, the form „Termin“ and the settings (P5-08, P5-10 to P5-13).
+Details for section 8.2 of the specification. Law was read on 24 December 2026; what was not read in the original is marked as secondary. Nothing here is legal advice. Built so far: the foundation (P5-02 to P5-07, P5-22), automatic deletion (P5-09), the page, the form „Termin“ and the settings (P5-08, P5-10 to P5-13), series and the search for free times (P5-14, P5-15).
 
 The phase is done when a practice can book by phone in under 10 seconds, sees at a glance who comes when and where, gets from a finished appointment to entry and services without typing the name again, and does not have to think about deleting old appointments.
 
@@ -313,8 +313,8 @@ New files belong to phase 5 alone: `domain/src/calendar.rs`, `domain/src/holiday
 | **P5-11** | Week, month and list view, layout at 200 %. | ui | P5-10 | yes | K |
 | **P5-12** | Dialog „Termin“, quick line with parser, person without a record → patient. | domain, app, ui | P5-10 | no | K C |
 | **P5-13** | Move, cancel, states, history. | ui | P5-12 | no | K C |
-| **P5-14** | Series with preview. | domain, app, ui | P5-12 | yes | K C |
-| **P5-15** | „Nächster freier Termin“. | app, ui | P5-12 | yes | K C |
+| **P5-14** | Series with preview. **Done.** | domain, app, ui | P5-12 | yes | K C |
+| **P5-15** | „Nächster freier Termin“. **Done.** | app, ui | P5-12 | yes | K C |
 | **Connections** | | | | | |
 | **P5-16** | Card panel „Termine“, start page „Heute“, note into the record, warnings on ending, blocking, deleting. **Done.** | app, ui | P5-13 | yes | U K P C |
 | **P5-17** | „Erledigt“ → services; lists of open ends (REQ-CAL-12). **Done.** | app, ui | P5-16 | yes | U C |

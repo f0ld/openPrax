@@ -1,5 +1,5 @@
 import { Button, ComboBox, LineEdit, ListView, ScrollView, Palette } from "std-widgets.slint";
-import { ErrorText, Field, Heading, Hint, Pressable, Screen } from "widgets.slint";
+import { ErrorText, Field, Heading, Hint, Pressable, ScopeChoice, Screen } from "widgets.slint";
 import { Booking, BookingPanel } from "appointment.slint";
 import { CalendarPaper, PaperForm } from "calendar-paper.slint";
 
@@ -157,6 +157,11 @@ export global Calendar {
     // Move
     in-out property <string> move-text;
     in-out property <[string]> move-hints;
+
+    // A change to an appointment of a series: how many a change to „dieser und
+    // alle folgenden“ would reach (this one included; 0 or 1: nothing to choose)
+    in-out property <int> series-count;
+    in-out property <bool> series-all;
 
     // Cancel
     in-out property <bool> cancel-by-patient: true;
@@ -715,6 +720,7 @@ component CancelForm inherits VerticalLayout {
     spacing: 8px;
     init => { by.focus(); }
     Text { text: "Termin absagen"; font-weight: 700; }
+    if Calendar.series-count > 1: ScopeChoice { count: Calendar.series-count; all <=> Calendar.series-all; }
     Text { text: "Wer hat abgesagt?"; }
     by := ComboBox {
         model: ["Patientin oder Patient", "Die Praxis"];
@@ -849,6 +855,7 @@ component MoveBar inherits Rectangle {
         spacing: 6px;
         Text { text: Calendar.move-text; font-weight: 700; wrap: word-wrap; accessible-live-region: polite; }
         for h in Calendar.move-hints: Text { text: "• " + h; wrap: word-wrap; }
+        if Calendar.series-count > 1: ScopeChoice { count: Calendar.series-count; all <=> Calendar.series-all; }
         HorizontalLayout {
             alignment: start;
             spacing: 8px;
