@@ -44,6 +44,19 @@ identifiers, issues and docs use the English one.
 | GebüH | `gebueh` | Gebührenverzeichnis für Heilpraktiker |
 | Mahnung | dunning letter, `Dunning` | Phase 4 |
 | Termin | `Appointment` | Phase 5 |
+| Kalender | calendar | The page with day, week, month and list; no appointment is part of the Behandlungsakte |
+| Terminart | `AppointmentType` | Sets the length and the proposed services; its name is the title |
+| Sperrzeit | blocked time, `Block` | Time without appointments (lunch, course, leave); „Belegt“ in the calendar file |
+| Abwesenheit | absence | A person is away on some days; appointments in it are warned about |
+| Serie | series | Repeated appointments with a preview; changes for „nur dieser Termin“ or „dieser und alle folgenden“ |
+| Nachbereitung | follow-up, `follow_up` | Past appointments that are still open, or done without an entry or a service |
+| Versäumter Termin | missed appointment | „nicht erschienen“ or cancelled late (24 hours, adjustable); a fact, never an invoice |
+| Löschfrist (der Termine) | appointment deletion period | 3 months after the day by default, 1 to 12; kept longer only for a claim |
+| Person ohne Akte | contact, `Contact` | Name and phone only; becomes a patient later or goes with the last appointment |
+| Namen verbergen | hide names | Screen only; the calendar file is set separately |
+| Kalenderdatei | calendar file, `.ics` | Times and „Belegt“; names only if the Inhaber switches them on (E-19, A-31) |
+| Tagesliste | day list | Printout of a day; only what is needed |
+| Terminzettel | appointment slip | For the patient to take along |
 | Rezept (Blatt) | sheet, `Sheet`; tables `prescription…` | Phase 6: a Privatrezept or an Empfehlung |
 | Privatrezept | `SheetKind::Prescription` | Addressed to the pharmacy |
 | Empfehlung | `SheetKind::Recommendation` | Addressed to the patient; no Verordnung for insurer or tax office |

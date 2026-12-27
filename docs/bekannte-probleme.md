@@ -94,6 +94,30 @@
 - **Rechnungen aus dem vorigen Programm** werden nicht übernommen. Sie müssen
   dort oder als PDF weiter aufbewahrt werden.
 
+## Kalender
+
+- **Noch nicht rechtlich geprüft.** Die Löschfrist von 3 Monaten ist eine
+  Einschätzung, keine Vorgabe (keine Quelle nennt eine Zahl). Die Texte zur
+  Kalenderdatei mit Namen und die Datenschutz-Unterlagen zum Kalender hat noch
+  keine Datenschutzbeauftragte oder Anwältin angesehen (P5-26).
+- **Die Kalenderdatei ist nicht verschlüsselt** und läuft nur in eine Richtung:
+  Änderungen im Handy kommen nicht zurück. Mit eingeschalteten Namen liegen
+  Gesundheitsdaten offen auf dem Handy und womöglich in einer Cloud. Schalten
+  Sie die Namen aus, schreibt openPrax die Datei neu; Kopien auf Handys und in
+  Clouds lassen sich nicht zurückholen. Ist der Ort der Datei (Stick) dann
+  nicht erreichbar, enthält sie noch Namen; openPrax warnt und ersetzt sie
+  sobald der Ort wieder da ist.
+- **Keine Erinnerungen.** openPrax verschickt nichts an Patienten.
+- **Kein Ausfallhonorar.** Versäumte Termine werden nur aufgelistet, es entsteht
+  keine Rechnung (wartet auf eine Steuerberatung, P5-21).
+- **Feiertage:** Die Tabelle ist ab 2017 gesichtet, bei sechs Ländern am
+  Gesetzestext. Ändert ein Land sein Gesetz, tragen Sie einen eigenen
+  Schließtag ein.
+- **„Namen verbergen“ ist nur für den Bildschirm:** „Namen verbergen“ gilt nicht
+  für Ausdrucke und nicht für die Kalenderdatei.
+- **Arbeitsspeicher im Leerlauf** und ein Bedientest mit Zielgruppe stehen noch
+  aus (P5-24, P5-27).
+
 ## Rezepte und Produkte
 
 - **Noch nicht rechtlich geprüft.** Aufbau und Überschrift des Blatts

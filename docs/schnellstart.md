@@ -52,19 +52,22 @@ Das Archiv `…-linux-….tar.gz` gibt es weiterhin: entpacken und
 
 ## 2. Einrichtung (einmalig)
 
-Beim ersten Start führt ein Assistent durch fünf Schritte:
+Beim ersten Start führt ein Assistent durch fünf Schritte; oben im Fenster steht
+„Schritt x von 5“:
 
-1. **Praxisdaten:** Name der Praxis, Inhaberin oder Inhaber, Anschrift.
-2. **Ihr Konto:** Anmeldename und ein Passwort mit mindestens 10 Zeichen.
+1. **Willkommen:** Hinweise zur Vorabversion und zum Zweck des Programms.
+2. **Praxisdaten:** Name der Praxis, Inhaberin oder Inhaber, Anschrift.
+3. **Ihr Konto:** Anmeldename und ein Passwort mit mindestens 10 Zeichen.
    Das Passwort schützt alle Daten; es gibt kein „Passwort vergessen“ per
    E-Mail.
-3. **Speicherorte:** wo die Praxisdaten liegen und wohin gesichert wird
+4. **Speicherorte:** wo die Praxisdaten liegen und wohin gesichert wird
    (am besten ein USB-Stick oder eine externe Festplatte).
-4. **Notfallschlüssel:** „Zum Drucken öffnen (PDF)“, ausdrucken und an einem
+5. **Notfallschlüssel:** „Zum Drucken öffnen (PDF)“, ausdrucken und an einem
    sicheren Ort aufbewahren (Tresor, Steuerberatung). Zur Bestätigung den
    Schlüssel einmal abtippen. Ohne Passwort *und* ohne diesen Schlüssel
    kann niemand die Daten wiederherstellen.
-5. Fertig – openPrax öffnet die Startseite.
+
+Danach öffnet sich die Startseite.
 
 ## 3. Der Praxisalltag
 
@@ -98,6 +101,36 @@ sperrt sich nach 5 Minuten ohne Eingabe (einstellbar). Strg+L sperrt sofort.
 
 Fehlt in SoliPrax ein Geburtsdatum, zeigt openPrax das in der Liste und auf der
 Karteikarte. Es lässt sich in den Stammdaten ergänzen.
+
+### Kalender
+
+Seitenleiste „Kalender“ (Strg+T). Neuer Termin von jeder Seite mit
+Strg+Umschalt+T.
+
+| Aufgabe | So geht es |
+| --- | --- |
+| Termin eintragen | Eine Zeile tippen, zum Beispiel „fr 9:30 müller folgetermin“; was nicht eindeutig ist, fragt openPrax nach. Auch für Personen ohne Akte (Name und Telefon) |
+| Verschieben, absagen | Termin wählen; bei einer Serie „Nur dieser Termin“ oder „Dieser und alle folgenden“ |
+| Serie | „Wiederholen“ im Terminformular; die Vorschau zeigt Feiertage, Abwesenheiten und Überschneidungen |
+| Freie Zeit | „Freie Zeit suchen“ nennt die nächsten zehn freien Zeiten |
+| Wartende am Bildschirm | „Namen verbergen“ blendet die Namen aus (nur der Bildschirm) |
+| Nach dem Termin | „Erledigt“ öffnet die Karteikarte; „Nachbereitung“ zeigt, was noch offen ist, und die versäumten Termine |
+| Drucken | „Drucken …“: Tagesliste und Terminzettel |
+| Handy | „Einrichten“ → Kalenderdatei (`.ics`), auf Wunsch nach jeder Änderung neu geschrieben |
+
+Zu wissen:
+
+- **Termine gehören nicht in die Karteikarte.** Was für die Behandlung wichtig
+  ist, tragen Sie dort ein. Termine löscht openPrax nach der eingestellten
+  Frist selbst (voreingestellt 3 Monate nach dem Tag). In Sicherungen bleiben
+  sie bis zu einem Jahr.
+- **Die Kalenderdatei ist nicht verschlüsselt.** Sie enthält nur Zeiten und
+  das Wort „Belegt“. Nur die Inhaberin oder der Inhaber kann unter „Kalender
+  einrichten“ Namen einschalten, nach einer Bestätigung. Namen von Menschen mit
+  Termin sind Gesundheitsdaten; Handys kopieren Kalender oft in eine Cloud.
+  Fragen Sie im Zweifel Ihre Datenschutzbeauftragte oder Ihren
+  Datenschutzbeauftragten.
+- **Abrechnung** sieht den Kalender nicht.
 
 ## 4. Abrechnung
 
