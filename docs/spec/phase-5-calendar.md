@@ -1,6 +1,6 @@
 # Phase 5: Calendar and appointments
 
-Details for section 8.2 of the specification. Law was read on 24 December 2026; what was not read in the original is marked as secondary. Nothing here is legal advice. Built so far: the foundation (P5-02 to P5-07, P5-22), automatic deletion (P5-09), the page, the form „Termin“ and the settings (P5-08, P5-10 to P5-13), series and the search for free times (P5-14, P5-15).
+Details for section 8.2 of the specification. Law was read on 24 December 2026; what was not read in the original is marked as secondary. Nothing here is legal advice. Built so far: the foundation (P5-02 to P5-07, P5-22), automatic deletion (P5-09), the page, the form „Termin“ and the settings (P5-08, P5-10 to P5-13), series and the search for free times (P5-14, P5-15), names in the calendar file (P5-19), the templates (P5-23).
 
 The phase is done when a practice can book by phone in under 10 seconds, sees at a glance who comes when and where, gets from a finished appointment to entry and services without typing the name again, and does not have to think about deleting old appointments.
 
@@ -321,12 +321,12 @@ New files belong to phase 5 alone: `domain/src/calendar.rs`, `domain/src/holiday
 | **P5-16** | Card panel „Termine“, start page „Heute“, note into the record, warnings on ending, blocking, deleting. **Done.** | app, ui | P5-13 | yes | U K P C |
 | **P5-17** | „Erledigt“ → services; lists of open ends (REQ-CAL-12). **Done.** | app, ui | P5-16 | yes | U C |
 | **P5-18** | „Tagesliste“ and „Terminzettel“. **Done.** | docs, app, ui | P5-07 | yes | C |
-| **P5-19** | Calendar file. **Done.** | domain, app, ui | P5-07 | yes | C |
+| **P5-19** | Calendar file, with names as an option of the Inhaber (E-19, 2026-12-27). **Done.** | domain, app, ui | P5-07 | yes | C |
 | **P5-20** | List of missed appointments, keeping for a claim. **Done.** | app, ui | P5-13 | yes | C |
 | **P5-21** | **Blocked by the tax adviser (Q5-2).** „Ausfallhonorar“: recorded agreement, amount by hand with a hint at § 615 S. 2, own invoice without diagnosis. If it is not taxable: a new VAT kind. The `CHECK` on `vat` is unnamed in three tables, so they are rebuilt in a **migration of its own** (snapshots must stay the same byte for byte); exports follow. | all | P5-20, answer | alone | M V X D C |
 | **Compliance** | | | | | |
 | **P5-22** | Appointments in the Art. 15 export (v3) and sheet for persons without a record. | store, app | P5-07 | yes | X C |
-| **P5-23** | Templates: records of processing (calendar now inside openPrax), patient notice (turns approved ones into drafts: **once together with phase 6**), DSFA, TOM. | docs | P5-19 | yes | D C |
+| **P5-23** | Templates: records of processing (calendar now inside openPrax), patient notice (turns approved ones into drafts: **once together with phase 6**), DSFA, TOM. **Done:** A 6 and A 7 in the records, the patient notice, TOM and DSFA; the patient notice is a draft again for every practice that approved the old text (the approval holds a fingerprint of the template), so the one release with phase 6 is this one. | docs | P5-19 | yes | D C |
 | **Gate** | | | | | |
 | **P5-24** | Demo and reference data, budgets, idle memory. **Open: idle memory.** Done: reference data with the mix of section 7 (`benches/calendar.rs`, `cargo xtask fake-data`), budgets for the lists of open ends and of missed appointments and for the day list as PDF, numbers in `docs/performance.md`; the demo (c00–c51) is in `demo_calendar.rs`. | app, xtask | P5-17 | yes | B |
 | **P5-25** | Threat model, registers, glossary, quick-start guide. | – | P5-23 | yes | D |

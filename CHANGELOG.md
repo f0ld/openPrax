@@ -31,6 +31,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     eine Datei Namen enthielt.
   - Im schmalen Fenster oder bei großer Schrift lässt sich die Seite zum
     Drucken und zur Kalenderdatei jetzt bis zum Ende erreichen.
+  - Die Datenschutz-Unterlagen kennen jetzt den Kalender: Verzeichnis von
+    Verarbeitungstätigkeiten (Termine und Kalenderdatei), Maßnahmen,
+    Folgenabschätzung und Patienteninformation. **Die Patienteninformation
+    ist dadurch wieder ein Entwurf, auch wenn Sie die alte schon freigegeben
+    haben:** Bitte lesen Sie sie neu durch und geben Sie sie noch einmal frei.
   - „Heute“ auf der Startseite: wer kommt, mit Tasten für „angekommen“,
     „erledigt“ und die Karteikarte. Ein falscher Schritt lässt sich dort
     zurücknehmen.

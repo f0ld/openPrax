@@ -22,10 +22,14 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
   - Automatische Sperre nach #d.idle_minutes Minuten ohne Eingabe und vor dem Ruhezustand. Die Einstellung gilt für diesen Rechner.
   - openPrax überträgt keine Praxis- oder Patientendaten über das Internet; es gibt keine Fernwartung und keine Nutzungsstatistik.#if d.update_check [ Eingeschaltet ist die wöchentliche Suche nach neuen Versionen: Sie ruft eine Datei von GitHub ab; dabei wird die IP-Adresse des Anschlusses übermittelt.]
   - Beim Drucken entsteht eine unverschlüsselte Kopie im temporären Ordner des angemeldeten Benutzers. openPrax löscht sie beim nächsten Druck, beim Sperren und beim Beenden. Gelingt das nicht, weil das PDF-Programm sie noch geöffnet hat, versucht openPrax es beim nächsten Sperren oder Start erneut.
+  - Der Kalender zeigt Namen von Menschen mit einem Termin; das sind Gesundheitsdaten. Abrechnung sieht den Kalender nicht. „Namen verbergen“ (Taste im Kalender) blendet die Namen auf dem Bildschirm aus. Ausgedruckte Tagespläne enthalten nur, was gebraucht wird, und werden im Zugriffsprotokoll vermerkt.
+  - Die Kalenderdatei für das Handy ist nicht verschlüsselt. Ohne Einstellung enthält sie nur Zeiten und das Wort „Belegt“. Nur die Praxisleitung kann Namen einschalten, nach einer Bestätigung; gesperrte Akten und Sperrzeiten bleiben „Belegt“. Ausschalten schreibt die gehaltene Datei sofort neu; Kopien auf Handys und in Clouds bleiben.
   - Gesperrte Akten (Art. 18 DSGVO) erscheinen in keiner Liste; nur die Praxisleitung kann sie mit Angabe eines Grundes öffnen.
 ], todo(
   [Praxisräume und Aktenschränke sind außerhalb der Öffnungszeiten abgeschlossen.],
-  [Bildschirme sind von Wartenden nicht einsehbar.],
+  [Bildschirme sind von Wartenden nicht einsehbar. Der Bildschirm mit dem Kalender steht so, dass der Empfangsbereich nicht mitliest, oder „Namen verbergen“ ist eingeschaltet.],
+  [Tagespläne, die ausgedruckt wurden, liegen nicht offen aus und werden nach dem Tag vernichtet.],
+  [Wird die Kalenderdatei benutzt: Ort der Datei und Handy sind geschützt (Gerätesperre, Verschlüsselung des Handys); ob die Cloud des Handys Termine kopiert, ist geklärt: #gap("", width: 5cm)],
   [Am Rechner meldet sich jede Person mit eigenem Betriebssystem-Konto an; dessen Sperre ist eingerichtet.],
   [Passwörter werden nicht weitergegeben und nicht am Arbeitsplatz notiert.],
   [Der Notfallschlüssel liegt getrennt vom Rechner an einem sicheren Ort: #gap("", width: 5.5cm)],
@@ -85,6 +89,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 #goal([6 Intervenierbarkeit (Rechte der Betroffenen)], [
   - Auskunft, Kopie und Datenübertragung: „Datenauskunft“ erzeugt alle gespeicherten Daten als PDF, JSON und Originaldateien.
   - Berichtigung mit erhaltener Vorgeschichte, Einschränkung durch „Akte sperren“.
+  - Termine löscht openPrax selbst nach der eingestellten Frist (voreingestellt drei Monate nach dem Tag des Termins).
   - Löschung nach Ablauf der Aufbewahrungsfrist; Löschprotokoll ohne Inhalte. In Sicherungen bleiben gelöschte Akten bis zu etwa zwölf Monate enthalten und werden nicht anderweitig genutzt.
 ], todo(
   [Anfragen werden innerhalb eines Monats beantwortet; zuständig: #gap("", width: 5cm)],

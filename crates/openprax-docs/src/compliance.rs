@@ -230,4 +230,52 @@ mod tests {
             }
         }
     }
+
+    /// P5-23: what the calendar does with people's data is written down where
+    /// the practice has to account for it, and the calendar file is described
+    /// as one that is not encrypted and holds names only on request.
+    #[test]
+    fn p5_23_the_calendar_is_in_the_documents() {
+        let records = ComplianceDoc::ProcessingRecords.source();
+        for part in [
+            "A 6 Terminkalender",
+            "A 7 Kalenderdatei",
+            "voreingestellt drei Monate",
+            "Personen ohne Karteikarte",
+            "Kopien auf Handys und in Clouds kann openPrax nicht zurückholen",
+            "Namen sind Gesundheitsdaten",
+        ] {
+            assert!(records.contains(part), "records: {part}");
+        }
+        let measures = ComplianceDoc::Measures.source();
+        for part in [
+            "Namen verbergen",
+            "nicht verschlüsselt",
+            "Ausgedruckte Tagespläne",
+        ] {
+            assert!(measures.contains(part), "measures: {part}");
+        }
+        assert!(
+            ComplianceDoc::ImpactAssessment
+                .source()
+                .contains("Kalenderdatei verrät")
+        );
+        // The patient notice is handed out: appointments are named, and so is
+        // their short period.
+        let notice = ComplianceDoc::PatientNotice.source();
+        assert!(notice.contains("Ihre Termine"));
+        assert!(notice.contains("Termine löschen wir nach einer kurzen Frist"));
+    }
+
+    /// The patient notice stays one page with the example answers.
+    #[test]
+    fn the_patient_notice_is_one_page() {
+        let pdf = pdf(ComplianceDoc::PatientNotice, &sample()).unwrap();
+        assert_eq!(
+            crate::preview::render_pdf_page(&pdf, 0, 300)
+                .unwrap()
+                .page_count,
+            1
+        );
+    }
 }
