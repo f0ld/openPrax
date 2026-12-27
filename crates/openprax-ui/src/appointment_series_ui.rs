@@ -35,6 +35,9 @@ pub struct Draft {
     /// What the preview was made from. If the fields say something else now, it
     /// is void.
     from: String,
+    /// What the user was told before „trotzdem“ counts: the dates with their
+    /// hints, complete. Any change to the preview takes it back.
+    asked: Option<Vec<String>>,
 }
 
 struct Line {
@@ -47,6 +50,9 @@ struct Line {
 pub struct Search {
     days: [bool; 7],
     found: Vec<(Date, u16)>,
+    /// What was asked. If the form says something else now, the times shown
+    /// are for another question.
+    from: Option<String>,
 }
 
 pub fn wire(ui: &AppWindow) {
@@ -80,6 +86,7 @@ pub fn clear(ui: &AppWindow) {
     b.set_series_rows(ModelRc::default());
     b.set_series_row(0);
     b.set_series_skipped(false);
+    b.set_series_summary("".into());
     b.set_free_on(false);
     b.set_free_part(0);
     b.set_free_rows(ModelRc::default());
@@ -150,21 +157,84 @@ pub fn open_free(ui: &AppWindow) {
 }
 
 /// The fields were changed after the preview: it does not hold any more.
-pub fn void_if_changed(ui: &AppWindow) {
+/// Returns whether it was void.
+pub fn void_if_changed(ui: &AppWindow) -> bool {
     let Some(from) = with_form(|f| f.series.as_ref().map(|d| d.from.clone())).flatten() else {
-        return;
+        return false;
     };
     let now = collect(ui)
         .ok()
         .map(|(who, first)| signature(ui, &who, &first));
-    if now.as_deref() != Some(from.as_str()) {
-        with_form(|f| f.series = None);
-        let b = ui.global::<Booking>();
-        b.set_series_rows(ModelRc::default());
-        b.set_conflicts(ModelRc::default());
-        b.set_error(
-            "Die Eingaben haben sich geändert. Bitte die Vorschau noch einmal ansehen.".into(),
-        );
+    if now.as_deref() == Some(from.as_str()) {
+        return false;
+    }
+    with_form(|f| f.series = None);
+    let b = ui.global::<Booking>();
+    b.set_series_rows(ModelRc::default());
+    b.set_series_summary("".into());
+    b.set_conflicts(ModelRc::default());
+    b.set_error("Die Eingaben haben sich geändert. Bitte die Vorschau noch einmal ansehen.".into());
+    true
+}
+
+/// The times that were found are for the question that was asked.
+pub fn void_search_if_changed(ui: &AppWindow) {
+    let Some(from) = with_form(|f| f.search.from.clone()).flatten() else {
+        return;
+    };
+    if question(ui) == from {
+        return;
+    }
+    with_form(|f| {
+        f.search.found.clear();
+        f.search.from = None;
+    });
+    let b = ui.global::<Booking>();
+    b.set_free_rows(ModelRc::default());
+    b.set_free_note("Die Eingaben haben sich geändert. Bitte noch einmal suchen.".into());
+}
+
+/// What the search is about, to tell whether the result still fits.
+fn question(ui: &AppWindow) -> String {
+    let b = ui.global::<Booking>();
+    let days = with_form(|f| f.search.days).unwrap_or_default();
+    format!(
+        "{:?}|{}|{}|{days:?}",
+        appointment_ui::person_and_room(ui),
+        b.get_length().trim(),
+        b.get_free_part()
+    )
+}
+
+/// The chosen date has another day or time typed than it has: that was not
+/// taken over (yet).
+fn typed_move_pending(ui: &AppWindow) -> bool {
+    let b = ui.global::<Booking>();
+    let Some(today) = today() else { return false };
+    let Some((day, start)) = with_form(|f| {
+        let d = f.series.as_ref()?;
+        let data = &d.lines.get(d.selected)?.shown.data;
+        Some((data.day, data.time.start()))
+    })
+    .flatten() else {
+        return false;
+    };
+    let typed = (
+        parse_day(&b.get_series_day(), today, Towards::Future),
+        parse_clock(&b.get_series_start()),
+    );
+    typed != (Ok(day), Ok(start))
+}
+
+const PENDING: &str = "Der eingegebene Tag oder die Uhrzeit ist für diesen Termin noch nicht \
+    übernommen. Bitte „Auf diesen Tag und diese Uhrzeit legen“ drücken oder die Eingabe \
+    zurücknehmen.";
+
+/// A change to the preview takes back what the user answered to its hints.
+fn unask(ui: &AppWindow) {
+    let was = with_form(|f| f.series.as_mut().and_then(|d| d.asked.take())).flatten();
+    if was.is_some() {
+        ui.global::<Booking>().set_conflicts(ModelRc::default());
     }
 }
 
@@ -204,6 +274,7 @@ fn preview(ui: &AppWindow) {
                     lines,
                     selected,
                     from,
+                    asked: None,
                 });
             });
             b.set_conflicts(ModelRc::default());
@@ -270,8 +341,15 @@ fn show(ui: &AppWindow) {
     })
     .flatten();
     let Some((rows, selected, data, skipped)) = shown else {
+        b.set_series_summary("".into());
         return b.set_series_rows(ModelRc::default());
     };
+    let left_out = rows.iter().filter(|r| r.skipped).count();
+    let summary = match left_out {
+        0 => format!("Vorschau: {} Termine", rows.len()),
+        n => format!("Vorschau: {} Termine, davon {n} übersprungen", rows.len()),
+    };
+    b.set_series_summary(summary.into());
     // In place: the row that has the focus must not be replaced by a new one.
     if let Some(new) = put(&b.get_series_rows(), rows) {
         b.set_series_rows(new);
@@ -283,12 +361,17 @@ fn show(ui: &AppWindow) {
 }
 
 fn pick(ui: &AppWindow, i: i32) {
+    let b = ui.global::<Booking>();
+    // What was typed for the chosen date is not thrown away without a word.
+    if i != b.get_series_row() && typed_move_pending(ui) {
+        return b.set_error(PENDING.into());
+    }
     with_form(|f| {
         if let Some(d) = &mut f.series {
             d.selected = calendar_ui::index(i).min(d.lines.len().saturating_sub(1));
         }
     });
-    ui.global::<Booking>().set_error("".into());
+    b.set_error("".into());
     show(ui);
 }
 
@@ -312,6 +395,7 @@ fn recheck(ui: &AppWindow) {
         ))
     })
     .flatten();
+    unask(ui);
     let Some((who, wanted)) = wanted else { return };
     if wanted.is_empty() {
         return;
@@ -333,6 +417,10 @@ fn recheck(ui: &AppWindow) {
 }
 
 fn skip_selected(ui: &AppWindow) {
+    if typed_move_pending(ui) {
+        return ui.global::<Booking>().set_error(PENDING.into());
+    }
+    unask(ui);
     with_form(|f| {
         if let Some(d) = &mut f.series
             && let Some(line) = d.lines.get_mut(d.selected)
@@ -377,9 +465,26 @@ fn move_selected(ui: &AppWindow) {
     if moved.is_none() {
         return b.set_error("Der Termin würde erst nach Mitternacht enden.".into());
     }
+    unask(ui);
     recheck(ui);
     show(ui);
     b.set_series_focus(b.get_series_focus() + 1);
+}
+
+/// The dates with everything that was said about them, to tell whether an
+/// answer to the hints still holds.
+fn fingerprint(active: &[SeriesLine]) -> Vec<String> {
+    let line = |l: &SeriesLine| {
+        let hints: Vec<String> = l.hints.conflicts.iter().map(ToString::to_string).collect();
+        format!(
+            "{} {} {} {:?}",
+            l.data.day,
+            l.data.time,
+            hints.join("|"),
+            l.refused
+        )
+    };
+    active.iter().map(line).collect()
 }
 
 /// Enter or „Eintragen“ with „Wiederholen“ on. Returns whether this was about a
@@ -389,7 +494,21 @@ pub fn save(ui: &AppWindow, force: bool) -> bool {
     if !b.get_series_on() {
         return false;
     }
-    let Some(draft) = with_form(|f| {
+    let has_preview = with_form(|f| f.series.is_some()).unwrap_or(false);
+    if !has_preview {
+        // The first Enter shows what would be saved.
+        preview(ui);
+        return true;
+    }
+    // What is booked is what the user sees now, not what was shown once.
+    if void_if_changed(ui) {
+        return true;
+    }
+    if typed_move_pending(ui) {
+        b.set_error(PENDING.into());
+        return true;
+    }
+    let Some((who, active)) = with_form(|f| {
         let d = f.series.as_ref()?;
         let active: Vec<SeriesLine> = d
             .lines
@@ -400,30 +519,15 @@ pub fn save(ui: &AppWindow, force: bool) -> bool {
         Some((d.who.clone(), active))
     })
     .flatten() else {
-        // The first Enter shows what would be saved.
-        preview(ui);
         return true;
     };
-    let (who, active) = draft;
     if active.is_empty() {
         b.set_error(
             "Alle Termine sind übersprungen. Bitte mindestens einen wieder aufnehmen.".into(),
         );
         return true;
     }
-    let with_hints = active
-        .iter()
-        .filter(|l| !l.hints.conflicts.is_empty())
-        .count();
-    let summary = format!(
-        "Bei {with_hints} von {} Terminen gibt es Hinweise. Sie stehen in der Liste.",
-        active.len()
-    );
-    let shown: Vec<SharedString> = slint::Model::iter(&b.get_conflicts()).collect();
-    let decided = force && shown == [SharedString::from(summary.as_str())];
-    if with_hints > 0 && !decided {
-        b.set_conflicts(model(vec![summary.into()]));
-        b.set_confirm_request(b.get_confirm_request() + 1);
+    if needs_an_answer(ui, &active, force) {
         return true;
     }
     let saved = attempt(|s, _| s.book_series(&who, &active, calendar_ui::now()));
@@ -438,6 +542,42 @@ pub fn save(ui: &AppWindow, force: bool) -> bool {
             b.set_error(e.into());
         }
     }
+    true
+}
+
+/// With hints on some dates the first press only says so; „trotzdem“ counts
+/// only for the hints it was shown with.
+fn needs_an_answer(ui: &AppWindow, active: &[SeriesLine], force: bool) -> bool {
+    let b = ui.global::<Booking>();
+    let with_hints = active
+        .iter()
+        .filter(|l| !l.hints.conflicts.is_empty())
+        .count();
+    if with_hints == 0 {
+        return false;
+    }
+    let now = fingerprint(active);
+    let decided = force
+        && with_form(|f| {
+            f.series
+                .as_ref()
+                .is_some_and(|d| d.asked.as_ref() == Some(&now))
+        })
+        .unwrap_or(false);
+    if decided {
+        return false;
+    }
+    let summary = format!(
+        "Bei {with_hints} von {} Terminen gibt es Hinweise. Sie stehen in der Liste.",
+        active.len()
+    );
+    with_form(|f| {
+        if let Some(d) = &mut f.series {
+            d.asked = Some(now);
+        }
+    });
+    b.set_conflicts(model(vec![summary.into()]));
+    b.set_confirm_request(b.get_confirm_request() + 1);
     true
 }
 
@@ -489,19 +629,20 @@ fn free_toggled(ui: &AppWindow, on: bool) {
     if on {
         free_search(ui);
     } else {
-        with_form(|f| f.search.found.clear());
+        // The boxes are made anew without a tick when it is switched on again.
+        with_form(|f| f.search = Search::default());
         b.set_free_rows(ModelRc::default());
         b.set_free_note("".into());
     }
 }
 
 fn free_day(ui: &AppWindow, i: i32, on: bool) {
-    let _ = ui;
     with_form(|f| {
         if let Some(day) = f.search.days.get_mut(calendar_ui::index(i)) {
             *day = on;
         }
     });
+    void_search_if_changed(ui);
 }
 
 fn free_search(ui: &AppWindow) {
@@ -559,7 +700,11 @@ fn free_search(ui: &AppWindow) {
             };
             b.set_free_note(note.into());
             b.set_free_rows(model(rows));
-            with_form(|f| f.search.found = found);
+            let asked = question(ui);
+            with_form(|f| {
+                f.search.found = found;
+                f.search.from = Some(asked);
+            });
         }
         Err(e) => {
             b.set_free_rows(ModelRc::default());

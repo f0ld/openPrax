@@ -30,6 +30,9 @@ pub struct Moving {
     pub appointment: AppointmentView,
     /// The place whose conflicts were shown: the second Enter confirms.
     pub warned: Option<(Date, u16, Option<String>)>,
+    /// The complete hints that were shown there. If the choice of „dieser und
+    /// alle folgenden“ changed them, the second Enter is a first one again.
+    pub asked: Vec<String>,
 }
 
 /// What a new or moved appointment would take.
@@ -606,6 +609,7 @@ mod tests {
         p.moving = Some(Moving {
             appointment: a,
             warned: None,
+            asked: Vec::new(),
         });
         p.up_down(true);
         assert_eq!(p.target(), (MONDAY, 615, Some("eva".into())));

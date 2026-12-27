@@ -656,6 +656,38 @@ fn series_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
         57 => {
             snapshot(ui, dir, "c50-serie-absagen");
             ui.global::<Calendar>().invoke_back();
+            // A series of 20 after the working hours, and the whole of it moved.
+            let found = calendar_ui::with_session(|s, _| {
+                let id = s.search_patients("Krüger", 1).unwrap().hits.first()?.id;
+                let first = AppointmentData {
+                    day: "2027-07-07".parse().ok()?,
+                    time: TimeRange::lasting(22 * 60, 30)?,
+                    person: s.calendar_resources().unwrap().remove(0).id,
+                    room: None,
+                    type_id: None,
+                    title: String::new(),
+                    note: String::new(),
+                };
+                let who = NewAttendee::Patient(id);
+                let lines = s
+                    .preview_series(&who, &first, 1, 20, calendar_ui::now())
+                    .unwrap();
+                s.book_series(&who, &lines, calendar_ui::now()).unwrap();
+                s.patient_appointments(id)
+                    .unwrap()
+                    .into_iter()
+                    .find(|a| a.series.is_some())
+            });
+            let a = found.flatten().unwrap();
+            calendar_ui::show_appointment(ui, &a);
+            ui.global::<Calendar>().invoke_act("edit".into());
+            b.set_scope_all(true);
+            b.set_start("22:15".into());
+            b.invoke_field_edited("start".into());
+        }
+        58 => {
+            snapshot(ui, dir, "c51-serie-viele-hinweise");
+            b.invoke_cancel();
         }
         _ => return false,
     }

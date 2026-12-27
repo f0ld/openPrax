@@ -1070,6 +1070,11 @@ pub fn note_in_record(ui: &AppWindow, a: &AppointmentView) {
 /// Opens one of the small forms in the panel.
 fn ask(ui: &AppWindow, a: AppointmentView, question: &str) {
     let c = ui.global::<Calendar>();
+    // The choice for a series belongs to the form „Absagen“ and to nothing else.
+    if question != "cancel" {
+        c.set_series_all(false);
+        c.set_series_count(0);
+    }
     match (question, &a.who) {
         ("cancel", _) => {
             offer_scope(ui, &a);
@@ -1181,15 +1186,25 @@ fn refused(ui: &AppWindow, a: &AppointmentView, error: &str) {
 
 /// The appointments a change reaches: this one, or with „dieser und alle
 /// folgenden“ also the later ones of its series that are still planned.
-fn reach(ui: &AppWindow, a: &AppointmentView) -> Result<Vec<AppointmentRef>, String> {
-    let c = ui.global::<Calendar>();
-    if !(c.get_series_all() && c.get_series_count() > 1) {
+fn reach(a: &AppointmentView, all: bool) -> Result<Vec<AppointmentRef>, String> {
+    if !all {
         return Ok(vec![a.reference()]);
     }
     attempt(|s, _| {
         let all = s.series_reach(&a.reference(), Scope::ThisAndFollowing)?;
         Ok(all.iter().map(AppointmentView::reference).collect())
     })
+}
+
+/// Whether the choice „dieser und alle folgenden“ of the open form „Absagen“
+/// is for `a`: only the form for this very appointment has a say.
+fn cancel_for_all(ui: &AppWindow, a: &AppointmentView) -> bool {
+    let c = ui.global::<Calendar>();
+    let asked_about = with_app(|app| app.calendar.about.as_ref().map(|x| x.id.clone()));
+    c.get_action() == "cancel"
+        && asked_about.as_deref() == Some(a.id.as_str())
+        && c.get_series_all()
+        && c.get_series_count() > 1
 }
 
 /// Tells the panel how many appointments „dieser und alle folgenden“ would
@@ -1207,13 +1222,24 @@ fn offer_scope(ui: &AppWindow, a: &AppointmentView) {
     c.set_series_count(count.try_into().unwrap_or(0));
 }
 
+/// A change of state for this appointment alone.
 fn set_state(
     ui: &AppWindow,
     a: &AppointmentView,
     next: AppointmentState,
     cancelled_at: Option<Timestamp>,
 ) {
-    let refs = match reach(ui, a) {
+    set_state_of(ui, a, next, cancelled_at, false);
+}
+
+fn set_state_of(
+    ui: &AppWindow,
+    a: &AppointmentView,
+    next: AppointmentState,
+    cancelled_at: Option<Timestamp>,
+    all: bool,
+) {
+    let refs = match reach(a, all) {
         Ok(refs) => refs,
         Err(e) => return say(ui, &e, true),
     };
@@ -1250,7 +1276,8 @@ fn set_state(
 fn cancel(ui: &AppWindow, a: &AppointmentView) {
     let c = ui.global::<Calendar>();
     if !c.get_cancel_by_patient() {
-        return set_state(ui, a, AppointmentState::CancelledByPractice, None);
+        let all = cancel_for_all(ui, a);
+        return set_state_of(ui, a, AppointmentState::CancelledByPractice, None, all);
     }
     let at = if c.get_cancel_known() {
         match message_time(&c.get_cancel_day(), &c.get_cancel_time()) {
@@ -1260,7 +1287,8 @@ fn cancel(ui: &AppWindow, a: &AppointmentView) {
     } else {
         None
     };
-    set_state(ui, a, AppointmentState::CancelledByPatient, at);
+    let all = cancel_for_all(ui, a);
+    set_state_of(ui, a, AppointmentState::CancelledByPatient, at, all);
 }
 
 /// When a message came, from two fields.
@@ -1349,6 +1377,7 @@ fn start_moving(ui: &AppWindow, a: AppointmentView) {
         p.moving = Some(Moving {
             appointment: a,
             warned: None,
+            asked: Vec::new(),
         });
         follow(p);
     });
@@ -1430,20 +1459,22 @@ fn finish_moving(ui: &AppWindow) {
         Err(e) => return say(ui, &e, true),
     };
     let (datas, refs): (Vec<_>, Vec<_>) = plan.iter().cloned().map(|(r, d)| (d, r)).unzip();
-    let hints = match hints_for(&attendee(&a.who), &datas, &refs) {
-        Ok(hints) => hints.texts,
+    let against = match hints_for(&attendee(&a.who), &datas, &refs) {
+        Ok(against) => against,
         Err(e) => return say(ui, &e, true),
     };
-    let confirmed = moving.warned.as_ref() == Some(&target);
-    if !hints.is_empty() && !confirmed {
+    let confirmed = moving.warned.as_ref() == Some(&target) && moving.asked == against.texts;
+    if !against.texts.is_empty() && !confirmed {
         with_page(|p| {
             if let Some(moving) = &mut p.moving {
                 moving.warned = Some(target);
+                moving.asked.clone_from(&against.texts);
             }
         });
         let c = ui.global::<Calendar>();
-        c.set_spoken(format!("{} Enter verschiebt trotzdem.", hints.join(" ")).into());
-        return c.set_move_hints(model(hints.into_iter().map(Into::into).collect()));
+        let shown = against.shown();
+        c.set_spoken(format!("{} Enter verschiebt trotzdem.", shown.join(" ")).into());
+        return c.set_move_hints(model(shown.into_iter().map(Into::into).collect()));
     }
     let moved = attempt(|s, _| s.change_appointments(&plan, now()));
     match moved {
@@ -1498,8 +1529,43 @@ pub fn attendee(who: &Who) -> NewAttendee {
 /// What speaks against an appointment, as sentences.
 #[derive(Default)]
 pub struct Against {
+    /// All of them.
     pub texts: Vec<String>,
+    /// For each text, the number of the date it is about; none for what holds
+    /// for all of them.
+    dates: Vec<Option<usize>>,
     pub treatment_ended: bool,
+}
+
+/// How many dates of a change to a series are shown with their hints.
+const SHOWN_DATES: usize = 3;
+
+impl Against {
+    /// What fits on the screen: the hints of the first dates, and how many
+    /// further dates have some. A line that holds for all is always there.
+    pub fn shown(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut more = std::collections::BTreeSet::new();
+        for (text, date) in self.texts.iter().zip(&self.dates) {
+            match date {
+                Some(i) if seen.len() >= SHOWN_DATES && !seen.contains(i) => {
+                    more.insert(*i);
+                }
+                Some(i) => {
+                    seen.insert(*i);
+                    out.push(text.clone());
+                }
+                None => out.push(text.clone()),
+            }
+        }
+        match more.len() {
+            0 => {}
+            1 => out.push("Dazu Hinweise bei 1 weiteren Termin.".to_owned()),
+            n => out.push(format!("Dazu Hinweise bei {n} weiteren Terminen.")),
+        }
+        out
+    }
 }
 
 /// Checks a place in the calendar that nothing was written to yet.
@@ -1525,7 +1591,8 @@ pub fn hints_for(
         let mut out = Against::default();
         let zone = s.calendar_settings()?.zone;
         let many = wanted.len() > 1;
-        for (data, found) in wanted.iter().zip(found) {
+        let mut ended = None;
+        for (i, (data, found)) in wanted.iter().zip(found).enumerate() {
             let Hints {
                 conflicts,
                 treatment_ended,
@@ -1535,14 +1602,20 @@ pub fn hints_for(
                 texts.push("Diese Zeit ist schon vorbei.".to_owned());
             }
             texts.extend(conflicts.into_iter().map(|c| hidden(c, hide)));
-            if let Some(day) = treatment_ended {
-                out.treatment_ended = true;
-                let day = german(day);
-                texts.push(format!("Die Behandlung wurde am {day} beendet."));
-            }
+            ended = ended.or(treatment_ended);
             let day = german(data.day);
             let prefix = |t: String| if many { format!("{day}: {t}") } else { t };
+            out.dates.extend(texts.iter().map(|_| Some(i)));
             out.texts.extend(texts.into_iter().map(prefix));
+        }
+        // Once, however many dates there are: it holds for all of them.
+        if let Some(day) = ended {
+            out.treatment_ended = true;
+            out.dates.insert(0, None);
+            out.texts.insert(
+                0,
+                format!("Die Behandlung wurde am {} beendet.", german(day)),
+            );
         }
         Ok(out)
     })

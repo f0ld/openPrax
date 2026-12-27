@@ -71,6 +71,9 @@ pub struct Form {
     pub(crate) series: Option<Draft>,
     /// „Freie Zeit suchen“.
     pub(crate) search: Search,
+    /// The hints that were on the screen last, complete. A second press only
+    /// counts if they are still the same.
+    seen_hints: Vec<String>,
 }
 
 impl Form {
@@ -102,6 +105,7 @@ pub fn wire(ui: &AppWindow) {
         |ui: &AppWindow, field: SharedString| field_edited(ui, &field),
         field
     );
+    on!(on_other_edited, refresh);
     on!(on_query_edited, |ui: &AppWindow| {
         let query = ui.global::<Booking>().get_query();
         search(ui, &query);
@@ -162,6 +166,7 @@ fn form(page: &Page, change: Option<AppointmentView>) -> Form {
         before: page.cursor.clone(),
         series: None,
         search: Search::default(),
+        seen_hints: Vec::new(),
         change,
     }
 }
@@ -852,6 +857,7 @@ pub fn refresh(ui: &AppWindow) {
         return;
     };
     appointment_series_ui::void_if_changed(ui);
+    appointment_series_ui::void_search_if_changed(ui);
     let day = parse_day(&b.get_day(), today, Towards::Future);
     let name = day.as_ref().map_or(String::new(), |d| long_day(*d));
     b.set_day_name(name.into());
@@ -866,7 +872,8 @@ pub fn refresh(ui: &AppWindow) {
         _ => Against::default(),
     };
     b.set_can_reopen(against.treatment_ended && ui.get_can_write_clinical());
-    b.set_conflicts(model(against.texts.into_iter().map(Into::into).collect()));
+    b.set_conflicts(model(against.shown().into_iter().map(Into::into).collect()));
+    with_form(|f| f.seen_hints = against.texts);
     with_app(|app| {
         let form = app.calendar.booking.as_ref();
         let Some(page) = &mut app.calendar.page else {
@@ -973,12 +980,12 @@ fn save(ui: &AppWindow, force: bool) {
         Ok(all) => all,
         Err(e) => return b.set_error(e.into()),
     };
-    let shown = b.get_conflicts();
-    let conflicts: ModelRc<SharedString> =
-        model(hints(ui, &data).texts.into_iter().map(Into::into).collect());
-    let same = slint::Model::iter(&shown).eq(slint::Model::iter(&conflicts));
-    let none = slint::Model::row_count(&conflicts) == 0;
-    b.set_conflicts(conflicts);
+    // The comparison is with the complete hints, not with what is shown of them.
+    let now = hints(ui, &data);
+    let seen = with_form(|f| std::mem::replace(&mut f.seen_hints, now.texts.clone()));
+    let same = seen.as_ref() == Some(&now.texts);
+    let none = now.texts.is_empty();
+    b.set_conflicts(model(now.shown().into_iter().map(Into::into).collect()));
     let decided = force && same;
     if !(none || decided) {
         return b.set_confirm_request(b.get_confirm_request() + 1);

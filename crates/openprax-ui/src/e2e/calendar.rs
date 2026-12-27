@@ -51,6 +51,7 @@ pub async fn all(ui: &AppWindow) {
     before_the_treatment_ends(ui, people).await;
     a_series_with_a_preview(ui).await;
     the_next_free_time(ui).await;
+    findings_of_the_review(ui).await;
     nothing_stays_on_screen(ui).await;
     at_large_text(ui).await;
     a_wrong_date_is_noticed(ui).await;
@@ -1590,6 +1591,267 @@ async fn the_next_free_time(ui: &AppWindow) {
     assert!(!b.get_open());
     // Back where the next workflow expects to be.
     go_to(ui, "5.5.");
+}
+
+// --- Findings of the review of the series form -------------------------------
+
+fn new_patient(surname: &str, given: &str) -> PatientId {
+    let data = MasterData::new(surname, given, date(1980, 5, 5));
+    session(|s| s.create_patient(&data).unwrap().id)
+}
+
+/// A preview of weekly dates for the patient, from the quick line.
+async fn preview_of(ui: &AppWindow, line: &str, times: &str) {
+    let b = ui.global::<Booking>();
+    new_line(ui, line).await;
+    press(ui, "Wiederholen");
+    fill(ui, "Abstand in Wochen", "1");
+    fill(ui, "Anzahl der Termine, 2 bis 52", times);
+    press(ui, "Vorschau");
+    assert_eq!(
+        b.get_series_rows().row_count().to_string(),
+        times,
+        "{}",
+        b.get_error()
+    );
+}
+
+async fn findings_of_the_review(ui: &AppWindow) {
+    old_data_is_not_saved(ui).await;
+    a_typed_move_is_not_dropped(ui).await;
+    the_scope_is_for_the_cancel_form_only(ui);
+    the_weekday_filter_is_what_is_shown(ui).await;
+    an_old_confirmation_does_not_count(ui).await;
+    many_hints_leave_room_for_the_buttons(ui);
+    the_preview_counts_the_skipped(ui).await;
+    // Back where the next workflow expects to be.
+    go_to(ui, "5.5.");
+}
+
+/// Finding 1: what is booked is what is on the screen, also if a field was
+/// changed without an event (a screen reader sets the text) or the event does
+/// not exist for it.
+async fn old_data_is_not_saved(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    let hansen = new_patient("Hansen", "Lina");
+    preview_of(ui, "14.6. 9:00 hansen 30", "3").await;
+    // Set from outside, so that no event comes: only the check at saving helps.
+    b.set_note("Befund".into());
+    b.invoke_save(false);
+    assert!(appointments_of(hansen).is_empty(), "the note was not shown");
+    assert!(b.get_error().contains("geändert"), "{}", b.get_error());
+    assert_eq!(b.get_series_rows().row_count(), 0);
+
+    // Typing into the fields voids the preview at once.
+    for field in ["Notiz", "Abstand in Wochen", "Anzahl der Termine, 2 bis 52"] {
+        press(ui, "Vorschau");
+        assert_eq!(b.get_series_rows().row_count(), 3, "{}", b.get_error());
+        tab_to(ui, field);
+        type_text(ui, "7");
+        assert_eq!(
+            b.get_series_rows().row_count(),
+            0,
+            "typing in „{field}“ left the preview"
+        );
+        assert!(b.get_error().contains("geändert"), "{}", b.get_error());
+        fill(ui, field, if field == "Notiz" { "" } else { "1" });
+        let _ = b.get_series_every();
+    }
+    b.invoke_cancel();
+    assert!(appointments_of(hansen).is_empty());
+}
+
+/// Finding 2: a day or time that is typed for a date but not taken over is
+/// neither booked nor thrown away without a word.
+async fn a_typed_move_is_not_dropped(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    let maier = new_patient("Maier", "Jan");
+    preview_of(ui, "14.6. 9:00 maier 30", "3").await;
+    b.invoke_series_pick(1);
+    fill(ui, "Tag des gewählten Termins", "16.6.");
+    b.invoke_save(false);
+    b.invoke_save(true);
+    assert!(appointments_of(maier).is_empty(), "booked on the old day");
+    assert!(
+        b.get_error().contains("noch nicht übernommen"),
+        "{}",
+        b.get_error()
+    );
+    // Another date by arrow or mouse does not discard it either.
+    b.invoke_series_step(1);
+    b.invoke_series_pick(0);
+    assert_eq!(b.get_series_row(), 1, "the typed day would have been lost");
+    assert_eq!(b.get_series_day(), "16.6.");
+    // Taken over, it is booked as typed.
+    press(ui, "Auf diesen Tag und diese Uhrzeit legen");
+    b.invoke_save(false);
+    if b.get_open() {
+        b.invoke_save(true);
+    }
+    assert!(!b.get_open(), "{}", b.get_error());
+    let days: Vec<_> = appointments_of(maier).iter().map(|a| a.data.day).collect();
+    assert_eq!(
+        days,
+        [date(2027, 6, 14), date(2027, 6, 16), date(2027, 6, 28)]
+    );
+}
+
+/// Finding 3: the choice in the form „Absagen“ is for „Absagen“ only.
+fn the_scope_is_for_the_cancel_form_only(ui: &AppWindow) {
+    let c = ui.global::<Calendar>();
+    let jansen = new_patient("Jansen", "Mia");
+    let ids = session(|s| {
+        let who = NewAttendee::Patient(jansen);
+        let first = AppointmentData {
+            day: TUESDAY,
+            time: TimeRange::lasting(10 * 60, 30).unwrap(),
+            person: s.calendar_resources().unwrap().remove(0).id,
+            room: None,
+            type_id: None,
+            title: String::new(),
+            note: String::new(),
+        };
+        let lines = s
+            .preview_series(&who, &first, 1, 3, calendar_ui::now())
+            .unwrap();
+        s.book_series(&who, &lines, calendar_ui::now()).unwrap()
+    });
+    let first = appointments_of(jansen).remove(0);
+    calendar_ui::show_appointment(ui, &first);
+    c.invoke_act("cancel".into());
+    assert_eq!(c.get_series_count(), 3);
+    c.set_series_all(true);
+    c.invoke_act("arrived".into());
+    let states: Vec<_> = appointments_of(jansen).iter().map(|a| a.state).collect();
+    assert_eq!(
+        states,
+        [State::Arrived, State::Planned, State::Planned],
+        "{}",
+        message(ui)
+    );
+    assert_eq!((c.get_series_all(), c.get_series_count()), (false, 0));
+
+    // Choosing another place closes the form and with it the choice.
+    let second = appointments_of(jansen).remove(1);
+    calendar_ui::show_appointment(ui, &second);
+    c.invoke_act("cancel".into());
+    c.set_series_all(true);
+    c.invoke_key("down".into());
+    assert_eq!((c.get_series_all(), c.get_series_count()), (false, 0));
+    c.invoke_act("withdraw-save".into());
+    let states: Vec<_> = appointments_of(jansen).iter().map(|a| a.state).collect();
+    assert_eq!(states[0], State::Arrived);
+    assert_eq!(ids.len(), 3);
+    assert!(states[2] == State::Planned, "{states:?}");
+}
+
+/// Finding 4: the boxes show what is searched for.
+async fn the_weekday_filter_is_what_is_shown(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    let _ = new_patient("Nolte", "Ida");
+    new_line(ui, "nolte 30").await;
+    press(ui, "Freie Zeit suchen");
+    press(ui, "Montag");
+    press(ui, "Suchen");
+    let rows = || -> Vec<String> { b.get_free_rows().iter().map(|r| r.to_string()).collect() };
+    assert!(
+        rows().iter().all(|r| r.starts_with("Montag")),
+        "{:?}",
+        rows()
+    );
+    press(ui, "Freie Zeit suchen");
+    press(ui, "Freie Zeit suchen");
+    assert_eq!(el(ui, "Montag").accessible_checked(), Some(false));
+    assert!(
+        rows().iter().any(|r| !r.starts_with("Montag")),
+        "the boxes show nothing chosen but Mondays are searched: {:?}",
+        rows()
+    );
+
+    // The result belongs to the question: another length asks again.
+    fill(ui, "Dauer in Minuten", "60");
+    b.invoke_field_edited("length".into());
+    assert_eq!(b.get_free_rows().row_count(), 0, "30 minutes, but 60 asked");
+    assert!(
+        b.get_free_note().contains("noch einmal"),
+        "{}",
+        b.get_free_note()
+    );
+    b.invoke_cancel();
+}
+
+/// Finding 5: a confirmation is for the hints that were shown.
+async fn an_old_confirmation_does_not_count(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    let busy = new_patient("Vogt", "Tim");
+    for day in [date(2027, 6, 23), date(2027, 6, 30), date(2027, 7, 1)] {
+        book(busy, day, 14 * 60);
+    }
+    let berg = new_patient("Berg", "Eva");
+    preview_of(ui, "16.6. 14:00 berg 30", "5").await;
+    b.invoke_save(false);
+    assert_eq!(b.get_conflicts().row_count(), 1, "the summary");
+    let before = b.get_conflicts().row_data(0).unwrap();
+    // 30 June has a hint, so has 1 July: the same numbers, other hints.
+    b.invoke_series_pick(2);
+    b.set_series_day("1.7.".into());
+    b.invoke_series_move();
+    b.invoke_save(true);
+    assert!(appointments_of(berg).is_empty(), "booked on an old answer");
+    assert_eq!(b.get_conflicts().row_data(0), Some(before));
+    b.invoke_save(true);
+    assert_eq!(appointments_of(berg).len(), 5);
+}
+
+/// Finding 7: a change that reaches many dates does not push out the buttons.
+fn many_hints_leave_room_for_the_buttons(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    let lorenz = new_patient("Lorenz", "Emil");
+    let first = AppointmentData {
+        day: date(2027, 7, 6),
+        time: TimeRange::lasting(22 * 60, 30).unwrap(),
+        person: session(|s| s.calendar_resources().unwrap().remove(0).id),
+        room: None,
+        type_id: None,
+        title: String::new(),
+        note: String::new(),
+    };
+    session(|s| {
+        let who = NewAttendee::Patient(lorenz);
+        let lines = s
+            .preview_series(&who, &first, 1, 20, calendar_ui::now())
+            .unwrap();
+        s.book_series(&who, &lines, calendar_ui::now()).unwrap();
+        s.set_treatment_end(lorenz, Some(date(2020, 5, 1))).unwrap();
+    });
+    let a = appointments_of(lorenz).remove(0);
+    calendar_ui::show_appointment(ui, &a);
+    ui.global::<Calendar>().invoke_act("edit".into());
+    assert_eq!(b.get_scope_count(), 20);
+    b.set_scope_all(true);
+    fill(ui, "Uhrzeit", "22:15");
+    b.invoke_field_edited("start".into());
+    let shown: Vec<String> = b.get_conflicts().iter().map(|c| c.to_string()).collect();
+    assert!(shown.len() <= 6, "{} lines: {shown:?}", shown.len());
+    let last = shown.last().unwrap();
+    assert!(last.contains("17 weiteren Terminen"), "{last}");
+    let ended = shown
+        .iter()
+        .filter(|t| t.contains("Behandlung wurde"))
+        .count();
+    assert!(ended <= 1, "{shown:?}");
+    b.invoke_cancel();
+}
+
+/// Finding 8.
+async fn the_preview_counts_the_skipped(ui: &AppWindow) {
+    let b = ui.global::<Booking>();
+    let _ = new_patient("Sander", "Tom");
+    preview_of(ui, "14.6. 9:00 sander 30", "4").await;
+    b.invoke_series_pick(1);
+    b.invoke_series_skip();
+    let _ = el_containing(ui, "Vorschau: 4 Termine, davon 1 übersprungen");
+    b.invoke_cancel();
 }
 
 /// A computer that believes it is a year later would delete all of them.

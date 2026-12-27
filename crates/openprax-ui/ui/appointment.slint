@@ -31,6 +31,9 @@ export global Booking {
     // A field below was changed by hand: "day", "start", "length", "type",
     // "person" or "room"
     callback field-edited(string);
+    // A field that is not part of the place in the calendar: the note, the
+    // interval and the count of a series, the part of the day.
+    callback other-edited();
 
     // For whom: "search", "chosen", "contact" (no record) or "blocked"
     in-out property <string> mode: "search";
@@ -81,6 +84,7 @@ export global Booking {
     in-out property <string> series-day; // of the chosen one, to move it
     in-out property <string> series-start;
     in-out property <bool> series-skipped; // the chosen one
+    in-out property <string> series-summary;
     in-out property <int> series-focus; // the chosen row gets the focus
     callback series-toggled(bool);
     callback series-preview();
@@ -290,6 +294,7 @@ component SeriesPart inherits VerticalLayout {
                 horizontal-stretch: 0;
                 text <=> Booking.series-every;
                 accessible-label: "Abstand in Wochen";
+                edited => { Booking.other-edited(); }
                 accepted => { Booking.series-preview(); }
                 init => { self.focus(); }
             }
@@ -303,6 +308,7 @@ component SeriesPart inherits VerticalLayout {
                 horizontal-stretch: 0;
                 text <=> Booking.series-times;
                 accessible-label: "Anzahl der Termine, 2 bis 52";
+                edited => { Booking.other-edited(); }
                 accepted => { Booking.series-preview(); }
             }
             Text { text: "Termine"; vertical-alignment: center; horizontal-stretch: 1; }
@@ -314,7 +320,7 @@ component SeriesPart inherits VerticalLayout {
         }
         if Booking.series-rows.length > 0: VerticalLayout {
             spacing: 6px;
-            Text { text: "Vorschau: " + Booking.series-rows.length + " Termine"; font-weight: 700; accessible-live-region: polite; wrap: word-wrap; }
+            Text { text: Booking.series-summary; font-weight: 700; accessible-live-region: polite; wrap: word-wrap; }
             Hint { text: "Pfeil nach oben und unten wählt einen Termin. Ihn können Sie überspringen oder auf einen anderen Tag oder eine andere Uhrzeit legen."; font-size: 0.85rem; }
             FocusScope {
                 focus-on-tab-navigation: false;
@@ -394,6 +400,7 @@ component FreePart inherits VerticalLayout {
                 model: ["Ganztägig", "Vormittags", "Nachmittags"];
                 current-index <=> Booking.free-part;
                 accessible-label: "Tageszeit";
+                selected => { Booking.other-edited(); }
             }
         }
         HorizontalLayout {
@@ -473,6 +480,7 @@ export component BookingPanel inherits FocusScope {
                     note := LineEdit {
                         text <=> Booking.note;
                         accessible-label: "Notiz";
+                        edited => { Booking.other-edited(); }
                         accepted => { Booking.save(false); }
                         init => { if (Booking.only-note) { self.focus(); } }
                     }
