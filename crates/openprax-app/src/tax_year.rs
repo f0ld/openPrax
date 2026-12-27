@@ -49,6 +49,10 @@ pub const PREVIEW_NOTE: &str = "Vorschau, nicht geprüft: Keine Steuerberatung u
     zuordnet. Bitte lassen Sie jede Zahl prüfen, bevor Sie sie dem Finanzamt angeben. openPrax \
     ersetzt keine Steuerberatung und sendet nichts an das Finanzamt.";
 
+/// REQ-ACC-15.
+pub const ELSTER_NOTE: &str = "Die Anlage EÜR muss elektronisch an das Finanzamt übermittelt \
+    werden, zum Beispiel mit „Mein ELSTER“. Dieses Blatt hilft nur beim Ausfüllen.";
+
 /// Where a row comes from, to open it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowSource {
@@ -182,12 +186,12 @@ impl Finding {
                 count(*n, "Eine Buchung enthält", "Buchungen enthalten")
             ),
             Self::OtherRegime(sum) => format!(
-                "Zahlungen über {sum} € gehören zu Rechnungen, die nach der anderen \
+                "Zahlungen über {sum} gehören zu Rechnungen, die nach der anderen \
                  Besteuerungsform geschrieben sind. openPrax trägt sie nach der Rechnung ein. \
                  Bitte mit einer Steuerberatung klären, ob das stimmt."
             ),
             Self::Interest(sum) => format!(
-                "Die übrigen Schuldzinsen betragen {sum} €. Über 2.050 € ist zusätzlich die Anlage \
+                "Die übrigen Schuldzinsen betragen {sum}. Über 2.050 € ist zusätzlich die Anlage \
                  SZ nötig. Die rechnet openPrax nicht, deshalb steht hier kein Betrag."
             ),
             Self::SeveralCars(n) => format!(
@@ -250,6 +254,8 @@ pub struct YearSheet {
     /// Income that has no line before the practice has said how it is taxed.
     pub income_without_line: Vec<SheetRow>,
     pub findings: Vec<Finding>,
+    /// By the id in [`RowSource::Booking`], for the journal.
+    pub(crate) numbers: BTreeMap<String, String>,
 }
 
 impl YearSheet {
@@ -749,6 +755,7 @@ impl Sheet {
             lines,
             income_without_line: self.without_line,
             findings: self.findings,
+            numbers: BTreeMap::new(),
         }
     }
 }
@@ -779,7 +786,13 @@ fn compute(books: &Books) -> Result<YearSheet, AppError> {
     sheet.bookings(books);
     sheet.assets(books)?;
     sheet.year_items(books);
-    Ok(sheet.finish(books.year))
+    let mut sheet = sheet.finish(books.year);
+    sheet.numbers = books
+        .bookings
+        .iter()
+        .map(|b| (b.id.clone(), b.number.to_string()))
+        .collect();
+    Ok(sheet)
 }
 
 fn known_year(year: i16, today: Date) -> Result<(), AppError> {

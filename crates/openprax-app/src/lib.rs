@@ -38,6 +38,7 @@ pub mod soliprax_disclosure;
 pub mod soliprax_report;
 mod tax_year;
 pub mod update;
+mod year_closing;
 
 pub use access::action_label;
 pub use accounting::BookingView;
@@ -67,8 +68,8 @@ pub use openprax_store::appointments::{
 pub use patient_file::{EntryState, FileCheck, FileEntry, Owners, PatientFile, read_patient_file};
 pub use series::{Scope, SeriesLine};
 pub use tax_year::{
-    CASH, CASH_BOOK, CASH_NOTE, Finding, NO_CASH, PREVIEW_NOTE, Place, RowSource, SheetLine,
-    SheetRow, SheetValue, YearSheet,
+    CASH, CASH_BOOK, CASH_NOTE, ELSTER_NOTE, Finding, NO_CASH, PREVIEW_NOTE, Place, RowSource,
+    SheetLine, SheetRow, SheetValue, YearSheet,
 };
 
 pub use openprax_store::assets::{
@@ -104,6 +105,7 @@ pub use openprax_store::retention::{
 pub use openprax_store::services::{PerformedData, PerformedService, Service, ServiceData};
 pub use openprax_store::snippets::Snippet;
 pub use openprax_store::users::User;
+pub use openprax_store::year_close::PeriodLock;
 pub use openprax_store::year_items::StoredYearItem;
 pub use openprax_store::{DataDir, PracticeInfo};
 pub use prescriptions::{ItemChange, SheetPreview, SheetProposal};
@@ -112,3 +114,4 @@ pub use session::{
     AppError, BackupStatus, BackupTrigger, ImportRow, RESTORE_TEST_INTERVAL, Session, SetupRequest,
     daily_backup_due, recovery_sheet_pdf, setup_practice,
 };
+pub use year_closing::{ClosedLine, ClosedSheet, ClosedValue, Difference, YearClosing, YearFile};

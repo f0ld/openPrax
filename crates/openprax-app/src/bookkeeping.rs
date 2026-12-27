@@ -341,7 +341,7 @@ pub(crate) fn taxed_parts(p: &LedgerPayment, totals: &Totals) -> (Vec<TaxedPart>
 // --- Lists for a spreadsheet ------------------------------------------------
 
 /// `1234,50`, negative with a minus, without a separator for thousands.
-fn decimal(c: Cents) -> String {
+pub(crate) fn decimal(c: Cents) -> String {
     let sign = if c.0 < 0 { "-" } else { "" };
     let abs = c.0.unsigned_abs();
     format!("{sign}{},{:02}", abs / 100, abs % 100)

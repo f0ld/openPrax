@@ -19,6 +19,7 @@ pub mod pdf_text;
 pub mod prescription;
 pub mod preview;
 mod world;
+pub mod year;
 
 use serde::Serialize;
 

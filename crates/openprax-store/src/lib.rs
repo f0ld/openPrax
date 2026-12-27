@@ -43,6 +43,7 @@ pub mod services;
 pub mod snippets;
 mod store;
 pub mod users;
+pub mod year_close;
 pub mod year_items;
 
 pub use datadir::DataDir;

@@ -21,6 +21,7 @@ use openprax_store::audit::{self, Op};
 use openprax_store::bookings::{BookedAsset, NewBooking, StoredBooking};
 use openprax_store::receipts::{Added, NewReceipt, Receipt, ReceiptFilter, ReceiptState};
 use openprax_store::retention::today;
+use openprax_store::year_close::Frozen;
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
 use tempfile::TempDir;
 
@@ -1386,5 +1387,113 @@ fn a_month_of_cash_is_entered_when_it_is_over() {
         fx.store.add_year_item(fx.user, 2025, &told),
         "gehört kein Text",
     );
+    fx.assert_chain();
+}
+
+fn frozen(content: &str) -> Frozen {
+    Frozen {
+        content: content.into(),
+        journal: format!("Journal {content}").into_bytes(),
+        pdf: format!("%PDF {content}").into_bytes(),
+    }
+}
+
+/// REQ-ACC-18: forward without a word, back only with a reason.
+#[test]
+fn a_lock_moves_forward_and_back_with_a_reason() {
+    let mut fx = setup();
+    let user = fx.user;
+    refused(fx.store.lock_books(user, today()), "der vorbei ist");
+    refused(
+        fx.store.reopen_books(user, None, "x"),
+        "nichts festgeschrieben",
+    );
+    fx.store.lock_books(user, date(2025, 6, 30)).unwrap();
+    for day in [date(2025, 6, 30), date(2025, 1, 1)] {
+        refused(fx.store.lock_books(user, day), "schon bis zum 30.06.2025");
+    }
+    fx.store.lock_books(user, date(2025, 9, 30)).unwrap();
+    let back = Some(date(2025, 6, 30));
+    refused(fx.store.reopen_books(user, back, " "), "den Grund");
+    let long = "x".repeat(501);
+    refused(fx.store.reopen_books(user, back, &long), "zu lang");
+    let same = Some(date(2025, 9, 30));
+    refused(fx.store.reopen_books(user, same, "x"), "vor dem 30.09.2025");
+    fx.store.reopen_books(user, back, " Fehler ").unwrap();
+    assert_eq!(fx.store.locked_until().unwrap(), back);
+    fx.store.reopen_books(user, None, "alles").unwrap();
+    assert_eq!(fx.store.locked_until().unwrap(), None);
+    let locks = fx.store.period_locks().unwrap();
+    let said: Vec<_> = locks.iter().map(|l| (l.until, l.reason.as_str())).collect();
+    assert_eq!(
+        said,
+        [(None, "alles"), (back, "Fehler"), (same, ""), (back, "")]
+    );
+    fx.assert_chain();
+}
+
+#[test]
+fn a_deleted_year_stays_locked() {
+    let mut fx = setup();
+    let user = fx.user;
+    fx.store.lock_books(user, date(2025, 12, 31)).unwrap();
+    fx.store
+        .write(Some(user), |tx| {
+            tx.execute(
+                "INSERT INTO book_deletion VALUES (2025, 'now', ?1, '2035-12-31')",
+                [user.to_string()],
+            )?;
+            audit::record_row(tx, Some(user), "book_deletion", "2025", Op::Insert)
+        })
+        .unwrap();
+    for until in [None, Some(date(2025, 12, 30))] {
+        refused(fx.store.reopen_books(user, until, "x"), "gelöscht");
+    }
+}
+
+/// REQ-ACC-19.
+#[test]
+fn a_year_is_closed_as_a_whole_or_not_at_all() {
+    let mut fx = setup();
+    let user = fx.user;
+    let year = today().year();
+    refused(
+        fx.store.close_year(user, year, |_| Ok(frozen("x"))),
+        "das vorbei ist",
+    );
+    refused(
+        fx.store.close_year(user, 2024, |_| Ok(frozen("x"))),
+        "das vorbei ist",
+    );
+    let last = year - 1;
+    fx.fails_at_every_step(
+        &["period_lock", "blob", "year_close", "audit_event"],
+        |fx| {
+            let user = fx.user;
+            fx.store.close_year(user, last, |_| Ok(frozen("a")))
+        },
+    );
+    let render = |_| Err(StoreError::Invalid("kaputt".into()));
+    refused(fx.store.close_year(user, last, render), "kaputt");
+    assert_eq!(fx.store.locked_until().unwrap(), None);
+
+    // A lock within the year is not enough.
+    fx.store.lock_books(user, date(last, 6, 30)).unwrap();
+    let first = fx
+        .store
+        .close_year(user, last, |n| Ok(frozen(&format!("Nr. {n}"))))
+        .unwrap();
+    assert_eq!((first.version, first.content.as_str()), (1, "Nr. 1"));
+    assert_eq!(fx.store.get_blob(&first.pdf).unwrap(), b"%PDF Nr. 1");
+    let end = Some(date(last, 12, 31));
+    assert_eq!(fx.store.locked_until().unwrap(), end);
+    // The lock is there already, also one that reaches further.
+    let second = fx
+        .store
+        .close_year(user, last, |n| Ok(frozen(&format!("Nr. {n}"))))
+        .unwrap();
+    assert_eq!(fx.count("period_lock"), 2);
+    assert_eq!(fx.store.closings(last).unwrap(), [second, first]);
+    assert!(fx.store.verify_blobs().unwrap().is_empty());
     fx.assert_chain();
 }

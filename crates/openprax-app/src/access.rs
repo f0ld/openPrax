@@ -67,6 +67,12 @@ pub fn action_label(action: &str) -> String {
         "receipt_export" => {
             return format!("Beleg {} als Datei gespeichert", detail.unwrap_or_default());
         }
+        "year_export" => {
+            return format!(
+                "Zahlen für die Anlage EÜR gespeichert: {}",
+                detail.unwrap_or_default()
+            );
+        }
         "csv_import" => {
             return format!("Patienten importiert: {}", detail.unwrap_or_default());
         }
