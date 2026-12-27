@@ -314,7 +314,7 @@ pub struct FlatRates {
 }
 
 /// Without a car of one's own (§ 9 Abs. 1 Satz 3 Nr. 4 Satz 2 EStG).
-const COMMUTING_UP_TO: Cents = Cents(450_000);
+pub(crate) const COMMUTING_UP_TO: Cents = Cents(450_000);
 /// § 9 Abs. 1 Satz 3 Nr. 4a EStG with § 5 Abs. 2 BRKG.
 const PRIVATE_CAR_PER_KM: Cents = Cents(30);
 /// § 4 Abs. 5 Satz 1 Nr. 6b EStG: 1,260 € a year, a twelfth per month.
@@ -343,7 +343,8 @@ pub fn flat_rates(year: i16) -> Option<FlatRates> {
     Some(FlatRates { commuting })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Away {
     /// 24 hours.
     FullDay,
@@ -352,7 +353,7 @@ pub enum Away {
 }
 
 /// A day of a business trip within Germany.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MealDay {
     pub away: Away,
     /// Meals that were provided or are part of another bill.

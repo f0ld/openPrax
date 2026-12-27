@@ -236,12 +236,14 @@ pub enum YearItemKind {
     CarPrivateUse,
     /// Private use of other assets and private withdrawal of things, by hand.
     OtherPrivateUse,
+    /// VAT on private use and on assets taken home, by hand.
+    PrivateUseVat,
     Withdrawal,
     Deposit,
 }
 
 impl YearItemKind {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::HomeOfficeYear,
         Self::HomeOfficeDays,
         Self::Meals,
@@ -250,6 +252,7 @@ impl YearItemKind {
         Self::CommutingCosts,
         Self::CarPrivateUse,
         Self::OtherPrivateUse,
+        Self::PrivateUseVat,
         Self::Withdrawal,
         Self::Deposit,
     ];
@@ -266,6 +269,7 @@ impl YearItemKind {
             Self::CommutingCosts => "commuting_costs",
             Self::CarPrivateUse => "car_private_use",
             Self::OtherPrivateUse => "other_private_use",
+            Self::PrivateUseVat => "private_use_vat",
             Self::Withdrawal => "withdrawal",
             Self::Deposit => "deposit",
         }
@@ -274,6 +278,29 @@ impl YearItemKind {
     #[must_use]
     pub fn from_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|k| k.code() == code)
+    }
+
+    /// From a flat rate. The other amounts are entered by hand.
+    #[must_use]
+    pub fn is_computed(self) -> bool {
+        matches!(
+            self,
+            Self::HomeOfficeYear
+                | Self::HomeOfficeDays
+                | Self::Meals
+                | Self::PrivateCar
+                | Self::Commuting
+        )
+    }
+
+    /// Whether the law has one limit for the whole year, so that there can be
+    /// only one entry.
+    #[must_use]
+    pub fn once_a_year(self) -> bool {
+        matches!(
+            self,
+            Self::HomeOfficeYear | Self::HomeOfficeDays | Self::Commuting
+        )
     }
 
     #[must_use]
@@ -287,6 +314,7 @@ impl YearItemKind {
             Self::CommutingCosts => "Tatsächliche Kosten dieser Wege",
             Self::CarPrivateUse => "Private Nutzung des Praxisautos",
             Self::OtherPrivateUse => "Andere private Nutzung oder Entnahme",
+            Self::PrivateUseVat => "Umsatzsteuer auf private Nutzung",
             Self::Withdrawal => "Privatentnahme",
             Self::Deposit => "Privateinlage",
         }

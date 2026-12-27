@@ -4,7 +4,9 @@ use std::fs;
 
 use jiff::civil::date;
 use openprax_crypto::{KdfParams, MasterKey};
-use openprax_domain::accounting::{AssetKind, Category, ReceiptKind, Rule, Side, VatRegime};
+use openprax_domain::accounting::{
+    AssetKind, Category, ReceiptKind, Rule, Side, VatRegime, YearItemKind,
+};
 use openprax_domain::assets::{AssetData, DisposalKind};
 use openprax_domain::booking::{
     BankEntryRef, BookingData, BookingWay, Entertainment, LineData, Recurrence,
@@ -12,6 +14,7 @@ use openprax_domain::booking::{
 use openprax_domain::depreciation::{Method, Opening};
 use openprax_domain::patient::MasterData;
 use openprax_domain::tax_year::{SmallAssets, YearAnswers};
+use openprax_domain::year_items::{Basis, YearItemData};
 use openprax_domain::{Cents, Role, UserId};
 use openprax_store::assets::{AssetLink, StoredAsset};
 use openprax_store::audit::{self, Op};
@@ -1054,6 +1057,24 @@ fn undoing_a_purchase_keeps_or_voids_the_asset() {
     // Never booked is something else than booked and undone.
     let loose = fx.store.add_asset(fx.user, &couch(LINEAR)).unwrap().id;
     assert!(!fx.store.asset_awaits_booking(&loose).unwrap());
+
+    // What was sold was there, whatever becomes of the booking of the sale.
+    let known = |lines: std::ops::Range<usize>| -> Vec<_> {
+        lines
+            .map(|i| (i, BookedAsset::Known(loose.clone())))
+            .collect()
+    };
+    let sale = booking("asset_sale", -10_000);
+    let sold = fx.book_with(&sale, &[], &known(0..1)).unwrap();
+    let undo = |fx: &mut Fx, id: &str| fx.store.reverse_booking(fx.user, id, "Irrtum", true);
+    undo(&mut fx, &sold.id).unwrap();
+    assert_eq!(fx.store.asset(&loose).unwrap().void, None);
+    // Two lines for the same asset take it out once.
+    let mut twice = booking("asset", 60_000);
+    twice.lines.push(line("asset", 60_000));
+    let bought = fx.book_with(&twice, &[], &known(0..2)).unwrap();
+    undo(&mut fx, &bought.id).unwrap();
+    assert!(fx.store.asset(&loose).unwrap().void.is_some());
     fx.assert_chain();
 }
 
@@ -1251,4 +1272,85 @@ fn bookings_are_read_by_index() {
             "{sql}: {plan:?}"
         );
     }
+}
+
+// --- Yearly items (P7-18) ----------------------------------------------------
+
+fn item(basis: Basis) -> YearItemData {
+    YearItemData {
+        basis,
+        note: "Kurs in Musterstadt".into(),
+    }
+}
+
+#[test]
+fn yearly_items_are_computed_stored_and_undone() {
+    let mut fx = setup();
+    let trip = item(Basis::PrivateCar { kilometres: 310 });
+    let a = fx.store.add_year_item(fx.user, 2026, &trip).unwrap();
+    assert_eq!((a.amount, &a.data), (Cents(9_300), &trip));
+    assert_eq!(a.kind(), YearItemKind::PrivateCar);
+    let b = fx.store.add_year_item(fx.user, 2026, &trip).unwrap();
+    assert_eq!(fx.store.year_items(2026).unwrap(), [a.clone(), b.clone()]);
+    assert_eq!(fx.store.year_items(2025).unwrap(), []);
+    fx.store.undo_year_item(fx.user, 2026, &a.id).unwrap();
+    assert_eq!(fx.store.year_items(2026).unwrap(), [b]);
+    refused(
+        fx.store.undo_year_item(fx.user, 2026, &a.id),
+        "gibt es nicht mehr",
+    );
+    let sum: i64 = fx
+        .store
+        .conn()
+        .query_row("SELECT sum(amount) FROM year_item", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(sum, 9_300, "both rows of the first are there");
+    fx.assert_chain();
+}
+
+#[test]
+fn a_day_at_home_counts_once() {
+    let mut fx = setup();
+    let months = |months: &[i8]| {
+        item(Basis::HomeOfficeYear {
+            months: months.iter().copied().collect(),
+        })
+    };
+    let days = |days| item(Basis::HomeOfficeDays { days });
+    let mut add = |data: &YearItemData| fx.store.add_year_item(fx.user, 2026, data);
+    let all = add(&months(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])).unwrap();
+    refused(add(&days(1)), "zählt nur einmal");
+    refused(add(&months(&[1])), "schon eingetragen");
+    fx.store.undo_year_item(fx.user, 2026, &all.id).unwrap();
+    let mut add = |data: &YearItemData| fx.store.add_year_item(fx.user, 2026, data);
+    // November and December have 61 days.
+    add(&days(61)).unwrap();
+    add(&months(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10])).unwrap();
+    assert_eq!(fx.store.year_items(2026).unwrap().len(), 2);
+}
+
+#[test]
+fn yearly_items_that_are_refused() {
+    let mut fx = setup();
+    let trip = item(Basis::PrivateCar { kilometres: 10 });
+    let before = fx.state();
+    for year in [2024, today().year() + 1] {
+        refused(fx.store.add_year_item(fx.user, year, &trip), "führt Bücher");
+    }
+    let nothing = item(Basis::PrivateCar { kilometres: 0 });
+    refused(fx.store.add_year_item(fx.user, 2026, &nothing), "angeben");
+    assert_eq!(fx.state(), before);
+    fx.fails_at_every_step(&["year_item", "audit_event"], |fx| {
+        fx.store.add_year_item(fx.user, 2025, &trip)
+    });
+    let old = fx.store.add_year_item(fx.user, 2025, &trip).unwrap();
+    fx.lock(1, "2025-12-31");
+    refused(
+        fx.store.add_year_item(fx.user, 2025, &trip),
+        "festgeschrieben",
+    );
+    refused(
+        fx.store.undo_year_item(fx.user, 2025, &old.id),
+        "festgeschrieben",
+    );
 }

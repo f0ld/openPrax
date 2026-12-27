@@ -54,8 +54,17 @@ pub const SPECIAL_DEPRECIATION: Field = field(25, 134);
 /// What was left of an asset when it was sold or scrapped.
 pub const REMAINING_VALUE: Field = field(25, 135);
 pub const EXPENSE_SUM: Field = field(25, 199);
+pub const OTHER_INTEREST: Field = field(25, 234);
+pub const COMMUTING_COSTS: Field = field(25, 142);
+pub const CAR_PRIVATE_USE: Field = field(20, 106);
 pub const WITHDRAWALS: Field = field(29, 122);
 pub const DEPOSITS: Field = field(29, 123);
+/// Whether there is a car without emissions: 1 for yes, 2 for no. The only
+/// field that is no amount.
+pub const ELECTRIC_CAR: Field = field(40, 407);
+pub const SPECIAL_SUM: Field = field(40, 480);
+pub const DEPRECIATION_SUM: Field = field(40, 490);
+pub const POOL_SUM: Field = field(40, 499);
 
 /// How a field counts in the sum of its form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -354,6 +363,7 @@ pub fn year_item_field(kind: YearItemKind) -> Field {
         YearItemKind::CommutingCosts => field(25, 142),
         YearItemKind::CarPrivateUse => field(20, 106),
         YearItemKind::OtherPrivateUse => field(20, 108),
+        YearItemKind::PrivateUseVat => VAT_RECEIVED,
         YearItemKind::Withdrawal => WITHDRAWALS,
         YearItemKind::Deposit => DEPOSITS,
     }

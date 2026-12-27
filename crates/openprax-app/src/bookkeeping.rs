@@ -32,7 +32,7 @@ const DATEV_KEY: &str = "datev";
 /// Which periods were exported, see [`Exported`].
 const EXPORTS_KEY: &str = "ledger_exports";
 
-type ById<'a> = HashMap<&'a str, &'a LedgerInvoice>;
+pub(crate) type ById<'a> = HashMap<&'a str, &'a LedgerInvoice>;
 
 const KINDS: [VatKind; 4] = [
     VatKind::Healing,
@@ -295,6 +295,47 @@ fn shares(p: &LedgerPayment, totals: &Totals) -> Shares {
             .collect(),
         excess: Cents::ZERO - undone.excess,
     }
+}
+
+/// A part of a payment with the tax in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TaxedPart {
+    pub kind: VatKind,
+    pub gross: Cents,
+    pub tax: Cents,
+}
+
+/// A payment by kind of VAT with the tax in each part, and what exceeds the
+/// invoice. The tax is rounded for all that was paid so far: once everything is
+/// paid, the payments contain exactly the tax of the invoice.
+pub(crate) fn taxed_parts(p: &LedgerPayment, totals: &Totals) -> (Vec<TaxedPart>, Cents) {
+    // One that undoes another has the opposite amounts of that one.
+    let sign = if p.reverses.is_some() { -1 } else { 1 };
+    let old = shares_of(p.paid_before, totals);
+    let new = shares_of(p.paid_before + Cents(sign * p.amount.0), totals);
+    let tax_in = |kind: VatKind, paid: Cents| {
+        let (tax, gross) = totals
+            .groups
+            .iter()
+            .filter(|g| g.kind == kind)
+            .fold((0_i128, 0_i128), |(tax, gross), g| {
+                (tax + i128::from(g.tax.0), gross + i128::from(g.gross.0))
+            });
+        let part = (2 * tax * i128::from(paid.0) + gross) / (2 * gross);
+        i64::try_from(part).expect("a part of the payment")
+    };
+    let parts = new
+        .kinds
+        .iter()
+        .zip(&old.kinds)
+        .map(|(&(kind, n), &(_, o))| TaxedPart {
+            kind,
+            gross: Cents(sign * (n.0 - o.0)),
+            tax: Cents(sign * (tax_in(kind, n) - tax_in(kind, o))),
+        })
+        .filter(|part| part.gross != Cents::ZERO)
+        .collect();
+    (parts, Cents(sign * (new.excess.0 - old.excess.0)))
 }
 
 // --- Lists for a spreadsheet ------------------------------------------------
@@ -1431,6 +1472,64 @@ mod tests {
         // Free of charge, and money for it all the same.
         let nothing = divide(Cents::ZERO, Cents(100), &Totals::default());
         assert_eq!((nothing.kinds.len(), nothing.excess), (0, Cents(100)));
+    }
+
+    /// 100.00 € exempt, 119.00 € with 19.00 € tax and 53.50 € with 3.50 €.
+    #[test]
+    fn the_tax_of_an_invoice_is_received_in_parts() {
+        let totals = mixed(&[
+            (VatKind::Healing, 0, 10_000),
+            (VatKind::Standard, 19, 11_900),
+            (VatKind::Reduced, 7, 5_350),
+        ]);
+        let pay = |before: i64, amount: i64, reverses: bool| {
+            let p = LedgerPayment {
+                id: "p".into(),
+                invoice_id: "i".into(),
+                day: today(),
+                amount: Cents(amount),
+                way: PaymentWay::Transfer,
+                reverses: reverses.then(|| "o".into()),
+                paid_before: Cents(before),
+                origin: Origin {
+                    created_at: String::new(),
+                    author: String::new(),
+                },
+            };
+            taxed_parts(&p, &totals)
+        };
+        let tax = |parts: &[TaxedPart]| {
+            KINDS.map(|kind| {
+                parts
+                    .iter()
+                    .filter(|p| p.kind == kind)
+                    .map(|p| p.tax.0)
+                    .sum::<i64>()
+            })
+        };
+        for rates in [
+            vec![27_250],
+            vec![1, 27_249],
+            vec![9_083, 9_083, 9_084],
+            vec![5, 5, 7, 11, 27_222],
+        ] {
+            let (mut before, mut sum) = (0, [0; 4]);
+            for amount in rates {
+                let (parts, excess) = pay(before, amount, false);
+                assert_eq!(excess, Cents::ZERO);
+                assert_eq!(parts.iter().map(|p| p.gross.0).sum::<i64>(), amount);
+                for (sum, t) in sum.iter_mut().zip(tax(&parts)) {
+                    *sum += t;
+                }
+                // Undone exactly, whatever was rounded.
+                let (undone, _) = pay(before, -amount, true);
+                assert_eq!(tax(&undone), tax(&parts).map(|t| -t));
+                before += amount;
+            }
+            assert_eq!(sum, [0, 0, 1_900, 350]);
+        }
+        let (parts, excess) = pay(27_250, 500, false);
+        assert_eq!((parts, excess), (vec![], Cents(500)));
     }
 
     /// Many invoices and payments: no cent is lost or invented.
