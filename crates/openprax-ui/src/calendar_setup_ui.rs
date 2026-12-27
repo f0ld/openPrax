@@ -17,6 +17,7 @@ use openprax_domain::typed::{
 use slint::{ComponentHandle, ModelRc, SharedString};
 
 use crate::billing_ui::model;
+use crate::calendar_paper_ui;
 use crate::calendar_ui::{self, attempt, index, with_session};
 use crate::calendar_view::{belongs, count};
 use crate::services_ui::{german, rank};
@@ -29,6 +30,8 @@ const HIT_LIMIT: usize = 6;
 pub struct Setup {
     today: Date,
     settings: CalendarSettings,
+    /// Names in the calendar file, as stored.
+    file_names: bool,
     resources: Vec<Resource>,
     users: Vec<User>,
     types: Vec<AppointmentType>,
@@ -98,6 +101,7 @@ pub fn wire(ui: &AppWindow) {
     on!(on_set_local, set_local, i, on);
     on!(on_months_chosen, months_chosen);
     on!(on_save_rules, save_rules, confirmed);
+    on!(on_set_names, set_names, on);
 }
 
 fn load(ui: &AppWindow) {
@@ -123,6 +127,7 @@ fn load(ui: &AppWindow) {
         c.set_rules_error(true);
     }
     show_rules(ui);
+    show_names(ui);
     show_hours(ui);
     ui.set_page("calendar-setup".into());
 }
@@ -141,12 +146,16 @@ pub fn clear(ui: &AppWindow) {
     c.set_types(ModelRc::default());
     c.set_local_holidays(ModelRc::default());
     c.set_confirm_due(false);
+    c.set_file_names(false);
+    c.set_names_confirm(false);
+    c.set_names_error(false);
     for set in [
         CalendarSetup::set_hours_from,
         CalendarSetup::set_hours_info,
         CalendarSetup::set_hours_status,
         CalendarSetup::set_absence_status,
         CalendarSetup::set_rules_status,
+        CalendarSetup::set_names_status,
         CalendarSetup::set_due,
     ] {
         set(&c, "".into());
@@ -157,6 +166,7 @@ pub fn clear(ui: &AppWindow) {
 fn refresh(ui: &AppWindow) -> Result<(), String> {
     try_setup(|s, setup| {
         setup.settings = s.calendar_settings()?;
+        setup.file_names = s.calendar_file_names()?;
         setup.today = setup.settings.zone.today(calendar_ui::now());
         setup.resources = s.calendar_resources()?;
         setup.types = s.appointment_types()?;
@@ -800,6 +810,59 @@ fn show_rules(ui: &AppWindow) {
     c.set_confirm_due(false);
     c.set_rules_status("".into());
     c.set_rules_error(false);
+}
+
+/// What the page says about names in the calendar file. The box that confirms
+/// the warning is never left ticked.
+fn show_names(ui: &AppWindow) {
+    let c = ui.global::<CalendarSetup>();
+    let on = with_setup(|p| p.file_names).unwrap_or(false);
+    c.set_file_names(on);
+    c.set_names_confirm(false);
+}
+
+/// Switches names in the calendar file on or off. Switching on needs the
+/// ticked box; the session decides about the right. Then the file that is
+/// kept up to date is written again at once, and the page says what is in it.
+fn set_names(ui: &AppWindow, on: bool) {
+    let c = ui.global::<CalendarSetup>();
+    let say = |text: &str, error: bool| {
+        c.set_names_status(text.into());
+        c.set_names_error(error);
+        // The message makes the page longer, above the button that has the focus.
+        crate::scroll::after_key(ui);
+    };
+    say("", false);
+    if on && !c.get_names_confirm() {
+        return say(
+            "Bitte bestätigen Sie zuerst, dass Sie die Hinweise gelesen haben.",
+            true,
+        );
+    }
+    let result = try_setup(|s, _| s.set_calendar_file_names(on)).and_then(|()| refresh(ui));
+    // What is shown is what is stored, also after a mistake.
+    show_names(ui);
+    if let Err(e) = result {
+        return say(&e, true);
+    }
+    let (text, error) = names_result(on, &calendar_paper_ui::write_kept());
+    say(&text, error);
+}
+
+/// What to tell after switching names on or off, and whether it is bad news.
+fn names_result(on: bool, kept: &calendar_paper_ui::Kept) -> (String, bool) {
+    use calendar_paper_ui::Kept;
+    let gone =
+        "Kopien, die schon auf Handys oder in einer Cloud liegen, lassen sich nicht zurückholen.";
+    match (on, kept) {
+        (true, Kept::Nothing) => ("Namen sind eingeschaltet. Dateien, die Sie ab jetzt speichern, enthalten sie.".into(), false),
+        (true, Kept::Written { .. }) => ("Namen sind eingeschaltet. Die Kalenderdatei, die openPrax aktuell hält, wurde mit Namen neu geschrieben.".into(), false),
+        (true, Kept::NotWritten(e) | Kept::NotWrittenWithNames(e)) => (format!("Namen sind eingeschaltet. Die Kalenderdatei, die openPrax aktuell hält, wurde nicht neu geschrieben: {e}. Sie enthält noch keine Namen, bekommt sie aber bei der nächsten Änderung."), true),
+        (false, Kept::Nothing) => (format!("Namen sind ausgeschaltet. Dateien, die Sie schon gespeichert haben, enthalten sie weiterhin. {gone}"), false),
+        (false, Kept::Written { .. }) => (format!("Namen sind ausgeschaltet. Die Kalenderdatei, die openPrax aktuell hält, wurde ohne Namen neu geschrieben. Dateien, die Sie früher gespeichert haben, enthalten sie weiterhin. {gone}"), false),
+        (false, Kept::NotWrittenWithNames(e)) => (format!("Namen sind ausgeschaltet, aber die Kalenderdatei, die openPrax aktuell hält, konnte nicht neu geschrieben werden: {e}. Sie enthält noch Namen. Bitte schließen Sie den Datenträger wieder an, dann wird sie ersetzt, oder löschen Sie die Datei. {gone}"), true),
+        (false, Kept::NotWritten(e)) => (format!("Namen sind ausgeschaltet. Die Kalenderdatei, die openPrax aktuell hält, wurde nicht neu geschrieben: {e}. {gone}"), true),
+    }
 }
 
 fn local_rows(state: Option<State>, on: &[String]) -> Vec<SwitchRow> {

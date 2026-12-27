@@ -15,7 +15,7 @@ The phase is done when a practice can book by phone in under 10 seconds, sees at
 | Book, move, cancel, series, conflicts, „Nächster freier Termin“ | Reminders by email or SMS: phase 5b, only with consent (3.5) |
 | Persons without a record (name and phone only) | Two-way sync (CalDAV, Google, Outlook); reading calendar files |
 | Card, start page, services after a finished appointment | Waiting list, statistics about patients who miss appointments |
-| Printed day list, slip with appointments for the patient, calendar file (.ics) without names | Import of old appointments from other programs (upcoming ones are entered by hand) |
+| Printed day list, slip with appointments for the patient, calendar file (.ics), by default without names | Import of old appointments from other programs (upcoming ones are entered by hand) |
 | List of missed appointments; „Ausfallhonorar“ only after the tax adviser's answer (P5-21) | Proposing when a patient should come again (REQ-MDR-2) |
 
 ## 2. Requirements
@@ -35,7 +35,7 @@ The phase is done when a practice can book by phone in under 10 seconds, sees at
 | **REQ-CAL-11** | An appointment opens the card. „Erledigt“ offers the services of its type; nothing is recorded or billed without a click. | Test: setting „Erledigt“ alone creates no service and no entry. |
 | **REQ-CAL-12** | A practice list shows appointments that are over but still open, and finished ones without an entry or service on that day. | Test of each case; both lists name the day on which the appointments will be deleted. |
 | **REQ-CAL-13** | Day list as PDF: time, name, type, room; phone and birth date only on request. | The printout is logged; the temporary file is deleted on lock, as with all PDFs. |
-| **REQ-CAL-14** | The calendar file (.ics) contains only times and „Belegt“. No name, type, note, number or room. | A test exports appointments full of marker texts and finds none of them in the file; the file passes a parser that is not ours. |
+| **REQ-CAL-14** | The calendar file (.ics) contains only times and „Belegt“. No name, type, note, number or room. **Owner's decision E-19 of 2026-12-27:** the Inhaber can switch on, for the whole practice, that the name of the person stands in place of „Belegt“ (off by default; then the file is byte for byte what it was). Nothing else is added, ever: no type, title, note, phone number, birth date, room or state. A blocked or deleted record and a blocked time stay „Belegt“. The name is escaped and folded (RFC 5545). | A test exports appointments full of marker texts and finds none of them in the file, with the option off and on (except the name); the file passes a parser that is not ours; names that try to add a line or a property do not. |
 | **REQ-CAL-15** | The Art. 15 export contains all versions of the appointments that still exist. Persons without a record get the same on a sheet. | JSON validates against `schema/patient-export-v3.json`; the sheet contains every column stored about the person. |
 | **REQ-CAL-16** | All of this works with the keyboard, with a screen reader and at 200 % font size. State is never shown by colour alone. | `a11y_check` passes; e2e books, moves, cancels without a mouse, at 100 % and 200 %. |
 | **REQ-CAL-17** | openPrax sends nothing. Phase 5b may only be built with recorded, revocable consent per channel. | No crate with network access is added to `Cargo.lock`; the calendar code opens no connection. Checked at the gate. |
@@ -76,7 +76,7 @@ What follows:
 ### 3.3 Access of the patient and calendar files
 
 - **Art. 15 GDPR** covers everything stored about the person, so also appointments, notes and old versions while they exist. The same rule as A-26: complete, without names of other people. Confidence high that they belong in it, medium for old versions.
-- **A calendar file leaves the encryption** and usually ends in the cloud of a phone maker. That would be a transfer to a processor and perhaps to a third country (Art. 28, 44 ff. GDPR; DSK paper, no. 2, for service providers). Without names, types and notes only the practitioner's own times are left. An option with names is not built (Q5-4).
+- **A calendar file leaves the encryption** and usually ends in the cloud of a phone maker. That would be a transfer to a processor and perhaps to a third country (Art. 28, 44 ff. GDPR; DSK paper, no. 2, for service providers). Without names, types and notes only the practitioner's own times are left. Since the owner's decision of 2026-12-27 (Q5-4, A-31) the Inhaber can switch names on. Then the file holds names of people with an appointment in a health practice, which are health data, in a file that is not encrypted; a phone that copies it into a cloud may need a contract with that company (Art. 28 GDPR), and whoever can open the file or the phone sees them. A data-protection officer should look at this before a practice switches it on; the page says so. Copies that are already on phones cannot be called back.
 
 ### 3.4 Missed appointments
 
@@ -130,9 +130,9 @@ The rules, the act and the link for each state are in [`docs/holidays.md`](../ho
 | `absence` | Closed or absent from – to | In place; deleted after the deletion period | Yes |
 | `appointment_contact` | Name and phone of someone without a record | In place; deleted with the last appointment | Yes |
 | `appointment_version` | Everything about an appointment | **Never; a new version** | Yes |
-| `practice_detail` | `calendar.time_zone`, `.state` (code of the state), `.local_holidays` (names of the chosen days, one per line; none by default), `.grid_min` (15), `.delete_after_months` (3), `.notice_hours` (24) | In place | Yes, as today |
+| `practice_detail` | `calendar.time_zone`, `.state` (code of the state), `.local_holidays` (names of the chosen days, one per line; none by default), `.grid_min` (15), `.delete_after_months` (3), `.notice_hours` (24), `.file_names` (`1`: names in the calendar file; anything else, also missing: off; set on its own, never with the others) | In place | Yes, as today |
 
-The path of the calendar file belongs to the computer, not to the database.
+The path of the calendar file belongs to the computer, not to the database, and so does what the program knows about the file on that disk: whether it holds names (`holds_names`). It is set before a file with names is written and cleared only after one without names was written, so a failed write never makes the program believe the file is clean.
 
 ### 4.3 Schema
 
@@ -194,7 +194,8 @@ The form is part of the page and not a window in front of it: the calendar stays
 
 - **„Tagesliste“** (Typst, A4): one day, all practitioners or one. Foot: „Enthält Gesundheitsdaten. Nach Gebrauch vernichten.“ Also the answer to a power cut: „Morgen drucken“.
 - **„Terminzettel“** for the patient: the next appointments of one patient with the address of the practice. No type, because it is carried around.
-- **Calendar file.** A small writer of our own ([RFC 5545](https://www.rfc-editor.org/rfc/rfc5545)): CRLF, folding at 75 octets, UTC times (so no `VTIMEZONE`), `SUMMARY:Belegt`, `CLASS:PRIVATE`, `UID` as a hash of the id. One practitioner per file. Written once on request, or kept up to date in a chosen file after every change and never while locked. The dialog says: „Die Datei ist nicht verschlüsselt. Sie enthält nur Zeiten, keine Namen.“
+- **Calendar file.** A small writer of our own ([RFC 5545](https://www.rfc-editor.org/rfc/rfc5545)): CRLF, folding at 75 octets, UTC times (so no `VTIMEZONE`), `SUMMARY:Belegt` (with the option on: `SUMMARY:` and the name of the person, escaped (backslash, semicolon and comma get a backslash) and with every control character turned into a blank, folded at 75 octets without cutting a character or an escape; „Belegt“ for a blocked record, a blocked time and a name that is empty), `CLASS:PRIVATE`, `UID` as a hash of the id. One practitioner per file. Written once on request, or kept up to date in a chosen file after every change and never while locked. The dialog says what a new file holds: „Eine neue Datei enthält nur Zeiten, keine Namen.“ or, with names, that it holds the names, that whoever can open the file or the phone sees them, and that copies on phones cannot be called back.
+- **Names in the calendar file** (E-19) are chosen on the page „Kalender einrichten“, not in the form of the other rules, so that saving the rules cannot switch them on. Switching on needs a ticked box next to the warning (not encrypted; names of people with an appointment in a health practice are health data; phones often copy calendars to a cloud, which can need a contract; anyone who can open the file or phone sees the names). Switching off is one step. Whoever switches rewrites the file that is kept up to date at once, without or with names. If that fails (the stick is gone), the page says that the old file still holds names, the calendar page says so as long as it is true, and the file is written again as soon as the calendar opens and the place is there. The access log tells whether a file held names: „Kalenderdatei gespeichert (nur Zeiten)“, „… (mit Namen)“, and when a file that is kept up to date starts to hold names „… enthält jetzt Namen“. „Namen verbergen“ (T40) is for the screen only and does not change the file.
 
 ## 6. Rights
 
@@ -211,6 +212,7 @@ Two new permissions, `ReadCalendar` and `WriteAppointments`. Resources, hours, a
 | Write an „Ausfallhonorar“ (P5-21) | yes | no | no | yes |
 | Sheet for a person without a record (Art. 15) | yes (`ExportRecords`) | yes | no | no |
 | Calendar file | yes | own times | no | no |
+| Switch names in the calendar file on or off (E-19) | yes (`ManagePractice`) | no | no | no |
 | Rooms, hours, types, absences, deletion period | yes | no | no | no |
 | Confirm the date of the computer before the deletion goes on (ADR-012) | yes (`DeleteRecords`) | no | no | no |
 
@@ -243,7 +245,7 @@ Idle memory is the tightest one. If unloading the page does not suffice, memory 
 | # | STRIDE | Threat | Mitigation |
 | --- | --- | --- | --- |
 | T40 | I | Names on a screen that people at the reception can read | Button and key „Namen verbergen“ (initials) for the calendar and „Heute“; automatic lock (T3) as before; hint about the position of the screen in the TOM template |
-| T41 | I | A calendar file lands in a cloud folder | It holds no names, types or notes (REQ-CAL-14); only the times are visible; warning; logged |
+| T41 | I | A calendar file lands in a cloud folder | By default it holds no names, types or notes (REQ-CAL-14); only the times are visible. With the option (E-19, off by default, only the Inhaber, deliberate confirmation next to the warning) only the name of the person is added, never for blocked records or blocked times; switching off rewrites a file that is kept at once, and a file that could not be rewritten is reported; copies on phones cannot be called back; warning; logged with „mit Namen“ |
 | T42 | I | A printed day list is left lying about | Only what is needed; note in the foot; private temporary file; logged; paper is up to the practice |
 | T43 | I | Illnesses end up in types and notes, visible to Empfang | No such field; hint in the dialog and when creating types; Q5-7. Cannot be enforced |
 | T44 | I | Old appointments pile up into a profile of a patient | Automatic deletion (REQ-CAL-7), no statistics |
@@ -251,7 +253,7 @@ Idle memory is the tightest one. If unloading the page does not suffice, memory 
 | T46 | I | Reasons for the absence of employees become known | No reason stored; colleagues see „Abwesend“ |
 | T47 | R/T | The history of an appointment is changed to claim a fee, or a claim is denied | Versions, audit chain, `notice_at` is a statement by the user and shown as such, together with when it was entered |
 | T48 | T/D | Wrong time zone or clock: appointments move, or are deleted too early | Practice time instead of system zone; no deletion when the clock is before the last run of the deletion or more than 40 days after it: then ask first; after a break of more than a week one day later (ADR-012) |
-| T49 | T | Text in names or notes acts as code | Typst gets data only (T22); the .ics holds no free text at all |
+| T49 | T | Text in names or notes acts as code | Typst gets data only (T22); the .ics holds no free text at all, except the name when the option is on: escaped, control characters replaced, folded; tests with names that try to end the line, add a property or an event |
 
 Existing entries touched: T3 (the calendar is the page most often left open; its models are dropped on lock), T18 (blocked records), T35 (role Abrechnung).
 
@@ -264,7 +266,7 @@ Every row can be built with the assumption; nothing waits except P5-21.
 | Q5-1 (A-28) | Deletion period | 3 months, adjustable 1–12; the same for persons without a record | Owner, **DSB** |
 | Q5-2 (A-29) | „Ausfallhonorar“ in this phase? | Record facts and list now; the invoice only after the answer on VAT (P5-21). Until then practices write it outside openPrax | Owner, **StB**, **RA** |
 | Q5-3 (A-30) | Does the role Abrechnung see the calendar? | No; with P5-21 only the list of missed appointments | Owner |
-| Q5-4 (A-31) | Names or patient numbers in the calendar file | Never. „Belegt“ is enough to see whether there is time | Owner, **DSB** |
+| Q5-4 (A-31) | Names or patient numbers in the calendar file | **Decided by the owner on 2026-12-27:** an option for the name of the person, off by default, never patient numbers, types, notes, phone numbers or birth dates. The earlier answer was „Never; „Belegt“ is enough to see whether there is time“. A data-protection officer should look at it | Owner, **DSB** |
 | Q5-5 (A-32) | Do Therapeuten see and change each other's appointments? | Yes: small practices stand in for each other. A switch „nur eigene“ later if asked for | Owner, **DSB** |
 | Q5-6 (A-33) | Delete master data of people who were never treated before 10 years have passed | Yes, on request of the Inhaber, if there is no entry, service, invoice or file. Its own ticket outside this phase | Owner, **DSB** |
 | Q5-7 (A-34) | Free note on an appointment | Yes, 200 characters, with the hint. Without it people write into the name | Owner |

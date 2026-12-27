@@ -323,6 +323,7 @@ fn load(ui: &AppWindow) {
     start_timer(ui);
     ui.set_page("calendar".into());
     focus(ui);
+    calendar_paper_ui::catch_up(ui);
 }
 
 /// The day on the clock of the practice.

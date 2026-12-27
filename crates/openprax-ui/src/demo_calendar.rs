@@ -426,6 +426,8 @@ fn tab_to(ui: &AppWindow, label: &str) {
             .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
         ui.window()
             .dispatch_event(WindowEvent::KeyReleased { text });
+        // As the window's event hook does in the real app.
+        crate::scroll::to_focus(ui);
     }
     println!("demo: failed: {label} not reached with Tab");
 }
@@ -688,6 +690,74 @@ fn series_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
         58 => {
             snapshot(ui, dir, "c51-serie-viele-hinweise");
             b.invoke_cancel();
+        }
+        59.. => return names_step(ui, dir, n),
+        _ => return false,
+    }
+    true
+}
+
+/// The calendar file with names: the choice, and the file that is kept, once
+/// it holds names, and once the stick is gone and the old file still has them.
+fn names_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
+    let (c, p) = (ui.global::<CalendarSetup>(), ui.global::<CalendarPaper>());
+    let keep = |folder: &str, holds_names| {
+        let person = calendar_ui::with_session(|s, _| s.calendar_resources().unwrap().remove(0).id);
+        crate::with_app(|app| {
+            app.config.calendar_file = Some(crate::config::CalendarFile {
+                person: person.unwrap(),
+                path: dir.join(folder).join("praxis.ics"),
+                holds_names,
+            });
+        });
+    };
+    let sure = "Ich habe die Hinweise gelesen und möchte Namen in der Kalenderdatei.";
+    let cal = ui.global::<Calendar>();
+    // Every move of the focus needs a step of its own: the new page takes it
+    // when it is drawn.
+    match n {
+        59 => {
+            std::fs::create_dir_all(dir.join("stick")).unwrap();
+            keep("stick", false);
+            ui.set_page("calendar".into());
+            cal.invoke_back();
+            p.invoke_open();
+        }
+        60 | 66 | 72 => tab_to(ui, "Zieldatei der Kalenderdatei"),
+        61 => {
+            snapshot(ui, dir, "c52-datei-ohne-namen");
+            cal.invoke_back();
+            c.invoke_load();
+        }
+        62 => tab_to(ui, "Namen einschalten"),
+        63 => {
+            snapshot(ui, dir, "c53-namen-einrichten");
+            tab_to(ui, sure);
+            c.set_names_confirm(true);
+            tab_to(ui, "Namen einschalten");
+            c.invoke_set_names(true);
+        }
+        64 => {
+            snapshot(ui, dir, "c54-namen-eingeschaltet");
+            c.invoke_back();
+        }
+        65 | 71 => p.invoke_open(),
+        67 => {
+            snapshot(ui, dir, "c55-datei-mit-namen");
+            // The stick is pulled out.
+            keep("weg", true);
+            cal.invoke_back();
+            c.invoke_load();
+        }
+        68 => tab_to(ui, "Namen ausschalten"),
+        69 => c.invoke_set_names(false),
+        70 => {
+            snapshot(ui, dir, "c56-namen-aus-fehler");
+            c.invoke_back();
+        }
+        73 => {
+            snapshot(ui, dir, "c57-datei-warnung");
+            cal.invoke_back();
         }
         _ => return false,
     }

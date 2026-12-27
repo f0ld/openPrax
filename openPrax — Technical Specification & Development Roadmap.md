@@ -334,7 +334,7 @@ Details, tickets and decisions: [`docs/spec/phase-5-calendar.md`](docs/spec/phas
 - Appointment opens the patient card; a completed appointment proposes services for billing.
 - Times are wall-clock times of the practice, overlaps only cause a warning, and every change is a new version.
 - Past appointments are not part of the treatment record. They are deleted automatically, by default after 3 months.
-- iCalendar export (read-only file) with times and „Belegt“ only, no names. Reminders by email or SMS only with recorded consent (Phase 5b).
+- iCalendar export (read-only file) with times and „Belegt“ only; the Inhaber can switch on the name of the person (owner's decision of 2026-12-27, off by default, see phase 5 spec REQ-CAL-14). Reminders by email or SMS only with recorded consent (Phase 5b).
 
 ### 8.3 Prescriptions and products (Phase 6)
 

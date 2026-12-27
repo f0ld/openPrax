@@ -42,6 +42,8 @@ pub async fn all(ui: &AppWindow) {
     moving_and_cancelling(ui).await;
     somebody_else_was_faster(ui);
     on_paper(ui).await;
+    names_in_the_file(ui, 1.0).await;
+    names_in_the_file(ui, 2.0).await;
     a_blocked_record(ui, people[0]).await;
     today_on_the_start_page(ui, people).await;
     on_the_card(ui, people[2]).await;
@@ -603,6 +605,197 @@ async fn on_paper(ui: &AppWindow) {
     calendar_ui::reload(ui);
     assert_eq!(read(), old);
     go_to(ui, "heute");
+}
+
+/// Names in the calendar file (E-19): off until switched on with a deliberate
+/// step, the file that is kept follows at once, and what is on the disk is what
+/// the page says, also when the file cannot be written. At 100 and 200 %.
+async fn names_in_the_file(ui: &AppWindow, scale: f32) {
+    let size = ui.window().size();
+    if scale > 1.0 {
+        ui.window().set_size(slint::LogicalSize::new(1100.0, 720.0));
+    }
+    ui.set_font_scale(scale);
+    names_are_chosen(ui, if scale > 1.0 { 720.0 } else { 1500.0 }).await;
+    names_in_a_kept_file(ui).await;
+    ui.set_font_scale(1.0);
+    ui.window().set_size(size);
+    sleep(Duration::from_millis(30)).await;
+}
+
+const NAMES_ON: &str = "Namen einschalten";
+const NAMES_SURE: &str = "Ich habe die Hinweise gelesen und möchte Namen in der Kalenderdatei.";
+
+/// At large text the buttons of the calendar are behind „Mehr …“.
+fn more(ui: &AppWindow) {
+    if find(ui, "Mehr …").is_some() {
+        press(ui, "Mehr …");
+    }
+}
+
+/// Far down a long page, the keyboard reaches what the tree does not list.
+fn activate(ui: &AppWindow, label: &str) {
+    tab_to(ui, label);
+    shortcut(ui, &[], Key::Return);
+}
+
+fn names_stored() -> bool {
+    session(|s| s.calendar_file_names().unwrap())
+}
+
+fn kept_file() -> Option<crate::config::CalendarFile> {
+    with_app(|app| app.config.calendar_file.clone())
+}
+
+/// The newest lines of the access log.
+fn access_lines(n: usize) -> Vec<String> {
+    let all = session(|s| s.access_log(None, None, n + 1).unwrap());
+    all.into_iter().skip(1).map(|l| l.action).collect()
+}
+
+/// Not without the box; then with it, and the box is empty again.
+async fn names_are_chosen(ui: &AppWindow, window: f32) {
+    let c = ui.global::<CalendarSetup>();
+    let in_view = |label: &str| {
+        let e = el(ui, label);
+        let (top, height) = (e.absolute_position().y, e.size().height);
+        assert!(
+            top >= 0.0 && top + height <= window,
+            "„{label}“ is at {top}"
+        );
+    };
+    open_calendar(ui).await;
+    more(ui);
+    press(ui, "Kalender einrichten");
+    tab_to(ui, NAMES_ON);
+    in_view(NAMES_ON);
+    // Not without the box; nothing changes, and the page says so.
+    activate(ui, NAMES_ON);
+    assert!(c.get_names_error() && !names_stored() && !c.get_file_names());
+    // The box is read aloud with the whole sentence, and ticks.
+    tab_to(ui, NAMES_SURE);
+    in_view(NAMES_SURE);
+    press(ui, NAMES_SURE);
+    assert!(c.get_names_confirm());
+    activate(ui, NAMES_ON);
+    assert!(
+        names_stored() && c.get_file_names(),
+        "{}",
+        c.get_names_status()
+    );
+    assert!(
+        !c.get_names_error() && !c.get_names_confirm(),
+        "ticked again"
+    );
+    assert!(c.get_names_status().contains("eingeschaltet"));
+    tab_to(ui, "Namen ausschalten");
+    in_view("Namen ausschalten");
+}
+
+async fn names_in_a_kept_file(ui: &AppWindow) {
+    let (c, p) = (ui.global::<CalendarSetup>(), ui.global::<CalendarPaper>());
+    let (on, sure) = (NAMES_ON, NAMES_SURE);
+    let (kept, log, stored) = (kept_file, access_lines, names_stored);
+    // A file that is kept up to date: with names from the first line.
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("stick");
+    std::fs::create_dir(&folder).unwrap();
+    let path = folder.join("praxis.ics");
+    tab_to(ui, "← Kalender");
+    shortcut(ui, &[], Key::Return);
+    more(ui);
+    press(ui, "Drucken …");
+    focus_on(ui, "Tag").await;
+    assert!(p.get_names(), "the page knows");
+    tab_to(ui, "Zieldatei der Kalenderdatei");
+    fill(ui, "Zieldatei der Kalenderdatei", path.to_str().unwrap());
+    tab_to(ui, "Nach jeder Änderung aktualisieren");
+    press(ui, "Nach jeder Änderung aktualisieren");
+    activate(ui, "Datei speichern");
+    let read = || std::fs::read_to_string(&path).unwrap();
+    assert!(message(ui).contains("(mit Namen)"), "{}", message(ui));
+    assert!(read().contains("SUMMARY:Voss"), "{}", read());
+    assert!(!read().contains("SUMMARY:Belegt"));
+    assert_eq!(log(1), ["calendar_file_names"]);
+    assert!(kept().unwrap().holds_names);
+    // The screen is hidden for onlookers; the file is not a screen.
+    press(ui, "Namen verbergen");
+    calendar_ui::reload(ui);
+    assert!(read().contains("SUMMARY:Voss"), "{}", read());
+    press(ui, "Namen zeigen");
+
+    // Off, and the stick is gone: the old file with names is still there, the
+    // user is told, and the page says it.
+    std::fs::rename(&folder, dir.path().join("weg")).unwrap();
+    more(ui);
+    press(ui, "Kalender einrichten");
+    tab_to(ui, "Namen ausschalten");
+    activate(ui, "Namen ausschalten");
+    assert!(!stored() && !c.get_file_names());
+    assert!(c.get_names_error(), "{}", c.get_names_status());
+    let said = c.get_names_status();
+    assert!(
+        said.contains("enthält noch Namen") && said.contains("zurückholen"),
+        "{said}"
+    );
+    assert!(
+        kept().unwrap().holds_names,
+        "still true: the file is on the stick"
+    );
+    let held = std::fs::read_to_string(dir.path().join("weg").join("praxis.ics")).unwrap();
+    assert!(held.contains("SUMMARY:Voss"));
+    tab_to(ui, "← Kalender");
+    shortcut(ui, &[], Key::Return);
+    assert!(message(ui).contains("noch Namen"), "{}", message(ui));
+    more(ui);
+    press(ui, "Drucken …");
+    focus_on(ui, "Tag").await;
+    assert!(p.get_kept_warning() && p.get_kept_note().contains("noch Namen"));
+    assert!(!p.get_names());
+
+    // The stick is back: the next change replaces the file, without names.
+    std::fs::rename(dir.path().join("weg"), &folder).unwrap();
+    activate(ui, "Zurück");
+    calendar_ui::reload(ui);
+    assert!(
+        read().contains("SUMMARY:Belegt") && !read().contains("Voss"),
+        "{}",
+        read()
+    );
+    assert!(!kept().unwrap().holds_names);
+    assert!(
+        message(ui).contains("ohne Namen neu geschrieben"),
+        "{}",
+        message(ui)
+    );
+    more(ui);
+    press(ui, "Drucken …");
+    focus_on(ui, "Tag").await;
+    assert!(!p.get_kept_warning() && !p.get_kept_note().contains("noch Namen"));
+    assert_eq!(p.get_kept_note(), "");
+
+    // On and off again with the stick in place: rewritten at once, both ways.
+    activate(ui, "Zurück");
+    more(ui);
+    press(ui, "Kalender einrichten");
+    tab_to(ui, sure);
+    press(ui, sure);
+    activate(ui, on);
+    assert!(read().contains("SUMMARY:Voss"), "{}", read());
+    assert_eq!(log(1), ["calendar_file_kept_names"]);
+    tab_to(ui, "Namen ausschalten");
+    activate(ui, "Namen ausschalten");
+    assert!(!c.get_names_error(), "{}", c.get_names_status());
+    assert!(read().contains("SUMMARY:Belegt") && !read().contains("Voss"));
+    assert!(!kept().unwrap().holds_names);
+    tab_to(ui, "← Kalender");
+    shortcut(ui, &[], Key::Return);
+    more(ui);
+    press(ui, "Drucken …");
+    focus_on(ui, "Tag").await;
+    activate(ui, "Nicht mehr aktualisieren");
+    activate(ui, "Zurück");
+    assert!(kept().is_none());
 }
 
 /// The calendar does not say whose it is. The Inhaber gets to the record with a

@@ -107,6 +107,13 @@ export global CalendarSetup {
     callback set-local(int, bool);
     callback months-chosen();
     callback save-rules(bool); // true: in spite of what would be deleted
+
+    // Names in the calendar file (owner's decision E-19)
+    in-out property <bool> file-names; // what is stored, not what is typed
+    in-out property <bool> names-confirm; // the warning was read
+    in-out property <string> names-status;
+    in-out property <bool> names-error;
+    callback set-names(bool);
 }
 
 component ColourChoice inherits HorizontalLayout {
@@ -157,8 +164,8 @@ component Buttons inherits HorizontalLayout {
 component Status inherits VerticalLayout {
     in property <string> text;
     in property <bool> error;
-    if root.text != "" && root.error: ErrorText { text: root.text; }
-    if root.text != "" && !root.error: Text { text: root.text; wrap: word-wrap; }
+    if root.text != "" && root.error: ErrorText { text: root.text; accessible-live-region: polite; }
+    if root.text != "" && !root.error: Text { text: root.text; wrap: word-wrap; accessible-live-region: polite; }
 }
 
 component ResourceForm inherits VerticalLayout {
@@ -355,6 +362,41 @@ component Rules inherits GroupBox {
     }
 }
 
+component FileNames inherits GroupBox {
+    title: "Namen in der Kalenderdatei";
+    VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: CalendarSetup.file-names
+                ? "Namen sind eingeschaltet: Die Kalenderdatei enthält die Namen der Personen mit Termin."
+                : "Namen sind ausgeschaltet: Die Kalenderdatei enthält nur Zeiten und das Wort „Belegt“.";
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+        Text { text: "Die Kalenderdatei ist für das Handy oder ein anderes Kalenderprogramm. Sie können einstellen, dass darin der Name der Person mit Termin steht, sonst nichts: keine Terminart, keine Notiz, keine Telefonnummer, kein Geburtsdatum."; wrap: word-wrap; }
+        ErrorText { text: "Bitte bedenken Sie:"; font-weight: 700; }
+        ErrorText { text: "• Die Datei ist nicht verschlüsselt."; }
+        ErrorText { text: "• Namen von Menschen mit einem Termin in einer Heilpraktikerpraxis sind Gesundheitsdaten."; }
+        ErrorText { text: "• Handys kopieren Kalender oft in eine Cloud (Apple, Google). Dafür kann ein Vertrag mit diesem Unternehmen nötig sein."; }
+        ErrorText { text: "• Wer die Datei oder das Handy öffnen kann, sieht die Namen."; }
+        Hint { text: "Gesperrte Akten und Sperrzeiten bleiben „Belegt“. „Namen verbergen“ gilt nur für den Bildschirm, nicht für die Datei. Im Zweifel lassen Sie sich von Ihrer oder Ihrem Datenschutzbeauftragten beraten."; }
+        Hint { text: "Schalten Sie die Namen wieder aus, schreibt openPrax eine Datei, die es aktuell hält, sofort ohne Namen neu. Kopien, die schon auf Handys oder in einer Cloud liegen, lassen sich nicht zurückholen."; }
+        if !CalendarSetup.file-names: LongCheckBox {
+            text: "Ich habe die Hinweise gelesen und möchte Namen in der Kalenderdatei.";
+            checked <=> CalendarSetup.names-confirm;
+        }
+        Status { text: CalendarSetup.names-status; error: CalendarSetup.names-error; }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: CalendarSetup.file-names ? "Namen ausschalten" : "Namen einschalten";
+                primary: !CalendarSetup.file-names;
+                clicked => { CalendarSetup.set-names(!CalendarSetup.file-names); }
+            }
+        }
+    }
+}
+
 export component CalendarSetupPage inherits ScrollView {
     VerticalLayout {
         padding: 20px;
@@ -372,5 +414,6 @@ export component CalendarSetupPage inherits ScrollView {
         Absences { }
         Types { }
         Rules { }
+        FileNames { }
     }
 }

@@ -1,5 +1,5 @@
 import { Button, ComboBox, LineEdit } from "std-widgets.slint";
-import { Field, Hint, LongCheckBox } from "widgets.slint";
+import { ErrorText, Field, Hint, LongCheckBox } from "widgets.slint";
 import { PathInput, PathKind } from "files.slint";
 
 /// Appointments on paper and as a file (P5-18, P5-19).
@@ -18,6 +18,9 @@ export global CalendarPaper {
     in-out property <string> path;
     in-out property <bool> keep;
     in-out property <string> kept; // the file that is kept up to date
+    in-out property <string> kept-note; // what is in it
+    in-out property <bool> kept-warning; // it holds names that should be gone
+    in-out property <bool> names; // the practice has switched names on
     callback save();
     callback stop();
 }
@@ -25,10 +28,14 @@ export global CalendarPaper {
 component FileForm inherits VerticalLayout {
     spacing: 8px;
     Text { text: "Kalenderdatei"; font-weight: 700; }
-    Hint { text: "Für das Handy oder ein anderes Kalenderprogramm. Die Datei ist nicht verschlüsselt. Sie enthält nur Zeiten, keine Namen."; }
+    Hint { text: "Für das Handy oder ein anderes Kalenderprogramm. Die Datei ist nicht verschlüsselt."; }
+    if !CalendarPaper.names: Hint { text: "Eine neue Datei enthält nur Zeiten, keine Namen."; }
+    if CalendarPaper.names: ErrorText { text: "Eine neue Datei enthält die Namen der Personen mit Termin. Kopien auf Handys lassen sich nicht zurückholen."; }
     if CalendarPaper.kept != "": VerticalLayout {
         spacing: 8px;
         Text { text: "Wird nach jeder Änderung aktualisiert: " + CalendarPaper.kept; wrap: word-wrap; }
+        if CalendarPaper.kept-note != "" && !CalendarPaper.kept-warning: Text { text: CalendarPaper.kept-note; wrap: word-wrap; }
+        if CalendarPaper.kept-note != "" && CalendarPaper.kept-warning: ErrorText { text: CalendarPaper.kept-note; }
         HorizontalLayout {
             alignment: start;
             Button { text: "Nicht mehr aktualisieren"; clicked => { CalendarPaper.stop(); } }

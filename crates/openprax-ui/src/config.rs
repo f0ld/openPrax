@@ -51,6 +51,11 @@ pub struct Config {
 pub struct CalendarFile {
     pub person: String,
     pub path: PathBuf,
+    /// The file on disk holds names. Set before a file with names is written
+    /// and cleared only after one without names was; so it is never wrong in
+    /// the harmless direction only. Files of before this existed have none.
+    #[serde(default)]
+    pub holds_names: bool,
 }
 
 impl Default for Config {
@@ -162,6 +167,27 @@ mod tests {
         c.font_scale = 1.5;
         c.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap(), c);
+    }
+
+    /// A kept calendar file of before the names existed holds none.
+    #[test]
+    fn an_old_kept_calendar_file_holds_no_names() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("c.json");
+        let old = br#"{"calendar_file": {"person": "p", "path": "/a/praxis.ics"}}"#;
+        fs::write(&path, old).unwrap();
+        let file = Config::load(&path).unwrap().calendar_file.unwrap();
+        assert!(!file.holds_names);
+        let mut c = Config::load(&path).unwrap();
+        c.calendar_file.as_mut().unwrap().holds_names = true;
+        c.save(&path).unwrap();
+        assert!(
+            Config::load(&path)
+                .unwrap()
+                .calendar_file
+                .unwrap()
+                .holds_names
+        );
     }
 
     /// A config of its own never leads to the folders of the real practice.

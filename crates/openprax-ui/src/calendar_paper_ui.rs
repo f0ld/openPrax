@@ -5,6 +5,7 @@
 //! chose the file had the right to it; there is nothing in it that others who
 //! see the calendar do not know.
 
+use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -39,6 +40,9 @@ pub fn clear(ui: &AppWindow) {
     c.set_day("".into());
     c.set_path("".into());
     c.set_kept("".into());
+    c.set_kept_note("".into());
+    c.set_kept_warning(false);
+    c.set_names(false);
     c.set_people(ModelRc::default());
     c.set_file_people(ModelRc::default());
     c.set_person(0);
@@ -144,6 +148,9 @@ fn save(ui: &AppWindow) {
     if path.extension().is_none() {
         path.set_extension("ics");
     }
+    // What is kept is written down before the file is, so that a file with
+    // names is never there without the program knowing.
+    let mut before = None;
     let saved = people().and_then(|(_, of_files)| {
         let person = of_files.into_iter().nth(index(c.get_file_person()));
         let (person, _) = person.ok_or("Bitte wählen, um wessen Zeiten es geht.")?;
@@ -151,53 +158,198 @@ fn save(ui: &AppWindow) {
             return Err(format!("{} existiert bereits.", path.display()));
         }
         let file = attempt(|s, _| s.calendar_file(&person, now()))?;
+        if c.get_keep() {
+            before = Some(choose(Some(CalendarFile {
+                person,
+                path: path.clone(),
+                holds_names: file.names,
+            })));
+        }
         write(&path, &file.text)?;
-        Ok(person)
+        Ok(file.names)
     });
-    let person = match saved {
-        Ok(person) => person,
-        Err(e) => return say(ui, &e, true),
+    let names = match saved {
+        Ok(names) => names,
+        Err(e) => {
+            if let Some(old) = before {
+                choose(old);
+            }
+            return say(ui, &e, true);
+        }
     };
-    let text = format!("Gespeichert: {}", path.display());
-    if c.get_keep() {
-        choose(Some(CalendarFile { person, path }));
+    let mut text = format!("Gespeichert: {}", path.display());
+    if names {
+        text.push_str(" (mit Namen)");
+    }
+    // Left behind, with whatever it holds.
+    if let Some(old) = before.flatten().filter(|o| o.holds_names && o.path != path) {
+        let _ = write!(
+            text,
+            ". Die bisherige Datei {} bleibt, wie sie ist, und enthält Namen",
+            old.path.display()
+        );
     }
     finished(ui, &text);
 }
 
 fn stop(ui: &AppWindow) {
-    choose(None);
+    let old = choose(None);
     show_kept(ui);
-    let text = "Die Datei bleibt, wie sie ist. Sie können sie löschen.";
+    let text = if old.is_some_and(|o| o.holds_names) {
+        "Die Datei bleibt, wie sie ist, und enthält Namen. Sie können sie löschen."
+    } else {
+        "Die Datei bleibt, wie sie ist. Sie können sie löschen."
+    };
     say(ui, text, false);
 }
 
-fn choose(file: Option<CalendarFile>) {
+/// Returns the file that was kept before.
+fn choose(file: Option<CalendarFile>) -> Option<CalendarFile> {
     with_app(|app| {
-        app.config.calendar_file = file;
+        let old = std::mem::replace(&mut app.config.calendar_file, file);
         let _ = app.config.save(&app.config_path);
-    });
+        old
+    })
+}
+
+/// What to add about the file that is kept when it does not hold what the
+/// practice has set: the text, and whether that is a reason to worry. The usual
+/// cases are said above it already.
+fn kept_note(holds_names: bool, names_on: bool) -> Option<(&'static str, bool)> {
+    match (holds_names, names_on) {
+        (false, false) | (true, true) => None,
+        (true, false) => Some((
+            "Diese Datei enthält noch Namen: Sie konnte nicht neu geschrieben werden. Bitte löschen Sie sie, wenn das so bleibt.",
+            true,
+        )),
+        (false, true) => Some((
+            "Diese Datei enthält noch keine Namen. Sie wird bei der nächsten Änderung neu geschrieben.",
+            false,
+        )),
+    }
 }
 
 fn show_kept(ui: &AppWindow) {
-    let kept = with_app(|app| {
-        let file = app.config.calendar_file.as_ref();
-        file.map(|f| f.path.display().to_string())
-    });
+    let kept = with_app(|app| app.config.calendar_file.clone());
+    let names_on = attempt(|s, _| s.calendar_file_names()).unwrap_or(false);
     let c = ui.global::<CalendarPaper>();
-    c.set_kept(kept.unwrap_or_default().into());
+    c.set_names(names_on);
+    let Some(file) = kept else {
+        c.set_kept("".into());
+        c.set_kept_note("".into());
+        c.set_kept_warning(false);
+        return;
+    };
+    let (note, warning) = kept_note(file.holds_names, names_on).unwrap_or_default();
+    c.set_kept(file.path.display().to_string().into());
+    c.set_kept_note(note.into());
+    c.set_kept_warning(warning);
+}
+
+/// What became of writing the file that is kept up to date.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// There is none.
+    Nothing,
+    /// Written; with names or without, and whether the file held names before.
+    Written { names: bool, before: bool },
+    /// Not written, and what is on the disk holds names.
+    NotWrittenWithNames(String),
+    /// Not written, and nothing is known to be wrong with what is there.
+    NotWritten(String),
+}
+
+/// Writes the file that is kept up to date again.
+pub fn write_kept() -> Kept {
+    let Some(file) = with_app(|app| app.config.calendar_file.clone()) else {
+        return Kept::Nothing;
+    };
+    let fail = |e: String| {
+        let names_on = attempt(|s, _| s.calendar_file_names());
+        // If nobody can say, the file may be what it was.
+        let still = file.holds_names && names_on != Ok(true);
+        if still {
+            Kept::NotWrittenWithNames(e)
+        } else {
+            Kept::NotWritten(e)
+        }
+    };
+    let content = attempt(|s, _| s.calendar_file_kept(&file.person, now()));
+    let content = match content {
+        Ok(content) => content,
+        Err(e) => return fail(e),
+    };
+    if content.names && !file.holds_names {
+        // The file is going to hold names: written down before, in the access
+        // log and here, so that neither can say less than the disk does.
+        let noted = attempt(|s, _| s.note_kept_file_names()).and_then(|()| remember(true));
+        if let Err(e) = noted {
+            return fail(e);
+        }
+    }
+    if let Err(e) = write(&file.path, &content.text) {
+        return fail(e);
+    }
+    if !content.names && file.holds_names {
+        // If this fails, the file is taken for one with names for a while.
+        let _ = remember(false);
+    }
+    Kept::Written {
+        names: content.names,
+        before: file.holds_names,
+    }
+}
+
+/// Keeps what the file holds with the other settings of this computer.
+fn remember(holds_names: bool) -> Result<(), String> {
+    with_app(|app| {
+        let Some(file) = &mut app.config.calendar_file else {
+            return Ok(());
+        };
+        file.holds_names = holds_names;
+        app.config
+            .save(&app.config_path)
+            .map_err(|_| "Die Einstellung für die Kalenderdatei ließ sich nicht speichern.".into())
+    })
 }
 
 /// After every change of an appointment.
 pub fn keep_up_to_date(ui: &AppWindow) {
-    let Some(file) = with_app(|app| app.config.calendar_file.clone()) else {
-        return;
-    };
-    let written = attempt(|s, _| s.calendar_file_kept(&file.person, now()))
-        .and_then(|content| write(&file.path, &content.text));
-    if let Err(e) = written {
-        let text = format!("Die Kalenderdatei wurde nicht aktualisiert: {e}");
-        say(ui, &text, true);
+    match write_kept() {
+        Kept::Written {
+            names: false,
+            before: true,
+        } => {
+            say(
+                ui,
+                "Die Kalenderdatei wurde ohne Namen neu geschrieben.",
+                false,
+            );
+        }
+        Kept::Nothing | Kept::Written { .. } => {}
+        Kept::NotWritten(e) => say(ui, &not_updated(&e, false), true),
+        Kept::NotWrittenWithNames(e) => say(ui, &not_updated(&e, true), true),
+    }
+}
+
+/// When the calendar opens: a file that is kept and does not hold what the
+/// practice has set (names that should be gone, or are not there yet) is
+/// written again, and says so if that fails. Otherwise the file is left alone.
+pub fn catch_up(ui: &AppWindow) {
+    let holds = with_app(|app| app.config.calendar_file.as_ref().map(|f| f.holds_names));
+    let on = attempt(|s, _| s.calendar_file_names());
+    if holds.is_some_and(|holds| on != Ok(holds)) {
+        keep_up_to_date(ui);
+    }
+}
+
+/// The message for a file that was not written.
+fn not_updated(error: &str, with_names: bool) -> String {
+    let text = format!("Die Kalenderdatei wurde nicht aktualisiert: {error}");
+    if with_names {
+        format!("{text}. Die alte Datei enthält noch Namen.")
+    } else {
+        text
     }
 }
 
@@ -228,6 +380,18 @@ fn write(path: &Path, content: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the page says about the file that is kept: nothing when it holds
+    /// what the practice has set, a warning when it holds names that should be
+    /// gone.
+    #[test]
+    fn the_kept_file_is_described_by_what_it_holds_and_what_is_set() {
+        assert_eq!(kept_note(false, false), None);
+        assert_eq!(kept_note(true, true), None);
+        let (text, warning) = kept_note(true, false).unwrap();
+        assert!(warning && text.contains("noch Namen") && text.contains("löschen"));
+        assert_eq!(kept_note(false, true).map(|n| n.1), Some(false));
+    }
 
     #[test]
     fn only_our_own_files_are_replaced() {

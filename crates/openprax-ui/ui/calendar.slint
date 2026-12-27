@@ -807,17 +807,19 @@ component Forms inherits VerticalLayout {
 }
 
 /// The chosen appointment with what can be done, or the free time.
-component Panel inherits ScrollView {
+component Panel inherits FocusScope {
     // Printing is not about the chosen appointment.
     property <bool> of-one: Calendar.chosen && Calendar.action != "paper";
-    FocusScope {
-        capture-key-pressed(event) => {
-            if (event.text == Key.Escape && (Calendar.action != "" || Calendar.panel-open)) {
-                Calendar.back();
-                return accept;
-            }
-            return reject;
+    capture-key-pressed(event) => {
+        if (event.text == Key.Escape && (Calendar.action != "" || Calendar.panel-open)) {
+            Calendar.back();
+            return accept;
         }
+        return reject;
+    }
+    // The layout is the direct child of the ScrollView: only then the page is
+    // as long as its content and can be scrolled to the end.
+    ScrollView {
         VerticalLayout {
             padding: 12px;
             padding-right: 18px;

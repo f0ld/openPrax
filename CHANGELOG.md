@@ -20,7 +20,17 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   - Drucken: Tagesliste, auf Wunsch mit Geburtsdatum und Telefon, und ein
     Terminzettel zum Mitgeben.
   - Kalenderdatei (`.ics`) für das Handy, auf Wunsch nach jeder Änderung
-    aktualisiert. Sie enthält nur belegte Zeiten, keine Namen.
+    aktualisiert. Sie enthält nur belegte Zeiten, keine Namen. Wer Namen
+    darin sehen möchte, kann das unter „Kalender einrichten“ einschalten (nur
+    die Inhaberin oder der Inhaber, nach einem Hinweis, den man bestätigt):
+    Dann steht der Name der Person mit Termin in der Datei, sonst nichts.
+    Gesperrte Akten und Sperrzeiten bleiben „Belegt“. Beim Ausschalten
+    schreibt openPrax die Datei, die es aktuell hält, sofort ohne Namen neu;
+    klappt das nicht, sagt es, dass sie noch Namen enthält. Kopien auf
+    Handys lassen sich nicht zurückholen. Das Zugriffsprotokoll vermerkt, ob
+    eine Datei Namen enthielt.
+  - Im schmalen Fenster oder bei großer Schrift lässt sich die Seite zum
+    Drucken und zur Kalenderdatei jetzt bis zum Ende erreichen.
   - „Heute“ auf der Startseite: wer kommt, mit Tasten für „angekommen“,
     „erledigt“ und die Karteikarte. Ein falscher Schritt lässt sich dort
     zurücknehmen.
