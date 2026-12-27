@@ -30,6 +30,24 @@ use openprax_store::snippets::Snippet;
 use openprax_store::users::{User, unlock};
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
 
+/// It is printed in one line below the name.
+const MAX_PROFESSION: usize = 200;
+
+fn checked_profession(text: &str) -> Result<String, AppError> {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.chars().count() > MAX_PROFESSION {
+        return Err(AppError::Store(StoreError::Invalid(format!(
+            "Die Berufsbezeichnung darf höchstens {MAX_PROFESSION} Zeichen lang sein."
+        ))));
+    }
+    Ok(text)
+}
+
+/// Key of an account's own profession in the details of the practice.
+fn profession_key(user: UserId) -> String {
+    format!("profession:{user}")
+}
+
 /// Default idle time before auto-lock (spec 7.1).
 pub const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_mins(5);
 
@@ -41,6 +59,11 @@ pub enum AppError {
     Forbidden,
     #[error("Anmeldename oder Passwort falsch")]
     BadCredentials,
+    /// Bank details and access for an Inhaber: see [`Session::with_password`].
+    #[error("Bitte bestätigen Sie die Änderung mit Ihrem eigenen Passwort.")]
+    PasswordNeeded,
+    #[error("Das Passwort ist falsch. Es wurde nichts geändert.")]
+    WrongPassword,
     #[error("Die Sitzung ist gesperrt")]
     Locked,
     #[error(
@@ -98,6 +121,18 @@ pub struct Session {
     /// The blocked record the Inhaber opened with a logged reason; it stays
     /// readable (not writable) until another record is opened.
     blocked_open: Option<PatientId>,
+    /// Only while [`Session::with_password`] runs.
+    confirmed: bool,
+}
+
+/// An entry is about something that has happened.
+fn check_past(at: Timestamp, now: Timestamp) -> Result<(), AppError> {
+    if at <= now {
+        return Ok(());
+    }
+    Err(AppError::Store(StoreError::Invalid(
+        "Ein Eintrag kann nicht in der Zukunft liegen.".into(),
+    )))
 }
 
 impl Session {
@@ -108,6 +143,7 @@ impl Session {
             last_activity: Instant::now(),
             idle_timeout: DEFAULT_IDLE_TIMEOUT,
             blocked_open: None,
+            confirmed: false,
         }
     }
 
@@ -186,6 +222,41 @@ impl Session {
         self.user.id
     }
 
+    /// Does one thing for which the password is asked again: somebody at an
+    /// unlocked screen must not send the money of the patients elsewhere (threat
+    /// T30), nor get around that with a password or an account of their own.
+    /// Nothing stays allowed afterwards. Takes as long as signing in.
+    pub fn with_password<R>(
+        &mut self,
+        password: &str,
+        act: impl FnOnce(&mut Self) -> Result<R, AppError>,
+    ) -> Result<R, AppError> {
+        if !self.store.is_password_of(&self.user.login, password)? {
+            tracing::warn!("Falsches Passwort bei einer Bestätigung");
+            return Err(AppError::WrongPassword);
+        }
+        self.confirmed = true;
+        let result = act(self);
+        self.confirmed = false;
+        result
+    }
+
+    /// For what is only done within [`Session::with_password`].
+    pub(crate) fn require_password(&self) -> Result<(), AppError> {
+        if self.confirmed {
+            Ok(())
+        } else {
+            Err(AppError::PasswordNeeded)
+        }
+    }
+
+    fn is_inhaber(&self, user: UserId) -> Result<bool, AppError> {
+        Ok(self
+            .store
+            .user(user)?
+            .is_some_and(|u| u.role == Role::Inhaber))
+    }
+
     // --- Practice ---
 
     pub fn practice(&self) -> Result<PracticeInfo, AppError> {
@@ -212,22 +283,93 @@ impl Session {
         password: &str,
     ) -> Result<User, AppError> {
         self.require(Permission::ManageUsers)?;
+        if role == Role::Inhaber {
+            self.require_password()?;
+        }
         Ok(self
             .store
             .create_user(Some(self.me()), login, name, role, password)?)
     }
 
-    /// Users change their own password; the Inhaber may reset anyone's.
+    /// Users change their own password; the Inhaber may reset anyone's. One's
+    /// own and that of an Inhaber only [with the password](Self::with_password).
     pub fn change_password(&mut self, user: UserId, new_password: &str) -> Result<(), AppError> {
         if user != self.me() {
             self.require(Permission::ManageUsers)?;
+        }
+        if user == self.me() || self.is_inhaber(user)? {
+            self.require_password()?;
         }
         Ok(self.store.change_password(self.me(), user, new_password)?)
     }
 
     pub fn set_role(&mut self, user: UserId, role: Role) -> Result<(), AppError> {
         self.require(Permission::ManageUsers)?;
+        if role == Role::Inhaber && !self.is_inhaber(user)? {
+            self.require_password()?;
+        }
         Ok(self.store.set_role(self.me(), user, role)?)
+    }
+
+    /// Corrects the name shown and printed for an account.
+    pub fn rename_user(&mut self, user: UserId, name: &str) -> Result<(), AppError> {
+        self.require(Permission::ManageUsers)?;
+        self.store.rename_user(self.me(), user, name)?;
+        if user == self.me()
+            && let Some(me) = self.store.user(user)?
+        {
+            self.user = me;
+        }
+        Ok(())
+    }
+
+    /// Names the account had before, one per line.
+    pub fn former_names(&self, user: UserId) -> Result<String, AppError> {
+        self.require(Permission::ManageUsers)?;
+        Ok(self.store.former_names(user)?)
+    }
+
+    /// What is printed as profession below the name of this account; empty if
+    /// it is the one of the practice.
+    pub fn user_profession(&self, user: UserId) -> Result<String, AppError> {
+        self.require(Permission::ManageUsers)?;
+        Ok(self.store.details(&[&profession_key(user)])?.remove(0))
+    }
+
+    /// Sheets issued before stay as they were printed.
+    pub fn set_user_profession(&mut self, user: UserId, text: &str) -> Result<(), AppError> {
+        self.require(Permission::ManageUsers)?;
+        if self.store.user(user)?.is_none() {
+            return Err(AppError::NotFound);
+        }
+        let text = checked_profession(text)?;
+        let me = self.me();
+        Ok(self
+            .store
+            .set_details(me, &[(&profession_key(user), &text)])?)
+    }
+
+    /// Both at once, as the form shows them: if one is refused, the other is
+    /// not changed either.
+    pub fn set_name_and_profession(
+        &mut self,
+        user: UserId,
+        name: &str,
+        profession: &str,
+    ) -> Result<(), AppError> {
+        self.require(Permission::ManageUsers)?;
+        checked_profession(profession)?;
+        self.rename_user(user, name)?;
+        self.set_user_profession(user, profession)
+    }
+
+    /// The profession of who is logged in, or the one of the practice.
+    pub(crate) fn my_profession(&self) -> Result<String, AppError> {
+        let mut found = self
+            .store
+            .details(&[&profession_key(self.me()), "profession"])?;
+        let practice = found.pop().unwrap_or_default();
+        Ok(found.pop().filter(|p| !p.is_empty()).unwrap_or(practice))
     }
 
     pub fn deactivate_user(&mut self, user: UserId) -> Result<(), AppError> {
@@ -237,6 +379,9 @@ impl Session {
 
     pub fn reactivate_user(&mut self, user: UserId, new_password: &str) -> Result<(), AppError> {
         self.require(Permission::ManageUsers)?;
+        if self.is_inhaber(user)? {
+            self.require_password()?;
+        }
         Ok(self
             .store
             .set_active(self.me(), user, true, Some(new_password))?)
@@ -257,6 +402,17 @@ impl Session {
         Ok(self
             .store
             .search_patients(&PatientQuery::parse(query), limit, false)?)
+    }
+
+    /// The master data of patients found by a search.
+    pub fn patients_of_hits(&self, hits: &[PatientHit]) -> Result<Vec<PatientRecord>, AppError> {
+        self.require(Permission::ReadMasterData)?;
+        let records = hits.iter().map(|h| self.store.patient(h.id));
+        Ok(records
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
+            .collect())
     }
 
     /// Patients that look like the same person (spec 7.2 duplicate warning).
@@ -362,6 +518,20 @@ impl Session {
     ) -> Result<TimelineEntry, AppError> {
         let (kind, body) = parse_quick_entry(&self.expand_snippets(text));
         self.add_entry(patient, kind, &body, None)
+    }
+
+    /// The same about something that happened before, such as an appointment
+    /// yesterday. When it was written stays visible (§ 630f BGB).
+    pub fn add_quick_entry_about(
+        &mut self,
+        patient: PatientId,
+        text: &str,
+        at: Timestamp,
+        now: Timestamp,
+    ) -> Result<TimelineEntry, AppError> {
+        check_past(at, now)?;
+        let (kind, body) = parse_quick_entry(&self.expand_snippets(text));
+        self.add_entry(patient, kind, &body, Some(at))
     }
 
     pub fn add_entry(
@@ -504,7 +674,22 @@ impl Session {
         self.require(Permission::WriteClinical)?;
         self.check_not_blocked(patient)?;
         let me = self.me();
-        Ok(self.store.add_diagnoses(me, patient, items)?)
+        Ok(self.store.add_diagnoses(me, patient, items, None)?)
+    }
+
+    /// The same made on an earlier day, see [`Session::add_quick_entry_about`].
+    pub fn add_diagnoses_about(
+        &mut self,
+        patient: PatientId,
+        items: &[Diagnosis],
+        at: Timestamp,
+        now: Timestamp,
+    ) -> Result<TimelineEntry, AppError> {
+        self.require(Permission::WriteClinical)?;
+        self.check_not_blocked(patient)?;
+        check_past(at, now)?;
+        let me = self.me();
+        Ok(self.store.add_diagnoses(me, patient, items, Some(at))?)
     }
 
     // --- Attachments (P2-14) ---
@@ -894,10 +1079,17 @@ impl Session {
         mapping: &[crate::csv_import::Target],
         today: Date,
     ) -> Result<Vec<ImportRow>, AppError> {
+        self.check_rows(crate::csv_import::map_rows(table, mapping, today))
+    }
+
+    /// The same for rows that are master data already.
+    pub fn check_rows(
+        &self,
+        rows: Vec<crate::csv_import::MappedRow>,
+    ) -> Result<Vec<ImportRow>, AppError> {
         self.require(Permission::ManagePractice)?;
-        let mut seen: Vec<(String, String, Date)> = Vec::new();
-        crate::csv_import::map_rows(table, mapping, today)
-            .into_iter()
+        let mut seen: Vec<(String, String, Option<Date>)> = Vec::new();
+        rows.into_iter()
             .map(|row| {
                 let duplicate = match &row.data {
                     Ok(d) => {
@@ -925,6 +1117,7 @@ impl Session {
                     line: row.line,
                     data: row.data,
                     duplicate,
+                    hint: row.hint,
                 })
             })
             .collect()
@@ -1075,6 +1268,8 @@ pub struct ImportRow {
     pub data: Result<MasterData, String>,
     /// Why this may be a duplicate, if it may be one.
     pub duplicate: Option<String>,
+    /// What the user should check.
+    pub hint: Option<String>,
 }
 
 /// Access-log action written when the Inhaber opens the review list.
@@ -1123,6 +1318,7 @@ mod tests {
     use super::*;
 
     const KDF: KdfParams = KdfParams::insecure_for_tests();
+    const OWNER_PASSWORD: &str = "ein-langes-passwort";
 
     fn setup() -> (TempDir, DataDir, Session) {
         let tmp = TempDir::new().unwrap();
@@ -1135,7 +1331,7 @@ mod tests {
             },
             owner_login: "erika".into(),
             owner_name: "Erika".into(),
-            owner_password: "ein-langes-passwort".into(),
+            owner_password: OWNER_PASSWORD.into(),
         };
         let (s, _rk) = setup_practice(&dir, &req, KDF).unwrap();
         (tmp, dir, s)
@@ -1192,7 +1388,65 @@ mod tests {
             Err(AppError::Forbidden)
         ));
         let me = eva.user().id;
-        eva.change_password(me, "eigenes-neues-pw").unwrap();
+        assert!(matches!(
+            eva.change_password(me, "eigenes-neues-pw"),
+            Err(AppError::PasswordNeeded)
+        ));
+        eva.with_password("noch-ein-passwort", |s| {
+            s.change_password(me, "eigenes-neues-pw")
+        })
+        .unwrap();
+    }
+
+    /// Threat T30: an unlocked screen is not enough for an account that could
+    /// change the bank details.
+    #[test]
+    fn e14_access_of_an_inhaber_needs_the_password() {
+        let needed = |r: Result<(), AppError>| {
+            assert!(matches!(r, Err(AppError::PasswordNeeded)), "{r:?}");
+        };
+        let (_t, dir, mut s) = setup();
+        let me = s.user().id;
+        let new = "ein-anderes-passwort";
+        let add = |s: &mut Session, login: &str, role| s.create_user(login, login, role, new);
+
+        needed(s.change_password(me, new));
+        needed(add(&mut s, "zwei", Role::Inhaber).map(drop));
+        let tom = add(&mut s, "tom", Role::Therapeut).unwrap().id;
+        s.change_password(tom, new).unwrap();
+        s.set_role(tom, Role::Empfang).unwrap();
+        needed(s.set_role(tom, Role::Inhaber));
+
+        // The wrong password: nothing is even tried.
+        let wrong = s.with_password("falsches-passwort", |_| -> Result<(), _> {
+            panic!("must not run")
+        });
+        assert!(matches!(wrong, Err(AppError::WrongPassword)));
+        // That of somebody else does not count either.
+        let other = s.with_password(new, |s| s.set_role(tom, Role::Inhaber));
+        assert!(matches!(other, Err(AppError::WrongPassword)));
+
+        s.with_password(OWNER_PASSWORD, |s| s.set_role(tom, Role::Inhaber))
+            .unwrap();
+        // Good for one thing only, also if that failed.
+        needed(s.change_password(tom, new));
+        let short = s.with_password(OWNER_PASSWORD, |s| s.change_password(tom, "kurz"));
+        assert!(matches!(short, Err(AppError::Store(_))));
+        needed(s.change_password(tom, new));
+        s.set_role(tom, Role::Inhaber).unwrap(); // which they are
+
+        s.deactivate_user(tom).unwrap();
+        needed(s.reactivate_user(tom, new));
+        s.with_password(OWNER_PASSWORD, |s| {
+            s.reactivate_user(tom, new)?;
+            s.change_password(me, new)?;
+            add(s, "zwei", Role::Inhaber)
+        })
+        .unwrap();
+        let _ = s.lock();
+        for login in ["erika", "tom", "zwei"] {
+            Session::unlock_with_kdf(&dir, login, new, KDF).unwrap();
+        }
     }
 
     #[test]
@@ -1417,6 +1671,58 @@ mod tests {
             eva.add_quick_entry(p.id, "x"),
             Err(AppError::Forbidden)
         ));
+    }
+
+    /// REQ-DOC-2: an entry about yesterday has that date, and says when it was
+    /// written.
+    #[test]
+    fn an_entry_about_an_earlier_day_says_when_it_was_written() {
+        let (_t, _d, mut s) = setup();
+        let anna = MasterData::new("Müller", "Anna", jiff::civil::date(1980, 3, 12));
+        let p = s.create_patient(&anna).unwrap();
+        let first = s.add_quick_entry(p.id, "heute").unwrap();
+        assert_eq!(crate::entry_note(&first), "");
+        let before = Timestamp::now() - jiff::Span::new().hours(72);
+        let e = s
+            .add_quick_entry_about(p.id, "N: nicht erschienen", before, Timestamp::now())
+            .unwrap();
+        assert_eq!(
+            (e.kind, e.created_at.as_str()),
+            (EntryKind::Notiz, before.to_string().as_str())
+        );
+        let today = Timestamp::now()
+            .to_zoned(jiff::tz::TimeZone::system())
+            .strftime("%d.%m.%Y");
+        assert_eq!(crate::entry_note(&e), format!("eingetragen am {today}"));
+        // It stands before what was written about today.
+        let bodies: Vec<String> = s
+            .timeline(p.id, 10, None)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.body)
+            .collect();
+        assert_eq!(bodies, ["nicht erschienen", "heute"]);
+        // Corrected later: both can be read.
+        let e = s.correct_entry(e.id, "kam zu spät", "").unwrap();
+        let note = crate::entry_note(&e);
+        assert!(
+            note.starts_with(&format!("eingetragen am {today} · geändert am")),
+            "{note}"
+        );
+        let tomorrow = Timestamp::now() + jiff::Span::new().hours(24);
+        let now = Timestamp::now();
+        assert!(s.add_quick_entry_about(p.id, "x", tomorrow, now).is_err());
+        let back = openprax_domain::diagnosis::Diagnosis {
+            icd_code: None,
+            icd_version: None,
+            text: "Kreuzschmerz".into(),
+            certainty: openprax_domain::diagnosis::Certainty::Keine,
+            laterality: openprax_domain::diagnosis::Laterality::Keine,
+        };
+        let items = [back];
+        assert!(s.add_diagnoses_about(p.id, &items, tomorrow, now).is_err());
+        let e = s.add_diagnoses_about(p.id, &items, before, now).unwrap();
+        assert_eq!(e.created_at, before.to_string());
     }
 
     #[test]

@@ -11,9 +11,13 @@
 - **Kein Terminmodul.** Termine und E-Mail folgen in späteren Phasen.
 - **Ein Arbeitsplatz.** Die Daten können nicht von mehreren Rechnern
   gleichzeitig benutzt werden.
-- **Keine automatischen Updates.** Neue Versionen manuell herunterladen. Eine
-  freiwillige Suche nach neuen Versionen ist vorbereitet; sie erscheint in den
-  Einstellungen, sobald Veröffentlichungen unterschrieben werden.
+- **Aktualisieren mit einem Klick** geht beim AppImage und bei der
+  Installation unter Windows. Das `.deb`-Paket und die Mac-Version öffnet
+  openPrax zum Installieren. Flatpak, ZIP-Datei und Archiv müssen von Hand
+  ersetzt werden. Windows fragt bei jeder neuen Version nach der Erlaubnis und
+  nennt dabei einen unbekannten Herausgeber.
+  Unter Windows und auf dem Mac ist das noch nicht auf einem echten Gerät
+  erprobt.
 
 ## Bedienung
 
@@ -94,10 +98,76 @@
 - **Rechnungen aus dem vorigen Programm** werden nicht übernommen. Sie müssen
   dort oder als PDF weiter aufbewahrt werden.
 
+## Kalender
+
+- **Noch nicht rechtlich geprüft.** Die Löschfrist von 3 Monaten ist eine
+  Einschätzung, keine Vorgabe (keine Quelle nennt eine Zahl). Die Texte zur
+  Kalenderdatei mit Namen und die Datenschutz-Unterlagen zum Kalender hat noch
+  keine Datenschutzbeauftragte oder Anwältin angesehen (P5-26).
+- **Die Kalenderdatei ist nicht verschlüsselt** und läuft nur in eine Richtung:
+  Änderungen im Handy kommen nicht zurück. Mit eingeschalteten Namen liegen
+  Gesundheitsdaten offen auf dem Handy und womöglich in einer Cloud. Schalten
+  Sie die Namen aus, schreibt openPrax die Datei neu; Kopien auf Handys und in
+  Clouds lassen sich nicht zurückholen. Ist der Ort der Datei (Stick) dann
+  nicht erreichbar, enthält sie noch Namen; openPrax warnt und ersetzt sie
+  sobald der Ort wieder da ist.
+- **Keine Erinnerungen.** openPrax verschickt nichts an Patienten.
+- **Kein Ausfallhonorar.** Versäumte Termine werden nur aufgelistet, es entsteht
+  keine Rechnung (wartet auf eine Steuerberatung, P5-21).
+- **Feiertage:** Die Tabelle ist ab 2017 gesichtet, bei sechs Ländern am
+  Gesetzestext. Ändert ein Land sein Gesetz, tragen Sie einen eigenen
+  Schließtag ein.
+- **„Namen verbergen“ ist nur für den Bildschirm:** „Namen verbergen“ gilt nicht
+  für Ausdrucke und nicht für die Kalenderdatei.
+- **Nur die eigenen Termine:** Wer so eingeschränkt ist, hat keine
+  Raumansicht (sie sähe freier aus, als der Raum ist); ob ein Raum belegt ist,
+  sagt openPrax beim Eintragen. Abwesenheiten der anderen zeigt der Kalender
+  dann nicht an. Ohne eigenen Kalender nennt die Befehlspalette „Neuer Termin“
+  trotzdem und führt nur zur Erklärung.
+- **Ein Bedientest mit Zielgruppe** steht noch aus (P5-27).
+
+## Rezepte und Produkte
+
+- **Noch nicht rechtlich geprüft.** Aufbau und Überschrift des Blatts
+  („Privatrezept“), die Sperre für verschreibungspflichtige Mittel und der
+  Verkauf beruhen auf eigener Prüfung der Gesetze; eine Anwältin oder ein
+  Anwalt und eine Steuerberatung haben sie noch nicht angesehen (P6-21). Ob
+  mit einer auf ein Gebiet beschränkten Erlaubnis (zum Beispiel Psychotherapie)
+  ein Rezept geschrieben werden darf, müssen Sie selbst klären.
+- **Keine Arzneimitteldaten.** openPrax kennt keine Mittel und prüft weder
+  Dosierung noch Wechselwirkungen oder Allergien. Ob ein Mittel
+  verschreibungspflichtig ist, weiß es nur aus Ihrer Eintragung unter „Abgabe“;
+  bei freiem Text kann es das nicht erkennen.
+- **Nur auf Papier.** Kein E-Rezept. Das Blatt muss unterschrieben werden.
+- **Druckgröße:** Manche Drucker verkleinern A6 und A5 von selbst oder ziehen
+  das Papier nicht ein. Bitte „Tatsächliche Größe“ wählen oder das Blatt „auf
+  einem A4-Blatt, zum Abschneiden“ drucken.
+- **Suche nach einer Charge:** In der Karteikarte findet sie abweichende
+  Schreibweisen (Leerzeichen, Bindestriche) nur, wenn „Ch.-B.“ davor steht, wie
+  es Strg+M einträgt. Sonst muss die Nummer so geschrieben sein wie gesucht.
+  Gesperrte Akten werden nur gezählt; ihr Name erscheint nicht.
+- **Kein Lager:** openPrax führt keine Bestände und keine Verfallsdaten.
+- **„Mittel verkauft“:** Ein angefangener, noch nicht erfasster Verkauf geht
+  beim Sperren verloren, wie bei „Leistungen erfassen“.
+
 ## Übernahme aus anderen Programmen
 
-- Aus CSV-Dateien und Access-Datenbanken werden nur Stammdaten übernommen.
-  Karteikarten-Einträge und Dokumente aus SoliPrax folgen (P3-21).
+- Aus Excel- und CSV-Dateien und Access-Datenbanken werden nur Stammdaten
+  übernommen.
+- **SoliPrax:** Gelesen werden die Datei „Patientendaten.xls“ und je Patient die
+  „Patientenakte … .rps“ und die Auskunft nach DSGVO (PDF). Erfasste Leistungen,
+  Rechnungen, Anhänge und Bilder in Texten enthalten sie nicht; das alte
+  Programm oder Ausdrucke daraus müssen bis zum Ende der Aufbewahrungsfristen
+  lesbar bleiben. Beide Dateien je Patient kennen wir bisher nur aus einer
+  Installation: Bitte Karteikarten nach dem Import vergleichen. Eine unbekannte
+  Datei lehnt openPrax ganz ab. Anamnese, Befunde und Medikation haben in
+  SoliPrax kein Datum; sie stehen unter dem Tag, an dem die PDF-Datei entstand,
+  und sagen das dazu. Diagnosen kommen als Text, ohne ICD-Code.
+  Angaben ohne eigenes Feld stehen in der Notiz, auch wer statt des Patienten
+  die Rechnung bekommt: Beim Schreiben einer Rechnung den Empfänger prüfen. Eine
+  in SoliPrax vermerkte Einwilligung ersetzt keinen Eintrag unter
+  „Einwilligungen“. Abrechnungsarten, die mit „PKV“ beginnen, werden zu
+  „Privat“, unbekannte zu „Selbstzahler“.
 - Geschlecht und Versicherungsart werden nur als Wort oder übliche Abkürzung
   erkannt, nicht als Zahlenschlüssel anderer Programme.
 

@@ -247,6 +247,9 @@ export global Billing {
     in-out property <string> number-hints;
     in-out property <string> settings-status;
     in-out property <bool> settings-error;
+    // Other bank details: the own password is asked for (T30).
+    in-out property <bool> bank-confirm;
+    in-out property <string> bank-password;
     callback save-settings();
     callback save-number();
 }
@@ -753,6 +756,17 @@ component BillingSettings inherits GroupBox {
         }
         Field { label: "Mahnkosten ab der zweiten Mahnung (€)"; text <=> Billing.reminder-fee; }
         Hint { text: "Erlaubt sind nur Kosten für Papier, Druck und Porto, keine Arbeitszeit (BGH VIII ZR 95/18). Die erste Erinnerung ist immer kostenlos."; }
+        if Billing.bank-confirm: VerticalLayout {
+            spacing: 4px;
+            Text { text: "Die Bankverbindung ändert sich. Dorthin überweisen Ihre Patientinnen und Patienten. Bitte bestätigen Sie das mit Ihrem Passwort und speichern Sie noch einmal."; wrap: word-wrap; accessible-live-region: polite; }
+            Field {
+                label: "Ihr Passwort";
+                password: true;
+                text <=> Billing.bank-password;
+                init => { self.focus(); }
+                accepted => { Billing.save-settings(); }
+            }
+        }
         HorizontalLayout {
             alignment: start;
             Button { text: "Rechnungsangaben speichern"; primary: true; clicked => { Billing.save-settings(); } }

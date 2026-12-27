@@ -1,6 +1,6 @@
 # Phase 5: Calendar and appointments
 
-Details for section 8.2 of the specification. Law was read on 24 December 2026; what was not read in the original is marked as secondary. Nothing here is legal advice. Built so far: the foundation without any page (P5-02 to P5-07, P5-09, P5-22, and of P5-08 the part below the page).
+Details for section 8.2 of the specification. Law was read on 24 December 2026; what was not read in the original is marked as secondary. Nothing here is legal advice. Built so far: the foundation (P5-02 to P5-07, P5-22), automatic deletion (P5-09), the page, the form „Termin“ and the settings (P5-08, P5-10 to P5-13), series and the search for free times (P5-14, P5-15), names in the calendar file (P5-19), the templates (P5-23).
 
 The phase is done when a practice can book by phone in under 10 seconds, sees at a glance who comes when and where, gets from a finished appointment to entry and services without typing the name again, and does not have to think about deleting old appointments.
 
@@ -15,7 +15,7 @@ The phase is done when a practice can book by phone in under 10 seconds, sees at
 | Book, move, cancel, series, conflicts, „Nächster freier Termin“ | Reminders by email or SMS: phase 5b, only with consent (3.5) |
 | Persons without a record (name and phone only) | Two-way sync (CalDAV, Google, Outlook); reading calendar files |
 | Card, start page, services after a finished appointment | Waiting list, statistics about patients who miss appointments |
-| Printed day list, slip with appointments for the patient, calendar file (.ics) without names | Import of old appointments from other programs (upcoming ones are entered by hand) |
+| Printed day list, slip with appointments for the patient, calendar file (.ics), by default without names | Import of old appointments from other programs (upcoming ones are entered by hand) |
 | List of missed appointments; „Ausfallhonorar“ only after the tax adviser's answer (P5-21) | Proposing when a patient should come again (REQ-MDR-2) |
 
 ## 2. Requirements
@@ -35,7 +35,7 @@ The phase is done when a practice can book by phone in under 10 seconds, sees at
 | **REQ-CAL-11** | An appointment opens the card. „Erledigt“ offers the services of its type; nothing is recorded or billed without a click. | Test: setting „Erledigt“ alone creates no service and no entry. |
 | **REQ-CAL-12** | A practice list shows appointments that are over but still open, and finished ones without an entry or service on that day. | Test of each case; both lists name the day on which the appointments will be deleted. |
 | **REQ-CAL-13** | Day list as PDF: time, name, type, room; phone and birth date only on request. | The printout is logged; the temporary file is deleted on lock, as with all PDFs. |
-| **REQ-CAL-14** | The calendar file (.ics) contains only times and „Belegt“. No name, type, note, number or room. | A test exports appointments full of marker texts and finds none of them in the file; the file passes a parser that is not ours. |
+| **REQ-CAL-14** | The calendar file (.ics) contains only times and „Belegt“. No name, type, note, number or room. **Owner's decision E-19 of 2026-12-27:** the Inhaber can switch on, for the whole practice, that the name of the person stands in place of „Belegt“ (off by default; then the file is byte for byte what it was). Nothing else is added, ever: no type, title, note, phone number, birth date, room or state. A blocked or deleted record and a blocked time stay „Belegt“. The name is escaped and folded (RFC 5545). | A test exports appointments full of marker texts and finds none of them in the file, with the option off and on (except the name); the file passes a parser that is not ours; names that try to add a line or a property do not. |
 | **REQ-CAL-15** | The Art. 15 export contains all versions of the appointments that still exist. Persons without a record get the same on a sheet. | JSON validates against `schema/patient-export-v3.json`; the sheet contains every column stored about the person. |
 | **REQ-CAL-16** | All of this works with the keyboard, with a screen reader and at 200 % font size. State is never shown by colour alone. | `a11y_check` passes; e2e books, moves, cancels without a mouse, at 100 % and 200 %. |
 | **REQ-CAL-17** | openPrax sends nothing. Phase 5b may only be built with recorded, revocable consent per channel. | No crate with network access is added to `Cargo.lock`; the calendar code opens no connection. Checked at the gate. |
@@ -76,7 +76,7 @@ What follows:
 ### 3.3 Access of the patient and calendar files
 
 - **Art. 15 GDPR** covers everything stored about the person, so also appointments, notes and old versions while they exist. The same rule as A-26: complete, without names of other people. Confidence high that they belong in it, medium for old versions.
-- **A calendar file leaves the encryption** and usually ends in the cloud of a phone maker. That would be a transfer to a processor and perhaps to a third country (Art. 28, 44 ff. GDPR; DSK paper, no. 2, for service providers). Without names, types and notes only the practitioner's own times are left. An option with names is not built (Q5-4).
+- **A calendar file leaves the encryption** and usually ends in the cloud of a phone maker. That would be a transfer to a processor and perhaps to a third country (Art. 28, 44 ff. GDPR; DSK paper, no. 2, for service providers). Without names, types and notes only the practitioner's own times are left. Since the owner's decision of 2026-12-27 (Q5-4, A-31) the Inhaber can switch names on. Then the file holds names of people with an appointment in a health practice, which are health data, in a file that is not encrypted; a phone that copies it into a cloud may need a contract with that company (Art. 28 GDPR), and whoever can open the file or the phone sees them. A data-protection officer should look at this before a practice switches it on; the page says so. Copies that are already on phones cannot be called back.
 
 ### 3.4 Missed appointments
 
@@ -130,9 +130,9 @@ The rules, the act and the link for each state are in [`docs/holidays.md`](../ho
 | `absence` | Closed or absent from – to | In place; deleted after the deletion period | Yes |
 | `appointment_contact` | Name and phone of someone without a record | In place; deleted with the last appointment | Yes |
 | `appointment_version` | Everything about an appointment | **Never; a new version** | Yes |
-| `practice_detail` | `calendar.time_zone`, `.state` (code of the state), `.local_holidays` (names of the chosen days, one per line; none by default), `.grid_min` (15), `.delete_after_months` (3), `.notice_hours` (24) | In place | Yes, as today |
+| `practice_detail` | `calendar.time_zone`, `.state` (code of the state), `.local_holidays` (names of the chosen days, one per line; none by default), `.grid_min` (15), `.delete_after_months` (3), `.notice_hours` (24), `.therapists_see_all` (`1`; see section 6), `.file_names` (`1`: names in the calendar file; anything else, also missing: off; set on its own, never with the others) | In place | Yes, as today |
 
-The path of the calendar file belongs to the computer, not to the database.
+The path of the calendar file belongs to the computer, not to the database, and so does what the program knows about the file on that disk: whether it holds names (`holds_names`). It is set before a file with names is written and cleared only after one without names was written, so a failed write never makes the program believe the file is clean.
 
 ### 4.3 Schema
 
@@ -165,17 +165,22 @@ Slint (1.18) has a date picker but no calendar widget.
 - **Colours:** eight pairs from a reviewed palette (`REVIEWED` in `a11y_check.rs`, at least 4.5:1, light and dark), given to the type. State as symbol and text: „✓“, „abgesagt“ struck through, „nicht erschienen“. Check that the bundled font has the symbols.
 - **Narrow windows and large fonts** (`Screen.narrow`): instead of a grid a list per day with rows of explicit height. The user can choose the list at any time; it is also the better view for screen readers.
 - The page and its models exist only while it is open (idle memory).
+- **The focus stays in view** (`scroll.rs`, for all pages). Slint moves the focus with Tab but does not scroll to it, and skips text fields that are scrolled away as a whole. At 200 % most forms are longer than the window.
 
 ### 5.2 Page „Kalender“ (Strg+T)
 
 Head: „Heute“, back and forward, date, „Tag | Woche | Monat | Liste“, practitioner or room, „Neuer Termin“, „Drucken“. Next to it, or below when narrow: the chosen appointment with its actions and history.
 
-Keys count only while the grid has the focus, so letters never disturb typing: arrows move the cursor by slot and day, Page up/down by week, Pos1 = today, Enter = open or book, T/W/M/L = view, V = move („Verschieben“: choose the slot with the arrows, Enter; Esc gives up), A = arrived, E = done, Entf = cancel. All of them are also buttons. The grid is one stop in the tab order. Dragging with the mouse may come later; it is never the only way.
+Keys count only while the grid has the focus, so letters never disturb typing: arrows move the cursor by slot and column, Page up/down by week (in the month by month), Pos1 = today, Enter = open or book, Einfg or „+“ = book also where something is, T/W/M/L = view, V = move („Verschieben“: choose the slot with the arrows, Enter; Esc gives up), A = arrived, E = done, Entf = cancel, N = hide names. All of them are also buttons. Strg+Umschalt+T opens the form for a new appointment from any page.
+
+The cursor goes over an appointment in one step, not slot by slot; left and right go first through appointments at the same time, then to the next column. In the list it goes from row to row, and the heading of a day is a row, too, so that an empty day can be chosen. While the form is open, Enter takes the slot under the cursor into the form.
+
+The form is part of the page and not a window in front of it: the calendar stays visible while somebody is on the phone, and shows where the new appointment would be. The grid is one stop in the tab order. Dragging with the mouse may come later; it is never the only way.
 
 ### 5.3 Workflows
 
-- **Book.** Enter on a slot, or „Neuer Termin“ anywhere (command palette). One line understands „mo 14:30 müller 60 erstgespräch“; below it the same as fields, filled while typing. Patient search as in the palette. Without a hit: „Als neuen Patienten anlegen“ or „Nur Name und Telefon“. What the line does not understand is shown, never guessed. *Accept:* booking a known patient in under 10 s without the mouse; proptest: the parser never panics and shows every result before saving.
-- **Conflicts** are listed under the fields while typing: „Raum 1 ist von 14:00 bis 15:00 belegt (Müller)“. The button then reads „Trotzdem eintragen“.
+- **Book.** Enter on a slot, or „Neuer Termin“ anywhere (command palette). One line understands „mo 14:30 müller 60 erstgespräch“; below it the same as fields, filled while typing. Patient search as in the palette. Without a hit: „Als neuen Patienten anlegen“ or „Nur Name und Telefon“. With several hits nobody is chosen: Enter alone must not book the wrong one of two people with the same name. What the line does not understand is shown, never guessed. *Accept:* booking a known patient in under 10 s without the mouse; proptest: the parser never panics and shows every result before saving.
+- **Conflicts** are listed under the fields while typing: „Raum 1 ist von 14:00 bis 15:00 belegt (Müller)“. The button then reads „Trotzdem eintragen“; the first Enter in a field only moves the focus there, the second one saves.
 - **Next free time.** Length, practitioner, optional room, weekdays, morning or afternoon → the next ten. Respects working hours, absences and holidays. *Accept:* < 100 ms over six months.
 - **Series.** „Wiederholen: alle _ Wochen, _ mal“, preview per date, skip or move single dates. No interval is filled in (REQ-MDR-2).
 - **Move and cancel.** Cancelling asks who cancelled and when the message came (default: now); no field for a reason. A late cancellation is shown as such, without a consequence.
@@ -183,13 +188,14 @@ Keys count only while the grid has the focus, so letters never disturb typing: a
 - **From the appointment to the record.** Enter opens the card (logged as today). The new entry gets the day of the appointment as its date. „Erledigt“ opens the panel „Leistungen“ with the services of the type, or of the last visit as now, unsaved.
 - **On the card:** „Termine“ with the next ones and those not deleted yet, „Neuer Termin“, „Termine drucken“.
 - **Missed.** List „Nicht erschienen und kurzfristig abgesagt“ with day, booked since, time of the cancellation, „Für Forderung behalten“, „In Karteikarte vermerken“, and with P5-21 „Ausfallhonorar“.
-- **Open ends** (REQ-CAL-12): a count on the start page, only if there are any.
+- **Open ends** (REQ-CAL-12): a count on the start page, only if there are any. *As built:* both lists are on one page, „Nachbereitung“, with appointments before today; those of today are in „Heute“. A finished one is listed if there is *neither* an entry *nor* a service of its day, because one of them is enough to keep the date of the treatment. So a treatment without a fee does not stay on the list for months, but a forgotten fee is not found here either. Appointments of blocked records are left out, because nothing may be added to them. The Empfang does not see which finished ones lack an entry.
 
 ### 5.4 Printing and files
 
 - **„Tagesliste“** (Typst, A4): one day, all practitioners or one. Foot: „Enthält Gesundheitsdaten. Nach Gebrauch vernichten.“ Also the answer to a power cut: „Morgen drucken“.
 - **„Terminzettel“** for the patient: the next appointments of one patient with the address of the practice. No type, because it is carried around.
-- **Calendar file.** A small writer of our own ([RFC 5545](https://www.rfc-editor.org/rfc/rfc5545)): CRLF, folding at 75 octets, UTC times (so no `VTIMEZONE`), `SUMMARY:Belegt`, `CLASS:PRIVATE`, `UID` as a hash of the id. One practitioner per file. Written once on request, or kept up to date in a chosen file after every change and never while locked. The dialog says: „Die Datei ist nicht verschlüsselt. Sie enthält nur Zeiten, keine Namen.“
+- **Calendar file.** A small writer of our own ([RFC 5545](https://www.rfc-editor.org/rfc/rfc5545)): CRLF, folding at 75 octets, UTC times (so no `VTIMEZONE`), `SUMMARY:Belegt` (with the option on: `SUMMARY:` and the name of the person, escaped (backslash, semicolon and comma get a backslash) and with every control character turned into a blank, folded at 75 octets without cutting a character or an escape; „Belegt“ for a blocked record, a blocked time and a name that is empty), `CLASS:PRIVATE`, `UID` as a hash of the id. One practitioner per file. Written once on request, or kept up to date in a chosen file after every change and never while locked. The dialog says what a new file holds: „Eine neue Datei enthält nur Zeiten, keine Namen.“ or, with names, that it holds the names, that whoever can open the file or the phone sees them, and that copies on phones cannot be called back.
+- **Names in the calendar file** (E-19) are chosen on the page „Kalender einrichten“, not in the form of the other rules, so that saving the rules cannot switch them on. Switching on needs a ticked box next to the warning (not encrypted; names of people with an appointment in a health practice are health data; phones often copy calendars to a cloud, which can need a contract; anyone who can open the file or phone sees the names). Switching off is one step. Whoever switches rewrites the file that is kept up to date at once, without or with names. If that fails (the stick is gone), the page says that the old file still holds names, the calendar page says so as long as it is true, and the file is written again as soon as the calendar opens and the place is there. The access log tells whether a file held names: „Kalenderdatei gespeichert (nur Zeiten)“, „… (mit Namen)“, and when a file that is kept up to date starts to hold names „… enthält jetzt Namen“. „Namen verbergen“ (T40) is for the screen only and does not change the file.
 
 ## 6. Rights
 
@@ -199,6 +205,8 @@ Two new permissions, `ReadCalendar` and `WriteAppointments`. Resources, hours, a
 | --- | --- | --- | --- | --- |
 | See the calendar, day list, card panel „Termine“ | yes | yes | yes | no |
 | Book, move, cancel, set the state | yes | yes | yes | no |
+| The two rows above for the appointments of others (E-18) | yes | yes; no, if the Inhaber limits it | yes | no |
+| Limit the Therapeuten to their own appointments (E-18) | yes (`ManagePractice`) | no | no | no |
 | Name behind a „Gesperrte Akte“ | yes (`ReadBlocked`, reason, logged) | no | no | no |
 | From the appointment to entries | yes | yes | no: opens master data | no |
 | Propose services after „Erledigt“ | yes | yes | no | – |
@@ -206,8 +214,11 @@ Two new permissions, `ReadCalendar` and `WriteAppointments`. Resources, hours, a
 | Write an „Ausfallhonorar“ (P5-21) | yes | no | no | yes |
 | Sheet for a person without a record (Art. 15) | yes (`ExportRecords`) | yes | no | no |
 | Calendar file | yes | own times | no | no |
+| Switch names in the calendar file on or off (E-19) | yes (`ManagePractice`) | no | no | no |
 | Rooms, hours, types, absences, deletion period | yes | no | no | no |
 | Confirm the date of the computer before the deletion goes on (ADR-012) | yes (`DeleteRecords`) | no | no | no |
+
+**Only their own (owner's decision E-18 of 2026-12-27, A-32).** `calendar.therapists_see_all` in `practice_detail`: `1` or missing is everybody (default), anything else is only the calendars whose `resource.user` is the signed-in Therapeut. Every function in `openprax-app` that reads or changes appointments asks `Session::calendar_sight`; what is not in it is left out of lists and refused (`Forbidden`) when it is asked for by its ID, also for persons without a record who come only to others. Hints about conflicts say when a room or a patient is taken, not for whom or with whom. The slip for the patient says that appointments with others are not on it. A Therapeut without a calendar of their own sees no appointment; the calendar, the card and the start page say why and whom to ask. A limited Therapeut has no view of a room: with only their own bookings in it, the room would look free. Lists, counts and empty pages say that they are about the own calendar. The setting is on the page „Kalender einrichten“, which names every Therapeut who has no calendar yet; the records of processing (A 6) say what is set.
 
 The automatic deletion needs no right: it runs for whoever is signed in, because nobody chooses what is deleted. The calendar shows „Gesperrte Akte“ to the Inhaber too, also after the record was opened with a reason; only the list on the opened card and the history of its appointments are complete then. For a blocked record an appointment can still be cancelled, withdrawn or kept for a claim, nothing else.
 
@@ -238,7 +249,7 @@ Idle memory is the tightest one. If unloading the page does not suffice, memory 
 | # | STRIDE | Threat | Mitigation |
 | --- | --- | --- | --- |
 | T40 | I | Names on a screen that people at the reception can read | Button and key „Namen verbergen“ (initials) for the calendar and „Heute“; automatic lock (T3) as before; hint about the position of the screen in the TOM template |
-| T41 | I | A calendar file lands in a cloud folder | It holds no names, types or notes (REQ-CAL-14); only the times are visible; warning; logged |
+| T41 | I | A calendar file lands in a cloud folder | By default it holds no names, types or notes (REQ-CAL-14); only the times are visible. With the option (E-19, off by default, only the Inhaber, deliberate confirmation next to the warning) only the name of the person is added, never for blocked records or blocked times; switching off rewrites a file that is kept at once, and a file that could not be rewritten is reported; copies on phones cannot be called back; warning; logged with „mit Namen“ |
 | T42 | I | A printed day list is left lying about | Only what is needed; note in the foot; private temporary file; logged; paper is up to the practice |
 | T43 | I | Illnesses end up in types and notes, visible to Empfang | No such field; hint in the dialog and when creating types; Q5-7. Cannot be enforced |
 | T44 | I | Old appointments pile up into a profile of a patient | Automatic deletion (REQ-CAL-7), no statistics |
@@ -246,7 +257,7 @@ Idle memory is the tightest one. If unloading the page does not suffice, memory 
 | T46 | I | Reasons for the absence of employees become known | No reason stored; colleagues see „Abwesend“ |
 | T47 | R/T | The history of an appointment is changed to claim a fee, or a claim is denied | Versions, audit chain, `notice_at` is a statement by the user and shown as such, together with when it was entered |
 | T48 | T/D | Wrong time zone or clock: appointments move, or are deleted too early | Practice time instead of system zone; no deletion when the clock is before the last run of the deletion or more than 40 days after it: then ask first; after a break of more than a week one day later (ADR-012) |
-| T49 | T | Text in names or notes acts as code | Typst gets data only (T22); the .ics holds no free text at all |
+| T49 | T | Text in names or notes acts as code | Typst gets data only (T22); the .ics holds no free text at all, except the name when the option is on: escaped, control characters replaced, folded; tests with names that try to end the line, add a property or an event |
 
 Existing entries touched: T3 (the calendar is the page most often left open; its models are dropped on lock), T18 (blocked records), T35 (role Abrechnung).
 
@@ -259,8 +270,8 @@ Every row can be built with the assumption; nothing waits except P5-21.
 | Q5-1 (A-28) | Deletion period | 3 months, adjustable 1–12; the same for persons without a record | Owner, **DSB** |
 | Q5-2 (A-29) | „Ausfallhonorar“ in this phase? | Record facts and list now; the invoice only after the answer on VAT (P5-21). Until then practices write it outside openPrax | Owner, **StB**, **RA** |
 | Q5-3 (A-30) | Does the role Abrechnung see the calendar? | No; with P5-21 only the list of missed appointments | Owner |
-| Q5-4 (A-31) | Names or patient numbers in the calendar file | Never. „Belegt“ is enough to see whether there is time | Owner, **DSB** |
-| Q5-5 (A-32) | Do Therapeuten see and change each other's appointments? | Yes: small practices stand in for each other. A switch „nur eigene“ later if asked for | Owner, **DSB** |
+| Q5-4 (A-31) | Names or patient numbers in the calendar file | **Decided by the owner on 2026-12-27:** an option for the name of the person, off by default, never patient numbers, types, notes, phone numbers or birth dates. The earlier answer was „Never; „Belegt“ is enough to see whether there is time“. A data-protection officer should look at it | Owner, **DSB** |
+| Q5-5 (A-32) | Do Therapeuten see and change each other's appointments? | **Decided by the owner on 2026-12-27:** yes by default, and the Inhaber can limit them to their own (section 6) | Owner, **DSB** |
 | Q5-6 (A-33) | Delete master data of people who were never treated before 10 years have passed | Yes, on request of the Inhaber, if there is no entry, service, invoice or file. Its own ticket outside this phase | Owner, **DSB** |
 | Q5-7 (A-34) | Free note on an appointment | Yes, 200 characters, with the hint. Without it people write into the name | Owner |
 | Q5-8 (A-35) | Notice period and grid | 24 hours, 15 minutes; both adjustable. The 24 hours have no legal force of their own | Owner |
@@ -308,21 +319,21 @@ New files belong to phase 5 alone: `domain/src/calendar.rs`, `domain/src/holiday
 | **P5-11** | Week, month and list view, layout at 200 %. | ui | P5-10 | yes | K |
 | **P5-12** | Dialog „Termin“, quick line with parser, person without a record → patient. | domain, app, ui | P5-10 | no | K C |
 | **P5-13** | Move, cancel, states, history. | ui | P5-12 | no | K C |
-| **P5-14** | Series with preview. | domain, app, ui | P5-12 | yes | K C |
-| **P5-15** | „Nächster freier Termin“. | app, ui | P5-12 | yes | K C |
+| **P5-14** | Series with preview. **Done.** | domain, app, ui | P5-12 | yes | K C |
+| **P5-15** | „Nächster freier Termin“. **Done.** | app, ui | P5-12 | yes | K C |
 | **Connections** | | | | | |
-| **P5-16** | Card panel „Termine“, start page „Heute“, note into the record, warnings on ending, blocking, deleting. | app, ui | P5-13 | yes | U K P C |
-| **P5-17** | „Erledigt“ → services; lists of open ends (REQ-CAL-12). | app, ui | P5-16 | yes | U C |
-| **P5-18** | „Tagesliste“ and „Terminzettel“. | docs, app, ui | P5-07 | yes | C |
-| **P5-19** | Calendar file. | domain, app, ui | P5-07 | yes | C |
-| **P5-20** | List of missed appointments, keeping for a claim. | app, ui | P5-13 | yes | C |
+| **P5-16** | Card panel „Termine“, start page „Heute“, note into the record, warnings on ending, blocking, deleting. **Done.** | app, ui | P5-13 | yes | U K P C |
+| **P5-17** | „Erledigt“ → services; lists of open ends (REQ-CAL-12). **Done.** | app, ui | P5-16 | yes | U C |
+| **P5-18** | „Tagesliste“ and „Terminzettel“. **Done.** | docs, app, ui | P5-07 | yes | C |
+| **P5-19** | Calendar file, with names as an option of the Inhaber (E-19, 2026-12-27). **Done.** | domain, app, ui | P5-07 | yes | C |
+| **P5-20** | List of missed appointments, keeping for a claim. **Done.** | app, ui | P5-13 | yes | C |
 | **P5-21** | **Blocked by the tax adviser (Q5-2).** „Ausfallhonorar“: recorded agreement, amount by hand with a hint at § 615 S. 2, own invoice without diagnosis. If it is not taxable: a new VAT kind. The `CHECK` on `vat` is unnamed in three tables, so they are rebuilt in a **migration of its own** (snapshots must stay the same byte for byte); exports follow. | all | P5-20, answer | alone | M V X D C |
 | **Compliance** | | | | | |
 | **P5-22** | Appointments in the Art. 15 export (v3) and sheet for persons without a record. | store, app | P5-07 | yes | X C |
-| **P5-23** | Templates: records of processing (calendar now inside openPrax), patient notice (turns approved ones into drafts: **once together with phase 6**), DSFA, TOM. | docs | P5-19 | yes | D C |
+| **P5-23** | Templates: records of processing (calendar now inside openPrax), patient notice (turns approved ones into drafts: **once together with phase 6**), DSFA, TOM. **Done:** A 6 and A 7 in the records, the patient notice, TOM and DSFA; the patient notice is a draft again for every practice that approved the old text (the approval holds a fingerprint of the template), so the one release with phase 6 is this one. | docs | P5-19 | yes | D C |
 | **Gate** | | | | | |
-| **P5-24** | Demo and reference data, budgets, idle memory. | app, xtask | P5-17 | yes | B |
-| **P5-25** | Threat model, registers, glossary, quick-start guide. | – | P5-23 | yes | D |
+| **P5-24** | Demo and reference data, budgets, idle memory. **Done**: idle memory 147–148 MB with the week view open (budget 150 MB), reference data with the mix of section 7 (`benches/calendar.rs`, `cargo xtask fake-data`), budgets for the lists of open ends and of missed appointments and for the day list as PDF, numbers in `docs/performance.md`; the demo (c00–c60) is in `demo_calendar.rs`. | app, xtask | P5-17 | yes | B |
+| **P5-25** | Threat model, registers, glossary, quick-start guide. **Part done:** glossary, a calendar section in the quick-start guide (and the number of setup steps made right), known problems. Threat model and registers checked against the code on 2026-12-27 (new: T77; T30 with the password). **Open:** the guide after the usability test (P5-27). | – | P5-23 | yes | D |
 | **P5-26** | Review by a data-protection officer (3.1, 3.2) and a lawyer (3.4, 3.5). | – | P5-23 | yes | D |
 | **P5-27** | Usability test: book by phone, move, day with ten patients, at 100 % and 200 %. | – | P5-24 | yes | – |
 | **P5-28** | Release. | – | all but P5-21 | no | C |

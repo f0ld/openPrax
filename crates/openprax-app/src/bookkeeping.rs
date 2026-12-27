@@ -348,7 +348,7 @@ fn decimal(c: Cents) -> String {
 }
 
 /// A name must not be taken for a formula by the spreadsheet.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         format!("'{text}")
     } else {
@@ -358,7 +358,7 @@ fn plain(text: &str) -> String {
 
 /// CSV as German spreadsheets open it with a double click: UTF-8 with a mark,
 /// semicolons, Windows line ends.
-fn sheet(header: &[&str], rows: &[Vec<String>]) -> Result<Vec<u8>, AppError> {
+pub(crate) fn sheet(header: &[&str], rows: &[Vec<String>]) -> Result<Vec<u8>, AppError> {
     let mut out = csv::WriterBuilder::new()
         .delimiter(b';')
         .terminator(csv::Terminator::CRLF)

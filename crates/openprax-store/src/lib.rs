@@ -34,6 +34,7 @@ mod migrate;
 pub mod patient_files;
 pub mod patients;
 pub mod prescriptions;
+pub mod product_use;
 pub mod products;
 pub mod purge;
 pub mod receipts;

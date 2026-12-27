@@ -38,7 +38,9 @@ have started there.
 - **Reproducible on Linux:** the Release workflow builds the programs again
   on a fresh machine and compares. Same commit, same path, same Ubuntu
   release. Windows and macOS are not checked.
-- **Renovate** proposes updates weekly and merges nothing. New versions wait
+- **Dependabot** proposes updates weekly and merges nothing. It is part of
+  GitHub; Renovate would have needed write access for another app (decided on
+  2026-12-27). New versions wait
   seven days, security fixes do not.
 
 ## Consequences

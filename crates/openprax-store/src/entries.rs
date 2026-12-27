@@ -26,6 +26,8 @@ pub struct TimelineEntry {
     pub body: String,
     /// Time of the newest version, if the entry was corrected.
     pub changed_at: Option<String>,
+    /// When it was written, which can be days after what it is about.
+    pub recorded_at: String,
     /// The program the entry was taken over from (P3-21).
     pub imported_from: Option<String>,
 }
@@ -55,7 +57,8 @@ fn conv_err(e: impl std::error::Error + Send + Sync + 'static) -> rusqlite::Erro
 }
 
 const TIMELINE_SELECT: &str = "SELECT e.id, e.kind, e.created_at, e.author_id, u.display_name, \
-    v.version, v.body, v.valid_from, o.source \
+    v.version, v.body, v.valid_from, o.source, \
+    (SELECT valid_from FROM entry_version WHERE entry_id = e.id AND version = 1) \
     FROM entry e \
     JOIN entry_version v ON v.entry_id = e.id \
      AND v.version = (SELECT max(version) FROM entry_version WHERE entry_id = e.id) \
@@ -77,6 +80,7 @@ fn timeline_from_row(r: &Row<'_>) -> rusqlite::Result<TimelineEntry> {
         version,
         body: r.get(6)?,
         changed_at: if version > 1 { Some(r.get(7)?) } else { None },
+        recorded_at: r.get(9)?,
         imported_from: r.get(8)?,
     })
 }
@@ -435,6 +439,7 @@ impl Store {
         actor: UserId,
         patient: PatientId,
         items: &[Diagnosis],
+        created_at: Option<Timestamp>,
     ) -> Result<TimelineEntry, StoreError> {
         if items.is_empty() || items.iter().any(|d| d.text.trim().is_empty()) {
             return Err(StoreError::Invalid(
@@ -442,7 +447,7 @@ impl Store {
             ));
         }
         let body = render_all(items);
-        let at = now();
+        let at = created_at.map_or_else(now, |t| t.to_string());
         let id = self.write(Some(actor), |tx| {
             insert_entry(tx, actor, patient, EntryKind::Diagnose, &at, &body, items)
         })?;

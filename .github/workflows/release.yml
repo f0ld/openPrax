@@ -236,7 +236,12 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Checksums
-        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: |
+          cd dist
+          # GitHub turns "~" in the name of a file into ".", the list must too.
+          for f in *~*; do [ ! -e "$f" ] || mv "$f" "${f//\~/.}"; done
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}

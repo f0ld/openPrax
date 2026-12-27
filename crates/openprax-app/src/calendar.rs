@@ -11,17 +11,18 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use openprax_domain::Permission;
 use openprax_domain::calendar::{
-    CleanUpStep, DEFAULT_DELETE_AFTER_MONTHS, DELETE_AFTER_MONTHS, PracticeZone, claim_cutoff,
-    clean_up_step, deletion_cutoff,
+    AppointmentState, CleanUpStep, DEFAULT_DELETE_AFTER_MONTHS, DELETE_AFTER_MONTHS, PracticeZone,
+    claim_cutoff, clean_up_step, deletion_cutoff,
 };
 use openprax_domain::holiday::{FIRST_YEAR, State, holidays};
 use openprax_domain::planning::{Absence, ClosedDay, WorkHours};
 use openprax_store::StoreError;
-use openprax_store::appointments::CleanUpReport;
+use openprax_store::appointments::{Attendee, CleanUpReport};
 use openprax_store::calendar::{
     AbsenceEntry, AppointmentType, AppointmentTypeData, Resource, ResourceData,
 };
 
+use crate::calendar_sight::Sight;
 use crate::{AppError, Session};
 
 pub(crate) fn invalid(message: impl Into<String>) -> AppError {
@@ -49,6 +50,9 @@ pub struct CalendarSettings {
     /// Hours before an appointment until which cancelling is in time (A-35).
     /// Zero: there is no such rule.
     pub notice_hours: u16,
+    /// Therapeuten see and change the appointments of everybody (A-32), or
+    /// only those in their own calendars.
+    pub therapists_see_all: bool,
 }
 
 impl Default for CalendarSettings {
@@ -60,22 +64,25 @@ impl Default for CalendarSettings {
             grid_minutes: 15,
             delete_after_months: DEFAULT_DELETE_AFTER_MONTHS,
             notice_hours: 24,
+            therapists_see_all: true,
         }
     }
 }
 
-const KEYS: [&str; 6] = [
+const KEYS: [&str; 7] = [
     "calendar.time_zone",
     "calendar.state",
     "calendar.local_holidays",
     "calendar.grid_min",
     "calendar.delete_after_months",
     "calendar.notice_hours",
+    "calendar.therapists_see_all",
 ];
 
 impl CalendarSettings {
     /// A stored value that makes no sense counts as not set. Only the deletion
-    /// period is then the longest one: deleting too early cannot be undone.
+    /// period is then the longest one: deleting too early cannot be undone. And
+    /// whose appointments a Therapeut sees is then only their own.
     fn from_values(values: Vec<String>) -> Self {
         let mut s = Self::default();
         let mut v = values.into_iter();
@@ -103,10 +110,11 @@ impl CalendarSettings {
         {
             s.notice_hours = hours;
         }
+        s.therapists_see_all = matches!(next().as_str(), "" | "1");
         s
     }
 
-    fn values(&self) -> [String; 6] {
+    fn values(&self) -> [String; 7] {
         [
             self.zone.name().to_owned(),
             self.state.map_or("", State::code).to_owned(),
@@ -114,6 +122,7 @@ impl CalendarSettings {
             self.grid_minutes.to_string(),
             self.delete_after_months.to_string(),
             self.notice_hours.to_string(),
+            if self.therapists_see_all { "1" } else { "0" }.to_owned(),
         ]
     }
 
@@ -211,7 +220,7 @@ impl Session {
     }
 
     /// For the program itself, whoever is signed in.
-    fn calendar_values(&self) -> Result<CalendarSettings, AppError> {
+    pub(crate) fn calendar_values(&self) -> Result<CalendarSettings, AppError> {
         Ok(CalendarSettings::from_values(self.store.details(&KEYS)?))
     }
 
@@ -332,12 +341,7 @@ impl Session {
     pub fn calendar_overview(&self, from: Date, to: Date) -> Result<Vec<MonthDay>, AppError> {
         let holidays = self.public_holidays(from, to)?;
         let closures = self.store.absences(from, to)?;
-        let counts: HashMap<Date, u32> = self
-            .store
-            .appointment_counts(from, to)?
-            .into_iter()
-            .map(|c| (c.day, c.appointments))
-            .collect();
+        let counts = self.appointments_per_day(from, to)?;
         let days = from.series(jiff::Span::new().days(1));
         Ok(days
             .take_while(|day| *day <= to)
@@ -353,6 +357,27 @@ impl Session {
                 }),
             })
             .collect())
+    }
+
+    /// How many of the appointments that this user sees are on each day.
+    fn appointments_per_day(&self, from: Date, to: Date) -> Result<HashMap<Date, u32>, AppError> {
+        let sight = self.calendar_sight()?;
+        if sight == Sight::Everybody {
+            let counts = self.store.appointment_counts(from, to)?;
+            return Ok(counts
+                .into_iter()
+                .map(|c| (c.day, c.appointments))
+                .collect());
+        }
+        let mut counts = HashMap::new();
+        for a in self.store.appointments(from, to)? {
+            // The same ones as in the count of the store.
+            let counted = a.state.takes_time() || a.state == AppointmentState::Missed;
+            if counted && a.attendee != Attendee::Nobody && sight.has(&a.data.person) {
+                *counts.entry(a.data.day).or_default() += 1;
+            }
+        }
+        Ok(counts)
     }
 
     // --- Automatic deletion (REQ-CAL-7) -------------------------------------
@@ -464,16 +489,19 @@ mod tests {
             grid_minutes: 10,
             delete_after_months: 12,
             notice_hours: 48,
+            therapists_see_all: false,
         };
         assert_eq!(CalendarSettings::from_values(s.values().to_vec()), s);
         let default = CalendarSettings::default();
         assert_eq!(CalendarSettings::from_values(vec![]), default);
 
-        let damaged = ["Mars/Olympus", "XX", "", "7", "0", "9999"].map(str::to_owned);
+        let damaged = ["Mars/Olympus", "XX", "", "7", "0", "9999", "ja"].map(str::to_owned);
         let damaged = CalendarSettings::from_values(damaged.to_vec());
         assert_eq!(damaged.delete_after_months, 12, "rather too late");
+        assert!(!damaged.therapists_see_all, "rather too little");
         let damaged = CalendarSettings {
             delete_after_months: default.delete_after_months,
+            therapists_see_all: true,
             ..damaged
         };
         assert_eq!(damaged, default);

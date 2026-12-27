@@ -6,6 +6,204 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- **Kalender** (Seitenleiste „Kalender“, Strg+T):
+  - Tag, Woche, Monat und Liste, für jede behandelnde Person und jeden Raum.
+    Alles geht auch ohne Maus; F1 zeigt die Tasten.
+  - Neuer Termin von jeder Seite aus mit Strg+Umschalt+T und einer Zeile, zum
+    Beispiel „fr 9:30 müller folgetermin“. Was nicht eindeutig ist, fragt
+    openPrax nach. Überschneidungen, Abwesenheiten, Feiertage und Zeiten
+    außerhalb der Arbeitszeit werden vor dem Eintragen genannt.
+  - Termine auch für Personen ohne Akte, nur mit Name und Telefon. Später
+    lassen sie sich einer Akte zuordnen.
+  - Verschieben, absagen (mit Zeitpunkt der Absage), „angekommen“, „erledigt“
+    und „nicht erschienen“; der Verlauf zeigt, wer wann was geändert hat.
+  - Drucken: Tagesliste, auf Wunsch mit Geburtsdatum und Telefon, und ein
+    Terminzettel zum Mitgeben.
+  - Kalenderdatei (`.ics`) für das Handy, auf Wunsch nach jeder Änderung
+    aktualisiert. Sie enthält nur belegte Zeiten, keine Namen. Wer Namen
+    darin sehen möchte, kann das unter „Kalender einrichten“ einschalten (nur
+    die Inhaberin oder der Inhaber, nach einem Hinweis, den man bestätigt):
+    Dann steht der Name der Person mit Termin in der Datei, sonst nichts.
+    Gesperrte Akten und Sperrzeiten bleiben „Belegt“. Beim Ausschalten
+    schreibt openPrax die Datei, die es aktuell hält, sofort ohne Namen neu;
+    klappt das nicht, sagt es, dass sie noch Namen enthält. Kopien auf
+    Handys lassen sich nicht zurückholen. Das Zugriffsprotokoll vermerkt, ob
+    eine Datei Namen enthielt.
+  - Die Inhaberin oder der Inhaber kann unter „Kalender einrichten“
+    einstellen, dass Therapeuten nur die Termine im eigenen Kalender sehen und
+    ändern. Voreingestellt sehen weiter alle alles; Empfang und Inhaber sehen
+    immer alle. Verborgen werden nur die Termine: Dass eine Zeit, ein Raum oder
+    eine Person mit Termin belegt ist, sagt openPrax weiterhin. Wer keinen
+    eigenen Kalender hat, sieht dann keinen Termin. Das Verzeichnis von
+    Verarbeitungstätigkeiten nennt, was eingestellt ist.
+  - Die Kalenderdatei, die openPrax aktuell hält, wird jetzt auch nach dem
+    Sperren und Entsperren einer Akte, nach einer Namenskorrektur, nach dem
+    Löschen einer Akte und nach dem täglichen Löschen alter Termine neu
+    geschrieben, nicht nur nach einer Terminänderung. Klappt das nicht, steht
+    unten im Fenster eine Meldung, auf jeder Seite, und sie sagt, wenn die
+    alte Datei noch Namen enthält.
+  - Fehler beim Speichern der Kalenderdatei werden auf Deutsch erklärt (Ordner
+    nicht erreichbar, keine Berechtigung, kein Platz).
+  - Bei großer Schrift bleibt die Leiste unten mit den Warnungen (Sicherung,
+    Auffälligkeiten in den Daten, Datum, Kalenderdatei) immer im Fenster; die
+    Seitenleiste lässt sich dafür scrollen, mit Tab wie bisher.
+  - Im schmalen Fenster oder bei großer Schrift lässt sich die Seite zum
+    Drucken und zur Kalenderdatei jetzt bis zum Ende erreichen.
+  - Die Datenschutz-Unterlagen kennen jetzt den Kalender: Verzeichnis von
+    Verarbeitungstätigkeiten (Termine und Kalenderdatei), Maßnahmen,
+    Folgenabschätzung und Patienteninformation. **Die Patienteninformation
+    ist dadurch wieder ein Entwurf, auch wenn Sie die alte schon freigegeben
+    haben:** Bitte lesen Sie sie neu durch und geben Sie sie noch einmal frei.
+  - „Heute“ auf der Startseite: wer kommt, mit Tasten für „angekommen“,
+    „erledigt“ und die Karteikarte. Ein falscher Schritt lässt sich dort
+    zurücknehmen.
+  - „Erledigt“ öffnet die Karteikarte und schlägt die Leistungen der
+    Terminart vor. Erfasst wird erst, was Sie speichern. Sind die Namen
+    verborgen, öffnet sich nichts von selbst.
+  - „Nachbereitung“: Termine früherer Tage, die noch offen sind, und erledigte,
+    zu denen in der Karteikarte weder ein Eintrag noch eine Leistung steht.
+    Die Startseite nennt, wie viele es sind. Dazu die Liste der versäumten und
+    kurzfristig abgesagten Termine; wer eine Forderung hat, kann sie dort
+    behalten. Bei jedem steht, wann er gelöscht wird.
+  - Serien: „Wiederholen“ im Terminformular. Sie geben Abstand in Wochen und
+    Anzahl selbst ein (höchstens 52 Termine, höchstens 24 Monate voraus). Die
+    Vorschau nennt je Datum Feiertag, Abwesenheit, Zeiten außerhalb der
+    Arbeitszeit und Überschneidungen; einzelne Termine lassen sich überspringen
+    oder verlegen, bevor etwas gespeichert wird. Die Uhrzeit bleibt auch bei
+    der Zeitumstellung gleich; eine Zeit, die es nicht gibt, wird abgelehnt.
+    Beim Verschieben und Absagen: „Nur dieser Termin“ oder „Dieser und alle
+    folgenden“.
+  - „Freie Zeit suchen“: die nächsten zehn freien Zeiten für Dauer, Behandler
+    und Raum, auf Wunsch nach Wochentagen und Vor- oder Nachmittag. Ein Klick
+    oder Enter übernimmt die Zeit in den Termin. Die Befehlspalette kennt
+    „Terminserie anlegen“ und „Freie Zeit suchen“.
+  - Termine auf der Karteikarte: die nächsten, auf Wunsch alle, dazu neuer
+    Termin und Terminzettel.
+  - Wer die Karteikarte von einem früheren Termin aus öffnet, dokumentiert mit
+    dessen Datum; „eingetragen am“ steht dabei. „Nicht erschienen“ und Absagen
+    lassen sich als Entwurf in die Karteikarte übernehmen.
+  - Beim Abschließen einer Behandlung, Sperren und Löschen weist openPrax auf
+    kommende Termine hin und sagt sie auf Wunsch ab.
+  - „Namen verbergen“ zeigt nur Anfangsbuchstaben, wenn andere auf den
+    Bildschirm sehen können.
+  - „Kalender einrichten“ (nur Praxisinhaber): Behandler, Räume,
+    Arbeitszeiten, Abwesenheiten ohne Angabe von Gründen, Terminarten mit
+    Leistungen, Feiertage nach Bundesland, Raster und Absagefrist.
+  - Vergangene Termine löscht openPrax nach der eingestellten Frist von
+    selbst. Passt das Datum des Computers nicht zum letzten Mal, fragt
+    openPrax erst nach.
+- **Rezepte und Produkte** (für Praxisinhaber und Therapeuten):
+  - Eigene Produktliste (Seitenleiste „Produkte“) mit PZN, Abgabe und üblichem
+    Einnahmetext. openPrax liefert keine Produkte mit. Änderungen werden als
+    neue Fassung gespeichert.
+  - Produktliste aus einer CSV-Datei einlesen und als CSV speichern. Vor dem
+    Einlesen zeigt openPrax, was neu ist und was sich ändert; ein anderer
+    Einnahmetext oder eine andere Abgabe wird nur übernommen, wenn Sie das
+    ankreuzen.
+  - Privatrezept und Empfehlung auf A6, A5 oder A4, auch in der Ecke eines
+    A4-Blatts zum Abschneiden. Die Vorschau ist genau das spätere Blatt.
+    Öffnen mit Strg+R auf der Karteikarte; ein unfertiges Blatt bleibt als
+    Entwurf erhalten.
+  - Mittel, die in der Produktliste als verschreibungspflichtig gekennzeichnet
+    sind, lassen sich nicht auf ein Privatrezept setzen (§ 48 AMG). Auf einer
+    Empfehlung steht dabei, dass nur eine Ärztin oder ein Arzt sie verordnen
+    kann.
+  - Ein früheres Blatt wiederholen: openPrax nennt, was sich an den Produkten
+    seitdem geändert hat.
+  - Jedes Blatt steht als Eintrag in der Karteikarte und lässt sich mit
+    Begründung zurückziehen. Blätter sind in Karteikarten-PDF, Datenauskunft
+    und Löschung enthalten.
+  - Angewendete Mittel mit Menge und Charge eintragen (Strg+M) und für einen
+    Rückruf suchen, wer etwas aus einer Charge bekommen hat. Die Suche steht im
+    Zugriffsprotokoll.
+  - Produkte verkaufen: ausgeschaltet, bis die Praxisleitung es unter
+    „Produkte“, „Verkauf …“ einschaltet. Verkäufe stehen mit 7 % oder 19 %
+    Umsatzsteuer auf der Rechnung. Apothekenpflichtige und
+    verschreibungspflichtige Arzneimittel lassen sich nicht verkaufen
+    (§ 43 AMG).
+  - openPrax prüft keine Dosierung und keine Wechselwirkungen und schlägt keine
+    Mittel vor.
+- Benutzer: Name und Berufsbezeichnung lassen sich ändern („Name und
+  Beruf …“, nur Praxisinhaber). Die Berufsbezeichnung steht auf den Blättern,
+  die diese Person ausstellt. Frühere Namen bleiben vermerkt, Ausgestelltes
+  bleibt wie gedruckt.
+- Die Datenschutz-Unterlagen und die Verfahrensdokumentation beschreiben jetzt
+  auch Rezepte, Produkte und Verkäufe. Eine schon freigegebene
+  Patienteninformation muss neu freigegeben werden.
+- Beim Schließen des Fensters gehen angefangene Einträge und Entwürfe von
+  Rechnungen und Rezepten nicht mehr verloren, auch wenn openPrax gerade mit
+  etwas anderem beschäftigt ist.
+
+### Geändert
+- Datenauskunft (Art. 15 DSGVO): enthält jetzt auch Rezepte und verkaufte
+  Produkte. Neuer Aufbau: `schema/patient-export-v3.json`.
+- Das Programm ist trotz Kalender und Rezepten kaum größer geworden und braucht
+  im Leerlauf weniger als 150 MB Arbeitsspeicher.
+
+### Sicherheit
+- Eine andere Bankverbindung für Rechnungen speichert openPrax nur noch mit
+  Ihrem Passwort. So kann niemand an einem offenen Bildschirm Zahlungen
+  umleiten.
+- Auch das eigene Passwort, ein weiterer Inhaber und das Passwort eines anderen
+  Inhabers lassen sich nur noch mit Ihrem jetzigen Passwort ändern oder anlegen.
+- Linux: Verliert openPrax die Verbindung zum Systemdienst, der den Ruhezustand
+  ankündigt, baut es sie jetzt von selbst wieder auf. Bisher sperrte es sich
+  dann bis zum nächsten Start nicht mehr vor dem Einschlafen, sondern erst
+  danach. Ein anderes Programm auf demselben Rechner konnte das auslösen
+  (Sicherheitslücke RUSTSEC-2026-0724 in der Bibliothek zbus).
+
+## [0.1.0-alpha.4] – 2026-12-25
+
+Vorabversion (nur Testdaten).
+
+### Neu
+- **Karteikarten aus SoliPrax:** openPrax liest jetzt die „Patientenakte … .rps“
+  eines Patienten mit allen Einträgen des Journals und die Auskunft nach DSGVO
+  (PDF) mit Anamnese, Befunden, Therapien, Medikation und Dauerdiagnose. Beides
+  ergänzt Patienten, die schon in openPrax stehen, einzeln oder ein ganzer
+  Ordner auf einmal. Vorher ist zu sehen, zu wem eine Datei gehört und was neu
+  ist; nichts kommt doppelt, nichts wird überschrieben. Fehlen Geburtsdatum,
+  Anschrift oder Versicherung, kommen sie aus der Auskunft. Die Importseite
+  führt Schritt für Schritt durch den Umstieg.
+
+### Geändert
+- Einträge aus einem Import ohne Uhrzeit zeigen nur noch das Datum.
+
+## [0.1.0-alpha.3] – 2026-12-25
+
+Vorabversion (nur Testdaten). Diese Version muss noch einmal von Hand
+installiert werden; ab der nächsten genügt ein Klick.
+
+### Neu
+- **Aktualisieren mit einem Klick:** Gibt es eine neue Version, steht das auf
+  der Startseite. „Jetzt aktualisieren“ lädt sie, prüft ihre Echtheit, sichert
+  die Praxis und startet openPrax neu (AppImage und Windows-Installation). Beim
+  `.deb`-Paket und auf dem Mac öffnet openPrax die geprüfte Datei zum
+  Installieren.
+- openPrax fragt einmal, ob es wöchentlich nach neuen Versionen suchen darf.
+  Ohne Ihre Zustimmung geht es nicht ins Internet.
+
+### Behoben
+- Wer beim Schließen „Zurück zu openPrax“ wählte, während die Sicherung noch
+  lief, dem schloss sich das Programm danach trotzdem.
+- Eine beschädigte Excel-Datei konnte beim Import den ganzen Arbeitsspeicher
+  belegen. Jetzt erscheint eine Meldung.
+
+## [0.1.0-alpha.2] – 2026-12-25
+
+Vorabversion (nur Testdaten). Schnellstart: `docs/schnellstart.md`, bekannte
+Einschränkungen: `docs/bekannte-probleme.md`.
+
+### Neu
+- **Umstieg von SoliPrax:** openPrax erkennt die Datei „Patientendaten.xls“ aus
+  SoliPrax und legt alle Patienten mit Geburtsdatum, Anschrift, Telefon, E-Mail
+  und Warnhinweisen an, ohne dass Spalten zugeordnet werden müssen. Was in
+  openPrax kein eigenes Feld hat, steht in der Notiz.
+- Patienten lassen sich auch aus anderen Excel-Dateien (`.xls`, `.xlsx`)
+  übernehmen.
+- Das Geburtsdatum darf nach einem Import fehlen. openPrax zeigt das in der
+  Liste und auf der Karteikarte, statt ein falsches Datum einzutragen. Beim
+  Anlegen von Hand bleibt es ein Pflichtfeld.
 - **Abrechnung** (Seitenleiste „Rechnungen“, für Praxisinhaber und die Rolle
   Abrechnung):
   - Leistungen auf der Karteikarte erfassen (Strg+G): aus der eigenen
@@ -48,22 +246,6 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     elektronische Kasse.
   - Rechnungen, Zahlungen und Mahnungen stehen im Änderungsprotokoll und in
     der Datensicherung und zählen für die Aufbewahrungsfrist.
-- **Rezepte und Produkte** (in Vorbereitung, die Seiten dazu folgen noch):
-  - Eigene Produktliste mit PZN, Abgabe und üblichem Einnahmetext. openPrax
-    liefert keine Produkte mit. Änderungen werden als neue Fassung gespeichert.
-  - Privatrezept und Empfehlung auf A6, A5 oder A4, auch in der Ecke eines
-    A4-Blatts zum Abschneiden. Die Vorschau ist genau das spätere Blatt.
-  - Mittel, die in der Produktliste als verschreibungspflichtig gekennzeichnet
-    sind, lassen sich nicht auf ein Privatrezept setzen (§ 48 AMG). Auf einer
-    Empfehlung steht dabei, dass nur eine Ärztin oder ein Arzt sie verordnen
-    kann.
-  - Ein früheres Blatt wiederholen: openPrax nennt, was sich an den Produkten
-    seitdem geändert hat.
-  - Jedes Blatt steht als Eintrag in der Karteikarte und lässt sich mit
-    Begründung zurückziehen. Blätter sind in Karteikarten-PDF, Datenauskunft
-    und Löschung enthalten.
-  - openPrax prüft keine Dosierung und keine Wechselwirkungen und schlägt keine
-    Mittel vor.
 - Dateiauswahl über den Dialog des Betriebssystems („Durchsuchen …“) für
   Anhänge, Exporte, PDF und Datenauskunft, CSV- und ICD-Import, Scan-Ordner
   sowie Daten- und Sicherungsverzeichnis bei der Einrichtung. Pfade lassen

@@ -304,6 +304,47 @@ fn a_series_is_booked_as_a_whole_or_not_at_all() {
     assert_eq!(fx.get(&ids[0]).version, 1);
 }
 
+/// REQ-CAL-5, REQ-CAL-4: every date is an appointment of its own, with a
+/// version row and an event in the audit chain.
+#[test]
+fn every_date_of_a_series_has_its_own_version_and_event() {
+    let mut fx = setup();
+    let who = NewAttendee::Patient(fx.patient);
+    let all: Vec<_> = (0..52i64)
+        .map(|w| fx.data(DAY.checked_add(w.weeks()).unwrap(), 600))
+        .collect();
+    let before = (fx.count("appointment_version"), fx.events());
+    let ids = fx.store.book_appointments(fx.user, &who, &all).unwrap();
+    assert_eq!(ids.len(), 52);
+    assert_eq!(fx.count("appointment_version") - before.0, 52);
+    assert_eq!(fx.events() - before.1, 52, "one event each");
+    fx.assert_chain();
+
+    let series = fx.get(&ids[0]).series.unwrap();
+    let found = fx.store.series_appointments(&series).unwrap();
+    assert_eq!(
+        found.iter().map(|a| &a.id).collect::<Vec<_>>(),
+        ids.iter().collect::<Vec<_>>()
+    );
+    // Only the newest version of each, and not what was booked by mistake.
+    fx.change(&ids[1], |a| a.data.note = "x".into()).unwrap();
+    fx.change(&ids[2], |a| a.state = State::Withdrawn).unwrap();
+    let found = fx.store.series_appointments(&series).unwrap();
+    assert_eq!(found.len(), 51);
+    assert_eq!((found[1].version, found[1].data.note.as_str()), (2, "x"));
+    assert!(found.iter().all(|a| a.id != ids[2]));
+    assert_eq!(fx.store.series_appointments("gibt-es-nicht").unwrap(), []);
+    fx.assert_chain();
+
+    // A failure in the middle takes back the dates before it.
+    let mut broken = all.clone();
+    broken[25].person = "gibt-es-nicht".into();
+    let before = (fx.count("appointment_version"), fx.events());
+    assert!(fx.store.book_appointments(fx.user, &who, &broken).is_err());
+    assert_eq!((fx.count("appointment_version"), fx.events()), before);
+    fx.assert_chain();
+}
+
 #[test]
 fn wrong_input_is_refused() {
     let mut fx = setup();
@@ -960,6 +1001,10 @@ fn reading_uses_the_indexes() {
         (
             format!("{from} v.day BETWEEN 'a' AND 'b' AND {newest}"),
             "appointment_day",
+        ),
+        (
+            format!("{from} v.series_id = 'x' AND v.status <> 'withdrawn' AND {newest}"),
+            "appointment_series",
         ),
         (
             format!("{from} v.patient_id = 'x' AND {newest}"),

@@ -5,6 +5,9 @@ import { Dx, DiagnosisPanel } from "diagnosis.slint";
 import { ConsentPanel } from "consents.slint";
 import { TreatmentPanel, PrintPanel, Records } from "records.slint";
 import { Svc, ServicesPanel, ServicesOverview } from "services.slint";
+import { Used, UsedPanel } from "productuse.slint";
+import { Sheets, SheetsOverview, SheetNotice } from "rx.slint";
+import { CardAppointments, AppointmentsPanel } from "card-appointments.slint";
 
 export struct PatientRow {
     id: string,
@@ -89,6 +92,9 @@ export global Patients {
     in-out property <string> quick-text;
     in-out property <string> card-error;
     in-out property <int> scroll-request;
+    // „Termin am Montag, 3. Mai 2027“: what is written is about that day.
+    in-out property <string> entry-about;
+    callback entry-today();
     callback save-quick-entry();
     callback quick-edited(string);
 
@@ -141,6 +147,8 @@ export global Patients {
     callback cancel-edit();
     callback open-history();
     callback load-older();
+    // Where the card was opened from.
+    in-out property <string> back-to: "Liste";
     callback back();
 
     // Pickers
@@ -204,7 +212,7 @@ export component PatientsPage inherits FocusScope {
                 background: i == Patients.selected ? Palette.accent-background.with-alpha(0.18) : area.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
                 border-radius: 4px;
                 accessible-role: list-item;
-                accessible-label: row.name + ", geboren " + row.birth;
+                accessible-label: row.name + ", " + row.birth;
                 accessible-action-default => { Patients.open(i); }
                 // keyboard: arrow keys select, Enter opens.
                 area := TouchArea {
@@ -278,7 +286,7 @@ export component PatientFormPage inherits ScrollView {
         if Patients.form-error != "": ErrorText { text: Patients.form-error; }
         if Patients.duplicates.length > 0: VerticalLayout {
             spacing: 4px;
-            ErrorText { text: "Mögliche Doppelanlage – diese Patienten haben denselben Namen und dasselbe Geburtsdatum:"; }
+            ErrorText { text: "Mögliche Doppelanlage – diese Patienten haben denselben Namen, und das Geburtsdatum ist gleich oder fehlt:"; }
             for d in Patients.duplicates: Text { text: "• " + d; }
         }
         HorizontalLayout {
@@ -309,6 +317,8 @@ export global CardKeys {
                 Dx.cancel();
             } else if (Svc.open) {
                 Svc.cancel();
+            } else if (Used.open != "") {
+                Used.cancel();
             } else if (Patients.show-history) {
                 Patients.show-history = false;
             } else if (Patients.selected-entry >= 0) {
@@ -320,7 +330,12 @@ export global CardKeys {
         }
         if (event.modifiers.control && (event.text == "d" || event.text == "D") && can-correct && Patients.clinical-allowed) {
             Svc.cancel();
+            Used.put-away();
             Dx.open = true;
+            return true;
+        }
+        if (event.modifiers.control && (event.text == "m" || event.text == "M") && can-correct && Used.can-apply) {
+            Used.start("apply");
             return true;
         }
         if (event.modifiers.control && (event.text == "g" || event.text == "G") && can-record) {
@@ -332,6 +347,8 @@ export global CardKeys {
                 Dx.save();
             } else if (Svc.open) {
                 Svc.save();
+            } else if (Used.open != "") {
+                Used.save();
             } else if (Patients.selected-entry >= 0) {
                 Patients.save-correction();
             } else {
@@ -365,7 +382,7 @@ export component CardPage inherits FocusScope {
             HorizontalLayout {
                 padding: 12px;
                 spacing: 12px;
-                Button { text: "← Liste (Esc)"; horizontal-stretch: 0; clicked => { Patients.back(); } }
+                Button { text: "← " + Patients.back-to + " (Esc)"; horizontal-stretch: 0; clicked => { Patients.back(); } }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     Text { text: Patients.card-name; font-size: 1.3rem; font-weight: 700; }
@@ -390,7 +407,7 @@ export component CardPage inherits FocusScope {
         HorizontalLayout {
             // Left column: master data; a third of the card, at most 19rem (P3-09).
             // On a narrow screen there is no room for it while recording services.
-            if !(Screen.narrow && (Svc.open || Patients.preview-open)): ScrollView {
+            if !(Screen.narrow && (Svc.open || Used.open != "" || Patients.preview-open)): ScrollView {
                 horizontal-stretch: 1;
                 max-width: 19rem;
                 // Without the minimum, wide content next to it would squeeze it.
@@ -421,7 +438,9 @@ export component CardPage inherits FocusScope {
                     Text { text: "Stammdaten"; font-weight: 700; }
                     for line in Patients.card-master: Text { text: line; wrap: word-wrap; }
                     if root.can-edit: Button { text: "Bearbeiten"; clicked => { Patients.edit(); } }
+                    if CardAppointments.allowed: AppointmentsPanel { }
                     if Svc.allowed: ServicesOverview { can-record: root.can-record; }
+                    if Sheets.allowed: SheetsOverview { can-write: root.can-correct; }
                     TreatmentPanel { }
                     if Records.can-print && Patients.clinical-allowed: PrintPanel { }
                     ConsentPanel { }
@@ -461,7 +480,7 @@ export component CardPage inherits FocusScope {
                     }
                 }
             }
-            if !(Screen.narrow && (Svc.open || Patients.preview-open)): Rectangle { width: 1px; background: Palette.border; }
+            if !(Screen.narrow && (Svc.open || Used.open != "" || Patients.preview-open)): Rectangle { width: 1px; background: Palette.border; }
             // Centre: timeline + quick entry
             VerticalLayout {
                 horizontal-stretch: 2;
@@ -473,9 +492,11 @@ export component CardPage inherits FocusScope {
                 if Patients.more-entries: Button { text: "Ältere Einträge laden"; clicked => { Patients.load-older(); } }
                 timeline := ListView {
                     vertical-stretch: 1;
-                    // On a small screen the services need all of the height.
-                    max-height: Screen.narrow && Svc.open ? 0px : 100000px;
-                    min-height: Screen.narrow && Svc.open ? 0px : 3rem;
+                    // On a small screen services and products need all of the height.
+                    property <bool> hidden: Screen.narrow && (Svc.open || Used.open != "");
+                    max-height: self.hidden ? 0px : 100000px;
+                    // A notice must not push the entry field out of a small window.
+                    min-height: self.hidden || (Screen.narrow && Sheets.notice != "") ? 0px : 3rem;
                     for e[i] in Patients.entries: entry := Pressable {
                         // Selecting an entry opens it for correction.
                         enabled: Patients.clinical-allowed && root.can-correct;
@@ -503,6 +524,7 @@ export component CardPage inherits FocusScope {
                     }
                 }
                 if Patients.card-error != "": ErrorText { text: Patients.card-error; }
+                SheetNotice { }
                 // The open preview takes most of the column; the timeline stays visible above.
                 if Patients.preview-open: VerticalLayout {
                     spacing: 6px;
@@ -574,9 +596,16 @@ export component CardPage inherits FocusScope {
                     }
                     if Patients.export-status != "": Hint { text: Patients.export-status; }
                 }
+                if Patients.entry-about != "" && root.can-correct && !Patients.preview-open && !Svc.open && Used.open == "" && Patients.selected-entry < 0: HorizontalLayout {
+                    spacing: 8px;
+                    vertical-stretch: 0;
+                    Text { text: Patients.entry-about + ": Neue Einträge bekommen dieses Datum."; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; accessible-live-region: polite; }
+                    Button { text: "Datum von heute"; horizontal-stretch: 0; clicked => { Patients.entry-today(); } }
+                }
                 if Dx.open && !Patients.preview-open: DiagnosisPanel { vertical-stretch: 0; }
                 if Svc.open && !Dx.open && !Patients.preview-open: ServicesPanel { vertical-stretch: 4; }
-                if Patients.selected-entry >= 0 && !Patients.show-history && !Dx.open && !Svc.open: VerticalLayout {
+                if Used.open != "" && !Dx.open && !Svc.open && !Patients.preview-open: UsedPanel { vertical-stretch: Screen.narrow ? 4 : 0; }
+                if Patients.selected-entry >= 0 && !Patients.show-history && !Dx.open && !Svc.open && Used.open == "": VerticalLayout {
                     spacing: 6px;
                     vertical-stretch: 0;
                     Text { text: "Eintrag korrigieren – das Original bleibt erhalten und ist im Verlauf sichtbar."; font-weight: 700; wrap: word-wrap; }
@@ -629,7 +658,7 @@ export component CardPage inherits FocusScope {
                         }
                     }
                 }
-                if Patients.clinical-allowed && root.can-correct && Patients.selected-entry < 0 && !Dx.open && !Svc.open && !(Screen.narrow && Patients.preview-open): HorizontalLayout {
+                if Patients.clinical-allowed && root.can-correct && Patients.selected-entry < 0 && !Dx.open && !Svc.open && Used.open == "" && !(Screen.narrow && Patients.preview-open): HorizontalLayout {
                     spacing: 8px;
                     vertical-stretch: 0;
                     TextEdit {
@@ -639,7 +668,8 @@ export component CardPage inherits FocusScope {
                         edited(text) => { Patients.quick-edited(text); }
                         accessible-label: "Neuer Eintrag";
                         // Open card: type right away, Ctrl+Enter saves (spec 7.2).
-                        init => { self.focus(); }
+                        // A draft goes on where it ends (the offset is capped).
+                        init => { self.focus(); self.set-selection-offsets(10000000, 10000000); }
                         wrap: word-wrap;
                     }
                     VerticalLayout {

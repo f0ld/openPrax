@@ -94,10 +94,10 @@ impl Session {
                 .collect(),
             total: total.to_string(),
             vat_note: vat_note(services.iter().map(|s| (s.vat, s.day)), &settings),
-            signer: if is_minor(data.birth_date, day) {
-                "Unterschrift der Sorgeberechtigten"
-            } else {
-                "Unterschrift Patientin oder Patient"
+            signer: match data.birth_date {
+                Some(birth) if is_minor(birth, day) => "Unterschrift der Sorgeberechtigten",
+                Some(_) => "Unterschrift Patientin oder Patient",
+                None => "Unterschrift (bei Minderjährigen: Sorgeberechtigte)",
             }
             .into(),
             draft: false,

@@ -14,6 +14,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one line of the file and one switch in the settings"
+)]
 pub struct Config {
     pub data_dir: PathBuf,
     pub backup_dir: PathBuf,
@@ -36,6 +40,27 @@ pub struct Config {
     pub update_checked_on: Option<Date>,
     /// Newest version seen in the last successful search.
     pub update_known: Option<Version>,
+    /// The calendar shows initials (threat T40).
+    pub hide_names: bool,
+    /// The calendar file that is written again after every change (P5-19).
+    pub calendar_file: Option<CalendarFile>,
+    /// The Inhaber has said whether openPrax may search.
+    pub update_asked: bool,
+    /// Version that was about to take the place of this one: the next start
+    /// says whether it worked.
+    pub update_started: Option<Version>,
+}
+
+/// The times of one practitioner, by the ID in the database.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarFile {
+    pub person: String,
+    pub path: PathBuf,
+    /// The file on disk holds names. Set before a file with names is written
+    /// and cleared only after one without names was; so it is never wrong in
+    /// the harmless direction only. Files of before this existed have none.
+    #[serde(default)]
+    pub holds_names: bool,
 }
 
 impl Default for Config {
@@ -60,6 +85,10 @@ impl Default for Config {
             update_check: false,
             update_checked_on: None,
             update_known: None,
+            hide_names: false,
+            calendar_file: None,
+            update_asked: false,
+            update_started: None,
         }
     }
 }
@@ -145,6 +174,27 @@ mod tests {
         c.font_scale = 1.5;
         c.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap(), c);
+    }
+
+    /// A kept calendar file of before the names existed holds none.
+    #[test]
+    fn an_old_kept_calendar_file_holds_no_names() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("c.json");
+        let old = br#"{"calendar_file": {"person": "p", "path": "/a/praxis.ics"}}"#;
+        fs::write(&path, old).unwrap();
+        let file = Config::load(&path).unwrap().calendar_file.unwrap();
+        assert!(!file.holds_names);
+        let mut c = Config::load(&path).unwrap();
+        c.calendar_file.as_mut().unwrap().holds_names = true;
+        c.save(&path).unwrap();
+        assert!(
+            Config::load(&path)
+                .unwrap()
+                .calendar_file
+                .unwrap()
+                .holds_names
+        );
     }
 
     /// A config of its own never leads to the folders of the real practice.

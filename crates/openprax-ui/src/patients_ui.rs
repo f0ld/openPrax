@@ -6,13 +6,14 @@
 use std::rc::Rc;
 
 use jiff::Timestamp;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use openprax_app::{
-    AppError, Attachment, FulltextHit, PatientHit, PatientRecord, Session, TimelineEntry,
-    entry_note, preview,
+    AppError, AppointmentView, Attachment, FulltextHit, PatientHit, PatientRecord, Session,
+    TimelineEntry, entry_note, entry_time, preview, time_of,
 };
 use openprax_domain::Permission;
-use openprax_domain::patient::{InsuranceKind, MasterData, Sex};
+use openprax_domain::patient::{InsuranceKind, MasterData, Sex, born};
 use openprax_domain::search::parse_german_date;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -55,6 +56,13 @@ pub struct PatientScreens {
     scan_timer: slint::Timer,
     ft_hits: Vec<FulltextHit>,
     ft_timer: slint::Timer,
+    /// The appointment of an earlier day from which the card was opened:
+    /// entries get its time.
+    about: Option<Timestamp>,
+    /// The appointment from which the card was opened, if it is not ahead.
+    opened_from: Option<AppointmentView>,
+    /// The page to go back to; empty: the list.
+    back_to: String,
     /// Text of the last saved draft for the open card.
     last_draft: String,
     draft_timer: slint::Timer,
@@ -73,6 +81,11 @@ fn local(ts: &str, fmt: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The day of a stored time, as it was here.
+pub fn local_day(ts: &str) -> String {
+    local(ts, "%d.%m.%Y")
+}
+
 fn german_date(d: jiff::civil::Date) -> String {
     d.strftime("%d.%m.%Y").to_string()
 }
@@ -82,7 +95,7 @@ fn row(h: &PatientHit) -> PatientRow {
         id: h.id.to_string().into(),
         no: h.patient_no.to_string().into(),
         name: h.display_name.clone().into(),
-        birth: german_date(h.birth_date).into(),
+        birth: born(h.birth_date).into(),
         city: h.city.clone().into(),
     }
 }
@@ -91,7 +104,7 @@ fn entry_row(e: &TimelineEntry) -> EntryRow {
     EntryRow {
         id: e.id.to_string().into(),
         kind: e.kind.label().into(),
-        date: local(&e.created_at, "%d.%m.%Y %H:%M").into(),
+        date: entry_time(e).into(),
         author: e.author_name.clone().into(),
         body: e.body.clone().into(),
         note: entry_note(e).into(),
@@ -119,6 +132,9 @@ pub fn wire(ui: &AppWindow) {
     let w = ui.as_weak();
     p.on_cancel_form(move || {
         let ui = w.unwrap();
+        if crate::calendar_ui::patient_given_up(&ui) {
+            return;
+        }
         let editing = ui.global::<Patients>().get_editing();
         ui.set_page(if editing { "card" } else { "patients" }.into());
     });
@@ -127,9 +143,11 @@ pub fn wire(ui: &AppWindow) {
     let w = ui.as_weak();
     p.on_save_quick_entry(move || save_quick_entry(&w.unwrap()));
     let w = ui.as_weak();
+    p.on_entry_today(move || entry_today(&w.unwrap()));
+    let w = ui.as_weak();
     p.on_load_older(move || load_older(&w.unwrap()));
     let w = ui.as_weak();
-    p.on_back(move || show_list(&w.unwrap()));
+    p.on_back(move || go_back(&w.unwrap()));
     let w = ui.as_weak();
     ui.on_show_patients(move || show_list(&w.unwrap()));
     let w = ui.as_weak();
@@ -200,6 +218,9 @@ pub fn clear(ui: &AppWindow) {
         app.patients.card = None;
         app.patients.entries.clear();
         app.patients.last_draft.clear();
+        app.patients.about = None;
+        app.patients.opened_from = None;
+        app.patients.back_to.clear();
         app.patients.attachments.clear();
         app.patients.preview_id = None;
         app.patients.preview_pdf = None;
@@ -219,6 +240,7 @@ pub fn clear(ui: &AppWindow) {
     p.set_card_warnings("".into());
     p.set_card_master(ModelRc::default());
     p.set_quick_text("".into());
+    p.set_entry_about("".into());
     p.set_form(PatientForm::default());
     p.set_duplicates(ModelRc::default());
     p.set_form_error("".into());
@@ -244,7 +266,23 @@ pub fn clear(ui: &AppWindow) {
     p.set_export_status("".into());
 }
 
+/// Esc on the card: to where it was opened from.
+fn go_back(ui: &AppWindow) {
+    let page = with_app(|app| std::mem::take(&mut app.patients.back_to));
+    if page.is_empty() {
+        return show_list(ui);
+    }
+    crate::product_use_ui::put_away(ui);
+    flush_draft(ui);
+    match page.as_str() {
+        "calendar" => ui.global::<crate::Calendar>().invoke_load(),
+        "follow-up" => ui.global::<crate::FollowUp>().invoke_load(),
+        page => ui.set_page(page.into()),
+    }
+}
+
 fn show_list(ui: &AppWindow) {
+    crate::product_use_ui::put_away(ui);
     flush_draft(ui);
     let q = ui.global::<Patients>().get_query();
     ui.set_page("patients".into());
@@ -291,7 +329,7 @@ fn open_index(ui: &AppWindow, i: i32) {
 }
 
 fn open(ui: &AppWindow, id: openprax_domain::PatientId) {
-    let _ = open_at(ui, id, None, None);
+    let _ = open_with(ui, None, |s| s.open_patient(id, None));
 }
 
 /// Opens a blocked card (Inhaber), logging `reason`. Returns the error text.
@@ -300,7 +338,13 @@ pub fn open_blocked(
     id: openprax_domain::PatientId,
     reason: &str,
 ) -> Option<String> {
-    open_at(ui, id, None, Some(reason))
+    open_with(ui, None, |s| s.open_patient(id, Some(reason)))
+}
+
+/// The same from „Gesperrte Akte“ in the calendar, which does not know whose
+/// record it is.
+pub fn open_blocked_appointment(ui: &AppWindow, id: &str, reason: &str) -> Option<String> {
+    open_with(ui, None, |s| s.open_blocked_appointment(id, reason))
 }
 
 /// Forgets the open card without saving its draft (record deleted).
@@ -311,12 +355,17 @@ pub fn forget_card(ui: &AppWindow) {
         app.patients.entries_model.set_vec(Vec::new());
         app.patients.attachments.clear();
         app.patients.last_draft.clear();
+        app.patients.about = None;
+        app.patients.opened_from = None;
+        app.patients.back_to.clear();
         app.patients.preview_id = None;
         app.patients.preview_pdf = None;
         app.patients.preview_gen += 1;
     });
+    crate::card_appointments_ui::clear(ui);
     let p = ui.global::<Patients>();
     p.set_quick_text("".into());
+    p.set_entry_about("".into());
     p.set_card_name("".into());
     p.set_card_facts("".into());
     p.set_card_warnings("".into());
@@ -326,16 +375,17 @@ pub fn forget_card(ui: &AppWindow) {
 
 /// Opens a card; with `from`, the timeline starts at that entry (search hit)
 /// and it is highlighted.
-fn open_at(
+fn open_with(
     ui: &AppWindow,
-    id: openprax_domain::PatientId,
     from: Option<openprax_domain::EntryId>,
-    blocked_reason: Option<&str>,
+    open: impl FnOnce(&mut Session) -> Result<PatientRecord, AppError>,
 ) -> Option<String> {
+    crate::product_use_ui::put_away(ui);
     flush_draft(ui);
     crate::dx_ui::close(ui);
     let result = with_session(|s, screens| {
-        let record = s.open_patient(id, blocked_reason)?;
+        let record = open(s)?;
+        let id = record.id;
         let clinical = s.user().role.allows(Permission::ReadClinical);
         let (entries, total) = if clinical {
             let entries = match from {
@@ -346,11 +396,19 @@ fn open_at(
         } else {
             (Vec::new(), 0)
         };
-        screens.attachments = if clinical {
+        let attachments = if clinical {
             s.attachments(id)?
         } else {
             Vec::new()
         };
+        let draft = if s.user().role.allows(Permission::WriteClinical) {
+            s.draft(id)?.unwrap_or_default()
+        } else {
+            String::new()
+        };
+        // Everything is read: only now does the card change. If something
+        // failed before, the old one stays as a whole.
+        screens.attachments = attachments;
         screens.preview_id = None;
         screens.preview_pdf = None;
         screens.preview_gen += 1;
@@ -360,11 +418,9 @@ fn open_at(
         let more = total > entries.len();
         screens.entries = entries;
         screens.card = Some(record.clone());
-        let draft = if s.user().role.allows(Permission::WriteClinical) {
-            s.draft(id)?.unwrap_or_default()
-        } else {
-            String::new()
-        };
+        screens.about = None;
+        screens.opened_from = None;
+        screens.back_to.clear();
         screens.last_draft.clone_from(&draft);
         Ok::<_, AppError>((record, more, draft))
     });
@@ -374,6 +430,8 @@ fn open_at(
             show_card_header(ui, &record);
             p.set_more_entries(more);
             p.set_quick_text(draft.into());
+            p.set_entry_about("".into());
+            p.set_back_to("Liste".into());
             cancel_edit(ui);
             close_preview(ui);
             show_attachments(ui);
@@ -382,7 +440,10 @@ fn open_at(
             crate::consents_ui::refresh(ui);
             crate::records_ui::clear(ui);
             crate::records_ui::refresh(ui);
+            crate::card_appointments_ui::card_opened(ui);
             crate::services_ui::card_opened(ui);
+            crate::sheets_ui::card_opened(ui);
+            crate::product_use_ui::card_opened(ui);
             p.set_card_error("".into());
             ui.set_page("card".into());
             if from.is_some() {
@@ -406,12 +467,11 @@ fn open_at(
 fn show_card_header(ui: &AppWindow, r: &PatientRecord) {
     let d = &r.data;
     let today = jiff::Zoned::now().date();
-    let mut facts = vec![
-        format!("{} Jahre", d.age_on(today)),
-        format!("geb. {}", german_date(d.birth_date)),
-        format!("Nr. {}", r.patient_no),
-        d.insurance_kind.label().to_owned(),
-    ];
+    let mut facts: Vec<String> = Vec::new();
+    facts.extend(d.age_on(today).map(|age| format!("{age} Jahre")));
+    facts.push(born(d.birth_date));
+    facts.push(format!("Nr. {}", r.patient_no));
+    facts.push(d.insurance_kind.label().to_owned());
     if !d.insurer.is_empty() {
         facts.push(d.insurer.clone());
     }
@@ -466,17 +526,50 @@ fn save_quick_entry(ui: &AppWindow) {
             .as_ref()
             .map(|c| c.id)
             .ok_or(AppError::NotFound)?;
-        let e = s.add_quick_entry(id, &text)?;
-        screens.entries_model.push(entry_row(&e));
-        screens.entries.push(e);
+        let e = match screens.about {
+            Some(at) => s.add_quick_entry_about(id, &text, at, crate::calendar_ui::now())?,
+            None => s.add_quick_entry(id, &text)?,
+        };
         s.save_draft(id, "")?;
         screens.last_draft.clear();
-        Ok::<_, AppError>(())
+        Ok::<_, AppError>(e)
     });
     match result {
-        Some(Ok(())) => {
+        Some(Ok(e)) => {
             p.set_quick_text("".into());
             p.set_card_error("".into());
+            place_entry(ui, e);
+        }
+        Some(Err(e)) => p.set_card_error(e.to_string().into()),
+        None => {}
+    }
+}
+
+/// Shows a new entry where its date belongs: one about an earlier day is not
+/// always the last one.
+fn place_entry(ui: &AppWindow, entry: TimelineEntry) {
+    let p = ui.global::<Patients>();
+    let more = p.get_more_entries();
+    let placed = with_session(|s, screens| {
+        let older = |e: &TimelineEntry| e.created_at <= entry.created_at;
+        let i = screens.entries.partition_point(older);
+        let last = i == screens.entries.len();
+        if i == 0 && more {
+            // Its neighbours are not loaded yet.
+            let patient = screens.card.as_ref().map(|c| c.id);
+            screens.entries = s.timeline_since(patient.ok_or(AppError::NotFound)?, entry.id)?;
+            let rows: Vec<_> = screens.entries.iter().map(entry_row).collect();
+            screens.entries_model.set_vec(rows);
+        } else {
+            screens.entries_model.insert(i, entry_row(&entry));
+            screens.entries.insert(i, entry);
+        }
+        Ok::<_, AppError>((i, last))
+    });
+    match placed {
+        Some(Ok((i, last))) => {
+            let row = i32::try_from(i).unwrap_or(-1);
+            p.set_highlight_entry(if last { -1 } else { row });
             p.set_scroll_request(p.get_scroll_request() + 1);
         }
         Some(Err(e)) => p.set_card_error(e.to_string().into()),
@@ -537,7 +630,7 @@ fn edit(ui: &AppWindow) {
     p.set_form(PatientForm {
         surname: d.surname.clone().into(),
         given: d.given_names.clone().into(),
-        birth: german_date(d.birth_date).into(),
+        birth: d.birth_date.map(german_date).unwrap_or_default().into(),
         sex: SEXES
             .iter()
             .position(|s| *s == d.sex)
@@ -568,10 +661,15 @@ enum Outcome {
     Duplicates(Vec<String>),
 }
 
-/// Converts the form into master data.
-fn form_data(f: &PatientForm) -> Result<MasterData, String> {
-    let birth =
-        parse_german_date(&f.birth).ok_or("Bitte das Geburtsdatum als TT.MM.JJJJ eingeben.")?;
+/// Converts the form into master data. The birth date may only stay empty if
+/// it was missing before (`birth_unknown`), so that a new phone number can be
+/// saved without it.
+fn form_data(f: &PatientForm, birth_unknown: bool) -> Result<MasterData, String> {
+    let birth = if birth_unknown && f.birth.trim().is_empty() {
+        None
+    } else {
+        Some(parse_german_date(&f.birth).ok_or("Bitte das Geburtsdatum als TT.MM.JJJJ eingeben.")?)
+    };
     let mut d = MasterData::new(&f.surname, &f.given, birth);
     d.sex = usize::try_from(f.sex)
         .ok()
@@ -598,7 +696,12 @@ fn save_form(ui: &AppWindow, force: bool) {
     let p = ui.global::<Patients>();
     let form = p.get_form();
     let editing = p.get_editing();
-    let data = match form_data(&form) {
+    let birth_unknown = editing
+        && with_app(|app| {
+            let card = app.patients.card.as_ref();
+            card.is_some_and(|c| c.data.birth_date.is_none())
+        });
+    let data = match form_data(&form, birth_unknown) {
         Ok(d) => d,
         Err(e) => return p.set_form_error(e.into()),
     };
@@ -619,9 +722,9 @@ fn save_form(ui: &AppWindow, force: bool) {
                     dups.iter()
                         .map(|h| {
                             format!(
-                                "{} (geb. {}, Nr. {})",
+                                "{} ({}, Nr. {})",
                                 h.display_name,
-                                german_date(h.birth_date),
+                                born(h.birth_date),
                                 h.patient_no
                             )
                         })
@@ -633,9 +736,16 @@ fn save_form(ui: &AppWindow, force: bool) {
     });
     match result {
         Some(Ok(Outcome::Saved(id))) => {
+            if editing {
+                // A corrected name (Art. 16 DSGVO) must not stay in the kept
+                // calendar file.
+                let _ = crate::calendar_paper_ui::keep_up_to_date_after_person(ui);
+            }
             p.set_duplicates(ModelRc::default());
             p.set_form_error("".into());
-            open(ui, id);
+            if !crate::calendar_ui::patient_ready(ui, id, &data) {
+                open(ui, id);
+            }
         }
         Some(Ok(Outcome::Duplicates(d))) => {
             p.set_form_error("".into());
@@ -1071,12 +1181,7 @@ fn ft_run(ui: &AppWindow, q: &str) {
                 .iter()
                 .map(|h| FulltextRow {
                     patient: h.patient_name.clone().into(),
-                    meta: format!(
-                        "{} · {}",
-                        local(&h.created_at, "%d.%m.%Y %H:%M"),
-                        h.kind.label()
-                    )
-                    .into(),
+                    meta: format!("{} · {}", time_of(&h.created_at), h.kind.label()).into(),
                     snippet: h.snippet.clone().into(),
                 })
                 .collect();
@@ -1105,7 +1210,8 @@ fn ft_open(ui: &AppWindow, i: i32) {
             .cloned()
     });
     if let Some(hit) = hit {
-        let _ = open_at(ui, hit.patient_id, Some(hit.entry_id), None);
+        let open = |s: &mut Session| s.open_patient(hit.patient_id, None);
+        let _ = open_with(ui, Some(hit.entry_id), open);
     }
 }
 
@@ -1260,6 +1366,131 @@ pub fn open_patient(ui: &AppWindow, id: openprax_domain::PatientId) {
     open(ui, id);
 }
 
+/// Opens the card for an appointment. `about` is one of an earlier day, by its
+/// time and in words: entries written now get that date. `today` is
+/// that of the practice. Returns whether the card is open.
+pub fn open_for_appointment(
+    ui: &AppWindow,
+    id: openprax_domain::PatientId,
+    a: &AppointmentView,
+    about: Option<(Timestamp, String)>,
+    today: Date,
+) -> bool {
+    let page = ui.get_page();
+    open(ui, id);
+    if ui.get_page() != "card" || current_patient() != Some(id) {
+        return false;
+    }
+    let back = match page.as_str() {
+        "start" => "Start",
+        "calendar" => "Kalender",
+        "follow-up" => "Nachbereitung",
+        _ => "",
+    };
+    with_app(|app| {
+        app.patients.opened_from = Some(a.clone()).filter(|a| a.data.day <= today);
+        if !back.is_empty() {
+            app.patients.back_to = page.into();
+        }
+    });
+    if !back.is_empty() {
+        ui.global::<Patients>().set_back_to(back.into());
+    }
+    if let Some((at, text)) = about.filter(|_| ui.get_can_write_clinical()) {
+        with_app(|app| app.patients.about = Some(at));
+        ui.global::<Patients>().set_entry_about(text.into());
+    }
+    true
+}
+
+/// The time that entries on the open card get, if it is not now.
+pub fn entry_about() -> Option<Timestamp> {
+    with_app(|app| app.patients.about)
+}
+
+/// The appointment that the open card is about, unless it is still ahead.
+pub fn opened_from() -> Option<AppointmentView> {
+    with_app(|app| app.patients.opened_from.clone())
+}
+
+/// Entries are about today again, and so are services.
+fn entry_today(ui: &AppWindow) {
+    with_app(|app| {
+        app.patients.about = None;
+        app.patients.opened_from = None;
+    });
+    ui.global::<Patients>().set_entry_about("".into());
+}
+
+/// Adds to what is being written on the open card, for the user to go on with.
+pub fn add_to_draft(ui: &AppWindow, text: &str) {
+    let p = ui.global::<Patients>();
+    let old = p.get_quick_text();
+    let text = if old.trim().is_empty() {
+        format!("N: {text}")
+    } else {
+        format!("{}\n{text}", old.trim_end())
+    };
+    p.set_quick_text(text.into());
+}
+
+/// Opens a card at an entry, or at its newest one. Returns the error text.
+pub fn open_entry(
+    ui: &AppWindow,
+    id: openprax_domain::PatientId,
+    entry: Option<openprax_domain::EntryId>,
+) -> Option<String> {
+    open_with(ui, entry, |s| s.open_patient(id, None))
+}
+
+/// „Erika Muster, geb. 01.02.1970“ and the warnings of the open card.
+pub fn card_title() -> (String, String) {
+    with_app(|app| {
+        app.patients
+            .card
+            .as_ref()
+            .map(|c| {
+                let d = &c.data;
+                let name = format!("{} {}", d.given_names, d.surname);
+                let title = format!("{}, {}", name.trim(), born(d.birth_date));
+                (title, d.warnings.clone())
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// Shows the newest entry of the open card.
+pub fn scroll_to_end(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    p.set_scroll_request(p.get_scroll_request() + 1);
+}
+
+/// An entry of the open card got a new version elsewhere.
+pub fn entry_changed(ui: &AppWindow, id: openprax_domain::EntryId) {
+    let result = with_session(|s, screens| {
+        let (Some(card), Some(i)) = (
+            screens.card.as_ref(),
+            screens.entries.iter().position(|e| e.id == id),
+        ) else {
+            return Ok(());
+        };
+        let since = s.timeline_since(card.id, id)?;
+        if let Some(e) = since.into_iter().find(|e| e.id == id) {
+            screens.entries_model.set_row_data(i, entry_row(&e));
+            screens.entries[i] = e;
+        }
+        Ok::<_, AppError>(())
+    });
+    if let Some(Err(e)) = result {
+        ui.global::<Patients>().set_card_error(e.to_string().into());
+    }
+}
+
+/// Closes the form for a correction, whose place something else takes.
+pub fn close_correction(ui: &AppWindow) {
+    cancel_edit(ui);
+}
+
 /// Patient number of the open card.
 pub fn current_patient_no() -> Option<u32> {
     with_app(|app| app.patients.card.as_ref().map(|c| c.patient_no))
@@ -1270,14 +1501,14 @@ pub fn current_patient() -> Option<openprax_domain::PatientId> {
     with_app(|app| app.patients.card.as_ref().map(|c| c.id))
 }
 
+/// Whose card is open, with the master data.
+pub fn current_data() -> Option<(openprax_domain::PatientId, MasterData)> {
+    with_app(|app| app.patients.card.as_ref().map(|c| (c.id, c.data.clone())))
+}
+
 /// Adds a saved entry to the open timeline and scrolls to it.
 pub fn append_entry(ui: &AppWindow, entry: TimelineEntry) {
-    with_app(|app| {
-        app.patients.entries_model.push(entry_row(&entry));
-        app.patients.entries.push(entry);
-    });
-    let p = ui.global::<Patients>();
-    p.set_scroll_request(p.get_scroll_request() + 1);
+    place_entry(ui, entry);
     crate::records_ui::refresh(ui);
 }
 
@@ -1295,16 +1526,18 @@ mod tests {
             insurance: 0,
             ..PatientForm::default()
         };
-        let d = form_data(&f).unwrap();
-        assert_eq!(d.birth_date, jiff::civil::date(1980, 3, 12));
+        let d = form_data(&f, false).unwrap();
+        assert_eq!(d.birth_date, Some(jiff::civil::date(1980, 3, 12)));
         assert_eq!(d.sex, Sex::Weiblich);
         assert_eq!(d.insurance_kind, InsuranceKind::Privat);
-        assert!(
-            form_data(&PatientForm {
-                birth: "1980".into(),
-                ..f
-            })
-            .is_err()
-        );
+        let with_birth = |birth: &str| PatientForm {
+            birth: birth.into(),
+            ..f.clone()
+        };
+        assert!(form_data(&with_birth("1980"), true).is_err());
+        // Only a date that was missing before may stay empty.
+        assert!(form_data(&with_birth(" "), false).is_err());
+        let d = form_data(&with_birth(" "), true).unwrap();
+        assert_eq!(d.birth_date, None);
     }
 }

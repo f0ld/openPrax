@@ -6,23 +6,33 @@ import { CardKeys, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Atta
 import { Snippets, SnippetRow } from "snippets.slint";
 import { Dx, IcdRow, DxItem } from "diagnosis.slint";
 import { Consents, ConsentRow } from "consents.slint";
+import { CardAppointments, CardAppointment } from "card-appointments.slint";
 import { Commands, CommandRow, ShortcutRow, CommandPalette, ShortcutHelp } from "commands.slint";
 import { Records, ReviewRow } from "records.slint";
 import { AccessLog, AccessRow } from "accesslog.slint";
 import { Import, ImportColumn, ImportPreviewRow } from "import.slint";
 import { Files } from "files.slint";
+import { RecordFiles, RecordFileRow, RecordEntryRow } from "record-files.slint";
 import { Users, UserRow } from "users.slint";
 import { Documents, DocumentRow } from "documents.slint";
 import { Svc, ServiceHit, ServiceItem, ServiceRow } from "services.slint";
 import { Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow } from "billing.slint";
+import { FollowGroup, FollowUp } from "follow-up.slint";
+import { StepRow } from "step-list.slint";
+import { Today } from "today.slint";
 import { Updates } from "updates.slint";
-import { Calendar } from "calendar.slint";
-import { Products } from "products.slint";
-import { Rx } from "rx.slint";
+import { Calendar, GridColumn, GridShade, GridBlock, ListRow, MonthCell, ActionRow, HistoryLine } from "calendar.slint";
+import { Booking, PersonHit, SeriesRow } from "appointment.slint";
+import { CalendarPaper } from "calendar-paper.slint";
+import { CalendarSetup, HoursRow, SetupRow, SwitchRow } from "calendar-setup.slint";
+import { CleanUp } from "clean-up.slint";
+import { Products, ProductRow, ProductColumn, ImportQuestion, BatchRow } from "products.slint";
+import { Rx, RxHit, RxItem, Sheets, SheetRow } from "rx.slint";
 import { Screen } from "widgets.slint";
+import { Used, UseHit } from "productuse.slint";
 
 export { BackupInfo, Patients, PatientRow, EntryRow, PatientForm, HistoryRow, Snippets, SnippetRow, Dx, IcdRow, DxItem, AttachmentRow, Consents, ConsentRow, FulltextRow, Commands, CommandRow, ShortcutRow, Records, ReviewRow, AccessLog, AccessRow, Import, ImportColumn, ImportPreviewRow, Files, Users, UserRow, Documents, DocumentRow, Updates, Svc, ServiceHit, ServiceItem, ServiceRow, Billing, InvoiceRow, UnbilledRow, BankRow, AccountRow, ChoiceRow, PriceRow, SumLine, PaymentRow }
-export { Calendar, Products, Rx }
+export { ActionRow, BatchRow, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointment, CardAppointments, CleanUp, FollowGroup, FollowUp, GridBlock, GridColumn, GridShade, HistoryLine, HoursRow, ImportQuestion, ListRow, MonthCell, PersonHit, ProductColumn, ProductRow, Products, Rx, RxHit, RxItem, Screen, SeriesRow, SetupRow, SheetRow, Sheets, StepRow, SwitchRow, Today, UseHit, Used, RecordEntryRow, RecordFileRow, RecordFiles }
 
 export component AppWindow inherits Window {
     title: "openPrax";
@@ -76,6 +86,12 @@ export component AppWindow inherits Window {
     in-out property <string> user-name;
     in-out property <string> user-role;
     in-out property <string> page: "start";
+    // Another page is shown: nothing of the last one may live on.
+    callback page-changed();
+    changed page => {
+        root.page-changed();
+        Calendar.page-changed(root.page);
+    }
     in-out property <BackupInfo> backup;
     in-out property <int> idle-minutes: 5;
     in property <string> version;
@@ -115,10 +131,15 @@ export component AppWindow inherits Window {
         keys.focus();
     }
 
+    callback before-tab(bool); // true: backwards
+
     keys := FocusScope {
         width: 100%;
         height: 100%;
         capture-key-pressed(event) => {
+            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                root.before-tab(event.text == Key.Backtab || event.modifiers.shift);
+            }
             if (root.screen == "main" && event.modifiers.control && (event.text == "l" || event.text == "L")) {
                 root.lock();
                 return accept;
@@ -142,7 +163,11 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if (root.screen == "main" && Calendar.allowed && event.modifiers.control && (event.text == "t" || event.text == "T")) {
-                Calendar.load();
+                if (event.modifiers.shift && Calendar.can-write) {
+                    Calendar.new-appointment();
+                } else {
+                    Calendar.load();
+                }
                 return accept;
             }
             if (root.screen == "main" && root.page == "card" && Rx.allowed && !Records.blocked && event.modifiers.control && (event.text == "r" || event.text == "R")) {
@@ -153,6 +178,9 @@ export component AppWindow inherits Window {
         }
         // Only reached when nothing on the card has the focus.
         key-pressed(event) => {
+            if (root.screen == "main" && root.page == "rx" && !Commands.open && !Commands.help-open && !root.closing && Rx.handle(event)) {
+                return accept;
+            }
             if (root.screen == "main" && root.page == "card" && !Commands.open && !Commands.help-open && !root.closing
                 && CardKeys.handle(event, root.can-write-clinical && !Records.blocked, Svc.allowed && !Records.blocked)) {
                 return accept;

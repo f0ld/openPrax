@@ -194,7 +194,11 @@ fn save(ui: &AppWindow) {
     let Some(patient) = patients_ui::current_patient() else {
         return;
     };
-    let result = with_session(|s, state| s.add_diagnoses(patient, &state.items));
+    let about = patients_ui::entry_about();
+    let result = with_session(|s, state| match about {
+        Some(at) => s.add_diagnoses_about(patient, &state.items, at, crate::calendar_ui::now()),
+        None => s.add_diagnoses(patient, &state.items),
+    });
     match result {
         Some(Ok(entry)) => {
             close(ui);

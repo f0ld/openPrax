@@ -1,5 +1,6 @@
 import { Button, CheckBox, LineEdit, ListView, ScrollView, Palette } from "std-widgets.slint";
 import { Hint, ErrorText, LongCheckBox, Pressable, Screen } from "widgets.slint";
+import { Used } from "productuse.slint";
 
 export struct ServiceHit {
     number: string,
@@ -234,6 +235,7 @@ export component ServicesOverview inherits VerticalLayout {
         Button { text: Svc.show-all ? "Nur die letzten zeigen" : "Alle zeigen"; clicked => { Svc.toggle-all(); } }
     }
     if root.can-record: Button { text: "Erfassen"; accessible-label: "Leistungen erfassen"; clicked => { Svc.start(); } }
+    if Used.can-sell && root.can-record: Button { text: "Mittel verkauft"; clicked => { Used.start("sell"); } }
     if Svc.can-plan && root.can-record: Button { text: "Kosteninformation"; accessible-label: "Kosteninformation erstellen"; clicked => { Svc.start-plan(); } }
     if Svc.can-bill && root.can-record: Button { text: "Rechnung schreiben"; clicked => { Svc.write-invoice(); } }
 }

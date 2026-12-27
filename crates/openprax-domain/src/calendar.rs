@@ -339,6 +339,61 @@ impl AppointmentState {
     }
 }
 
+// --- Series (REQ-CAL-5) --------------------------------------------------------
+
+/// Longest gap between two appointments of a series: the whole time ahead.
+pub const MAX_SERIES_WEEKS: u16 = 104;
+
+/// Why no dates can be made of what was typed. The texts are shown to the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum SeriesError {
+    #[error("Bitte angeben, alle wie viele Wochen der Termin wiederholt wird.")]
+    NoInterval,
+    #[error("Bitte angeben, wie viele Termine es werden sollen.")]
+    NoCount,
+    #[error("Eine Serie hat mindestens 2 Termine.")]
+    TooFew,
+    #[error("Eine Serie hat höchstens {MAX_SERIES} Termine.")]
+    TooMany,
+    #[error("Der Abstand darf höchstens {MAX_SERIES_WEEKS} Wochen sein.")]
+    IntervalTooLong,
+    #[error("Das Datum liegt zu weit in der Zukunft.")]
+    OutOfRange,
+}
+
+/// The days of a series: the first one, then every `every_weeks` weeks, `times`
+/// in all. Nothing is assumed: 0 means that the user has not said (REQ-MDR-2).
+///
+/// Only days, no clock: the time of day is the same on all of them, so a change
+/// of the clock in between does not move anything (REQ-CAL-2). Whether a day is
+/// too far ahead or a time is missing on it is checked where the appointments
+/// are made.
+pub fn series_days(first: Date, every_weeks: u16, times: usize) -> Result<Vec<Date>, SeriesError> {
+    if every_weeks == 0 {
+        return Err(SeriesError::NoInterval);
+    }
+    if times == 0 {
+        return Err(SeriesError::NoCount);
+    }
+    if times < 2 {
+        return Err(SeriesError::TooFew);
+    }
+    if times > MAX_SERIES {
+        return Err(SeriesError::TooMany);
+    }
+    if every_weeks > MAX_SERIES_WEEKS {
+        return Err(SeriesError::IntervalTooLong);
+    }
+    let step = Span::new().weeks(i32::from(every_weeks));
+    let mut days = Vec::with_capacity(times);
+    let mut day = first;
+    for _ in 0..times {
+        days.push(day);
+        day = day.checked_add(step).map_err(|_| SeriesError::OutOfRange)?;
+    }
+    Ok(days)
+}
+
 // --- Deletion (REQ-CAL-7) ----------------------------------------------------
 
 /// Months a past appointment is kept: what the practice can choose, and what
@@ -369,6 +424,15 @@ pub fn deletion_cutoff(months: u8, today: Date) -> Date {
         day = day.tomorrow().unwrap_or(Date::MAX);
     }
     day
+}
+
+/// The day on which an appointment of `day` is deleted, if openPrax is used on
+/// it: the first one after its months.
+#[must_use]
+pub fn deletion_day(day: Date, months: u8) -> Date {
+    day.saturating_add(Span::new().months(i32::from(months)))
+        .tomorrow()
+        .unwrap_or(Date::MAX)
 }
 
 /// The first day whose appointments may still be kept for a claim.
@@ -568,6 +632,50 @@ mod tests {
         assert!(z.is_late(AUTUMN, 600, at("2027-10-30T09:01Z"), 24));
     }
 
+    /// REQ-CAL-5: the user says how often and how far apart; nothing is guessed.
+    #[test]
+    fn a_series_needs_an_interval_and_a_count() {
+        let first = date(2027, 3, 21);
+        assert_eq!(series_days(first, 0, 5), Err(SeriesError::NoInterval));
+        assert_eq!(series_days(first, 1, 0), Err(SeriesError::NoCount));
+        assert_eq!(series_days(first, 1, 1), Err(SeriesError::TooFew));
+        assert_eq!(series_days(first, 1, 53), Err(SeriesError::TooMany));
+        assert_eq!(
+            series_days(first, 105, 3),
+            Err(SeriesError::IntervalTooLong)
+        );
+        assert_eq!(series_days(Date::MAX, 1, 2), Err(SeriesError::OutOfRange));
+        assert_eq!(series_days(first, 1, 52).map(|d| d.len()), Ok(52));
+        assert_eq!(
+            series_days(first, 2, 3),
+            Ok(vec![first, date(2027, 4, 4), date(2027, 4, 18)])
+        );
+    }
+
+    /// REQ-CAL-2: every date of a series is at the same time on the wall, also
+    /// over the change to and from summer time.
+    #[test]
+    fn a_series_keeps_the_time_on_the_wall() {
+        let z = berlin();
+        let days = series_days(date(2027, 3, 20), 1, 3).unwrap();
+        let moments: Vec<_> = days.iter().map(|d| z.instant(*d, 600)).collect();
+        assert_eq!(
+            moments,
+            [
+                at("2027-03-20T09:00Z"),
+                at("2027-03-27T09:00Z"),
+                at("2027-04-03T08:00Z")
+            ]
+        );
+        for (day, moment) in days.iter().zip(moments) {
+            assert_eq!(z.wall_clock(moment), (*day, 600));
+        }
+        // And in autumn, one hour the other way.
+        let days = series_days(date(2027, 10, 24), 1, 2).unwrap();
+        assert_eq!(z.instant(days[1], 600), at("2027-10-31T09:00Z"));
+        assert_eq!(z.instant(days[0], 600), at("2027-10-24T08:00Z"));
+    }
+
     #[test]
     fn states_round_trip() {
         for s in AppointmentState::ALL {
@@ -688,7 +796,24 @@ mod tests {
             prop_assert!(is_deletion_due(cutoff.yesterday().unwrap(), months, today));
             let day = today.checked_sub(off.days()).unwrap();
             prop_assert_eq!(is_deletion_due(day, months, today), day < cutoff);
+            let gone = deletion_day(day, months);
+            prop_assert!(is_deletion_due(day, months, gone));
+            prop_assert!(!is_deletion_due(day, months, gone.yesterday().unwrap()));
             prop_assert_eq!(claim_until(day) < today, day < claim_cutoff(today));
+        }
+
+        /// A series is the same weekday at the same distance, and nothing else.
+        #[test]
+        fn series_days_are_evenly_spaced(
+            first in any_day(), every in 1u16..=MAX_SERIES_WEEKS, times in 2usize..=MAX_SERIES,
+        ) {
+            let days = series_days(first, every, times).unwrap();
+            prop_assert_eq!(days.len(), times);
+            prop_assert_eq!(days[0], first);
+            for pair in days.windows(2) {
+                prop_assert_eq!(pair[1].since(pair[0]).unwrap().get_days(), i32::from(every) * 7);
+            }
+            prop_assert!(days.iter().all(|d| d.weekday() == first.weekday()));
         }
 
         /// What the comment at `clean_up_step` promises: after one wrong jump

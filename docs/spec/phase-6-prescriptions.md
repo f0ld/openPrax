@@ -58,7 +58,7 @@ Each gets one test that names the ID.
 | **REQ-RX-15** | Selling products is a practice setting, off by default. A sold product becomes a performed service with 19 % or 7 %, never „Heilbehandlung“. Items that are *apothekenpflichtig*, *verschreibungspflichtig* or *unbekannt* cannot have a price. | The database refuses a price for these statuses and the VAT kind `healing`. The existing invoice tests pass unchanged with a product line at 7 %. |
 | **REQ-RX-16** | Rights as in section 6. | One test per role and action. |
 | **REQ-RX-17** | Sheets, withdrawals and sold products are in the Art. 15 export and in the record PDF, and are removed with the record after retention. | The export validates against schema v3. After deletion no row, blob or full-text hit of the patient is left. |
-| **REQ-RX-18** | No pharmacy field, no advertising, no ranking other than alphabetical or by last use for this patient. | No such field in schema, template or export. |
+| **REQ-RX-18** | No pharmacy field, no advertising, no ranking other than alphabetical, by where the typed words stand in the name, or by last use for this patient. | No such field in schema, template or export. |
 | **REQ-RX-19** | All of it works with the keyboard alone and at 100, 150 and 200 % font size. | The accessibility check covers both pages; no text overlaps or disappears at 200 %. |
 
 ---
@@ -124,7 +124,7 @@ No rule was found that prescribes the content of an HP's sheet. [§ 2 AMVV](http
 | Hint because the **product** is flagged Rx by the user | Hint because of age, pregnancy, allergy, diagnosis or another product |
 | Copy the practice's own intake text | Compute, scale, convert or check a dose, also „mg pro kg“ |
 | Show the patient's existing „Warnhinweise“ unchanged on the page, as on every page of the card | Compare a warning with an item, highlight a match, block because of it |
-| Sort by name or by last use for this patient | Rank or propose products for a diagnosis or symptom |
+| Sort by name, by where the typed words stand in it, or by last use for this patient | Rank or propose products for a diagnosis or symptom |
 | List who got a batch | „Reicht bis …“, reminders to stop or renew, duplicates of an active substance |
 | Mark on repeating that the **product data** changed | Mark that the text is unusual for this patient |
 
@@ -186,12 +186,12 @@ Notes:
 - **The Rx rule is not a trigger.** It lives in the domain crate and is enforced when a sheet is issued (`Store::issue_sheet`). If the owner or a lawyer decides for "warn only", no migration is needed.
 - **No new columns in existing tables.** Audit snapshots of old rows must stay byte-identical, so the link to billing is a table of its own.
 - If Phase 5 also adds a file kind, whoever merges second must recreate `blob_use` with **all** members. A test lists every column named `*sha256` that references `blob` and checks that the view contains it.
-- Prescriber = the logged-in user (`display_name`) plus the practice's profession setting. Nobody can issue in another person's name.
+- Prescriber = the logged-in user (`display_name`) with the profession of this account, else the one of the practice. Both are set on the page „Benutzer“ (`ManageUsers`), audited, and earlier names stay noted; sheets stay as printed. The profession is a `practice_detail` with the id of the account in its key. Nobody can issue in another person's name.
 
 ### 4.2 Audit, retention, deletion
 
 - `audit.rs`: `product`, `product_version` (key `id:version`), `prescription` (snapshot includes its items, as `invoice` does its lines), `prescription_withdrawal`, `performed_product`; all `AppendOnly`. Drafts are not audited.
-- Access log: issue, reprint, withdraw, batch search, import get their own actions with German labels in `access.rs::action_label`.
+- Access log: issue, reprint, withdraw, batch search, import get their own actions with German labels in `access.rs::action_label`. A batch search is noted with the number of people found, not with the batch or the names: the log is read by more people than the list of hits.
 - **Retention** needs no change: `retention::refresh` counts entries, and each sheet has one. A performed service counts from the day it is recorded, billed or not.
 - **Purge order:** draft → collect PDF hashes → withdrawals → items → sheets (repeats before originals, or one statement) → `performed_product` before performed services → then entries and blobs as today. Products stay; they hold no patient data. The field help says „Keine Patientennamen eintragen“.
 - Blocked records (Sperrung): sheets are hidden like entries.
@@ -206,10 +206,12 @@ Notes:
 
 - Reuses `csv_import::read_table` (UTF-8 or Windows-1252; `;`, `,`, tab) and the pattern of `fee_csv.rs`. At most 5,000 rows, 500 characters per name, 2,000 per intake text; control characters are removed.
 - Columns, found by heading and correctable by hand: Name (required), PZN, Hersteller, Darreichungsform, Packung, Abgabe, Einnahmetext, Preis, MwSt. Unknown words in „Abgabe“ become *unbekannt* and are counted.
-- Match by PZN, else by name + maker + package. Several matches: the row is reported, not guessed.
+- Match by PZN, else by name + maker + package. Several matches: the row is reported, not guessed. A changed maker is therefore another product.
+- An empty cell changes nothing: a file with fewer details must not delete what the practice knows.
 - Preview: neu / geändert / unverändert / Fehler („Zeile 12: …“). Changed intake texts and changed „Abgabe“ are shown old → new and must be ticked once.
 - An import never lowers „verschreibungspflichtig“ to something else without its own tick.
-- Export of the list as CSV: yes, with the existing guard against formulas.
+- The preview shows the first 200 questions and says how many there are. „Alle ankreuzen“ ticks only what is shown, and nothing that was prescription-only before.
+- Export of the list as CSV: yes, with the existing guard against formulas. It holds the products that are offered; whether one is switched off is not a column.
 
 ---
 
@@ -221,7 +223,7 @@ Opened from the card with **Strg+R** (free today; Phase 5 must not take it), fro
 
 ```
 Rezept für Erika Muster, geb. 01.02.1970        [Warnhinweise der Karte, unverändert]
-(•) Privatrezept  ( ) Empfehlung      Datum 24.12.2026     Papier [A6 v]
+Blatt [Privatrezept v]
 Wie am …  [12.11.2026  Mittel A, Mittel B                 ]  Enter übernimmt
 ------------------------------------------------------------------------------
 Mittel suchen: [aco…            ]   + Freitext   + Rezeptur
@@ -229,26 +231,29 @@ Mittel suchen: [aco…            ]   + Freitext   + Rezeptur
    Einnahme [3 x täglich …                                                  ]
 ------------------------------------------------------------------------------
 Hinweis der Praxis auf dem Blatt [                                          ]
+Papier [A5 v]   Ausgestellt wird mit dem Datum von heute, im Namen von …
 [Ausstellen und drucken  Strg+Enter]   [Nur ausstellen]   [Verwerfen]
 ```
 
+- Kind and paper are lists and not radio buttons: the toolkit has none, and a list says its value to a screen reader. The day is a sentence, because it cannot be chosen (A-49).
 - **Order of Tab:** search → results → quantity → intake text → search. Enter in the results adds the item and moves to the intake text; an empty search plus Strg+Enter issues.
 - **Fast repeat:** Strg+R, Enter (takes the latest sheet), Strg+Enter. The first Strg+Enter needs a preview that belongs to the current content; otherwise it renders and waits for a second one. The kind of sheet is copied too.
 - Changed products are marked: „Seit dem 12.11.2026 geändert: Einnahmetext. Alten Text behalten / neuen übernehmen“. The old text is the default, because the practitioner chose it for this patient.
 - **Text snippets:** `#kürzel` works in intake text and note as on the card.
 - **Hints** stand below the item, as text, not only as colour: „Verschreibungspflichtig. Heilpraktiker dürfen dieses Arzneimittel nicht verordnen (§ 48 AMG).“ / „Abgabe unbekannt. Bitte auf der Packung prüfen.“
-- **Issue** asks once only when a hint is open. After issuing: print through the system viewer as today, message „Ausgestellt und in der Karteikarte vermerkt“.
-- The draft is saved every 2 s and offered again after a crash or lock. One draft per patient.
+- **Issue** asks once only when a hint is open. After issuing: print through the system viewer as today, message „Ausgestellt. Beim Drucken bitte ‚Tatsächliche Größe‘ wählen …“, short enough for the card at 200 %.
+- The draft is saved every 2 s, on locking, on closing the window and on leaving the page, and offered again. One draft per patient.
+- Opening another card, leaving the page or locking forgets the sheet, its preview and everything that could be printed; a preview that is still being drawn for it is thrown away.
 
 ### 5.2 On the card
 
 - Left column, block „Rezepte“: the last three sheets (day, kind, first item), „Alle anzeigen“. Actions per sheet: „Wiederholen“, „Erneut drucken“, „Zurückziehen …“ (reason required; the text says that the paper stays valid until the patient gives it back).
-- „Mittel angewendet“ in the entry form for kind `Medikation`: product, amount as free text, „Ch.-B.“. It adds a readable line to the entry: `Mittel A, 2 ml i.m., Ch.-B. 12A34`. It is text, so correction and search work as for every entry.
-- With selling switched on: „Mittel verkauft“ next to „Leistung“, with product, quantity and batch. Shows the gross price and the VAT rate.
+- „Mittel angewendet“ (**Strg+M**, or the button in the block „Rezepte“) is a panel of its own in the place of the entry form, because that form has no fields per kind: product, amount as free text, „Ch.-B.“, several in one go. It puts readable lines into the entry, which is then saved as usual: `M: Mittel A, 2 ml i.m., Ch.-B. 12A34`. Lines noted but not taken over are put into the entry on locking, closing and changing the card. It is text, so correction and search work as for every entry.
+- With selling switched on: „Mittel verkauft“ next to „Leistung“, with product, quantity and batch. Shows the gross price and the VAT rate. A sale stays a sale: it cannot be turned into another service, only taken back.
 
 ### 5.3 „Produkte“ (navigation)
 
-List with search, filter „nur aktive“ and „Abgabe unbekannt“; form at the side; buttons „Importieren …“, „Exportieren …“, „Charge suchen …“. The version history is shown as for services. A price can be entered only when selling is on and the status allows it; otherwise the field says why.
+List with search, filter „nur aktive“ and „Abgabe unbekannt“; form at the side; buttons „Importieren …“, „Exportieren …“, „Charge suchen …“. The version history is shown as for services. The batch search shows the first 200 hits, says how many there are, and shows all on request. A price can be entered only when selling is on and the status allows it; otherwise the field says why. An unsaved form holds nothing about patients, so on locking its content waits in memory for the same account; another account or closing the program drops it.
 
 ### 5.4 The sheet
 
@@ -280,6 +285,7 @@ No new permission and no change to `role.rs`.
 | Search the product list | `ReadClinical` or `RecordServices` | yes | yes | no | yes |
 | Record a sale | `RecordServices` | yes | yes | no | yes |
 | Batch search (names patients) | `ReadClinical` | yes | yes | no | no |
+| Change the name and profession of an account | `ManageUsers` | yes | no | no | no |
 | Import, export the list; switch selling or the module on or off | `ManagePractice` | yes | no | no | no |
 
 - Prices and clinical fields are separate calls in the store. If a product gets a status with which it may not be sold, its price goes, without the right to set prices: nobody should hesitate to mark something as prescription-only. A user with `Billing` alone cannot change intake text or „Abgabe“.
@@ -375,25 +381,25 @@ Assumptions without a decision of the owner: A-40 to A-44 in `assumptions.md`. Q
 - [x] **P6-07** Template in A6, A5, A4 and „auf A4 mit Schnittmarken“; second page; tests on the PDF text. *Files:* `openprax-docs/src/prescription.rs`, `templates/rezept.typ`, `lib.rs`. *Needs:* P6-03. ∥
 - [x] **P6-08** App layer: products, preview, issue, reprint, labels for the access log. *Files:* `openprax-app/src/products.rs`, `prescriptions.rs`, `lib.rs`, `access.rs`. *Needs:* P6-05 to P6-07.
 - [x] **P6-09** Wiring with empty pages: navigation „Produkte“, page „Rezept schreiben“, Strg+R, palette, lock and unlock hooks. *Files:* `openprax-ui/ui/main.slint`, `ui/shell.slint`, `ui/patients.slint`, `src/main.rs`, `src/commands.rs`; stubs `ui/rx.slint`, `ui/products.slint`, `src/rx_ui.rs`, `src/products_ui.rs`. *Needs:* – . Agree on the merge order with Phase 5.
-- [ ] **P6-10** Page „Produkte“. *Files:* `ui/products.slint`, `src/products_ui.rs`. *Needs:* P6-08, P6-09. ∥
-- [ ] **P6-11** Page „Rezept schreiben“ with preview and printing. *Files:* `ui/rx.slint`, `src/rx_ui.rs`. *Needs:* P6-08, P6-09. ∥
-- [ ] **P6-12** Block „Rezepte“ on the card; repeat, reprint, withdraw. *Files:* `ui/rx.slint`, `src/rx_ui.rs`, `ui/patients.slint` (one component). *Needs:* P6-11.
-- [ ] **P6-13** CSV import and export of the list, fuzz target. *Files:* `openprax-app/src/product_csv.rs`, `ui/products.slint`, `src/products_ui.rs`, `fuzz/fuzz_targets/`. *Needs:* P6-10. ∥
+- [x] **P6-10** Page „Produkte“. *Files:* `ui/products.slint`, `src/products_ui.rs`. *Needs:* P6-08, P6-09. ∥
+- [x] **P6-11** Page „Rezept schreiben“ with preview and printing. *Files:* `ui/rx.slint`, `src/rx_ui.rs`. *Needs:* P6-08, P6-09. ∥
+- [x] **P6-12** Block „Rezepte“ on the card; repeat, reprint, withdraw. *Files:* `ui/rx.slint`, `src/rx_ui.rs`, `ui/patients.slint` (one component). *Needs:* P6-11.
+- [x] **P6-13** CSV import and export of the list, fuzz target. *Files:* `openprax-app/src/product_csv.rs`, `ui/products.slint`, `src/products_ui.rs`, `fuzz/fuzz_targets/`. *Needs:* P6-10. ∥
 
 **Applied and sold products**
 
-- [ ] **P6-14** „Mittel angewendet“ with batch; batch search with access log. *Files:* `openprax-store/src/products.rs`, `openprax-app/src/products.rs`, `ui/patients.slint` (entry form), `ui/products.slint`. *Needs:* P6-10. ∥
-- [ ] **P6-15** Selling: setting, „Mittel verkauft“, `performed_product`, tax hint. *Files:* `openprax-store/src/products.rs`, `openprax-app/src/products.rs`, `openprax-ui/ui/services.slint`, `src/services_ui.rs`; calls `services::insert_performed`; no change to invoices. *Needs:* P6-10, decision 3; P4 merged. ∥
+- [x] **P6-14** „Mittel angewendet“ with batch; batch search with access log. *Files:* `openprax-store/src/products.rs`, `openprax-app/src/products.rs`, `ui/patients.slint` (entry form), `ui/products.slint`. *Needs:* P6-10. ∥
+- [x] **P6-15** Selling: setting, „Mittel verkauft“, `performed_product`, tax hint. *Files:* `openprax-store/src/products.rs`, `openprax-app/src/products.rs`, `openprax-ui/ui/services.slint`, `src/services_ui.rs`; calls `services::insert_performed`; no change to invoices. *Needs:* P6-10, decision 3; P4 merged. ∥
 
 **Exports and compliance**
 
 - [x] **P6-16** Export v3 and record PDF. *Files:* `openprax-store/src/export_prescriptions.rs`, `export.rs`, `schema/patient-export-v3.json`, `openprax-app/src/export.rs`, `templates/karteikarte.typ`. *Needs:* P6-06. ∥
-- [ ] **P6-17** Verfahrensdokumentation, patient notice (recipient: pharmacy, through the patient), records of processing, DSFA, TOM. A changed patient notice turns an approved one into a draft: bundle with Phase 5 in one release. *Files:* five templates in `openprax-docs/templates/`, `openprax-app/src/documents.rs`. *Needs:* P6-11. ∥
-- [ ] **P6-18** Demo data, end-to-end run, accessibility check, no personal data in logs. *Files:* `openprax-ui/src/demo.rs`, `e2e.rs`, `a11y_check.rs`, `openprax-app/tests/no_personal_data_in_logs.rs`. *Needs:* P6-12.
+- [x] **P6-17** Verfahrensdokumentation, patient notice (recipient: pharmacy, through the patient), records of processing, DSFA, TOM. A changed patient notice turns an approved one into a draft: bundle with Phase 5 in one release. *Files:* five templates in `openprax-docs/templates/`, `openprax-app/src/documents.rs`. *Needs:* P6-11. ∥
+- [x] **P6-18** Demo data, end-to-end run, accessibility check, no personal data in logs. *Files:* `openprax-ui/src/demo.rs`, `e2e.rs`, `a11y_check.rs`, `openprax-app/tests/no_personal_data_in_logs.rs`. *Needs:* P6-12.
 
 **Gate**
 
-- [ ] **P6-19** Threat model review; test for REQ-RX-5; table 3.4 in `CONTRIBUTING`. *Files:* `docs/security/threat-model.md`, `CONTRIBUTING.md`. *Needs:* P6-15.
+- [x] **P6-19** Threat model review; test for REQ-RX-5; table 3.4 in `CONTRIBUTING`. *Files:* `docs/security/threat-model.md`, `CONTRIBUTING.md`. *Needs:* P6-15.
 - [ ] **P6-20** Budgets on the reference data. *Files:* `openprax-app/benches/budgets.rs`, `docs/performance.md`, section 4. *Needs:* P6-15. Run when no other agent is building.
 - [ ] **P6-21** Review by lawyer (3.1, 3.4, 3.5), tax adviser (3.6) and DPO (3.3, patient notice). *Needs:* P6-17. **External.**
 - [ ] **P6-22** Usability test with at least 3 Heilpraktiker: write a sheet, repeat one, add a product. *Needs:* P6-18. **External.**

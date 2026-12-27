@@ -5,15 +5,19 @@
 //!
 //! The dataset is the worst case that is allowed: 3 practitioners, 2 rooms and
 //! 60 appointments a day, kept for 12 months, 5,000 of them upcoming; in the
-//! audit log also ten years of deleted ones.
+//! audit log also ten years of deleted ones. It is not only plain
+//! appointments: one in 40 is a blocked time, one in 12 is for somebody
+//! without a record, three in ten of the unfinished ones were missed or
+//! cancelled, and 40 series of 26 weeks come on top (`Practice::fill`,
+//! `add_series`). `cargo xtask fake-data` writes the same mix as JSON lines.
 
 use std::time::{Duration, Instant};
 
 use jiff::civil::{Date, Weekday, date};
 use jiff::{Timestamp, ToSpan};
 use openprax_app::{
-    AppointmentData, CleanUp, DataDir, NewAttendee, PracticeInfo, ResourceData, ResourceKind,
-    Session, SetupRequest, setup_practice,
+    AppointmentData, CleanUp, DataDir, DayListOptions, NewAttendee, PracticeInfo, ResourceData,
+    ResourceKind, Session, SetupRequest, setup_practice,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::calendar::{AppointmentState, MAX_SERIES, TimeRange};
@@ -21,7 +25,7 @@ use openprax_domain::patient::MasterData;
 use openprax_domain::planning::{Booking, DayPart, FreeSearch, WorkHours, WorkSlot, blocks};
 use openprax_domain::{PatientId, UserId};
 use openprax_store::Store;
-use openprax_store::appointments::Appointment;
+use openprax_store::appointments::{Appointment, ContactData};
 
 /// A Tuesday, eight in the morning in Berlin.
 const NOW: &str = "2027-06-15T06:00:00Z";
@@ -56,37 +60,93 @@ struct Practice {
     rooms: Vec<String>,
 }
 
+/// Invented surnames for the people without a record.
+const CONTACTS: [&str; 8] = [
+    "Brandt", "Lenz", "Vogel", "Sander", "Krämer", "Roth", "Engel", "Ludwig",
+];
+
 impl Practice {
-    /// 60 appointments on each day, half of them changed once.
+    /// 60 appointments on each day, half of them done, and among the others
+    /// some missed or cancelled, some blocked times, some for somebody without
+    /// a record.
     fn fill(&self, store: &mut Store, days: &[Date]) {
         for (n, day) in days.iter().enumerate() {
             for (p, person) in self.people.iter().enumerate() {
                 for i in 0..20usize {
+                    let k = n * 60 + p * 20 + i;
                     let data = AppointmentData {
                         person: person.clone(),
                         room: self.rooms.get(p).cloned(),
                         day: *day,
                         time: TimeRange::lasting(480 + u16::try_from(i).unwrap() * 30, 30).unwrap(),
                         type_id: None,
-                        title: "Folgetermin".into(),
+                        title: if k % 40 == 20 {
+                            "Fortbildung".into()
+                        } else {
+                            "Folgetermin".into()
+                        },
                         note: String::new(),
                     };
-                    let patient = self.patients[(n * 60 + p * 20 + i) % self.patients.len()];
-                    let who = NewAttendee::Patient(patient);
+                    let who = match k {
+                        _ if k % 40 == 20 => NewAttendee::Nobody,
+                        _ if k % 12 == 1 => NewAttendee::NewContact(ContactData {
+                            name: format!("{} {}", CONTACTS[k % CONTACTS.len()], k % 97),
+                            phone: "0171 5550142".into(),
+                        }),
+                        _ => NewAttendee::Patient(self.patients[k % self.patients.len()]),
+                    };
                     let id = store
                         .book_appointments(self.user, &who, &[data])
                         .unwrap()
                         .remove(0);
-                    if i % 2 == 0 {
-                        let a = store.appointment(&id).unwrap().unwrap();
-                        let done = Appointment {
-                            state: AppointmentState::Done,
-                            ..a
-                        };
-                        store.change_appointments(self.user, &[done]).unwrap();
+                    // A blocked time has no other state than „planned“.
+                    if k % 40 == 20 {
+                        continue;
                     }
+                    let state = match k % 10 {
+                        0 | 2 | 4 | 6 | 8 => AppointmentState::Done,
+                        3 => AppointmentState::Missed,
+                        5 => AppointmentState::CancelledByPatient,
+                        7 => AppointmentState::CancelledByPractice,
+                        _ => continue,
+                    };
+                    let a = store.appointment(&id).unwrap().unwrap();
+                    let cancelled_at = (state == AppointmentState::CancelledByPatient).then(|| {
+                        day.at(7, 0, 0, 0)
+                            .in_tz("Europe/Berlin")
+                            .unwrap()
+                            .timestamp()
+                    });
+                    let changed = Appointment {
+                        state,
+                        cancelled_at,
+                        ..a
+                    };
+                    store.change_appointments(self.user, &[changed]).unwrap();
                 }
             }
+        }
+    }
+
+    /// 40 series of 26 weeks after the working hours, across the day that is
+    /// kept and those ahead.
+    fn add_series(&self, store: &mut Store, first: Date) {
+        for s in 0..40usize {
+            let start = first.saturating_add(i64::try_from(s % 5).unwrap().days());
+            let dates: Vec<AppointmentData> = (0..26)
+                .map(|week| AppointmentData {
+                    person: self.people[s / 5 % 3].clone(),
+                    room: None,
+                    day: start.saturating_add((week * 7i64).days()),
+                    time: TimeRange::lasting(1080 + u16::try_from(s / 15).unwrap() * 30, 30)
+                        .unwrap(),
+                    type_id: None,
+                    title: "Behandlungsreihe".into(),
+                    note: String::new(),
+                })
+                .collect();
+            let who = NewAttendee::Patient(self.patients[s * 7 % self.patients.len()]);
+            store.book_appointments(self.user, &who, &dates).unwrap();
         }
     }
 }
@@ -138,6 +198,8 @@ fn setup(dir: &DataDir) {
     }
     // 250 days that are kept, and 84 that are ahead.
     practice.fill(&mut store, &working_days(date(2026, 7, 1), 334));
+    // Mondays to Fridays from 5 April 2027: 26 weeks, until the end of September.
+    practice.add_series(&mut store, date(2027, 4, 5));
     let slots = (1..=5)
         .map(|d| WorkSlot {
             weekday: Weekday::from_monday_one_offset(d).unwrap(),
@@ -176,7 +238,12 @@ fn draw(s: &Session, from: Date, to: Date, now: Timestamp) -> usize {
 #[allow(clippy::too_many_lines)] // a linear script
 fn main() {
     let tmp = tempfile::TempDir::new().unwrap();
-    let dir = DataDir::new(tmp.path().join("praxis"));
+    // OPENPRAX_BUDGETS_DIR keeps the dataset for the memory probe, as in
+    // budgets.rs; it must not exist yet.
+    let dir = DataDir::new(
+        std::env::var_os("OPENPRAX_BUDGETS_DIR")
+            .map_or_else(|| tmp.path().join("praxis"), std::path::PathBuf::from),
+    );
     let now: Timestamp = NOW.parse().unwrap();
     let begin = Instant::now();
     setup(&dir);
@@ -216,10 +283,14 @@ fn main() {
     let view = s.calendar(TODAY, TODAY, now).unwrap();
     let mut wanted = view.appointments[0].data.clone();
     wanted.time = TimeRange::lasting(485, 60).unwrap();
-    let openprax_app::Who::Patient(patient) = &view.appointments[1].who else {
-        panic!("no patient")
-    };
-    let patient = patient.id;
+    let patient = view
+        .appointments
+        .iter()
+        .find_map(|a| match &a.who {
+            openprax_app::Who::Patient(p) => Some(p.id),
+            _ => None,
+        })
+        .expect("a patient on that day");
     let who = NewAttendee::Patient(patient);
     let one = std::slice::from_ref(&wanted);
     let time = measure(9, || {
@@ -261,19 +332,27 @@ fn main() {
     });
     check("Change the state", Some(30), time);
 
-    let series: Vec<_> = (0..MAX_SERIES)
-        .map(|week| AppointmentData {
-            day: TODAY
-                .checked_add(i64::try_from(week).unwrap().weeks())
-                .unwrap(),
-            ..wanted.clone()
+    // The preview is made before; what is saved is what it showed, checked once
+    // more. Both are measured: the preview is the check of 52 dates.
+    let first = AppointmentData {
+        day: TODAY,
+        ..wanted.clone()
+    };
+    let time = measure(5, || {
+        let lines = s.preview_series(&who, &first, 1, MAX_SERIES, now).unwrap();
+        assert_eq!(lines.len(), MAX_SERIES);
+    });
+    check("Preview of a series of 52", Some(200), time);
+    let mut saves: Vec<Duration> = (0..5)
+        .map(|_| {
+            let lines = s.preview_series(&who, &first, 1, MAX_SERIES, now).unwrap();
+            let begin = Instant::now();
+            assert_eq!(s.book_series(&who, &lines, now).unwrap().len(), MAX_SERIES);
+            begin.elapsed()
         })
         .collect();
-    let time = measure(5, || {
-        s.check_appointments(&who, &series, &[]).unwrap();
-        s.book_appointments(&who, &series, now).unwrap();
-    });
-    check("Series of 52, with the check", Some(200), time);
+    saves.sort();
+    check("Save a series of 52, with the check", Some(200), saves[2]);
 
     // Nobody is free for ten hours: every day has to be looked at.
     let search = FreeSearch {
@@ -306,6 +385,31 @@ fn main() {
         assert!(!s.patient_appointments(patient).unwrap().is_empty());
     });
     check("Open a Karteikarte with „Termine“", Some(100), time);
+
+    // The lists of what is left of earlier days (REQ-CAL-12): every appointment
+    // of the 12 months kept that was not finished, and those that were missed
+    // or cancelled. Nobody has a budget for them in the spec, so the ones of
+    // the lists of billing apply.
+    let mut open_ends = 0;
+    let time = measure(5, || {
+        open_ends = s.open_ends(now).unwrap().len();
+        assert!(open_ends > 1_000, "{open_ends}");
+    });
+    check("List of open ends", Some(200), time);
+    eprintln!("  {open_ends} open ends");
+    let mut missed = 0;
+    let time = measure(5, || {
+        missed = s.missed_appointments(now).unwrap().len();
+        assert!(missed > 1_000, "{missed}");
+    });
+    check("List of missed appointments", Some(200), time);
+    eprintln!("  {missed} missed or cancelled late");
+    let options = DayListOptions::default();
+    let time = measure(5, || {
+        let pdf = s.day_list(TODAY, &options, now).unwrap();
+        assert!(pdf.starts_with(b"%PDF"));
+    });
+    check("Day list as PDF (60 appointments)", Some(300), time);
 
     // One working day after the other. The date is confirmed, and the first run
     // clears what had piled up before.

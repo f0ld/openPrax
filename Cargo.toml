@@ -5,7 +5,7 @@ exclude = ["spikes", "fuzz"]
 # default-members
 
 [workspace.package]
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.4"
 edition = "2024"
 # The real minimum of our dependencies (Slint, Typst); cargo picks versions by it.
 rust-version = "1.92"
@@ -66,6 +66,8 @@ tar = "0.4"
 quick-xml = "0.42"
 # Reads Access databases of other practice programs (P3-20, ADR-007).
 jetdb = "0.4"
+# Reads Excel files, among them the export of SoliPrax (P3-20, ADR-007).
+calamine = "0.41"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 directories = "6"
 # Held at 1.18: 1.19.1 picks another default font on Linux and cuts off
@@ -81,8 +83,9 @@ i-slint-backend-testing = "~1.18.1"
 i-slint-core = "~1.18.1"
 rpassword = "7"
 rfd = "0.18"
-# Lock before sleep (P3-10, ADR-005); all already in the tree via slint/winit/rfd.
-zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+# Lock before sleep (P3-10, ADR-005). zbus from 6.9: before, any program on the bus
+# could cut the connection off (RUSTSEC-2026-0724). Slint brings its own 5.x.
+zbus = { version = "6.9", default-features = false, features = ["default-rt", "proxy"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSNotification", "NSOperation", "NSString"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace"] }
@@ -102,6 +105,14 @@ assert_is_empty = "allow"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+strip = "symbols"
+
+# The code of the pages is large and runs once per click: small is worth more
+# than fast here (P5-24: 12 MB less on disk, 4 MB less in memory). Without the
+# second line cargo forgets `strip` for this package, and the program would be
+# larger than before.
+[profile.release.package.openprax-ui]
+opt-level = "s"
 strip = "symbols"
 
 # `jetdb` calculates with page numbers from the file it reads. In a damaged

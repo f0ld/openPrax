@@ -25,9 +25,12 @@ needs `unsafe`, which spec 9.3 and CONTRIBUTING rule out for our own code.
 
 - `openprax-ui/src/power.rs` watches for sleep and runs the normal `lock`
   (save the draft, drop the session, wipe the key) on the UI thread.
-- Linux: zbus (blocking API), a delay inhibitor held from start; on
+- Linux: zbus, on a thread of its own, a delay inhibitor held from start; on
   `PrepareForSleep(true)` lock, then close the inhibitor; take a new one after
-  waking. Safe code.
+  waking. Safe code. If the connection to the bus is lost, it is made again
+  (since 2026-12-27): before, the lock was gone until the next start, and
+  nobody was told. Any program that may write to the bus could cause that
+  (RUSTSEC-2026-0724), so our own connection uses zbus 6.9 or later.
 - Windows: `PowerRegisterSuspendResumeNotification` (windows-sys); the
   callback asks the UI thread to lock and waits up to 4 s.
 - macOS: an observer on NSWorkspace's notification centre (objc2-app-kit),
@@ -39,6 +42,7 @@ needs `unsafe`, which spec 9.3 and CONTRIBUTING rule out for our own code.
   further exception needs its own ADR.
 - No new crates: zbus, windows-sys, objc2-app-kit, objc2-foundation and
   block2 were already in the dependency tree through Slint, winit and rfd.
+  Since 2026-12-27 zbus is there twice: Slint still needs version 5.
 
 ## Consequences
 

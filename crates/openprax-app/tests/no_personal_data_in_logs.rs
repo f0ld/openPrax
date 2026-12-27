@@ -7,10 +7,11 @@
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
+use openprax_app::product_csv::guess_columns;
 use openprax_app::{
     Added, AppointmentData, AppointmentRef, BillingSettings, BookedAsset, ContactData, DataDir,
-    LedgerExport, NewAttendee, NewBooking, PerformedData, PracticeDetails, PracticeInfo,
-    ResourceData, ResourceKind, Session, SetupRequest, setup_practice, today,
+    DayListOptions, LedgerExport, NewAttendee, NewBooking, PerformedData, PracticeDetails,
+    PracticeInfo, ResourceData, ResourceKind, Sale, Session, SetupRequest, setup_practice, today,
 };
 use openprax_catalogs::euer;
 use openprax_crypto::KdfParams;
@@ -22,7 +23,7 @@ use openprax_domain::calendar::{AppointmentState, TimeRange};
 use openprax_domain::depreciation::Method;
 use openprax_domain::patient::MasterData;
 use openprax_domain::prescription::{SheetDraft, SheetItem};
-use openprax_domain::product::ProductData;
+use openprax_domain::product::{ProductData, SalePrice, Supply};
 use openprax_domain::tax_year::YearAnswers;
 use openprax_domain::{Cents, PatientId, Role};
 use tempfile::TempDir;
@@ -44,12 +45,13 @@ impl Write for Capture {
 /// A patient from the first entry to the export, with an invoice and a bank
 /// statement; also what goes wrong on the way.
 fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
-    s.set_billing_settings(&BillingSettings {
+    let settings = BillingSettings {
         iban: "DE89370400440532013000".into(),
         profession: "Heilpraktikerin".into(),
         ..Default::default()
-    })
-    .unwrap();
+    };
+    s.with_password("geheimes-passwort-1", |s| s.set_billing_settings(&settings))
+        .unwrap();
     let mut data = MasterData::new("Patientin", "Paula", jiff::civil::date(1980, 3, 12));
     data.street = "Rosenweg 12".into();
     let patient = s.create_patient(&data).unwrap().id;
@@ -91,6 +93,7 @@ fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
     s.export_ledger(today(), today(), &everything, &dir.join("pruefung.zip"))
         .unwrap();
     prescribe(s, patient);
+    apply_and_sell(s, patient, dir);
     s.export_patient(patient, &dir.join("auskunft.zip"))
         .unwrap();
 }
@@ -131,6 +134,18 @@ fn plan(s: &mut Session) {
     };
     let contact = s.contacts().unwrap().remove(0);
     s.contact_sheet(&contact.id, now).unwrap();
+    let list = DayListOptions {
+        person: None,
+        contact_data: true,
+    };
+    s.day_list(jiff::civil::date(2027, 6, 16), &list, now)
+        .unwrap();
+    let person = appointment.person.clone();
+    s.calendar_file(&person, now).unwrap();
+    s.set_calendar_file_names(true).unwrap();
+    s.calendar_file(&person, now).unwrap();
+    s.write_kept_file(&person, now, false, &mut |_| Ok(()), &mut |_| Ok(()))
+        .unwrap();
     s.set_appointment_state(
         std::slice::from_ref(&first),
         AppointmentState::CancelledByPatient,
@@ -255,6 +270,50 @@ fn keep_books(s: &mut Session) {
     s.year_bookings(2026).unwrap();
 }
 
+/// A batch that was applied and sold, the search for it, and the product list
+/// as a file; also what is refused.
+fn apply_and_sell(s: &mut Session, patient: PatientId, dir: &std::path::Path) {
+    s.set_sells_products(true).unwrap();
+    let product = ProductData {
+        name: "Zinkpastillen".into(),
+        supply: Supply::NoMedicine,
+        active: true,
+        ..ProductData::default()
+    };
+    let p = s.save_product(None, &product).unwrap();
+    let price = SalePrice {
+        amount: Cents(1_290),
+        vat: VatKind::Reduced,
+    };
+    let mut sale = Sale {
+        day: today(),
+        product_id: p.id.clone(),
+        quantity: 2,
+        batch: "CH4711X".into(),
+    };
+    assert!(s.record_sale(patient, &sale).is_err(), "no price yet");
+    s.set_product_price(&p.id, Some(price)).unwrap();
+    s.record_sale(patient, &sale).unwrap();
+    sale.batch = "CH4711X".repeat(50);
+    assert!(s.record_sale(patient, &sale).is_err(), "too long");
+    s.add_quick_entry(patient, "M: Zinkpastillen, 2 ml, Ch.-B. CH4711X")
+        .unwrap();
+    assert_eq!(s.batch_search("CH4711X").unwrap().hits.len(), 2);
+
+    let list = dir.join("produkte.csv");
+    s.export_products(&list).unwrap();
+    assert!(s.export_products(&list).is_err(), "never overwrites");
+    std::fs::write(&list, "Name;PZN\nZinkpastillen;abc\nRingelblume;\n").unwrap();
+    let table = s.read_product_list(&list).unwrap();
+    let columns = guess_columns(&table.headers);
+    let plan = s.plan_product_import(&table, &columns).unwrap();
+    assert_eq!((plan.new.len(), plan.errors.len()), (1, 1));
+    s.import_products(&plan, &[]).unwrap();
+    let me = s.user().id;
+    s.set_name_and_profession(me, "Erika Umbenannt", "Osteopathin")
+        .unwrap();
+}
+
 #[test]
 fn no_personal_data_in_logs() {
     const SECRETS: &[&str] = &[
@@ -275,6 +334,11 @@ fn no_personal_data_in_logs() {
         "Quittensalbe",
         "auftragen",
         "Allergie",
+        "Zinkpastillen",
+        "CH4711X",
+        "Ringelblume",
+        "Umbenannt",
+        "Osteopathin",
         "5550123",
         // Bank accounts and who paid, from the statement
         "DE89370400440532013000",

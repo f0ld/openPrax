@@ -7,7 +7,7 @@ use openprax_docs::{
     CardDoc, EntryLine, Field, InvoiceLine, PracticeHeader, ServiceLine, SheetLine,
 };
 use openprax_domain::Cents;
-use openprax_domain::patient::Sex;
+use openprax_domain::patient::{Sex, born};
 use openprax_domain::prescription::SheetKind;
 use openprax_domain::retention::RetentionState;
 use openprax_store::PracticeInfo;
@@ -24,6 +24,29 @@ use crate::access::action_label;
 
 fn date(d: Date) -> String {
     d.strftime("%d.%m.%Y").to_string()
+}
+
+/// When an entry was documented, as shown. An imported one from a file that
+/// knows only days stands at noon and is shown without a time.
+#[must_use]
+pub fn entry_time(e: &TimelineEntry) -> String {
+    if e.imported_from.is_some() {
+        time_of(&e.created_at)
+    } else {
+        local(&e.created_at, "%d.%m.%Y %H:%M")
+    }
+}
+
+/// The same for a time alone.
+#[must_use]
+pub fn time_of(created_at: &str) -> String {
+    let day_only = local(created_at, "%T%.f") == "12:00:00";
+    let format = if day_only {
+        "%d.%m.%Y"
+    } else {
+        "%d.%m.%Y %H:%M"
+    };
+    local(created_at, format)
 }
 
 /// A stored UTC timestamp in local time, or the raw text if unparsable.
@@ -72,14 +95,19 @@ pub(crate) fn retention_status(r: &RetentionInfo, today: Date) -> String {
     }
 }
 
-/// What else to know about an entry: taken over from another program,
-/// corrected later. Empty for an ordinary entry.
+/// What else to know about an entry: taken over from another program, written
+/// on a later day than the one it is about, corrected later. Empty for an
+/// ordinary entry.
 #[must_use]
 pub fn entry_note(e: &TimelineEntry) -> String {
+    const DAY: &str = "%d.%m.%Y";
     let imported = e
         .imported_from
         .as_deref()
         .map(|source| format!("importiert aus {source}"));
+    let written = local(&e.recorded_at, DAY);
+    let later = (imported.is_none() && written != local(&e.created_at, DAY))
+        .then(|| format!("eingetragen am {written}"));
     let changed = e.changed_at.as_deref().map(|c| {
         format!(
             "geändert am {} (Version {})",
@@ -89,6 +117,7 @@ pub fn entry_note(e: &TimelineEntry) -> String {
     });
     imported
         .into_iter()
+        .chain(later)
         .chain(changed)
         .collect::<Vec<_>>()
         .join(" · ")
@@ -231,11 +260,9 @@ fn billing_lines(p: &CardParts<'_>) -> (Vec<ServiceLine>, Vec<InvoiceLine>) {
 pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
     let d = &p.record.data;
     let today = p.now.date();
-    let mut facts = vec![
-        format!("geb. {}", date(d.birth_date)),
-        format!("{} Jahre", d.age_on(today)),
-        format!("Nr. {}", p.record.patient_no),
-    ];
+    let mut facts = vec![born(d.birth_date)];
+    facts.extend(d.age_on(today).map(|age| format!("{age} Jahre")));
+    facts.push(format!("Nr. {}", p.record.patient_no));
     if d.sex != Sex::Unbekannt {
         facts.push(sex_label(d.sex).to_owned());
     }
@@ -260,7 +287,7 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
         .entries
         .iter()
         .map(|e| EntryLine {
-            date: local(&e.created_at, "%d.%m.%Y %H:%M"),
+            date: entry_time(e),
             kind: e.kind.label().into(),
             author: e.author_name.clone(),
             body: e.body.clone(),

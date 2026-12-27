@@ -1,18 +1,927 @@
-import { Heading } from "widgets.slint";
+import { Button, ComboBox, LineEdit, ListView, ScrollView, Palette } from "std-widgets.slint";
+import { ErrorText, Field, Heading, Hint, Pressable, ScopeChoice, Screen } from "widgets.slint";
+import { Booking, BookingPanel } from "appointment.slint";
+import { CalendarPaper, PaperForm } from "calendar-paper.slint";
 
-/// Appointments (Phase 5, docs/spec/phase-5-calendar.md).
+// A practitioner or a day.
+export struct GridColumn {
+    title: string,
+    note: string, // holiday, closed or absent
+    today: bool,
+    label: string, // for the screen reader
+}
+
+// Time without work. Hatched, so that it does not depend on seeing a grey.
+export struct GridShade {
+    column: int,
+    start: int,
+    minutes: int,
+    away: bool, // closed, a holiday or absent, not only outside the hours
+}
+
+export struct GridBlock {
+    column: int,
+    lane: int,
+    lanes: int,
+    start: int,
+    minutes: int,
+    lines: int, // how many texts fit
+    colour: int,
+    title: string,
+    info: string,
+    more: string,
+    over: bool, // cancelled or missed: struck through
+    selected: bool,
+    label: string,
+}
+
+export struct ListRow {
+    header: bool,
+    time: string,
+    title: string,
+    info: string,
+    over: bool,
+    colour: int, // -1: none
+    selected: bool,
+    label: string,
+}
+
+export struct MonthCell {
+    number: string,
+    appointments: int,
+    note: string,
+    inside: bool, // of the month shown
+    today: bool,
+    selected: bool,
+    label: string,
+}
+
+// Something that can be done with the chosen appointment.
+export struct ActionRow {
+    id: string,
+    text: string,
+    primary: bool,
+}
+
+export struct HistoryLine {
+    title: string,
+    text: string,
+}
+
+/// Appointments (P5-10 to P5-13, docs/spec/phase-5-calendar.md). Rust fills this
+/// while the page is open and empties it when it is left.
 export global Calendar {
-    // May see the calendar; false until the phase is finished.
     in-out property <bool> allowed;
     // May book, move and cancel.
     in-out property <bool> can-write;
+    in-out property <bool> can-manage;
+    // No practitioner has been entered yet.
+    in-out property <bool> empty;
+    // Limited to the own calendar, and none is theirs (E-18).
+    in-out property <bool> no-own;
+    in-out property <string> first-person;
     callback load();
     callback new-appointment();
+    callback start-with-me();
+    callback setup();
+    callback follow-up();
+    callback page-changed(string);
+    // Another width or font size: a grid becomes a list, and the other way round.
+    callback layout-changed();
+
+    // Head
+    in-out property <string> view: "day"; // day, week, month or list
+    in-out property <string> title;
+    in-out property <string> note; // holiday or closure of the day shown
+    in-out property <string> day-text;
+    in-out property <string> day-error;
+    in-out property <[string]> who-names;
+    in-out property <int> who-index;
+    in-out property <bool> hide-names;
+    in-out property <bool> show-more; // narrow: the rest of the head
+    callback go(string);
+    callback choose-who(int);
+    callback toggle-names();
+    // Every key of the calendar has a name; Rust decides what it does.
+    callback key(string);
+
+    // Day and week
+    in-out property <[GridColumn]> columns;
+    in-out property <[GridShade]> shades;
+    in-out property <[GridBlock]> blocks;
+    in-out property <image> hatch;
+    in-out property <int> from; // minutes of the day
+    in-out property <int> to;
+    in-out property <float> per-minute: 0.1; // rem
+    in-out property <int> cursor-column;
+    in-out property <int> cursor-start;
+    in-out property <int> cursor-minutes;
+    in-out property <int> cursor-from; // from where to where it has to be in view:
+    in-out property <int> cursor-until; // with all of the chosen appointment
+    in-out property <int> now-minute: -1;
+    in-out property <int> now-column: -1; // -1: all of them
+    // Where the new or moved appointment would be
+    in-out property <bool> ghost;
+    in-out property <int> ghost-column;
+    in-out property <int> ghost-start;
+    in-out property <int> ghost-minutes;
+    in-out property <string> ghost-text;
+    callback pick-slot(int, int);
+    callback pick-block(int);
+
+    // List, and month
+    in-out property <[ListRow]> rows;
+    in-out property <int> row;
+    callback pick-row(int);
+    in-out property <[MonthCell]> cells;
+    callback pick-cell(int);
+
+    // The chosen appointment, or the free time under the cursor
+    in-out property <string> spoken; // read out when it changes
+    in-out property <string> place; // the free time, if nothing is chosen
+    in-out property <bool> chosen;
+    in-out property <string> who;
+    in-out property <[string]> facts;
+    in-out property <string> state;
+    in-out property <bool> state-alert;
+    in-out property <[ActionRow]> actions;
+    // narrow: the panel instead of the list
+    in-out property <bool> panel-open;
+    in-out property <string> message;
+    in-out property <bool> message-is-error;
+    // Which form is open: "", "cancel", "withdraw", "move", "history",
+    // "assign", "contact" or "blocked"
+    in-out property <string> action;
+    callback act(string);
+    callback back(); // closes the form, or the panel when narrow
+    in-out property <int> focus-request; // the grid or list gets the focus
+
+    // Move
+    in-out property <string> move-text;
+    in-out property <[string]> move-hints;
+
+    // A change to an appointment of a series: how many a change to „dieser und
+    // alle folgenden“ would reach (this one included; 0 or 1: nothing to choose)
+    in-out property <int> series-count;
+    in-out property <bool> series-all;
+
+    // Cancel
+    in-out property <bool> cancel-by-patient: true;
+    in-out property <bool> cancel-known: true;
+    in-out property <string> cancel-day;
+    in-out property <string> cancel-time;
+    in-out property <[HistoryLine]> history;
+
+    // A person without a record
+    in-out property <string> contact-name;
+    in-out property <string> contact-phone;
+    in-out property <string> assign-query;
+    in-out property <[string]> assign-hits;
+    callback assign-search();
+    callback assign(int);
+    callback assign-new();
+
+    in-out property <string> reason;
 }
 
-export component CalendarPage inherits VerticalLayout {
-    padding: 24px;
+/// Eight pairs of colours, reviewed in `a11y_check.rs`: text and background, for
+/// light and dark. A colour is never the only sign for anything.
+export global Colours {
+    out property <[string]> names: ["Blau", "Grün", "Orange", "Violett", "Rot", "Türkis", "Gelb", "Grau"];
+    property <[color]> light-back: [#d6e6f7, #d7ecd9, #fbe3c8, #e6ddf5, #f8d9df, #cfecec, #f4edbf, #e2e4e8];
+    property <[color]> light-text: [#123a5c, #14452a, #5c3305, #3f2a66, #6b1730, #0b4547, #4a4206, #2f3640];
+    property <[color]> dark-back: [#1f3c58, #1f4630, #5a3a12, #43326a, #632538, #16494b, #4b4511, #3b424c];
+    property <[color]> dark-text: [#d3e7fb, #d5f0db, #fde3c3, #e8dffb, #fddbe2, #cdf0f0, #f6efbc, #e3e7ee];
+    property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    pure public function back(i: int) -> color { return root.dark ? root.dark-back[i] : root.light-back[i]; }
+    pure public function text(i: int) -> color { return root.dark ? root.dark-text[i] : root.light-text[i]; }
+}
+
+component ViewTab inherits Pressable {
+    in property <string> name;
+    in property <string> text;
+    property <bool> current: Calendar.view == root.name;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.current;
+    width: label.preferred-width + 20px;
+    height: max(32px, label.preferred-height + 12px);
+    activated => { Calendar.go(root.name); }
+    Rectangle {
+        border-radius: 6px;
+        background: root.current ? Palette.accent-background.with-alpha(0.18) : root.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+    }
+    label := Text {
+        text: root.text;
+        font-weight: root.current ? 700 : 400;
+    }
+}
+
+component DayField inherits LineEdit {
+    width: 9rem;
+    text <=> Calendar.day-text;
+    accessible-label: "Zum Tag";
+    accepted => { Calendar.go("typed"); }
+}
+
+component WhoChoice inherits ComboBox {
+    width: 12rem;
+    model: Calendar.who-names;
+    current-index <=> Calendar.who-index;
+    accessible-label: "Kalender von";
+    selected => { Calendar.choose-who(self.current-index); }
+}
+
+component Head inherits VerticalLayout {
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 12px;
+        Heading {
+            text: Calendar.title;
+            font-size: Screen.narrow ? 1.1rem : 1.35rem;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if !Screen.narrow && Calendar.can-write && !Booking.open: Button { text: "Neuer Termin"; primary: true; clicked => { Calendar.new-appointment(); } }
+    }
+    if Calendar.note != "": Text { text: Calendar.note; font-weight: 700; wrap: word-wrap; }
+    FlexboxLayout {
+        spacing: 6px;
+        cross-axis-alignment: center;
+        Button { text: "Heute"; clicked => { Calendar.go("today"); } }
+        Button { text: "‹"; accessible-label: "Zurück"; clicked => { Calendar.go("back"); } }
+        Button { text: "›"; accessible-label: "Weiter"; clicked => { Calendar.go("forward"); } }
+        DayField { }
+        if Screen.narrow && Calendar.can-write: Button { text: "Neuer Termin"; primary: true; clicked => { Calendar.new-appointment(); } }
+        if Screen.narrow: Button { text: Calendar.show-more ? "Weniger" : "Mehr …"; clicked => { Calendar.show-more = !Calendar.show-more; } }
+        if !Screen.narrow || Calendar.show-more: HorizontalLayout {
+            accessible-role: tab-list;
+            spacing: 2px;
+            ViewTab { name: "day"; text: "Tag"; }
+            ViewTab { name: "week"; text: "Woche"; }
+            ViewTab { name: "month"; text: "Monat"; }
+            ViewTab { name: "list"; text: "Liste"; }
+        }
+        if (!Screen.narrow || Calendar.show-more) && Calendar.view != "month": WhoChoice { }
+        if !Screen.narrow || Calendar.show-more: Button { text: Calendar.hide-names ? "Namen zeigen" : "Namen verbergen"; clicked => { Calendar.toggle-names(); } }
+        if !Booking.open && (!Screen.narrow || Calendar.show-more): Button { text: "Drucken …"; clicked => { CalendarPaper.open(); } }
+        if !Booking.open && (!Screen.narrow || Calendar.show-more): Button { text: "Nachbereitung"; clicked => { Calendar.follow-up(); } }
+        if Calendar.can-manage && (!Screen.narrow || Calendar.show-more): Button { text: "Einrichten"; accessible-label: "Kalender einrichten"; clicked => { Calendar.setup(); } }
+    }
+    if Calendar.day-error != "": ErrorText { text: Calendar.day-error; }
+}
+
+component Block inherits Rectangle {
+    in property <GridBlock> data;
+    callback clicked();
+    callback double-clicked();
+    property <length> line: 1.25rem;
+    property <color> ink: Colours.text(root.data.colour);
+    border-radius: 4px;
+    border-width: root.data.selected ? 2px : 1px;
+    border-color: root.data.selected ? Palette.foreground : Palette.background;
+    background: Colours.back(root.data.colour);
+    clip: true;
+    accessible-role: list-item;
+    accessible-label: root.data.label;
+    accessible-item-selected: root.data.selected;
+    accessible-action-default => { root.clicked(); }
+    Rectangle { x: 0px; width: 4px; background: root.ink; }
+    title := Text {
+        x: 8px;
+        y: root.data.lines == 1 ? max(0px, (parent.height - root.line) / 2) : 3px;
+        width: parent.width - 12px;
+        height: root.line;
+        text: root.data.title;
+        color: root.ink;
+        font-weight: 600;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    // Slint cannot strike a text through.
+    if root.data.over: Rectangle {
+        x: 8px;
+        y: title.y + title.height / 2;
+        width: min(title.preferred-width, title.width);
+        height: 1.5px;
+        background: root.ink;
+    }
+    if root.data.lines > 1: Text {
+        x: 8px;
+        y: 3px + root.line;
+        width: parent.width - 12px;
+        height: root.line;
+        text: root.data.info;
+        color: root.ink;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    if root.data.lines > 2: Text {
+        x: 8px;
+        y: 3px + 2 * root.line;
+        width: parent.width - 12px;
+        height: root.line;
+        text: root.data.more;
+        color: root.ink;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    // keyboard: the arrows choose an appointment, Enter opens it.
+    TouchArea {
+        clicked => { root.clicked(); }
+        double-clicked => { root.double-clicked(); }
+    }
+}
+
+/// One day with a column per practitioner, or one practitioner with a column per
+/// day. All places come from Rust; here they are only multiplied.
+component Grid inherits FocusScope {
+    property <length> per-minute: Calendar.per-minute * 1rem;
+    property <length> gutter: 3.4rem;
+    property <length> head: 2.7rem;
+    property <int> count: max(1, Calendar.columns.length);
+    property <length> column: max(6.5rem, (scroll.visible-width - root.gutter - 14px) / root.count);
+    property <int> hours: (Calendar.to - Calendar.from) / 60;
+    property <bool> now-shown: Calendar.now-minute >= Calendar.from && Calendar.now-minute < Calendar.to;
+    property <color> now-colour: Palette.color-scheme == ColorScheme.dark ? #ff8a80 : #b3261e;
+
+    accessible-role: list;
+    accessible-label: "Kalender, " + Calendar.title;
+    accessible-description: Calendar.spoken;
+
+    pure function at(minute: int) -> length { return root.head + (minute - Calendar.from) * root.per-minute; }
+
+    /// Scrolls so that the cursor is in view, below the names of the columns.
+    public function show-cursor() {
+        let top = (Calendar.cursor-from - Calendar.from) * root.per-minute;
+        let bottom = root.head + (Calendar.cursor-until - Calendar.from) * root.per-minute + 8px;
+        if (bottom > -scroll.content-y + scroll.visible-height) {
+            scroll.content-y = -(bottom - scroll.visible-height);
+        }
+        // The begin is more important than the end.
+        if (top < -scroll.content-y) {
+            scroll.content-y = -top;
+        }
+        let left = Calendar.cursor-column * root.column;
+        if (left < -scroll.content-x) {
+            scroll.content-x = -left;
+        }
+        if (left + root.column + root.gutter > -scroll.content-x + scroll.visible-width) {
+            scroll.content-x = -(left + root.column + root.gutter + 14px - scroll.visible-width);
+        }
+    }
+
+    init => { root.focus(); start.running = true; }
+    // The sizes are known only after the first layout.
+    start := Timer {
+        interval: 10ms;
+        running: false;
+        triggered => { self.running = false; root.show-cursor(); }
+    }
+    property <int> request: Calendar.focus-request;
+    changed request => { root.focus(); start.running = true; }
+    property <int> cursor: Calendar.cursor-start + Calendar.cursor-column * 10000;
+    changed cursor => { root.show-cursor(); }
+    property <int> until: Calendar.cursor-until + Calendar.cursor-from * 10000;
+    changed until => { root.show-cursor(); }
+    property <int> first: Calendar.from;
+    changed first => { start.running = true; }
+
+    key-pressed(event) => { return CalendarKeys.handle(event); }
+
+    scroll := ScrollView {
+        content-width: root.gutter + root.count * root.column + 14px;
+        content-height: root.head + (Calendar.to - Calendar.from) * root.per-minute + 14px;
+
+        for s in Calendar.shades: Rectangle {
+            x: root.gutter + s.column * root.column;
+            y: root.at(s.start);
+            width: root.column;
+            height: s.minutes * root.per-minute;
+            background: Palette.foreground.with-alpha(s.away ? 0.1 : 0.04);
+            Image {
+                width: 100%;
+                height: 100%;
+                source: Calendar.hatch;
+                horizontal-tiling: repeat;
+                vertical-tiling: repeat;
+                colorize: Palette.foreground.with-alpha(s.away ? 0.3 : 0.14);
+                accessible-role: none;
+            }
+        }
+        for h in root.hours: Rectangle {
+            x: root.gutter;
+            y: root.at(Calendar.from + h * 60);
+            width: root.count * root.column;
+            height: 60 * root.per-minute;
+            Rectangle { y: 0px; height: 1px; background: Palette.foreground.with-alpha(0.25); }
+            Rectangle { y: parent.height / 2; height: 1px; background: Palette.foreground.with-alpha(0.1); }
+        }
+        for c[i] in Calendar.columns: Rectangle {
+            x: root.gutter + i * root.column;
+            width: 1px;
+            background: Palette.foreground.with-alpha(0.25);
+        }
+        // Below the appointments: it must not strike a name through. The mark
+        // next to the hours is always seen.
+        if root.now-shown: Rectangle {
+            x: root.gutter + max(0, Calendar.now-column) * root.column;
+            y: root.at(Calendar.now-minute) - 1px;
+            width: Calendar.now-column < 0 ? root.count * root.column : root.column;
+            height: 2px;
+            background: root.now-colour;
+        }
+
+        // keyboard: the arrows move the cursor, Enter opens or books.
+        area := TouchArea {
+            x: root.gutter;
+            y: root.head;
+            width: root.count * root.column;
+            height: (Calendar.to - Calendar.from) * root.per-minute;
+            function pick() {
+                root.focus();
+                Calendar.pick-slot(floor(self.mouse-x / root.column), Calendar.from + floor(self.mouse-y / root.per-minute));
+            }
+            clicked => { self.pick(); }
+            double-clicked => { Calendar.key("enter"); }
+        }
+
+        Rectangle {
+            x: root.gutter + Calendar.cursor-column * root.column;
+            y: root.at(Calendar.cursor-start);
+            width: root.column;
+            height: Calendar.cursor-minutes * root.per-minute;
+            border-width: root.has-focus ? 2px : 1px;
+            border-color: root.has-focus ? Palette.accent-background : Palette.border;
+            background: Palette.accent-background.with-alpha(root.has-focus ? 0.15 : 0.05);
+        }
+
+        for b[i] in Calendar.blocks: Block {
+            data: b;
+            x: root.gutter + b.column * root.column + b.lane * (root.column - 3px) / b.lanes + 2px;
+            y: root.at(b.start);
+            width: (root.column - 3px) / b.lanes - 1px;
+            // Never too low for one line of text, even if it covers a bit of
+            // the next one.
+            height: max(1.3rem, b.minutes * root.per-minute - 1px);
+            clicked => { root.focus(); Calendar.pick-block(i); }
+            double-clicked => { Calendar.key("enter"); }
+        }
+
+        if Calendar.ghost: Rectangle {
+            x: root.gutter + Calendar.ghost-column * root.column + 2px;
+            y: root.at(Calendar.ghost-start);
+            width: root.column - 4px;
+            height: max(1.3rem, Calendar.ghost-minutes * root.per-minute);
+            border-radius: 4px;
+            border-width: 2px;
+            border-color: Palette.accent-background;
+            background: Palette.background.with-alpha(0.93);
+            Text {
+                x: 8px;
+                y: 2px;
+                width: parent.width - 12px;
+                text: Calendar.ghost-text;
+                font-weight: 700;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+
+        // The hours and the names stay in view while scrolling.
+        Rectangle {
+            x: -scroll.content-x;
+            width: root.gutter;
+            background: Palette.background;
+            for h in root.hours: Text {
+                x: 0px;
+                y: root.at(Calendar.from + h * 60) + 1px;
+                width: root.gutter - 8px;
+                horizontal-alignment: right;
+                text: (Calendar.from / 60 + h) + ":00";
+                font-size: 0.85rem;
+                accessible-role: none;
+            }
+            if root.now-shown: Rectangle {
+                x: parent.width - 8px;
+                y: root.at(Calendar.now-minute) - 5px;
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: root.now-colour;
+            }
+        }
+        Rectangle {
+            x: 0px;
+            y: -scroll.content-y;
+            height: root.head;
+            background: Palette.background;
+            for c[i] in Calendar.columns: Rectangle {
+                x: root.gutter + i * root.column + 4px;
+                width: root.column - 8px;
+                accessible-role: text;
+                accessible-label: c.label;
+                clip: true;
+                Text {
+                    y: c.note == "" ? (parent.height - self.height) / 2 : 1px;
+                    width: 100%;
+                    text: c.title;
+                    font-weight: 700;
+                    overflow: elide;
+                    horizontal-alignment: center;
+                    color: Palette.foreground;
+                    accessible-role: none;
+                }
+                if c.note != "": Text {
+                    y: 1.3rem;
+                    width: 100%;
+                    text: c.note;
+                    font-size: 0.85rem;
+                    overflow: elide;
+                    horizontal-alignment: center;
+                    accessible-role: none;
+                }
+                if c.today: Rectangle { y: parent.height - 3px; height: 3px; background: Palette.accent-background; }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Palette.border; }
+        }
+    }
+}
+
+/// The keys of the calendar. They count only while the grid, the list or the
+/// month has the focus, so that they never disturb typing.
+global CalendarKeys {
+    public function handle(event: KeyEvent) -> EventResult {
+        if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+            return reject;
+        }
+        let name = event.text == Key.UpArrow ? "up"
+            : event.text == Key.DownArrow ? "down"
+            : event.text == Key.LeftArrow ? "left"
+            : event.text == Key.RightArrow ? "right"
+            : event.text == Key.PageUp ? "page-up"
+            : event.text == Key.PageDown ? "page-down"
+            : event.text == Key.Home ? "today"
+            : event.text == Key.Return ? "enter"
+            : event.text == Key.Space ? "enter"
+            : event.text == Key.Escape ? "escape"
+            : event.text == Key.Delete ? "cancel"
+            : event.text == Key.Insert || event.text == "+" ? "new"
+            : event.text == "t" || event.text == "T" ? "day"
+            : event.text == "w" || event.text == "W" ? "week"
+            : event.text == "m" || event.text == "M" ? "month"
+            : event.text == "l" || event.text == "L" ? "list"
+            : event.text == "v" || event.text == "V" ? "move"
+            : event.text == "a" || event.text == "A" ? "arrived"
+            : event.text == "e" || event.text == "E" ? "done"
+            : event.text == "n" || event.text == "N" ? "names"
+            : "";
+        if (name == "") {
+            return reject;
+        }
+        Calendar.key(name);
+        return accept;
+    }
+}
+
+component Rows inherits FocusScope {
+    property <length> line: Screen.narrow ? 3.4rem : 3rem;
+    accessible-role: AccessibleRole.list;
+    accessible-label: "Termine, " + Calendar.title;
+    accessible-description: Calendar.spoken;
+    init => { root.focus(); start.running = true; }
+    start := Timer {
+        interval: 10ms;
+        running: false;
+        triggered => { self.running = false; root.show-row(); }
+    }
+    property <int> request: Calendar.focus-request;
+    changed request => { root.focus(); start.running = true; }
+    property <int> chosen: Calendar.row;
+    // Again after the layout: rows can be new.
+    changed chosen => { root.show-row(); start.running = true; }
+    property <int> count: Calendar.rows.length;
+    changed count => { start.running = true; }
+    function show-row() {
+        // With the heading of the day, if it is right above.
+        let top = max(0, Calendar.row - 1) * root.line;
+        let bottom = (Calendar.row + 1) * root.line;
+        if (top < -list.content-y) {
+            list.content-y = -top;
+        }
+        if (bottom > -list.content-y + list.visible-height) {
+            list.content-y = -(bottom - list.visible-height);
+        }
+    }
+    key-pressed(event) => { return CalendarKeys.handle(event); }
+    VerticalLayout {
+        list := ListView {
+            for r[i] in Calendar.rows: Rectangle {
+                height: root.line;
+                accessible-role: list-item;
+                accessible-label: r.label;
+                accessible-item-selected: r.selected;
+                accessible-action-default => { root.focus(); Calendar.pick-row(i); }
+                Rectangle {
+                    y: r.header ? parent.height * 0.35 : 0px;
+                    height: parent.height - self.y;
+                    border-radius: 4px;
+                    background: r.selected ? Palette.accent-background.with-alpha(0.18) : touch.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
+                    border-width: r.selected && root.has-focus ? 2px : 0px;
+                    border-color: Palette.accent-background;
+                }
+                // keyboard: the arrows choose, Enter opens or books.
+                touch := TouchArea {
+                    clicked => { root.focus(); Calendar.pick-row(i); }
+                    double-clicked => { Calendar.key("enter"); }
+                }
+                if r.header: Text {
+                    x: 6px;
+                    y: parent.height - self.height - 4px;
+                    width: parent.width - 12px;
+                    text: r.title;
+                    font-weight: 700;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                if !r.header: Rectangle {
+                    if r.colour >= 0: Rectangle { x: 6px; width: 6px; height: parent.height - 12px; border-radius: 3px; background: Colours.text(r.colour); }
+                    Text { x: 20px; y: 4px; width: 7rem; text: r.time; accessible-role: none; }
+                    name := Text { x: 20px + 7rem; y: 4px; width: parent.width - self.x - 14px; text: r.title; font-weight: 600; overflow: elide; accessible-role: none; }
+                    if r.over: Rectangle { x: name.x; y: name.y + name.height / 2; width: min(name.preferred-width, name.width); height: 1.5px; background: Palette.foreground; }
+                    Hint { x: name.x; y: name.y + name.height + 1px; width: name.width; text: r.info; font-size: 0.9rem; wrap: no-wrap; overflow: elide; accessible-role: none; }
+                }
+            }
+        }
+    }
+}
+
+/// Numbers, holidays and closures. No name (REQ-CAL-1).
+component Month inherits FocusScope {
+    accessible-role: list;
+    accessible-label: "Kalender, " + Calendar.title;
+    accessible-description: Calendar.spoken;
+    init => { root.focus(); }
+    property <int> request: Calendar.focus-request;
+    changed request => { root.focus(); }
+    key-pressed(event) => { return CalendarKeys.handle(event); }
+    property <[string]> days: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+    property <length> head: 1.8rem;
+    property <length> cell-width: root.width / 7;
+    property <length> cell-height: max(3.2rem, (root.height - root.head) / max(1, Calendar.cells.length / 7));
+    for d[i] in root.days: Text {
+        x: i * root.cell-width;
+        y: 0px;
+        width: root.cell-width;
+        height: root.head;
+        text: d;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ScrollView {
+        y: root.head;
+        height: root.height - root.head;
+        content-height: root.cell-height * Calendar.cells.length / 7;
+        content-width: root.width;
+        for c[i] in Calendar.cells: Rectangle {
+            x: mod(i, 7) * root.cell-width;
+            y: floor(i / 7) * root.cell-height;
+            width: root.cell-width;
+            height: root.cell-height;
+            border-width: c.selected ? (root.has-focus ? 3px : 2px) : 0.5px;
+            border-color: c.selected ? Palette.accent-background : Palette.border;
+            background: c.inside ? transparent : Palette.foreground.with-alpha(0.05);
+            clip: true;
+            accessible-role: list-item;
+            accessible-label: c.label;
+            accessible-item-selected: c.selected;
+            accessible-action-default => { Calendar.pick-cell(i); }
+            // keyboard: the arrows choose a day, Enter opens it.
+            TouchArea {
+                clicked => { root.focus(); Calendar.pick-cell(i); }
+                double-clicked => { Calendar.key("enter"); }
+            }
+            Text { x: 6px; y: 4px; width: parent.width - 12px; text: Screen.narrow ? (c.note == "" ? c.number : c.number + " •") : c.today ? c.number + " · heute" : c.number; font-weight: c.today ? 800 : 400; overflow: elide; accessible-role: none; }
+            Text { x: 6px; y: 1.6rem; width: parent.width - 10px; text: c.appointments == 0 ? "" : Screen.narrow ? c.appointments : c.appointments == 1 ? "1 Termin" : c.appointments + " Termine"; overflow: elide; accessible-role: none; }
+            if !Screen.narrow: Text { x: 6px; y: 2.9rem; width: parent.width - 10px; height: parent.height - self.y - 2px; text: c.note; font-size: 0.78rem; wrap: word-wrap; overflow: elide; accessible-role: none; }
+        }
+    }
+}
+
+component FormButtons inherits HorizontalLayout {
+    in property <string> text;
+    callback save();
+    spacing: 8px;
+    alignment: end;
+    Button { text: "Zurück"; clicked => { Calendar.back(); } }
+    Button { text: root.text; primary: true; clicked => { root.save(); } }
+}
+
+component CancelForm inherits VerticalLayout {
+    spacing: 8px;
+    init => { by.focus(); }
+    Text { text: "Termin absagen"; font-weight: 700; }
+    if Calendar.series-count > 1: ScopeChoice { count: Calendar.series-count; all <=> Calendar.series-all; }
+    Text { text: "Wer hat abgesagt?"; }
+    by := ComboBox {
+        model: ["Patientin oder Patient", "Die Praxis"];
+        current-index: Calendar.cancel-by-patient ? 0 : 1;
+        accessible-label: "Wer hat abgesagt?";
+        selected => { Calendar.cancel-by-patient = self.current-index == 0; }
+    }
+    if Calendar.cancel-by-patient: VerticalLayout {
+        spacing: 8px;
+        Text { text: "Wann kam die Absage?"; }
+        if Calendar.cancel-known: LineEdit { text <=> Calendar.cancel-day; accessible-label: "Tag der Absage"; accepted => { Calendar.act("cancel-save"); } }
+        if Calendar.cancel-known: LineEdit { text <=> Calendar.cancel-time; accessible-label: "Uhrzeit der Absage"; accepted => { Calendar.act("cancel-save"); } }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: Calendar.cancel-known ? "Zeitpunkt ist nicht bekannt" : "Zeitpunkt angeben"; clicked => { Calendar.cancel-known = !Calendar.cancel-known; } }
+        }
+        if !Calendar.cancel-known: Hint { text: "Ohne Zeitpunkt gilt die Absage nicht als kurzfristig."; }
+    }
+    FormButtons { text: "Absagen"; save => { Calendar.act("cancel-save"); } }
+}
+
+component HistoryView inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: "Verlauf"; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+        close := Button { text: "Zurück"; clicked => { Calendar.back(); } }
+    }
+    init => { close.focus(); }
+    for h in Calendar.history: VerticalLayout {
+        spacing: 1px;
+        Text { text: h.title; font-weight: 600; wrap: word-wrap; }
+        Text { text: h.text; wrap: word-wrap; }
+    }
+}
+
+/// Somebody without a record becomes a patient.
+component AssignForm inherits VerticalLayout {
+    spacing: 8px;
+    init => { search.focus(); }
+    Text { text: "Zu einer Akte zuordnen"; font-weight: 700; }
+    Hint { text: "Alle Termine dieser Person kommen zur gewählten Akte."; }
+    search := LineEdit {
+        text <=> Calendar.assign-query;
+        accessible-label: "Akte suchen";
+        edited => { Calendar.assign-search(); }
+    }
+    for h[i] in Calendar.assign-hits: Button { text: h; clicked => { Calendar.assign(i); } }
+    if Calendar.assign-hits.length == 0: Hint { text: "Keine passende Akte gefunden."; }
+    Button { text: "Neue Akte anlegen …"; clicked => { Calendar.assign-new(); } }
+    HorizontalLayout {
+        alignment: start;
+        Button { text: "Zurück"; clicked => { Calendar.back(); } }
+    }
+}
+
+component Forms inherits VerticalLayout {
+    if Calendar.action == "paper": PaperForm { }
+    if Calendar.action == "cancel": CancelForm { }
+    if Calendar.action == "history": HistoryView { }
+    if Calendar.action == "assign": AssignForm { }
+    if Calendar.action == "withdraw": VerticalLayout {
+        spacing: 8px;
+        Text { text: "Als Fehleingabe entfernen?"; font-weight: 700; wrap: word-wrap; }
+        Text { text: "Der Termin verschwindet aus dem Kalender. Hat jemand abgesagt, wählen Sie bitte „Absagen“."; wrap: word-wrap; }
+        FormButtons { text: "Entfernen"; save => { Calendar.act("withdraw-save"); } }
+    }
+    if Calendar.action == "contact": VerticalLayout {
+        spacing: 8px;
+        init => { name.focus(); }
+        Text { text: "Name und Telefon ändern"; font-weight: 700; wrap: word-wrap; }
+        name := Field { label: "Name"; text <=> Calendar.contact-name; accepted => { Calendar.act("contact-save"); } }
+        Field { label: "Telefon"; text <=> Calendar.contact-phone; accepted => { Calendar.act("contact-save"); } }
+        FormButtons { text: "Speichern"; save => { Calendar.act("contact-save"); } }
+    }
+    if Calendar.action == "blocked": VerticalLayout {
+        spacing: 8px;
+        init => { reason.focus(); }
+        Text { text: "Gesperrte Akte öffnen"; font-weight: 700; wrap: word-wrap; }
+        Hint { text: "Das Öffnen wird mit dem Grund protokolliert."; }
+        reason := Field { label: "Grund"; text <=> Calendar.reason; accepted => { Calendar.act("blocked-open"); } }
+        FormButtons { text: "Öffnen"; save => { Calendar.act("blocked-open"); } }
+    }
+}
+
+/// The chosen appointment with what can be done, or the free time.
+component Panel inherits FocusScope {
+    // Printing is not about the chosen appointment.
+    property <bool> of-one: Calendar.chosen && Calendar.action != "paper";
+    capture-key-pressed(event) => {
+        if (event.text == Key.Escape && (Calendar.action != "" || Calendar.panel-open)) {
+            Calendar.back();
+            return accept;
+        }
+        return reject;
+    }
+    // The layout is the direct child of the ScrollView: only then the page is
+    // as long as its content and can be scrolled to the end.
+    ScrollView {
+        VerticalLayout {
+            padding: 12px;
+            padding-right: 18px;
+            spacing: 8px;
+            alignment: start;
+            if Screen.narrow: HorizontalLayout {
+                alignment: start;
+                back := Button { text: "← Zurück"; clicked => { Calendar.back(); } }
+                init => { back.focus(); }
+            }
+            if Calendar.message != "" && Calendar.message-is-error: ErrorText { text: Calendar.message; }
+            if Calendar.message != "" && !Calendar.message-is-error: Text { text: Calendar.message; wrap: word-wrap; font-weight: 600; }
+            if !Calendar.chosen && Calendar.place != "" && Calendar.action != "paper": Text { text: Calendar.place; wrap: word-wrap; }
+            if root.of-one: Text { text: Calendar.who; font-weight: 700; font-size: 1.15rem; wrap: word-wrap; }
+            if root.of-one && Calendar.state != "" && Calendar.state-alert: ErrorText { text: Calendar.state; font-weight: 700; }
+            if root.of-one && Calendar.state != "" && !Calendar.state-alert: Text { text: Calendar.state; font-weight: 700; wrap: word-wrap; }
+            if root.of-one: VerticalLayout {
+                spacing: 3px;
+                for f in Calendar.facts: Text { text: f; wrap: word-wrap; }
+            }
+            if Calendar.action != "": Forms { }
+            if Calendar.action == "": VerticalLayout {
+                spacing: 6px;
+                for a in Calendar.actions: Button { text: a.text; primary: a.primary; clicked => { Calendar.act(a.id); } }
+            }
+        }
+    }
+}
+
+component MoveBar inherits Rectangle {
+    background: Palette.accent-background.with-alpha(0.14);
+    border-radius: 6px;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        Text { text: Calendar.move-text; font-weight: 700; wrap: word-wrap; accessible-live-region: polite; }
+        for h in Calendar.move-hints: Text { text: "• " + h; wrap: word-wrap; }
+        if Calendar.series-count > 1: ScopeChoice { count: Calendar.series-count; all <=> Calendar.series-all; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            Button { text: Calendar.move-hints.length > 0 ? "Trotzdem verschieben" : "Hierher verschieben (Enter)"; primary: true; clicked => { Calendar.act("move-save"); } }
+            Button { text: "Abbrechen (Esc)"; clicked => { Calendar.back(); } }
+        }
+    }
+}
+
+/// The first visit: nobody to make appointments with.
+component FirstSteps inherits VerticalLayout {
     spacing: 12px;
     alignment: start;
-    Heading { text: "Kalender"; }
+    if Calendar.no-own: Text { text: "Sie haben noch keinen eigenen Kalender und sehen deshalb keine Termine. Bitten Sie die Praxisinhaberin oder den Praxisinhaber, unter „Kalender einrichten“ Ihren Kalender mit Ihrem Zugang zu verbinden."; wrap: word-wrap; }
+    if !Calendar.no-own: Text { text: "Für den Kalender braucht openPrax zuerst jemanden, bei dem Termine stattfinden."; wrap: word-wrap; }
+    if Calendar.can-manage: VerticalLayout {
+        spacing: 8px;
+        Button { text: "Mit „" + Calendar.first-person + "“ beginnen"; primary: true; clicked => { Calendar.start-with-me(); } }
+        Button { text: "Kalender einrichten"; clicked => { Calendar.setup(); } }
+    }
+    if !Calendar.can-manage && !Calendar.no-own: Hint { text: "Das kann nur die Praxisinhaberin oder der Praxisinhaber eintragen."; }
+}
+
+export component CalendarPage inherits HorizontalLayout {
+    // Narrow, the list gives way to the panel and to the form.
+    property <bool> list-shown: !Screen.narrow || (!Booking.open && !Calendar.panel-open);
+    property <bool> narrow: Screen.narrow;
+    changed narrow => { Calendar.layout-changed(); }
+
+    if Calendar.empty: VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        alignment: start;
+        Heading { text: "Kalender"; }
+        FirstSteps { }
+    }
+    if !Calendar.empty && root.list-shown: VerticalLayout {
+        // Moving in a drawn calendar would be silent otherwise.
+        Rectangle {
+            height: 1px;
+            accessible-role: text;
+            accessible-label: Calendar.spoken;
+            accessible-live-region: polite;
+        }
+        horizontal-stretch: 1;
+        padding: 12px;
+        padding-right: 8px;
+        spacing: 8px;
+        Head { }
+        if Calendar.action == "move": MoveBar { }
+        // Narrow there is no panel next to it for messages.
+        if Screen.narrow && Calendar.message != "" && Calendar.message-is-error: ErrorText { text: Calendar.message; }
+        if Screen.narrow && Calendar.message != "" && !Calendar.message-is-error: Text { text: Calendar.message; wrap: word-wrap; font-weight: 600; }
+        if Calendar.view != "month" && (Calendar.view == "list" || Screen.narrow): Rows { vertical-stretch: 1; }
+        if (Calendar.view == "day" || Calendar.view == "week") && !Screen.narrow: Grid { vertical-stretch: 1; }
+        // There is no room for the names of holidays in the cells.
+        if Calendar.view == "month" && Screen.narrow: Text { text: Calendar.place; wrap: word-wrap; }
+        if Calendar.view == "month": Month { vertical-stretch: 1; }
+    }
+    if !Calendar.empty && !Screen.narrow: Rectangle { width: 1px; background: Palette.border; }
+    if !Calendar.empty && Booking.open && !Screen.narrow: BookingPanel { width: 25rem; }
+    if !Calendar.empty && Booking.open && Screen.narrow: BookingPanel { horizontal-stretch: 1; }
+    if !Calendar.empty && !Booking.open && !Screen.narrow: Panel { width: 17.5rem; }
+    if !Calendar.empty && !Booking.open && Screen.narrow && Calendar.panel-open: Panel { horizontal-stretch: 1; }
 }

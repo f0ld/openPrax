@@ -128,6 +128,11 @@ pub struct ComplianceData {
     pub schema: u32,
     /// "23.12.2026"
     pub date: String,
+    /// Months after which past appointments are deleted (1 to 12); 0 prints a
+    /// line to fill in.
+    pub appointment_months: u8,
+    /// Therapeuten see only the appointments in their own calendar (E-18).
+    pub therapists_own_only: bool,
     /// Date the practice approved the patient information; empty prints it
     /// as a draft.
     pub approved: String,
@@ -181,6 +186,8 @@ mod tests {
             version: "0.2.0".into(),
             schema: 12,
             date: "23.12.2026".into(),
+            appointment_months: 3,
+            therapists_own_only: false,
             approved: "23.12.2026".into(),
         }
     }
@@ -229,5 +236,115 @@ mod tests {
                 assert!(!text.contains(word), "{doc:?}: {word}");
             }
         }
+    }
+
+    /// P5-23: what the calendar does with people's data is written down where
+    /// the practice has to account for it, and the calendar file is described
+    /// as one that is not encrypted and holds names only on request.
+    #[test]
+    fn p5_23_the_calendar_is_in_the_documents() {
+        let records = ComplianceDoc::ProcessingRecords.source();
+        for part in [
+            "A 6 Terminkalender",
+            "A 7 Kalenderdatei",
+            "Voreinstellung drei Monate",
+            "Personen ohne Karteikarte",
+            "Kopien auf Handys und in Clouds kann openPrax nicht zurückholen",
+            "Namen sind Gesundheitsdaten",
+        ] {
+            assert!(records.contains(part), "records: {part}");
+        }
+        let measures = ComplianceDoc::Measures.source();
+        for part in [
+            "Namen verbergen",
+            "nicht verschlüsselt",
+            "gedruckte Tagesliste",
+        ] {
+            assert!(measures.contains(part), "measures: {part}");
+        }
+        assert!(
+            ComplianceDoc::ImpactAssessment
+                .source()
+                .contains("Kalenderdatei verrät")
+        );
+        // The patient notice is handed out: appointments are named, and so is
+        // their short period.
+        let notice = ComplianceDoc::PatientNotice.source();
+        assert!(notice.contains("Dazu kommen Termine, Rechnungen"));
+        assert!(notice.contains("Termine löschen wir in der Regel #period"));
+    }
+
+    /// The patient notice stays one page, with the example answers and with
+    /// nothing filled in (the version before P5-23 was one page as well).
+    #[test]
+    fn the_patient_notice_is_one_page() {
+        for data in [sample(), ComplianceData::default()] {
+            let pdf = pdf(ComplianceDoc::PatientNotice, &data).unwrap();
+            let pages = crate::preview::render_pdf_page(&pdf, 0, 300).unwrap();
+            assert_eq!(pages.page_count, 1);
+        }
+    }
+
+    /// The period of the deletion comes from the settings, not from the
+    /// template: singular and plural are right, and an unknown one is a line to
+    /// fill in. The same words stand in the records of processing.
+    #[test]
+    fn the_deletion_period_is_the_one_that_is_set() {
+        let text = |doc, months| {
+            let data = ComplianceData {
+                appointment_months: months,
+                ..sample()
+            };
+            let pdf = pdf(doc, &data).unwrap();
+            let all: Vec<String> = crate::page_text::pages(&pdf)
+                .iter()
+                .map(crate::page_text::PageText::text)
+                .collect();
+            all.join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        for (months, said) in [
+            (1, "einen Monat nach dem Termin"),
+            (3, "3 Monate nach dem Termin"),
+            (12, "12 Monate nach dem Termin"),
+        ] {
+            assert!(
+                text(ComplianceDoc::PatientNotice, months).contains(said),
+                "{months}"
+            );
+        }
+        assert!(
+            text(ComplianceDoc::ProcessingRecords, 6).contains("6 Monate nach dem Tag des Termins")
+        );
+        assert!(text(ComplianceDoc::Measures, 1).contains("einen Monat nach dem Tag des Termins"));
+        assert!(text(ComplianceDoc::PatientNotice, 0).contains("(bitte ergänzen) nach dem Termin"));
+        assert!(!text(ComplianceDoc::PatientNotice, 6).contains("3 Monate"));
+    }
+
+    /// Who sees whose appointments is a setting (E-18), so the records of
+    /// processing say what is set.
+    #[test]
+    fn the_records_say_whose_appointments_are_seen() {
+        let text = |own_only| {
+            let data = ComplianceData {
+                therapists_own_only: own_only,
+                ..sample()
+            };
+            let pdf = pdf(ComplianceDoc::ProcessingRecords, &data).unwrap();
+            let all: Vec<String> = crate::page_text::pages(&pdf)
+                .iter()
+                .map(crate::page_text::PageText::text)
+                .collect();
+            all.join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let everybody = "Empfang und Therapeuten sehen die Termine aller";
+        let own = "Therapeuten nur die im eigenen Kalender";
+        assert!(text(false).contains(everybody) && !text(false).contains(own));
+        assert!(text(true).contains(own) && !text(true).contains(everybody));
     }
 }

@@ -68,6 +68,9 @@
     <!-- Welcome, folder, install. Without the licence page: the GPL does not
          have to be accepted to use the program. -->
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <!-- An update from inside openPrax names the folder in use (ADR-015).
+         Without "Secure" Windows drops it if the user is no administrator. -->
+    <Property Id="INSTALLFOLDER" Secure="yes" />
     <UI>
       <UIRef Id="WixUI_InstallDir" />
       <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2">1</Publish>

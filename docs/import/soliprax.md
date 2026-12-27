@@ -1,8 +1,114 @@
 # SoliPrax import: format analysis (P3-04)
 
-Status: **prepared, not started.** Nothing below about SoliPrax itself is
-verified yet. As far as we know it keeps its data in a Microsoft Access
-database (assumption A-05).
+Status: **master data come from the export `Patientendaten.xls`** (since
+December 2026). The database itself is encrypted (Access, AES-128) with a
+password that is not the login of the program. It is not read: rule 5.
+
+## The export
+
+`Patientendaten.xls` is an Excel 97 file (BIFF8) with one sheet. Row 1 holds
+headings over groups of columns, row 2 the names of the 35 columns, then follows
+one row per patient, and the last row holds only their number. The structure was
+found out from names of columns, forms, counts and frequent codes, without
+looking at contents. The reader is `openprax_app::soliprax`; it finds columns by
+name. The test file `tests/fixtures/excel/patientendaten.xls` is invented.
+
+Unused entries in the directory of the file are filled with `FF`, for which
+`calamine` (its crate `cfb`) refuses it. `openprax_app::excel` empties them in
+memory first.
+
+| Column | Becomes |
+| --- | --- |
+| Anrede | sex (`Frau`, `Herr`, `Herrn`); a title goes into the note |
+| Name, Vorname, Geburtstag | the same; the birthday may be missing |
+| Straße, Ort (`PLZ Ort`) | address; the postcode may come from `R.-PLZ/Ort` |
+| Mobil, Tel. privat, Tel. geschäftlich | the first one is the phone number, the others go into the note, like Fax |
+| Email | e-mail |
+| Cave | warnings (red banner) |
+| Versicherung | insurer, unless `unbekannt` |
+| Abrechnungsart | `PKV…` private, `Beihilfe…` Beihilfe, otherwise the default; also into the note |
+| R.-…, Mobil and EMail (Rech.-Empf.) | note „Rechnung an“, if it is not the patient |
+| Beruf, Verwandt, Hausarzt, Kontakt, letzte Behandlung, Datenschutzerklärung, Einverständnis, OnlineRechnung | note |
+| Zustand | note, unless `aktiv` (seen: `aktiv`, `Barzahler`) |
+| Monat, Alter | not needed, follow from the birthday |
+| anything else (Rechnungseingangstext, Rechnungsausgangstext, Kopien) | not taken over; the dialog names the columns |
+
+Assumptions:
+
+- `PKV…` means insured privately; practices seem to name these codes themselves.
+  It only decides whether a new invoice proposes the diagnoses.
+- `Einverständnis: Ja` does not say to what and since when. It is no consent in
+  openPrax, only a note.
+- Seen in one export only. If columns are renamed in another version, the file
+  is not recognised, and the general Excel import opens.
+- Patients not seen for more than ten years are taken over, too. The note names
+  the last treatment, if SoliPrax does; whether to keep them is up to the
+  practice.
+
+SoliPrax also writes `Behandlungen.csv`, `Behandlungsleistungen.csv` and
+`Buchungen.csv`, without names of columns. The first one names only patients who
+got an invoice, without birth dates. The dialog asks for `Patientendaten.xls`
+instead. They could matter for taking over open invoices later.
+
+## The record of one patient
+
+Two files, each for one patient. Together they hold the record; neither is
+complete alone. The structure was found out like that of the export above, in
+one installation. Readers: `openprax_app::soliprax_report` and
+`openprax_app::soliprax_disclosure`; `openprax_app::patient_file` compares them
+with the record in openPrax. The files in `tests/fixtures/soliprax` are
+invented.
+
+### „Patientenakte Nachname, Vorname.rps“: the timeline
+
+A stored report of the printing library the program uses (DevExpress
+ExpressPrinting). It begins with eight numbers of four bytes, five of them the
+places of the parts: name of the report, time of saving, a picture of the
+pages (nearly the whole file), title and footer, table. Values follow the way
+Delphi stores them: one byte for the type, then the value.
+
+The title is „Patientenakte Nachname, Vorname“; a birth date is not in the
+file. The table has one row per entry, the newest first, with three cells:
+
+| Cell | Content |
+| --- | --- |
+| `TdxReportCellString` | date (`TT.MM.JJJJ`), no time |
+| `TdxReportCellImage` | category, seen: `Therapieplan`, `Spontanbericht` |
+| `TdxReportCellRichEditGraphicEx` | text, once plain and once as RTF |
+
+Any other cell, order or type, and a file without the end of the table, is
+refused as a whole.
+
+### „Auskunft …“ (PDF): everything but the dates
+
+The answer according to Art. 15 DSGVO: a letter, then labels (`Patient:`,
+`Geburtsdatum:`, `Versicherung:`, `Abrechnungsart:`, `Rechnungsemfänger:`,
+`Zusatzinfo:`), then headings in bold type: Anamnese, Spontanbericht, Gelenkter
+Bericht, Klinische Untersuchung, Befunde, Therapien, Medikation,
+Dauerdiagnose, Journal. The timeline is called Journal here and has no dates,
+so it is not taken from this file.
+
+### What becomes of them
+
+| From | Becomes |
+| --- | --- |
+| Row of the timeline | entry on its day, without a time; the kind follows from the category, whose name stays in the text |
+| Heading with text | one entry, „in SoliPrax ohne Datum, Stand …“, on the day the PDF was written |
+| Birth date, address, insurance (PDF) | only into empty fields |
+| Abrechnungsart, invoice address (PDF) | not taken over; they come with `Patientendaten.xls` |
+| Pictures in texts | „[Bild]“, and a note before the import |
+
+- A file goes to the patient with the same name. If there are several, or none,
+  the user chooses; a birth date that differs forbids it.
+- An entry is recognised by patient, day, category and text. The same file
+  again adds nothing, a newer one only what is new. A text that was changed in
+  SoliPrax comes as a further entry; nothing in openPrax is overwritten.
+- What somebody typed in already, with the same words on the same day, is not
+  added.
+- Services and invoices are in neither file.
+
+The rest of this page is about the database and stays for the case that a
+practice knows its password, or the vendor names it.
 
 ## Rules
 
@@ -88,13 +194,11 @@ structure and how files are named, with invented examples.
   diagnoses and files with their original dates, marked as imported, all or
   nothing, repeatable without duplicates (schema v9).
 
-## What is missing until the format is known
+## What is missing for the database until its format is known
 
-- The mapping from SoliPrax tables to openPrax records, and a check run that
-  lists what cannot be taken over before anything is saved.
+- The mapping from SoliPrax tables to openPrax records.
 - Codes: a sex stored as 1 or 2 is refused today instead of guessed.
 - Decisions for the practice: entries without a date; patients not seen for
   more than ten years (without an end of treatment, no retention period runs);
   an imported record deleted after its retention would come back if an old file
   is imported again.
-- A dialog for the record import.

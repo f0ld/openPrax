@@ -456,6 +456,31 @@ fn req_rx_5_req_rx_18_products_are_found_by_words_and_sorted_by_name() {
 }
 
 #[test]
+fn enter_takes_the_product_that_is_meant() {
+    let mut fx = setup();
+    for (name, maker) in [
+        ("Beispielwurzel", "Musterfirma"),
+        ("Komplex Musterkraut", "Firma B"),
+        ("Musterkraut N", "Firma B"),
+        ("Vielmusterkraut", "Firma B"),
+        ("Zinksalbe", "Firma B"),
+    ] {
+        fx.product(&ProductData {
+            maker: maker.into(),
+            ..drops(name)
+        });
+    }
+    let find = |q: &str, limit| names(&fx.store.search_products(q, limit).unwrap()).join(", ");
+    assert_eq!(
+        find("mus", 10),
+        "Musterkraut N, Komplex Musterkraut, Vielmusterkraut, Beispielwurzel"
+    );
+    // Sorted before the rest is cut off.
+    assert_eq!(find("mus", 1), "Musterkraut N");
+    assert_eq!(find("n muster", 1), "Musterkraut N");
+}
+
+#[test]
 fn a_product_is_not_listed_twice() {
     let mut fx = setup();
     let first = fx.product(&ProductData {

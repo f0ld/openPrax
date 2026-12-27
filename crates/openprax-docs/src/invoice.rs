@@ -203,7 +203,7 @@ pub(crate) mod tests {
 
     const CODE: &str = "BCD\n002\n1\nSCT\n\nNaturheilpraxis Sonnenblume\nDE89370400440532013000\nEUR47.40\n\n\nRechnung 2026-00042";
 
-    fn sample() -> InvoiceDoc {
+    pub(crate) fn sample() -> InvoiceDoc {
         let row = |day: &str, number: &str, title: &str, fee: &str| InvoiceRow {
             day: day.into(),
             number: number.into(),

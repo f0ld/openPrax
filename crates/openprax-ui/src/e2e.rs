@@ -13,24 +13,30 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use i_slint_core::accessibility::AccessibleStringProperty;
+use jiff::civil::{Date, date};
 use openprax_app::DataDir;
+use openprax_app::install::{Installation, Package};
 use openprax_app::update::Release;
 use openprax_crypto::KdfParams;
+use openprax_domain::patient::MasterData;
 use sha2::{Digest, Sha256};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
 
 use crate::config::Config;
+use crate::install_ui;
 use crate::{
-    AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Phase, Records,
-    Session, Svc, Updates, with_app,
+    AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Phase, RecordFiles,
+    Records, Session, Svc, Updates, with_app,
 };
 
-const PASSWORD: &str = "ein-langes-passwort";
+mod calendar;
+
+pub(crate) const PASSWORD: &str = "ein-langes-passwort";
 /// Longest wait for a background task or a timer.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -38,12 +44,12 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The first element labelled `label` that is not plain text: a caption
 /// next to a field carries the same label as the field.
-fn find(ui: &AppWindow, label: &str) -> Option<ElementHandle> {
+pub(crate) fn find(ui: &AppWindow, label: &str) -> Option<ElementHandle> {
     ElementHandle::find_by_accessible_label(ui, label)
         .find(|e| e.accessible_role() != Some(AccessibleRole::Text))
 }
 
-fn el(ui: &AppWindow, label: &str) -> ElementHandle {
+pub(crate) fn el(ui: &AppWindow, label: &str) -> ElementHandle {
     find(ui, label).unwrap_or_else(|| {
         panic!(
             "nothing labelled „{label}“ ({}/{}, error „{}“)",
@@ -55,7 +61,7 @@ fn el(ui: &AppWindow, label: &str) -> ElementHandle {
 }
 
 /// The first element whose label contains `part` (list rows).
-fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
+pub(crate) fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
     let p = part.to_owned();
     ElementQuery::from_root(ui)
         .match_descendants()
@@ -65,7 +71,7 @@ fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
 }
 
 /// Sets a text field's content the way a screen reader does.
-fn fill(ui: &AppWindow, label: &str, text: &str) {
+pub(crate) fn fill(ui: &AppWindow, label: &str, text: &str) {
     // „Volltextsuche“ is also the name of a navigation button.
     let field = ElementHandle::find_by_accessible_label(ui, label)
         .find(|e| e.accessible_role() == Some(AccessibleRole::TextInput))
@@ -79,7 +85,7 @@ fn fill(ui: &AppWindow, label: &str, text: &str) {
 }
 
 /// Activates a button or list row (Enter, Space or the screen reader).
-fn press(ui: &AppWindow, label: &str) {
+pub(crate) fn press(ui: &AppWindow, label: &str) {
     let e = el(ui, label);
     assert_ne!(e.accessible_enabled(), Some(false), "„{label}“ is disabled");
     e.invoke_accessible_default_action();
@@ -100,26 +106,30 @@ fn click(ui: &AppWindow, label: &str) {
     }
 }
 
+/// The name of the element with the focus. The text of a field is some levels
+/// below the element that has the name.
+fn focused(ui: &AppWindow) -> Option<SharedString> {
+    let window = i_slint_core::window::WindowInner::from_pub(ui.window());
+    let item = window.focus_item.borrow().upgrade();
+    std::iter::successors(item, |i| {
+        i.parent_item(i_slint_core::item_tree::ParentItemTraversalMode::StopAtPopups)
+    })
+    .take(12)
+    .find_map(|i| i.accessible_string_property(AccessibleStringProperty::Label))
+}
+
 /// Presses Tab until the element with this label has the focus.
-fn tab_to(ui: &AppWindow, label: &str) {
-    let focused = || {
-        let window = i_slint_core::window::WindowInner::from_pub(ui.window());
-        let item = window.focus_item.borrow().upgrade();
-        item.and_then(|i| {
-            std::iter::successors(Some(i), |i| {
-                i.parent_item(i_slint_core::item_tree::ParentItemTraversalMode::StopAtPopups)
-            })
-            .take(3)
-            .find_map(|i| i.accessible_string_property(AccessibleStringProperty::Label))
-        })
-    };
+pub(crate) fn tab_to(ui: &AppWindow, label: &str) {
     for _ in 0..100 {
-        if focused().is_some_and(|l| l == label) {
+        if focused(ui).is_some_and(|l| l == label) {
             return;
         }
         shortcut(ui, &[], Key::Tab);
     }
-    panic!("„{label}“ is not reachable with Tab, last: {:?}", focused());
+    panic!(
+        "„{label}“ is not reachable with Tab, last: {:?}",
+        focused(ui)
+    );
 }
 
 fn key_event(ui: &AppWindow, text: SharedString, pressed: bool) {
@@ -131,10 +141,11 @@ fn key_event(ui: &AppWindow, text: SharedString, pressed: bool) {
     // As the window's event hook does in the real app.
     crate::keep_focus(ui);
     ui.window().dispatch_event(event);
+    crate::scroll::to_focus(ui);
 }
 
 /// A key with modifiers held, e.g. `shortcut(ui, &[Key::Control], "n")`.
-fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
+pub(crate) fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
     let key = key.into();
     for m in modifiers {
         key_event(ui, (*m).into(), true);
@@ -147,7 +158,7 @@ fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
 }
 
 /// Types into the focused field, one key at a time; `\n` is Enter.
-fn type_text(ui: &AppWindow, text: &str) {
+pub(crate) fn type_text(ui: &AppWindow, text: &str) {
     for c in text.chars() {
         let key: SharedString = if c == '\n' {
             Key::Return.into()
@@ -159,7 +170,7 @@ fn type_text(ui: &AppWindow, text: &str) {
 }
 
 /// Resolves after `d`, letting the event loop run meanwhile.
-struct Sleep {
+pub(crate) struct Sleep {
     done: Rc<Cell<bool>>,
     waker: Rc<RefCell<Option<Waker>>>,
     _timer: slint::Timer,
@@ -177,7 +188,7 @@ impl Future for Sleep {
     }
 }
 
-fn sleep(d: Duration) -> Sleep {
+pub(crate) fn sleep(d: Duration) -> Sleep {
     let done = Rc::new(Cell::new(false));
     let waker: Rc<RefCell<Option<Waker>>> = Rc::default();
     let timer = slint::Timer::default();
@@ -196,7 +207,7 @@ fn sleep(d: Duration) -> Sleep {
 }
 
 /// Waits until `cond` holds (background work, timers).
-async fn until(what: &str, cond: impl Fn() -> bool) {
+pub(crate) async fn until(what: &str, cond: impl Fn() -> bool) {
     let start = Instant::now();
     while !cond() {
         assert!(start.elapsed() < TIMEOUT, "timed out waiting for {what}");
@@ -204,14 +215,14 @@ async fn until(what: &str, cond: impl Fn() -> bool) {
     }
 }
 
-fn session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
+pub(crate) fn session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
     with_app(|app| match &mut app.phase {
         Phase::Unlocked(s) => f(s),
         _ => panic!("not unlocked"),
     })
 }
 
-fn entries(ui: &AppWindow) -> Vec<crate::EntryRow> {
+pub(crate) fn entries(ui: &AppWindow) -> Vec<crate::EntryRow> {
     ui.global::<Patients>().get_entries().iter().collect()
 }
 
@@ -239,7 +250,8 @@ fn workflows_of_spec_7_2() {
     ui.window()
         .set_size(slint::LogicalSize::new(1280.0, 1500.0));
 
-    let done = Rc::new(Cell::new(false));
+    // The last backup before openPrax closes by itself.
+    let done = Rc::new(Cell::new(None));
     let finished = done.clone();
     let weak = ui.as_weak();
     let dir = tmp.path().to_owned();
@@ -253,6 +265,7 @@ fn workflows_of_spec_7_2() {
         correcting_an_entry(&ui);
         diagnosis_with_icd(&ui);
         price_list(&ui);
+        bank_details(&ui).await;
         recording_services(&ui);
         cost_information(&ui);
         writing_an_invoice(&ui).await;
@@ -265,14 +278,143 @@ fn workflows_of_spec_7_2() {
         new_version(&ui, &dir);
         search_everything(&ui).await;
         import_from_access(&ui);
+        calendar::all(&ui).await;
+        the_bar_stays_in_the_window(&ui).await;
+        import_from_soliprax(&ui, &dir);
+        records_from_soliprax(&ui, &dir).await;
+        crate::e2e_rx::workflows(&ui, &dir).await;
+        access_of_an_inhaber(&ui).await;
         automatic_backup(&ui, &dir).await;
-        closing_with_a_backup(&ui, &dir).await;
-        finished.set(true);
-        let _ = slint::quit_event_loop();
+        let last_backup = closing_with_a_backup(&ui, &dir).await;
+        finished.set(Some(last_backup));
+        // openPrax now closes by itself, as soon as the backup is done.
+        sleep(TIMEOUT).await;
+        panic!("openPrax did not close for the new version");
     })
     .unwrap();
     ui.run().unwrap();
-    assert!(done.get(), "the script did not finish");
+    let before = done.take().expect("the script did not finish");
+    // The new one has taken the place of the one from before.
+    let last = written(&tmp.path().join("usb"));
+    assert!(last > before, "no backup before the update");
+}
+
+/// The bar at the bottom holds the warnings, so it must be in the window at
+/// every text size and in the smallest window the program allows, however much
+/// the pages want; the navigation scrolls for it and stays usable with Tab.
+async fn the_bar_stays_in_the_window(ui: &AppWindow) {
+    let paper = ui.global::<crate::CalendarPaper>();
+    let clean = ui.global::<crate::CleanUp>();
+    let size = ui.window().size();
+    clean.set_text("Bitte das Datum prüfen".into());
+    let names = (ui.get_practice_name(), ui.get_user_name());
+    ui.set_practice_name("Naturheilpraxis am Lindenplatz".into());
+    ui.set_user_name("Dr. Katharina Müller-Lüdenscheidt".into());
+    let patient = session(|s| s.search_patients("", 1).unwrap().hits[0].id);
+    for (width, height) in [(1100.0, 720.0), (760.0, 520.0)] {
+        for scale in [1.0, 1.5, 2.0] {
+            ui.window().set_size(slint::LogicalSize::new(width, height));
+            ui.set_font_scale(scale);
+            for page in ["start", "card", "calendar"] {
+                match page {
+                    // The navigation may have scrolled „Start“ away.
+                    "start" => ui.set_page("start".into()),
+                    "card" => crate::patients_ui::open_patient(ui, patient),
+                    _ => shortcut(ui, &[Key::Control], "t"),
+                }
+                sleep(Duration::from_millis(30)).await;
+                assert_eq!(ui.get_page(), page);
+                // After the page: opening the calendar writes the kept file.
+                paper.set_kept_failure_short(
+                    "Kalenderdatei nicht aktualisiert, sie enthält noch alte Namen. Siehe Kalender."
+                        .into(),
+                );
+                sleep(Duration::from_millis(30)).await;
+                let at = |label: &str| {
+                    let e = el_containing(ui, label);
+                    let (p, s) = (e.absolute_position(), e.size());
+                    (p.x, p.y, p.x + s.width, p.y + s.height)
+                };
+                let what = format!("{width}x{height} at {scale} on {page}");
+                let (left, _, right, _) = at("Sperren (Strg+L)");
+                assert!(
+                    left > 0.0 && right <= width + 0.5,
+                    "{what}: „Sperren“ is at {left} to {right}"
+                );
+                let (_, top, _, bottom) = at("Statusleiste");
+                assert!(bottom <= height + 0.5, "{what}: the bar ends at {bottom}");
+                assert!(
+                    bottom - top <= height * 0.34,
+                    "{what}: the bar takes {}",
+                    bottom - top
+                );
+                for part in [
+                    "Kalenderdatei nicht aktualisiert",
+                    "prüfen, siehe Startseite",
+                ] {
+                    let (left, above, right, below) = at(part);
+                    assert!(
+                        left >= 0.0
+                            && above >= top
+                            && right <= width + 0.5
+                            && below <= height + 0.5,
+                        "{what}: „{part}“ is at {left},{above} to {right},{below}"
+                    );
+                }
+            }
+            // The tightest cases.
+            if scale > 1.5 || (scale <= 1.0 && width < 800.0) {
+                navigation_is_reachable(ui, height, &format!("{width}x{height} at {scale}")).await;
+            }
+        }
+    }
+    paper.set_kept_failure_short("".into());
+    clean.set_text("".into());
+    ui.set_practice_name(names.0);
+    ui.set_user_name(names.1);
+    ui.set_font_scale(1.0);
+    ui.window().set_size(size);
+    ui.set_page("start".into());
+    sleep(Duration::from_millis(30)).await;
+}
+
+/// Every item gets the focus with Tab and is then in view, above the bar.
+async fn navigation_is_reachable(ui: &AppWindow, height: f32, what: &str) {
+    ui.set_page("start".into());
+    sleep(Duration::from_millis(30)).await;
+    let bar = el(ui, "Statusleiste").absolute_position().y;
+    assert!(bar < height, "{what}");
+    let mut left = vec![
+        "Start",
+        "Kalender",
+        "Patienten",
+        "Volltextsuche",
+        "Rechnungen",
+        "Produkte",
+        "Aufbewahrung",
+        "Zugriffsprotokoll",
+        "Benutzer",
+        "Datenschutz",
+        "Einstellungen",
+    ];
+    for _ in 0..200 {
+        let now = focused(ui);
+        if let Some(i) = left.iter().position(|l| now.as_deref() == Some(*l)) {
+            let item = left.remove(i);
+            let e = el(ui, item);
+            let top = e.absolute_position().y;
+            let bottom = top + e.size().height;
+            assert!(
+                top >= 0.0 && bottom <= bar + 0.5,
+                "{what}: „{item}“ is at {top} to {bottom}, the bar at {bar}"
+            );
+        }
+        if left.is_empty() {
+            return;
+        }
+        shortcut(ui, &[], Key::Tab);
+    }
+    panic!("{what}: not reached with Tab: {left:?}");
 }
 
 /// First run: practice, account, storage locations, recovery key.
@@ -312,7 +454,7 @@ async fn setup_wizard(ui: &AppWindow, dir: &Path) {
 
 /// Ctrl+L locks; the login is remembered, so the password field has the
 /// cursor and Enter unlocks.
-async fn lock_and_unlock(ui: &AppWindow) {
+pub(crate) async fn lock_and_unlock(ui: &AppWindow) {
     shortcut(ui, &[Key::Control], "l");
     assert_eq!(ui.get_screen(), "unlock");
     type_text(ui, PASSWORD);
@@ -396,7 +538,7 @@ fn new_patient(ui: &AppWindow) {
     assert_eq!(p.get_rows().row_count(), 1, "{}", p.get_status());
     fill(ui, "Patientensuche", "mül");
     assert_eq!(p.get_rows().row_count(), 1, "{}", p.get_status());
-    el_containing(ui, "geboren 12.03.1980").invoke_accessible_default_action();
+    el_containing(ui, "geb. 12.03.1980").invoke_accessible_default_action();
     assert_eq!(ui.get_page(), "card");
 }
 
@@ -533,7 +675,12 @@ fn price_list(ui: &AppWindow) {
     let titles: Vec<String> = b.get_prices().iter().map(|p| p.title.into()).collect();
     assert_eq!(titles.len(), 3);
     assert!(titles.contains(&"Blutegel, 4 Stück".to_owned()));
+}
 
+/// The bank details are only saved with the password (threat T30, E-14).
+async fn bank_details(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    let iban = || session(|s| s.billing_settings().unwrap().iban);
     press(ui, "Angaben");
     assert_eq!(b.get_tab(), "settings");
     fill(
@@ -545,9 +692,129 @@ fn price_list(ui: &AppWindow) {
     fill(ui, "IBAN", "DE89 3704 0044 0532 0130 01");
     press(ui, "Rechnungsangaben speichern");
     assert!(b.get_settings_error(), "a wrong IBAN is refused");
+    assert!(find(ui, "Ihr Passwort").is_none(), "one thing at a time");
     fill(ui, "IBAN", "DE89 3704 0044 0532 0130 00");
     press(ui, "Rechnungsangaben speichern");
+    assert_eq!(b.get_settings_status(), "", "asked, not told off");
+    assert_eq!(iban(), "");
+    el(ui, "Ihr Passwort"); // looking makes the new field
+    sleep(Duration::from_millis(30)).await;
+    assert_eq!(focused(ui).as_deref(), Some("Ihr Passwort"));
+
+    // Without one, and with a wrong one.
+    shortcut(ui, &[], Key::Return);
+    assert!(b.get_settings_status().contains("mit Ihrem eigenen"));
+    type_text(ui, "falsches-passwort");
+    shortcut(ui, &[], Key::Return);
+    until("the wrong password", || !ui.get_busy()).await;
+    assert!(b.get_settings_status().contains("Passwort ist falsch"));
+    assert_eq!(b.get_bank_password(), "");
+    assert_eq!(iban(), "");
+    assert!(b.get_iban().starts_with("DE89"), "what was typed stays");
+
+    fill(ui, "Ihr Passwort", PASSWORD);
+    press(ui, "Rechnungsangaben speichern");
+    until("saving", || !ui.get_busy()).await;
     assert!(!b.get_settings_error(), "{}", b.get_settings_status());
+    assert_eq!(iban(), "DE89 3704 0044 0532 0130 00");
+    assert!(find(ui, "Ihr Passwort").is_none());
+
+    // The next change asks again, everything else does not.
+    fill(ui, "Berufsbezeichnung", "Heilpraktikerin");
+    press(ui, "Rechnungsangaben speichern");
+    assert_eq!(b.get_settings_status(), "Gespeichert.");
+    fill(ui, "BIC (optional)", "COBADEFFXXX");
+    press(ui, "Rechnungsangaben speichern");
+    fill(ui, "Ihr Passwort", "halb getippt");
+    press(ui, "Preisliste");
+    press(ui, "Angaben");
+    assert!(find(ui, "Ihr Passwort").is_none(), "gone with the change");
+    assert_eq!((b.get_bic(), b.get_bank_password()), Default::default());
+}
+
+/// Whoever is Inhaber can change the bank details, so an unlocked screen is not
+/// enough to become one or to take over such an account (T30).
+async fn access_of_an_inhaber(ui: &AppWindow) {
+    const OWN: &str = "Ihr eigenes, jetziges Passwort";
+    let u = ui.global::<crate::Users>();
+    let has = |login: &str, role: openprax_domain::Role| {
+        session(|s| s.users().unwrap())
+            .iter()
+            .any(|u| u.login == login && u.role == role)
+    };
+    let inhaber = u.get_inhaber();
+    press(ui, "Benutzer");
+    let form = |own: Option<&str>| {
+        fill(ui, "Name *", "Ida Zweite");
+        fill(ui, "Anmeldename *", "ida");
+        u.set_new_role(inhaber);
+        fill(ui, "Passwort * (mindestens 10 Zeichen)", "idas-passwort");
+        fill(ui, "Passwort wiederholen *", "idas-passwort");
+        if let Some(own) = own {
+            fill(ui, OWN, own);
+        }
+        press(ui, "Benutzer anlegen");
+    };
+    for (own, error) in [(None, "mit Ihrem eigenen"), (Some("falsch"), "falsch")] {
+        form(own);
+        until("creating", || !ui.get_busy()).await;
+        assert!(u.get_status_is_error() && u.get_status().contains(error));
+        assert!(!has("ida", openprax_domain::Role::Inhaber));
+    }
+    form(Some(PASSWORD));
+    until("creating", || !ui.get_busy()).await;
+    assert!(!u.get_status_is_error(), "{}", u.get_status());
+    assert!(has("ida", openprax_domain::Role::Inhaber));
+
+    // Down again without, up only with the password.
+    let row = |login: &str| {
+        let at = u.get_rows().iter().position(|r| r.login == login).unwrap();
+        i32::try_from(at).unwrap()
+    };
+    u.invoke_set_role(row("ida"), 1);
+    assert!(!has("ida", openprax_domain::Role::Inhaber));
+    u.invoke_set_role(row("ida"), inhaber);
+    assert!(!has("ida", openprax_domain::Role::Inhaber), "asks first");
+    el(ui, OWN); // looking makes the new field
+    sleep(Duration::from_millis(30)).await;
+    assert_eq!(focused(ui).as_deref(), Some(OWN));
+    type_text(ui, PASSWORD);
+    shortcut(ui, &[], Key::Return);
+    until("the role", || !ui.get_busy()).await;
+    assert!(
+        has("ida", openprax_domain::Role::Inhaber),
+        "{}",
+        u.get_status()
+    );
+
+    // The own password, and back.
+    let me = ui.get_user_name();
+    for (old, new, works) in [
+        ("falsch-falsch", "ganz-neues-passwort", false),
+        (PASSWORD, "ganz-neues-passwort", true),
+        ("ganz-neues-passwort", PASSWORD, true),
+    ] {
+        press(ui, "Passwort ändern …");
+        el(ui, OWN);
+        sleep(Duration::from_millis(30)).await;
+        assert_eq!(focused(ui).as_deref(), Some(OWN));
+        type_text(ui, old);
+        fill(
+            ui,
+            &format!("Neues Passwort für {me} (mindestens 10 Zeichen)"),
+            new,
+        );
+        fill(ui, "Neues Passwort wiederholen", new);
+        press(ui, "Neues Passwort speichern");
+        until("the password", || !ui.get_busy()).await;
+        assert_eq!(!u.get_status_is_error(), works, "{}", u.get_status());
+        assert_eq!(u.get_own_password(), "", "never left in the form");
+    }
+    session(|s| {
+        let ida = s.users().unwrap().into_iter().find(|u| u.login == "ida");
+        s.deactivate_user(ida.unwrap().id).unwrap();
+    });
+    press(ui, "Start");
 }
 
 /// Ctrl+G and three services without a mouse (P4-06), then a correction.
@@ -1223,6 +1490,9 @@ fn import_from_access(ui: &AppWindow) {
     let im = ui.global::<Import>();
     press(ui, "Einstellungen");
     im.invoke_open_page();
+    // The guide is open until a file is read.
+    el_containing(ui, "1. In SoliPrax die Patientendaten exportieren");
+    el(ui, "Anleitung für SoliPrax ausblenden");
     let file = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../openprax-app/tests/fixtures/access/praxis-2000-kennwort.mdb"
@@ -1261,6 +1531,220 @@ fn import_from_access(ui: &AppWindow) {
         7,
         "four patients with that name, three with it in a double name"
     );
+}
+
+/// The export of `SoliPrax` (P3-20): recognised without assigning columns. A
+/// missing birth date is shown as missing and added later.
+fn import_from_soliprax(ui: &AppWindow, dir: &Path) {
+    let im = ui.global::<Import>();
+    let p = ui.global::<Patients>();
+    press(ui, "Einstellungen");
+    im.invoke_open_page();
+
+    // The lists SoliPrax also writes do not name everybody.
+    let other = dir.join("Behandlungen.csv");
+    std::fs::write(&other, "1;2;3\r\n").unwrap();
+    fill(ui, "Importdatei", &other.to_string_lossy());
+    press(ui, "Datei lesen");
+    assert!(im.get_error().contains("„Patientendaten.xls“"));
+    assert!(!im.get_loaded());
+
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../openprax-app/tests/fixtures/excel/patientendaten.xls"
+    );
+    fill(ui, "Importdatei", file);
+    press(ui, "Datei lesen");
+    assert_eq!(im.get_error(), "");
+    assert_eq!(im.get_columns().row_count(), 0, "nothing to assign");
+    let info = im.get_file_info();
+    assert!(info.contains("SoliPrax erkannt: 5 Patienten"), "{info}");
+    assert!(info.contains("Nicht übernommen: Rechnungseingangstext"));
+    // One of the five has no surname.
+    assert_eq!(im.get_ready(), 4, "{}", im.get_summary());
+    el_containing(ui, "Probe, Kim, Geburtsdatum fehlt");
+    im.invoke_run();
+    assert_eq!(
+        im.get_done(),
+        "4 Patienten importiert. Bei einem Patienten fehlt das Geburtsdatum; bitte in den \
+         Stammdaten ergänzen, zum Beispiel beim nächsten Besuch."
+    );
+    // The same file again: nobody is there twice.
+    press(ui, "Datei lesen");
+    assert_eq!(im.get_ready(), 0, "{}", im.get_summary());
+
+    press(ui, "Patienten");
+    fill(ui, "Patientensuche", "müßig");
+    el_containing(ui, "geb. 12.03.1935").invoke_accessible_default_action();
+    el_containing(ui, "Warnhinweis: Allergie: Nickel");
+    press(ui, "Patienten");
+    fill(ui, "Patientensuche", "probe kim");
+    el_containing(ui, "Geburtsdatum fehlt").invoke_accessible_default_action();
+    assert_eq!(ui.get_page(), "card");
+    // Other things can be changed without knowing the date.
+    p.invoke_edit();
+    assert_eq!(p.get_form().birth, "");
+    fill(ui, "Telefon", "0761 123456");
+    press(ui, "Speichern");
+    assert_eq!(ui.get_page(), "card", "{}", p.get_form_error());
+    p.invoke_edit();
+    fill(ui, "Geburtsdatum * (TT.MM.JJJJ)", "03.04.1975");
+    press(ui, "Speichern");
+    assert_eq!(ui.get_page(), "card", "{}", p.get_form_error());
+    let found = session(|s| s.search_patients("probe 1975", 10).unwrap().hits.len());
+    assert_eq!(found, 1);
+}
+
+fn record_detail(ui: &AppWindow, i: usize) -> SharedString {
+    let files = ui.global::<RecordFiles>().get_files();
+    files.row_data(i).unwrap().detail
+}
+
+/// Chooses a folder on the import page and waits until its files are read.
+async fn read_records(ui: &AppWindow, folder: &Path) {
+    press(ui, "Einstellungen");
+    ui.global::<Import>().invoke_open_page();
+    fill(ui, "Importdatei", &folder.to_string_lossy());
+    press(ui, "Datei lesen");
+    let r = ui.global::<RecordFiles>();
+    until("the folder", || r.get_progress().is_empty()).await;
+}
+
+/// Records of single patients (P3-21): a file finds its patient, shows what is
+/// new, and adds it once. A folder does the same for many.
+async fn records_from_soliprax(ui: &AppWindow, dir: &Path) {
+    const FIXTURES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../openprax-app/tests/fixtures/soliprax/"
+    );
+    let im = ui.global::<Import>();
+    let r = ui.global::<RecordFiles>();
+    let detail = |i| record_detail(ui, i);
+    let timeline = format!("{FIXTURES}akte.rps");
+    press(ui, "Einstellungen");
+    im.invoke_open_page();
+
+    // Nobody of that name yet.
+    fill(ui, "Importdatei", &timeline);
+    press(ui, "Datei lesen");
+    press(ui, "Anleitung für SoliPrax anzeigen");
+    el_containing(ui, "1. In SoliPrax die Patientendaten exportieren");
+    press(ui, "Anleitung für SoliPrax ausblenden");
+    assert_eq!((im.get_error(), im.get_loaded()), ("".into(), false));
+    assert!(detail(0).contains("noch nicht"), "{}", detail(0));
+    assert!(!r.get_can_run() && !r.get_can_open());
+
+    let data = MasterData::new("Müller-Lüdenscheidt", "Erika", None::<Date>);
+    let first = session(|s| s.create_patient(&data).unwrap().id);
+    press(ui, "Datei lesen");
+    assert!(detail(0).contains("4 neue Einträge"), "{}", detail(0));
+    assert_eq!(r.get_run_text(), "4 Einträge übernehmen");
+    let remarks = r.get_remarks();
+    assert!(remarks.contains("kein Geburtsdatum") && remarks.contains("Bild"));
+    el_containing(ui, "20.11.2026, Therapieplan, neu: Akupunktur, 6 Sitzungen");
+    press(ui, "4 Einträge übernehmen");
+    assert_eq!(im.get_done(), "4 Einträge übernommen.");
+    assert!(detail(0).contains("alles schon übernommen"));
+    assert_eq!(r.get_run_text(), "Nichts zu übernehmen");
+    press(ui, "Karteikarte öffnen");
+    let shown = entries(ui);
+    assert_eq!(shown.len(), 4);
+    assert_eq!(
+        (&*shown[0].date, &*shown[0].note),
+        ("07.03.2025", "importiert aus SoliPrax")
+    );
+
+    // A folder: the timeline again, the report, a damaged file, other things.
+    let folder = dir.join("karteikarten");
+    std::fs::create_dir(&folder).unwrap();
+    for name in ["akte.rps", "auskunft.pdf"] {
+        std::fs::copy(format!("{FIXTURES}{name}"), folder.join(name)).unwrap();
+    }
+    std::fs::write(folder.join("kaputt.RPS"), b"kaputt").unwrap();
+    std::fs::write(folder.join("notiz.txt"), b"Notiz").unwrap();
+    read_records(ui, &folder).await;
+    assert_eq!(
+        r.get_summary(),
+        "3 Dateien: 1 mit neuen Angaben, 1 ohne Neues, 1 nicht lesbar."
+    );
+    let names: Vec<_> = r.get_files().iter().map(|f| f.name).collect();
+    assert_eq!(
+        names,
+        [
+            "kaputt.RPS",
+            "Erika Müller-Lüdenscheidt · Auskunft (PDF)",
+            "Müller-Lüdenscheidt, Erika · Journal"
+        ]
+    );
+    assert!(detail(1).ends_with("5 neue Einträge · ergänzt Geburtsdatum, Anschrift, Versicherung"));
+    press(ui, "5 Einträge übernehmen");
+    assert_eq!(
+        im.get_done(),
+        "5 Einträge übernommen. Stammdaten bei einem Patienten ergänzt."
+    );
+    let record = session(|s| s.open_patient(first, None).unwrap());
+    assert_eq!(record.data.birth_date, Some(date(1961, 3, 7)));
+    records_of_namesakes(ui, &folder, data).await;
+}
+
+/// Two patients of one name: the program does not choose between them.
+async fn records_of_namesakes(ui: &AppWindow, folder: &Path, mut data: MasterData) {
+    let r = ui.global::<RecordFiles>();
+    let detail = |i| record_detail(ui, i);
+    // The PDF file knows the birth date, the timeline does not.
+    data.birth_date = Some(date(1935, 1, 2));
+    session(|s| s.create_patient(&data).unwrap());
+    read_records(ui, folder).await;
+    assert!(
+        detail(0).contains("Mehrere Patienten heißen so"),
+        "{}",
+        detail(0)
+    );
+    assert!(detail(2).contains("alles schon übernommen"));
+    assert!(!r.get_can_run() && !r.get_can_open());
+    let owners: Vec<_> = r.get_owners().iter().collect();
+    assert_eq!(owners.len(), 3);
+    assert!(owners[1].contains("geb. 07.03.1961") && owners[2].contains("geb. 02.01.1935"));
+    el(ui, "Gehört zu");
+    r.invoke_choose_owner(1);
+    assert!(detail(0).contains("alles schon übernommen"));
+    r.invoke_choose_owner(2);
+    assert_eq!(r.get_run_text(), "4 Einträge übernehmen");
+
+    // Or somebody who is called differently here.
+    fill(ui, "Anderen Patienten suchen", "Niemand Dessen");
+    r.invoke_search(r.get_query());
+    assert_eq!(r.get_problem(), "Niemand gefunden für „Niemand Dessen“.");
+    assert!(r.get_can_run(), "the choice from before stays");
+    fill(ui, "Anderen Patienten suchen", "Müßig");
+    r.invoke_search(r.get_query());
+    assert_eq!((r.get_owner(), r.get_can_run()), (0, false));
+    r.invoke_choose_owner(1);
+    assert_eq!(r.get_run_text(), "4 Einträge übernehmen");
+
+    // A damaged file says so, and nothing of the others stays on screen.
+    el_containing(ui, "kaputt.RPS").invoke_accessible_default_action();
+    assert_eq!((r.get_file(), r.get_entries().row_count()), (1, 0));
+    assert!(!r.get_can_choose() && !r.get_can_open());
+
+    // Locking forgets the files.
+    shortcut(ui, &[Key::Control], "l");
+    assert_eq!(ui.get_screen(), "unlock");
+    assert_eq!(
+        (r.get_files().row_count(), r.get_entries().row_count()),
+        (0, 0)
+    );
+    assert_eq!((r.get_owners().row_count(), r.get_query()), (1, "".into()));
+    type_text(ui, PASSWORD);
+    shortcut(ui, &[], Key::Return);
+    until("unlocking", || ui.get_screen() == "main").await;
+}
+
+/// When the only backup in a folder was written.
+fn written(dir: &Path) -> SystemTime {
+    let all = openprax_store::backup::list_backups(dir).unwrap();
+    assert_eq!(all.len(), 1, "one per day is kept");
+    std::fs::metadata(&all[0].1).unwrap().modified().unwrap()
 }
 
 fn backups(dir: &Path) -> usize {
@@ -1323,7 +1807,7 @@ async fn automatic_backup(ui: &AppWindow, dir: &Path) {
 }
 
 /// Closing the window: first a drive that is missing, then a backup.
-async fn closing_with_a_backup(ui: &AppWindow, dir: &Path) {
+async fn closing_with_a_backup(ui: &AppWindow, dir: &Path) -> SystemTime {
     let usb = dir.join("usb");
     let close = || ui.window().dispatch_event(WindowEvent::CloseRequested);
     std::fs::remove_dir_all(&usb).unwrap();
@@ -1344,7 +1828,96 @@ async fn closing_with_a_backup(ui: &AppWindow, dir: &Path) {
     assert!(ui.get_backup().warning.contains("nicht erreichbar"));
     el_containing(ui, "Problem mit der Datensicherung");
 
+    // Going back while the backup is running: it ends, openPrax stays.
     std::fs::create_dir(&usb).unwrap();
     close();
-    until("the backup on closing", || backups(&usb) == 1).await;
+    press(ui, "Zurück zu openPrax");
+    until("the backup in the background", || {
+        ui.get_backup().activity.is_empty() && backups(&usb) == 1
+    })
+    .await;
+    assert!(!ui.get_closing());
+
+    updating(ui, dir, &usb).await
+}
+
+/// The last step: one click, a backup, and openPrax makes room for the new
+/// version. Everything but the download itself. Returns when the backup before
+/// that was written.
+async fn updating(ui: &AppWindow, dir: &Path, usb: &Path) -> SystemTime {
+    let u = ui.global::<Updates>();
+    let running = dir.join("openPrax.AppImage");
+    std::fs::write(&running, "alt").unwrap();
+    let here = Installation::AppImage(running.clone());
+    install_ui::set_installation(here.clone());
+    let name = format!("openprax-v0.2.0-linux-{}.AppImage", std::env::consts::ARCH);
+    let release: Release = serde_json::from_value(serde_json::json!({
+        "format": 1, "version": "0.2.0", "date": "2027-05-02",
+        "files": [{ "name": name, "sha256": hex::encode(Sha256::digest("neu")) }],
+    }))
+    .unwrap();
+    let package = Package::of(&release, &here).unwrap();
+    let download = |content: &str| {
+        let mut content = content.as_bytes();
+        package
+            .receive(&mut content, &here, dir, &mut |_| true)
+            .map_err(|e| e.to_string())
+    };
+    let left = || {
+        let names = std::fs::read_dir(dir).unwrap();
+        names
+            .filter(|n| {
+                let name = n.as_ref().unwrap().file_name();
+                name.to_string_lossy().starts_with(".openprax-neu-")
+            })
+            .count()
+    };
+    crate::updates_ui::finished(ui, Ok(release.clone()));
+    press(ui, "Start");
+    assert_eq!(u.get_installs(), 2);
+    el(ui, "Jetzt aktualisieren");
+
+    // A file that is not genuine is not installed.
+    ui.set_closing(true);
+    let stop = install_ui::loading(ui);
+    el_containing(ui, "openPrax wird aktualisiert");
+    install_ui::received(ui, &stop, download("falsch"));
+    assert!(!ui.get_closing() && !u.get_loading());
+    assert!(u.get_file_status().contains("nicht echt"));
+
+    // Given up: a file that arrives later is thrown away.
+    ui.set_closing(true);
+    let stop = install_ui::loading(ui);
+    press(ui, "Abbrechen");
+    assert!(!ui.get_closing() && !u.get_loading());
+    install_ui::received(ui, &stop, download("neu"));
+    assert!(!u.get_restarting());
+    assert_eq!(left(), 0);
+
+    // Without a backup the program stays as it is.
+    let away = dir.join("usb-weg");
+    std::fs::rename(usb, &away).unwrap();
+    session(|s| {
+        let mut practice = s.practice().unwrap();
+        practice.name.push_str(" am See");
+        s.update_practice(&practice).unwrap();
+    });
+    let stop = install_ui::loading(ui);
+    install_ui::received(ui, &stop, download("neu"));
+    assert!(u.get_restarting() && ui.get_closing());
+    until("the missing drive to be reported again", || {
+        !ui.get_closing_error().is_empty()
+    })
+    .await;
+    assert_eq!(left(), 1);
+    press(ui, "Zurück zu openPrax");
+    assert!(!u.get_restarting());
+    assert_eq!(left(), 0);
+
+    std::fs::rename(&away, usb).unwrap();
+    let before = written(usb);
+    let stop = install_ui::loading(ui);
+    install_ui::received(ui, &stop, download("neu"));
+    el_containing(ui, "Danach startet openPrax mit der neuen Version.");
+    before
 }

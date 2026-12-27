@@ -24,6 +24,12 @@ pub fn action_label(action: &str) -> String {
         "attachment_print" => "Anhang zum Drucken geöffnet",
         "export_pdf" => "Karteikarte als PDF exportiert",
         "export_art15" => "Datenauskunft exportiert (Art. 15 DSGVO)",
+        "record_import" => {
+            return format!(
+                "Datei aus SoliPrax übernommen (neue Einträge: {})",
+                detail.unwrap_or_default()
+            );
+        }
         "fulltext_search" => "Volltextsuche",
         "invoice_write" => "Rechnung geschrieben (Leistungen angesehen)",
         "invoice_open" => return format!("Rechnung {} geöffnet", detail.unwrap_or_default()),
@@ -46,6 +52,15 @@ pub fn action_label(action: &str) -> String {
             );
         }
         "sheet_open" => "Rezept oder Empfehlung geöffnet",
+        "batch_search" => {
+            return format!(
+                "Charge gesucht, gefundene Personen: {}",
+                detail.unwrap_or_default()
+            );
+        }
+        "product_import" => {
+            return format!("Produktliste importiert: {}", detail.unwrap_or_default());
+        }
         "ledger_export" => {
             return format!("Buchungsdaten exportiert: {}", detail.unwrap_or_default());
         }
@@ -54,6 +69,12 @@ pub fn action_label(action: &str) -> String {
         }
         "csv_import" => {
             return format!("Patienten importiert: {}", detail.unwrap_or_default());
+        }
+        "day_list" => return format!("Tagesliste gedruckt: {}", detail.unwrap_or_default()),
+        "calendar_file" => "Kalenderdatei gespeichert (nur Zeiten)",
+        "calendar_file_names" => "Kalenderdatei gespeichert (mit Namen)",
+        "calendar_file_kept_names" => {
+            "Kalenderdatei, die aktuell gehalten wird, enthält jetzt Namen"
         }
         "contact_sheet" => "Datenauskunft für eine Person ohne Akte erstellt",
         "retention_review" => "Aufbewahrungsfristen geprüft",
@@ -85,6 +106,14 @@ mod tests {
         assert_eq!(
             action_label("sheet_open: 0192-abc"),
             "Rezept oder Empfehlung geöffnet"
+        );
+        assert_eq!(
+            action_label("batch_search: 3"),
+            "Charge gesucht, gefundene Personen: 3"
+        );
+        assert_eq!(
+            action_label("day_list: 15.06.2027"),
+            "Tagesliste gedruckt: 15.06.2027"
         );
         assert_eq!(action_label("etwas_neues"), "etwas_neues");
     }

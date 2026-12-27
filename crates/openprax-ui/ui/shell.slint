@@ -1,8 +1,10 @@
-import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palette } from "std-widgets.slint";
+import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palette, ProgressIndicator } from "std-widgets.slint";
 import { PathInput, PathKind } from "files.slint";
 import { Users, UsersPage } from "users.slint";
 import { Documents, DocumentsPage } from "documents.slint";
-import { Updates, UpdateNotice, UpdateSettings } from "updates.slint";
+import { FollowUpPage } from "follow-up.slint";
+import { Today, TodayBox } from "today.slint";
+import { Updates, UpdateNotice, UpdateQuestion, UpdateSettings } from "updates.slint";
 import { Heading, Hint, ErrorText, Pressable, Screen } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.slint";
 import { SnippetSettings } from "snippets.slint";
@@ -14,6 +16,9 @@ import { Svc } from "services.slint";
 import { Billing, BillingPage, InvoiceEditPage, InvoicePage } from "billing.slint";
 import { Import, ImportPage, ImportSettings } from "import.slint";
 import { Calendar, CalendarPage } from "calendar.slint";
+import { CalendarSetupPage } from "calendar-setup.slint";
+import { CleanUp, CleanUpNotice } from "clean-up.slint";
+import { CalendarPaper } from "calendar-paper.slint";
 import { Products, ProductsPage } from "products.slint";
 import { Rx, RxPage } from "rx.slint";
 
@@ -65,7 +70,7 @@ component StartPage inherits ScrollView {
         spacing: 16px;
         alignment: start;
         Heading { text: "Guten Tag, " + root.user-name; }
-        Hint { text: "Vorabversion: Patientensuche und Karteikarte mit Schnelleintrag sind verfügbar. Bitte nur mit Testdaten arbeiten."; }
+        Hint { text: "Vorabversion: Bitte nur mit Testdaten arbeiten."; }
         if root.backup.problems != "": GroupBox {
             title: "Auffälligkeiten in den Daten";
             VerticalLayout {
@@ -75,10 +80,18 @@ component StartPage inherits ScrollView {
                 Hint { text: "Bewahren Sie alle Sicherungen auf und holen Sie Hilfe, bevor Sie weiterarbeiten. Automatische Sicherungen sind angehalten, vorhandene werden nicht ersetzt. Das Ergebnis der Prüfung ist im Änderungsprotokoll vermerkt."; }
             }
         }
+        if Updates.news != "" && !Updates.news-is-error: Text { text: Updates.news; font-weight: 700; wrap: word-wrap; }
+        if Updates.news != "" && Updates.news-is-error: ErrorText { text: Updates.news; }
         if Updates.found != "": GroupBox {
             title: "Neue Version";
             UpdateNotice { }
         }
+        if Updates.ask && Updates.can-change: GroupBox {
+            title: "Neue Versionen";
+            UpdateQuestion { }
+        }
+        if CleanUp.text != "" || CleanUp.after != "": CleanUpNotice { }
+        if Today.shown: TodayBox { }
         if Records.review-due: GroupBox {
             title: "Aufbewahrungsfristen";
             ReviewReminder { }
@@ -87,10 +100,10 @@ component StartPage inherits ScrollView {
             title: "Datensicherung";
             VerticalLayout {
                 spacing: 8px;
-                Text { text: "Letzte Sicherung: " + root.backup.last-backup; }
+                Text { text: "Letzte Sicherung: " + root.backup.last-backup; wrap: word-wrap; }
                 if root.backup.warning != "": ErrorText { text: root.backup.warning; }
                 Hint { text: "openPrax sichert einmal am Tag und beim Schließen."; }
-                Text { text: "Letzter erfolgreicher Wiederherstellungstest: " + root.backup.last-test; }
+                Text { text: "Letzter erfolgreicher Wiederherstellungstest: " + root.backup.last-test; wrap: word-wrap; }
                 if root.backup.test-due: ErrorText {
                     text: "Bitte testen Sie die Wiederherstellung – nur eine getestete Sicherung ist eine Sicherung.";
                 }
@@ -265,25 +278,35 @@ export component Shell inherits Rectangle {
             HorizontalLayout {
                 padding: 10px;
                 spacing: 12px;
-                Text { text: root.practice-name; font-weight: 700; font-size: 1.1rem; vertical-alignment: center; }
+                Text { text: root.practice-name; font-weight: 700; font-size: 1.1rem; vertical-alignment: center; overflow: elide; }
                 Rectangle { }
-                Text { text: root.user-name + " · " + root.user-role; vertical-alignment: center; }
-                Button { text: "Sperren (Strg+L)"; clicked => { root.lock(); } }
+                Text { text: root.user-name + " · " + root.user-role; vertical-alignment: center; overflow: elide; }
+                // Long names give way, never the button.
+                Button { horizontal-stretch: 0; text: "Sperren (Strg+L)"; clicked => { root.lock(); } }
             }
         }
-        HorizontalLayout {
+        // Whatever the pages want, the bar below stays in the window: this part
+        // gives way (a page scrolls, and so does the navigation).
+        Rectangle {
+          min-height: 0px;
+          vertical-stretch: 1;
+          clip: true;
+          HorizontalLayout {
             // The same width on every page. At large font sizes only as wide as
             // „Zugriffsprotokoll“, so that it does not eat the content (P3-09).
-            VerticalLayout {
+            ScrollView {
                 horizontal-stretch: 0;
-                width: Screen.narrow ? 8rem + 36px : 13rem;
+                // Room for the scroll bar, which shows when the items do not fit.
+                width: (Screen.narrow ? 8rem + 36px : 13rem) + 16px;
+                content-width: self.visible-width;
+              VerticalLayout {
                 padding: 8px;
                 spacing: 4px;
                 alignment: start;
                 NavButton { text: "Start"; active: root.page == "start"; clicked => { root.page = "start"; } }
                 if Calendar.allowed: NavButton {
                     text: "Kalender";
-                    active: root.page == "calendar";
+                    active: root.page == "calendar" || root.page == "calendar-setup" || root.page == "follow-up";
                     clicked => { Calendar.load(); }
                 }
                 NavButton {
@@ -327,6 +350,7 @@ export component Shell inherits Rectangle {
                     clicked => { Documents.load(); }
                 }
                 NavButton { text: "Einstellungen"; active: root.page == "settings"; clicked => { root.page = "settings"; } }
+              }
             }
             Rectangle {
                 width: 1px;
@@ -358,6 +382,8 @@ export component Shell inherits Rectangle {
             if root.page == "invoice-edit": InvoiceEditPage { }
             if root.page == "invoice": InvoicePage { }
             if root.page == "calendar": CalendarPage { }
+            if root.page == "calendar-setup": CalendarSetupPage { }
+            if root.page == "follow-up": FollowUpPage { }
             if root.page == "products": ProductsPage { }
             if root.page == "rx": RxPage { }
             if root.page == "users": UsersPage { }
@@ -378,13 +404,17 @@ export component Shell inherits Rectangle {
                 changed => { root.settings-changed(); }
             }
         }
+        }
         Rectangle {
             background: Palette.alternate-background;
-            HorizontalLayout {
+            accessible-role: groupbox;
+            accessible-label: "Statusleiste";
+            VerticalLayout {
                 padding-left: 10px;
                 padding-right: 10px;
                 padding-top: 4px;
                 padding-bottom: 4px;
+                spacing: 2px;
                 Hint {
                     text: root.busy ? "Bitte warten …"
                         : root.backup.activity != "" ? root.backup.activity
@@ -393,6 +423,17 @@ export component Shell inherits Rectangle {
                 }
                 if root.backup.warning != "" || root.backup.problems != "": ErrorText {
                     text: "Achtung: " + (root.backup.problems != "" ? "Auffälligkeiten in den Daten" : "Problem mit der Datensicherung") + ", siehe Startseite";
+                    font-size: 0.9rem;
+                }
+                // Short, so that it never takes the page; the reason is on the
+                // calendar page (opening it tries again).
+                if CalendarPaper.kept-failure-short != "": ErrorText {
+                    text: CalendarPaper.kept-failure-short;
+                    font-size: 0.9rem;
+                    accessible-live-region: polite;
+                }
+                if CleanUp.text != "" && root.backup.warning == "" && root.backup.problems == "": ErrorText {
+                    text: "Bitte das Datum prüfen, siehe Startseite";
                     font-size: 0.9rem;
                 }
             }
@@ -423,16 +464,32 @@ export component ClosingScreen inherits FocusScope {
         padding: 24px;
         spacing: 16px;
         alignment: center;
-        if root.error == "": Heading { text: "Datensicherung läuft …"; horizontal-alignment: center; }
-        if root.error == "": Hint { text: "openPrax schließt sich, sobald die Sicherung geschrieben und geprüft ist."; horizontal-alignment: center; }
+        if root.error == "" && Updates.loading: Heading { text: "openPrax wird aktualisiert"; horizontal-alignment: center; }
+        if root.error == "" && Updates.loading: Text {
+            text: Updates.progress-text;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            accessible-role: text;
+            accessible-label: Updates.progress-text;
+        }
+        if root.error == "" && Updates.loading: HorizontalLayout {
+            alignment: center;
+            ProgressIndicator { width: min(24rem, root.width * 0.8); progress: Updates.progress; }
+        }
+        if root.error == "" && !Updates.loading: Heading { text: "Datensicherung läuft …"; horizontal-alignment: center; }
+        if root.error == "" && !Updates.loading: Hint {
+            text: Updates.restarting ? "Danach startet openPrax mit der neuen Version." : "openPrax schließt sich, sobald die Sicherung geschrieben und geprüft ist.";
+            horizontal-alignment: center;
+        }
+        if root.error != "" && Updates.restarting: Hint { text: "Ohne Sicherung wird die neue Version nicht eingespielt."; horizontal-alignment: center; }
         if root.error != "": Heading { text: "Bitte beachten"; horizontal-alignment: center; }
         if root.error != "": ErrorText { text: root.error; horizontal-alignment: center; }
         HorizontalLayout {
             spacing: 8px;
             alignment: center;
             if root.error != "": Button { text: "Erneut sichern"; primary: true; clicked => { root.retry(); } }
-            Button { text: "Zurück zu openPrax"; clicked => { root.back(); } }
-            Button { text: "Ohne weitere Sicherung schließen"; clicked => { root.close-now(); } }
+            Button { text: Updates.loading ? "Abbrechen" : "Zurück zu openPrax"; clicked => { root.back(); } }
+            if !Updates.loading: Button { text: "Ohne weitere Sicherung schließen"; clicked => { root.close-now(); } }
         }
     }
 }

@@ -7,6 +7,8 @@
 //! (section 3.2 of the specification), so it does not move the deadline of the
 //! record either.
 
+use std::collections::HashMap;
+
 use jiff::Timestamp;
 use jiff::civil::Date;
 use openprax_domain::calendar::{AppointmentState, MAX_SERIES, TimeRange};
@@ -175,6 +177,27 @@ const APPOINTMENT: &str = "SELECT v.appointment_id, v.version, v.series_id, v.pe
 /// Restricts [`APPOINTMENT`] to the version that counts.
 const NEWEST: &str = "NOT EXISTS (SELECT 1 FROM appointment_version n \
      WHERE n.appointment_id = v.appointment_id AND n.version > v.version)";
+
+/// Restricts [`APPOINTMENT`] to those before a day that nobody said anything
+/// about, and those that are done without a service on their day.
+const UNFINISHED: &str = "v.day < ?1 AND (v.contact_id IS NOT NULL OR c.hidden = 0) \
+     AND (v.status IN ('planned', 'arrived') OR (v.status = 'done' AND NOT EXISTS \
+       (SELECT 1 FROM performed_service p \
+        JOIN performed_service_version w ON w.performed_id = p.id \
+        WHERE p.patient_id = v.patient_id AND w.day = v.day AND w.withdrawn = 0 \
+        AND NOT EXISTS (SELECT 1 FROM performed_service_version x \
+          WHERE x.performed_id = w.performed_id AND x.version > w.version))))";
+
+/// What [`Store::each_unfinished`] says of an appointment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnfinishedRow {
+    pub person: String,
+    pub day: Date,
+    /// Done, but without a service; otherwise nobody said anything about it.
+    pub done: bool,
+    /// `None` is somebody without a record.
+    pub patient: Option<PatientId>,
+}
 
 fn unknown(column: usize, what: &str) -> rusqlite::Error {
     bad_column(column, std::io::Error::other(what.to_owned()))
@@ -430,6 +453,27 @@ impl Store {
         )
     }
 
+    /// Every appointment of a series, in time, without those booked by mistake.
+    pub fn series_appointments(&self, series: &str) -> Result<Vec<Appointment>, StoreError> {
+        list(
+            self.conn(),
+            &format!(
+                "v.series_id = ?1 AND v.status <> 'withdrawn' AND {NEWEST} \
+                 ORDER BY v.day, v.start_min, v.appointment_id"
+            ),
+            [series],
+        )
+    }
+
+    /// Why a record cannot be deleted yet because of its appointments, if so.
+    pub fn appointments_keep_record(
+        &self,
+        patient: PatientId,
+        today: Date,
+    ) -> Result<Option<&'static str>, StoreError> {
+        keeps_record(self.conn(), patient, today)
+    }
+
     /// The appointments of someone without a record, oldest first. Unlike those
     /// of a patient also those booked by mistake: there is no other place that
     /// would show them.
@@ -441,6 +485,115 @@ impl Store {
             ),
             [contact],
         )
+    }
+
+    /// Appointments before a day that nobody said anything about, and those that
+    /// are done without a service on their day; by day and time (REQ-CAL-12).
+    /// Blocked records are left out: nothing may be added to them.
+    pub fn unfinished_appointments(&self, before: Date) -> Result<Vec<Appointment>, StoreError> {
+        list(
+            self.conn(),
+            &format!("{UNFINISHED} AND {NEWEST} ORDER BY v.day, v.start_min, v.appointment_id"),
+            [before.to_string()],
+        )
+    }
+
+    /// The same ones, for counting: one after the other instead of all at once,
+    /// and only what decides whether something is missing. There can be
+    /// thousands, and the start page asks after every unlock.
+    pub fn each_unfinished(
+        &self,
+        before: Date,
+        mut f: impl FnMut(UnfinishedRow) -> Result<(), StoreError>,
+    ) -> Result<(), StoreError> {
+        let mut stmt = self.conn().prepare_cached(&format!(
+            "SELECT v.person_id, v.day, v.status, v.patient_id FROM appointment_version v \
+             LEFT JOIN patient_current c ON c.patient_id = v.patient_id \
+             WHERE {UNFINISHED} AND {NEWEST}"
+        ))?;
+        let mut rows = stmt.query([before.to_string()])?;
+        while let Some(r) = rows.next()? {
+            f(UnfinishedRow {
+                person: r.get(0)?,
+                day: date_at(r, 1)?,
+                done: r.get::<_, String>(2)? == "done",
+                patient: r
+                    .get::<_, Option<String>>(3)?
+                    .map(|p| p.parse().map_err(|e| bad_column(3, e)))
+                    .transpose()?,
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Appointments that the patient missed or cancelled, the newest first,
+    /// each with the moment it was booked for this day and time: the write of
+    /// the first version of the last run that did not change the day or the
+    /// start. Everything comes from two queries, not one per row.
+    pub fn missed_appointments(&self) -> Result<Vec<(Appointment, String)>, StoreError> {
+        let newest_missed = format!(
+            "SELECT v.appointment_id FROM appointment_version v \
+             WHERE v.status IN ('missed', 'cancelled_patient') AND {NEWEST}"
+        );
+        let missed = list(
+            self.conn(),
+            &format!(
+                "v.status IN ('missed', 'cancelled_patient') AND {NEWEST} \
+                 ORDER BY v.day DESC, v.start_min DESC, v.appointment_id"
+            ),
+            [],
+        )?;
+        let mut booked: HashMap<String, (i64, String, String)> = HashMap::new();
+        let mut stmt = self.conn().prepare_cached(&format!(
+            "SELECT h.appointment_id, h.start_min, h.day, h.valid_from \
+             FROM appointment_version h WHERE h.appointment_id IN ({newest_missed}) \
+             ORDER BY h.appointment_id, h.version"
+        ))?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        })?;
+        for row in rows {
+            let (id, start, day, at) = row?;
+            // A run goes on while day and start stay the same.
+            match booked.get_mut(&id) {
+                Some(run) if run.0 == start && run.1 == day => {}
+                _ => {
+                    booked.insert(id, (start, day, at));
+                }
+            }
+        }
+        Ok(missed
+            .into_iter()
+            .filter_map(|a| {
+                let at = booked.remove(&a.id)?.2;
+                Some((a, at))
+            })
+            .collect())
+    }
+
+    /// Whether the record has an entry of this time, the end excluded.
+    pub fn has_entry_between(
+        &self,
+        patient: PatientId,
+        from: Timestamp,
+        to: Timestamp,
+    ) -> Result<bool, StoreError> {
+        // Without the „Z“: „…:00.5Z“ sorts before „…:00Z“.
+        let bound = |at: Timestamp| at.to_string().trim_end_matches('Z').to_owned();
+        Ok(self
+            .conn()
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM entry \
+                 WHERE patient_id = ?1 AND created_at >= ?2 AND created_at < ?3)",
+            )?
+            .query_row(params![patient.to_string(), bound(from), bound(to)], |r| {
+                r.get(0)
+            })?)
     }
 
     /// Persons without a record who still have appointments, by name.

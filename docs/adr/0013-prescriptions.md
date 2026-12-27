@@ -2,7 +2,7 @@
 
 - Status: Accepted; the owner's decisions named below are still open
 - Date: 2026-12-24
-- Tickets: P6-01 to P6-08, P6-16
+- Tickets: P6-01 to P6-19
 
 ## Context
 

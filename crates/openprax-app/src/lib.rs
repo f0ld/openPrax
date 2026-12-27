@@ -11,24 +11,38 @@ mod bank_import;
 mod billing;
 mod bookkeeping;
 mod calendar;
+mod calendar_file;
+mod calendar_print;
+mod calendar_sight;
 pub mod camt;
 mod costs;
 pub mod csv_import;
 mod documents;
 pub mod einvoice;
+pub mod excel;
 mod export;
 pub mod fee_csv;
+mod follow_up;
+pub mod install;
 pub mod logging;
+mod patient_file;
 mod prescriptions;
+pub mod product_csv;
 mod products;
 mod receipts;
 pub mod rtf;
+mod series;
 mod session;
+pub mod soliprax;
+pub mod soliprax_disclosure;
+pub mod soliprax_report;
 pub mod update;
 
 pub use access::action_label;
 pub use accounting::BookingView;
-pub use appointments::{AppointmentRef, AppointmentView, CalendarView, Hints, Who};
+pub use appointments::{
+    AppointmentRef, AppointmentView, CalendarView, ConflictHint, Hints, Who, initials,
+};
 pub use bank_import::{BankEntry, BankImport, Fit, Part};
 pub use billing::{
     BillingSettings, FeeList, InvoiceDraft, InvoicePreview, InvoiceProposal, InvoiceView,
@@ -36,8 +50,12 @@ pub use billing::{
 };
 pub use bookkeeping::{DatevSettings, ExportSummary, LedgerExport};
 pub use calendar::{CalendarSettings, CleanUp, GRID_MINUTES, MonthDay, local_holidays};
+pub use calendar_file::{IcsFile, KeptWritten};
+pub use calendar_print::DayListOptions;
+pub use calendar_sight::Sight;
 pub use documents::{NoticeStatus, Workstation};
-pub use export::entry_note;
+pub use export::{entry_note, entry_time, time_of};
+pub use follow_up::{MissedAppointment, OpenEnd, ServiceProposal, Unfinished};
 pub use openprax_catalogs::beihilfe::AS_OF as BEIHILFE_AS_OF;
 pub use openprax_docs::compliance::ComplianceDoc;
 pub use openprax_docs::preview;
@@ -45,6 +63,9 @@ pub use openprax_store::access::AccessRecord;
 pub use openprax_store::appointments::{
     AppointmentData, AppointmentPatient, CleanUpReport, Contact, ContactData, NewAttendee,
 };
+pub use patient_file::{EntryState, FileCheck, FileEntry, Owners, PatientFile, read_patient_file};
+pub use series::{Scope, SeriesLine};
+
 pub use openprax_store::assets::{
     AssetLink, AssetPayment, AssetVersion, Disposal, Special, StoredAsset,
 };
@@ -68,6 +89,7 @@ pub use openprax_store::ledger::LatePayment;
 pub use openprax_store::patient_files::Attachment;
 pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
 pub use openprax_store::prescriptions::{Sheet, Withdrawal};
+pub use openprax_store::product_use::{BatchHit, BatchHits, BatchUse, Sale};
 pub use openprax_store::products::{Product, ProductVersion};
 pub use openprax_store::purge::{DeletionLogEntry, PurgeReport};
 pub use openprax_store::receipts::{Added, Receipt, ReceiptFilter, ReceiptState};

@@ -23,6 +23,7 @@ zip.workspace = true
 csv.workspace = true
 quick-xml.workspace = true
 jetdb.workspace = true
+calamine.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 semver.workspace = true
@@ -34,14 +35,15 @@ jiff.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tracing-appender.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 jsonschema.workspace = true
-tempfile.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt"] }
 tracing.workspace = true
 openprax-crypto.workspace = true
 openprax-domain.workspace = true
+icalendar = { version = "0.17", default-features = false, features = ["parser"] }
 
 [[bench]]
 name = "accounting"
