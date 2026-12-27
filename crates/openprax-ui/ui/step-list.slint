@@ -63,7 +63,9 @@ export component StepList inherits FocusScope {
             property <bool> chosen: i == root.current && root.has-focus;
             // Narrow, the buttons are below the name.
             property <bool> below: Screen.narrow && t.steps.length > 0;
-            property <length> text-height: t.note == "" ? 3.3rem : 4.5rem;
+            // What the lines say must not be cut off (the day of deletion, „Uhr“): they
+            // wrap, and the row is as high as they are.
+            property <length> text-height: max(3.3rem, 4px + title.height + 1px + info.height + (t.note == "" ? 0px : 1px + note.height) + 8px);
             height: self.text-height + (self.below ? 2.6rem : 0px);
             accessible-role: list-item;
             accessible-label: t.row.label;
@@ -91,8 +93,8 @@ export component StepList inherits FocusScope {
                 accessible-role: none;
             }
             if t.row.over: Rectangle { x: title.x; y: title.y + title.height / 2; width: min(title.preferred-width, title.width); height: 1.5px; background: Palette.foreground; }
-            info := Hint { x: title.x; y: title.y + title.height + 1px; width: title.width; text: t.row.info; font-size: 0.9rem; wrap: no-wrap; overflow: elide; accessible-role: none; }
-            if t.note != "": Hint { x: title.x; y: info.y + info.height + 1px; width: title.width; text: t.note; font-size: 0.9rem; wrap: no-wrap; overflow: elide; accessible-role: none; }
+            info := Hint { x: title.x; y: title.y + title.height + 1px; width: title.width; text: t.row.info; font-size: 0.9rem; wrap: word-wrap; accessible-role: none; }
+            note := Hint { visible: t.note != ""; x: title.x; y: info.y + info.height + 1px; width: title.width; height: t.note == "" ? 0px : self.preferred-height; text: t.note; font-size: 0.9rem; wrap: word-wrap; accessible-role: none; }
             buttons := HorizontalLayout {
                 x: parent.below ? title.x : parent.width - self.width - 6px;
                 y: parent.below ? parent.text-height : 0.65rem;
