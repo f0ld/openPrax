@@ -31,6 +31,7 @@ pub mod retention;
 pub mod role;
 pub mod search;
 pub mod snippet;
+pub mod statistics;
 pub mod tax_year;
 pub mod typed;
 pub mod year_items;

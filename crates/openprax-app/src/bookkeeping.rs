@@ -39,7 +39,7 @@ const EXPENSES_KIND: &str = "datev_expenses";
 
 pub(crate) type ById<'a> = HashMap<&'a str, &'a LedgerInvoice>;
 
-const KINDS: [VatKind; 4] = [
+pub(crate) const KINDS: [VatKind; 4] = [
     VatKind::Healing,
     VatKind::SmallBusiness,
     VatKind::Standard,

@@ -42,6 +42,7 @@ pub mod receipts;
 pub mod retention;
 pub mod services;
 pub mod snippets;
+pub mod statistics;
 mod store;
 pub mod users;
 pub mod year_close;

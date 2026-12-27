@@ -288,6 +288,11 @@ fn billing(
         payments = sheet.income_without_line.len();
     });
     check(&format!("Year sheet ({payments} payments)"), Some(1_000), m);
+    let m = measure(3, || {
+        s.billing_statistics(last_year, today()).unwrap();
+        s.practice_statistics(last_year, today()).unwrap();
+    });
+    check("Statistics of a year", Some(1_000), m);
     let start = today().checked_sub(11.years()).unwrap();
     let m = export(s, start, today(), &audit);
     check("Audit data of ten years (100,000)", None, m);

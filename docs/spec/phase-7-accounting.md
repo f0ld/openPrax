@@ -560,7 +560,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 **Statistics**
 
-- [ ] **P7-24** Queries and small-number rule.
+- [x] **P7-24** Queries and small-number rule (`statistics.rs` in domain, store and app; A-83).
 - [ ] **P7-25** Page „Auswertung“ with `BarChart`, tables, PDF and CSV.
 
 **Behind Legal review**

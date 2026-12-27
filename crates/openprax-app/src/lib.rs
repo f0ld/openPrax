@@ -36,6 +36,7 @@ mod session;
 pub mod soliprax;
 pub mod soliprax_disclosure;
 pub mod soliprax_report;
+mod statistics;
 mod tax_year;
 pub mod update;
 mod year_closing;
@@ -116,5 +117,9 @@ pub use receipts::{OwnReceipt, ReceiptCounts};
 pub use session::{
     AppError, BackupStatus, BackupTrigger, ImportRow, RESTORE_TEST_INTERVAL, Session, SetupRequest,
     daily_backup_due, recovery_sheet_pdf, setup_practice,
+};
+pub use statistics::{
+    Amount, BillingStatistics, Duration, Expenses, Income, MOST_FREQUENT, Patients,
+    PracticeStatistics, PublishedPatients,
 };
 pub use year_closing::{ClosedLine, ClosedSheet, ClosedValue, Difference, YearClosing, YearFile};
