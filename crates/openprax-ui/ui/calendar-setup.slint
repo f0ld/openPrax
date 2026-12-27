@@ -101,6 +101,9 @@ export global CalendarSetup {
     in-out property <int> months-index;
     in-out property <string> due; // how many appointments would go
     in-out property <bool> confirm-due;
+    // Therapeuten see and change everybody's appointments (E-18).
+    in-out property <bool> therapists-see-all: true;
+    in-out property <string> without-own; // active Therapeuten with no calendar
     in-out property <string> rules-status;
     in-out property <bool> rules-error;
     callback state-chosen();
@@ -354,6 +357,9 @@ component Rules inherits GroupBox {
         Hint { text: "Termine gehören nicht zur Behandlungsakte und werden deshalb automatisch gelöscht. Was für die Behandlung wichtig ist, gehört in die Karteikarte."; }
         if CalendarSetup.due != "": Text { text: CalendarSetup.due; wrap: word-wrap; font-weight: 600; }
         Field { label: "Zeitzone der Praxis (in Deutschland: Europe/Berlin)"; text <=> CalendarSetup.zone; }
+        LongCheckBox { text: "Therapeuten sehen und ändern die Termine aller"; checked <=> CalendarSetup.therapists-see-all; }
+        Hint { text: "Ohne Haken sehen und ändern sie nur die Termine im eigenen Kalender; wer keinen hat, sieht keinen Termin. Verborgen werden nur Termine: Namen, Arbeitszeiten und Abwesenheiten der anderen sind nicht geheim, und dass eine Zeit, ein Raum oder eine Person mit Termin belegt ist, sagt openPrax weiterhin, ohne für wen und bei wem."; }
+        if !CalendarSetup.therapists-see-all && CalendarSetup.without-own != "": Text { text: CalendarSetup.without-own; wrap: word-wrap; font-weight: 600; }
         Status { text: CalendarSetup.rules-status; error: CalendarSetup.rules-error; }
         HorizontalLayout {
             alignment: start;
