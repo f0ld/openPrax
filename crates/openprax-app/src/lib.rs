@@ -76,6 +76,7 @@ pub use openprax_store::assets::{
     AssetLink, AssetPayment, AssetVersion, Disposal, Special, StoredAsset,
 };
 pub use openprax_store::backup::{AnchorReport, BackupReport};
+pub use openprax_store::book_purge::{BookPurgeReport, BookYear, DeletedBookYear};
 pub use openprax_store::bookings::{BookedAsset, BookingDraft, NewBooking, StoredBooking};
 pub use openprax_store::calendar::{
     AbsenceEntry, AppointmentType, AppointmentTypeData, COLOURS, Resource, ResourceData,

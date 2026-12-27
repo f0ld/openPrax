@@ -1497,3 +1497,316 @@ fn a_year_is_closed_as_a_whole_or_not_at_all() {
     assert!(fx.store.verify_blobs().unwrap().is_empty());
     fx.assert_chain();
 }
+
+// --- Deleting a year (P7-23) -------------------------------------------------
+
+/// A year that is over, with everything a year can have. Its files are also
+/// used elsewhere: one by a patient, one by the year after. Returns the day
+/// until which it must be kept.
+fn old_year(fx: &mut Fx) -> jiff::civil::Date {
+    let user = fx.user;
+    let patient = fx
+        .store
+        .create_patient(user, &MasterData::new("Muster", "Max", date(1970, 1, 1)))
+        .unwrap()
+        .id;
+    let labor = fx.receipt("labor.pdf", BILL).id;
+    fx.store
+        .add_attachment(user, patient, None, "labor.pdf", BILL)
+        .unwrap();
+    let both = fx.receipt("beide.pdf", b"%PDF-1.7 zwei Jahre").id;
+    let old = NewReceipt {
+        received_on: date(2025, 7, 1),
+        ..file("werbung.pdf", b"%PDF-1.7 Werbung")
+    };
+    let Added::New(junk) = fx.store.add_receipt(user, &old).unwrap() else {
+        panic!("new")
+    };
+    fx.store.discard_receipt(user, &junk.id, "Werbung").unwrap();
+
+    let last_year = |key: &str, cents| BookingData {
+        day: date(2025, 5, 4),
+        ..booking(key, cents)
+    };
+    let receipts = [labor, both.clone()];
+    fx.book_with(&last_year("rent", 50_000), &receipts, &[])
+        .unwrap();
+    let wrong = fx.book(&last_year("rent", 1)).unwrap();
+    fx.undo(&wrong.id).unwrap();
+    fx.book_with(&booking("rent", 60_000), &[both], &[])
+        .unwrap();
+    let item = YearItemData {
+        basis: Basis::ByHand {
+            kind: YearItemKind::Withdrawal,
+            amount: Cents(5_000),
+        },
+        note: "geschätzt".into(),
+    };
+    let item = fx.store.add_year_item(user, 2025, &item).unwrap();
+    fx.store.undo_year_item(user, 2025, &item.id).unwrap();
+    let mut answers = fx.store.year_answers(2025).unwrap();
+    answers.input_tax = Some(false);
+    fx.store.save_year_answers(user, 2025, &answers).unwrap();
+    date(today().year() + 10, 12, 31)
+}
+
+fn files_in(folder: &std::path::Path) -> usize {
+    let entries = fs::read_dir(folder).unwrap().map(|e| e.unwrap().path());
+    entries
+        .map(|p| if p.is_dir() { files_in(&p) } else { 1 })
+        .sum()
+}
+
+fn day_after(day: jiff::civil::Date) -> jiff::civil::Date {
+    day.tomorrow().unwrap()
+}
+
+/// REQ-ACC-20 and T74.
+#[test]
+fn req_acc_20_a_year_goes_as_a_whole_after_its_period() {
+    let mut fx = setup();
+    let user = fx.user;
+    let until = old_year(&mut fx);
+    let purge = |fx: &mut Fx, year, day| fx.store.purge_book_year(user, year, day);
+    refused(
+        purge(&mut fx, 2025, day_after(until)),
+        "nicht festgeschrieben",
+    );
+    let open = fx.store.book_years().unwrap().remove(0);
+    assert!(!open.may_delete(day_after(until)), "{open:?}");
+    fx.store
+        .close_year(user, 2025, |_| Ok(frozen("2025")))
+        .unwrap();
+    let years = fx.store.book_years().unwrap();
+    assert_eq!((years[0].year, years[0].retain_until), (2025, Some(until)));
+    assert!(years[0].kept_by.is_empty());
+    assert!(!years[0].may_delete(until) && years[0].may_delete(day_after(until)));
+
+    refused(purge(&mut fx, 2025, until), "nach Ablauf");
+    refused(purge(&mut fx, 2024, day_after(until)), "keine Buchhaltung");
+    fx.fails_at_every_step(
+        &["book_purge_guard", "book_deletion", "audit_event"],
+        |fx| purge(fx, 2025, day_after(until)),
+    );
+    assert_eq!(fx.count("booking"), 4, "nothing is gone");
+    let files = files_in(&fx.dir.attachments());
+
+    let report = purge(&mut fx, 2025, day_after(until)).unwrap();
+    assert_eq!((report.bookings, report.receipts, report.assets), (3, 1, 0));
+    for (table, left) in [
+        ("booking", 1),
+        ("booking_line", 1),
+        ("booking_receipt", 1),
+        // That of both years, and what was put aside: it belongs to the year in
+        // which it was entered.
+        ("receipt", 2),
+        ("receipt_closing", 1),
+        ("year_item", 0),
+        ("tax_year_version", 0),
+        ("year_close", 0),
+        ("book_purge_guard", 0),
+        ("period_lock", 1),
+        // The bill is an attachment of the patient, too.
+        ("blob", 3),
+    ] {
+        assert_eq!(fx.count(table), left, "{table}");
+    }
+    let left = files_in(&fx.dir.attachments());
+    assert_eq!(left, files - 2, "journal and sheet of the closing");
+    assert!(fx.store.verify_blobs().unwrap().is_empty());
+    fx.assert_chain();
+    let gone = fx.store.deleted_book_years().unwrap();
+    assert_eq!((gone.len(), gone[0].year), (1, 2025));
+    assert_eq!(
+        (gone[0].retain_until, gone[0].deleted_by.as_str()),
+        (until, "Erika")
+    );
+    let years = fx.store.book_years().unwrap();
+    assert!(years.iter().all(|y| y.year != 2025), "{years:?}");
+    refused(purge(&mut fx, 2025, day_after(until)), "keine Buchhaltung");
+
+    let this = today().year();
+    fx.lock(2, &format!("{this}-12-31"));
+    purge(&mut fx, this, day_after(until)).unwrap();
+    assert_eq!(fx.count("receipt_closing"), 0, "never booked");
+    fx.assert_chain();
+}
+
+/// The bill of a couch is needed until ten years after it was written off.
+#[test]
+fn req_acc_20_an_asset_keeps_its_year() {
+    let mut fx = setup();
+    let user = fx.user;
+    let bought = AssetData {
+        acquired_on: date(2025, 4, 15),
+        ..couch(Method::Linear { months: 480 })
+    };
+    let data = BookingData {
+        day: date(2025, 4, 20),
+        ..booking("asset", 120_000)
+    };
+    let bill = fx.receipt("liege.pdf", BILL).id;
+    fx.book_with(&data, &[bill], &[(0, BookedAsset::New(bought))])
+        .unwrap();
+    let id = fx.store.assets(false).unwrap()[0].id.clone();
+    fx.store.lock_books(user, date(2025, 12, 31)).unwrap();
+    let year = fx.store.book_years().unwrap().remove(0);
+    // April 2025 to March 2065.
+    assert_eq!(year.retain_until, Some(date(2075, 12, 31)));
+    assert_eq!(year.kept_by, ["Behandlungsliege"]);
+    refused(
+        fx.store.purge_book_year(user, 2025, date(2075, 12, 31)),
+        "nach Ablauf",
+    );
+
+    // In use it stays in the register, though the year may go.
+    let copy = |fx: &Fx| fx.store.asset(&id).map(|a| a.disposal.is_some());
+    let end = date(today().year() + 10, 12, 31);
+    fx.store
+        .dispose_asset(user, &id, today(), DisposalKind::Sold, "")
+        .unwrap();
+    assert!(copy(&fx).unwrap());
+    let year = fx.store.book_years().unwrap().remove(0);
+    assert_eq!((year.retain_until, year.kept_by.len()), (Some(end), 0));
+    let report = fx
+        .store
+        .purge_book_year(user, 2025, day_after(end))
+        .unwrap();
+    assert_eq!((report.bookings, report.receipts, report.assets), (1, 1, 1));
+    for table in [
+        "asset",
+        "asset_version",
+        "asset_disposal",
+        "asset_booking",
+        "blob",
+    ] {
+        assert_eq!(fx.count(table), 0, "{table}");
+    }
+    fx.assert_chain();
+}
+
+/// An asset stays while it is in use, or while a year is left in which it
+/// counted.
+#[test]
+fn assets_stay_as_long_as_somebody_needs_them() {
+    let after = date(2090, 1, 1);
+    for (sold, later_year) in [(false, false), (true, true)] {
+        let mut fx = setup();
+        let user = fx.user;
+        let old = AssetData {
+            acquired_on: date(2025, 4, 15),
+            ..couch(Method::Linear { months: 24 })
+        };
+        let id = fx.store.add_asset(user, &old).unwrap().id;
+        if sold {
+            fx.store
+                .dispose_asset(user, &id, date(2026, 2, 1), DisposalKind::Scrapped, "")
+                .unwrap();
+        }
+        let day = date(2025, 5, 4);
+        fx.book(&BookingData {
+            day,
+            ..booking("rent", 100)
+        })
+        .unwrap();
+        if later_year {
+            fx.book(&booking("rent", 100)).unwrap();
+        }
+        fx.lock(1, "2026-12-31");
+        assert_eq!(
+            fx.store.purge_book_year(user, 2025, after).unwrap().assets,
+            0
+        );
+        assert_eq!(fx.count("asset"), 1);
+        if later_year {
+            assert_eq!(
+                fx.store.purge_book_year(user, 2026, after).unwrap().assets,
+                1
+            );
+            assert_eq!(fx.count("asset_disposal"), 0);
+        }
+        fx.assert_chain();
+    }
+}
+
+/// Each reason to keep an asset counts on its own.
+#[test]
+fn every_reason_keeps_an_asset() {
+    let mut fx = setup();
+    let user = fx.user;
+    let end = date(today().year() + 10, 12, 31);
+    let old = |name: &str| AssetData {
+        name: name.into(),
+        acquired_on: date(2025, 4, 15),
+        ..couch(Method::Linear { months: 24 })
+    };
+    // Entered by mistake today, though it was bought in 2025: the ten years
+    // run from the entry.
+    let void = fx.store.add_asset(user, &old("Irrtum")).unwrap().id;
+    fx.store.void_asset(user, &void, "doppelt").unwrap();
+    // Bought in one year, and paid in two.
+    let pay = |year, asset| {
+        let data = BookingData {
+            day: date(year, 4, 20),
+            ..booking("asset", 60_000)
+        };
+        (data, [(0, asset)])
+    };
+    let (data, asset) = pay(2025, BookedAsset::New(old("Liege")));
+    fx.book_with(&data, &[], &asset).unwrap();
+    let assets = fx.store.assets(false).unwrap();
+    let id = assets[0].id.clone();
+    let (data, asset) = pay(2026, BookedAsset::Known(id.clone()));
+    fx.book_with(&data, &[], &asset).unwrap();
+    // It counted in 2025 only, but a booking of 2026 still points to it.
+    fx.store
+        .dispose_asset(user, &id, date(2025, 12, 1), DisposalKind::Scrapped, "")
+        .unwrap();
+    fx.lock(1, "2026-12-31");
+
+    let years = fx.store.book_years().unwrap();
+    assert_eq!(years[0].retain_until, Some(end), "{years:?}");
+    let first = fx
+        .store
+        .purge_book_year(user, 2025, day_after(end))
+        .unwrap();
+    assert_eq!(first.assets, 1, "only the mistake");
+    assert_eq!(fx.store.assets(true).unwrap().len(), 1);
+    let second = fx
+        .store
+        .purge_book_year(user, 2026, day_after(end))
+        .unwrap();
+    assert_eq!((second.assets, fx.count("asset")), (1, 0));
+    fx.assert_chain();
+}
+
+/// The year is old enough, but the asset was marked as a mistake only today.
+#[test]
+fn a_late_correction_keeps_the_asset() {
+    let mut fx = setup();
+    let user = fx.user;
+    let old = AssetData {
+        acquired_on: date(2025, 4, 15),
+        ..couch(LINEAR)
+    };
+    let id = fx.store.add_asset(user, &old).unwrap().id;
+    fx.store.void_asset(user, &id, "doppelt").unwrap();
+    fx.book(&BookingData {
+        day: date(2025, 5, 4),
+        ..booking("rent", 100)
+    })
+    .unwrap();
+    fx.store
+        .conn()
+        .execute_batch(
+            "DROP TRIGGER booking_no_update; \
+             UPDATE booking SET created_at = '2025-05-04T10:00:00Z';",
+        )
+        .unwrap();
+    fx.lock(1, "2025-12-31");
+    let year = fx.store.book_years().unwrap().remove(0);
+    assert_eq!(year.retain_until, Some(date(2035, 12, 31)));
+    let report = fx.store.purge_book_year(user, 2025, date(2036, 1, 1));
+    assert_eq!(report.unwrap().assets, 0);
+    assert_eq!(fx.count("asset"), 1);
+}

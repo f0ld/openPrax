@@ -464,20 +464,29 @@ pub(crate) fn void(
     write_version(tx, actor, &new)
 }
 
+fn list(conn: &Connection, with_void: bool) -> Result<Vec<StoredAsset>, StoreError> {
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT {COLUMNS} FROM asset_version v WHERE {NEWEST} AND (?1 OR v.void = 0) \
+         ORDER BY v.acquired_on, v.asset_id"
+    ))?;
+    let rows = stmt
+        .query_map([with_void], |r| Ok((r.get(0)?, version_from_row(r)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    rows.into_iter()
+        .map(|(id, row)| complete(conn, id, row))
+        .collect()
+}
+
+/// Also those that were entered by mistake.
+pub(crate) fn all_assets(conn: &Connection) -> Result<Vec<StoredAsset>, StoreError> {
+    list(conn, true)
+}
+
 impl Store {
     /// All assets in the order of purchase, also those that are gone. `true`
     /// adds those entered by mistake.
     pub fn assets(&self, with_void: bool) -> Result<Vec<StoredAsset>, StoreError> {
-        let mut stmt = self.conn().prepare_cached(&format!(
-            "SELECT {COLUMNS} FROM asset_version v WHERE {NEWEST} AND (?1 OR v.void = 0) \
-             ORDER BY v.acquired_on, v.asset_id"
-        ))?;
-        let rows = stmt
-            .query_map([with_void], |r| Ok((r.get(0)?, version_from_row(r)?)))?
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter()
-            .map(|(id, row)| complete(self.conn(), id, row))
-            .collect()
+        list(self.conn(), with_void)
     }
 
     pub fn asset(&self, id: &str) -> Result<StoredAsset, StoreError> {
