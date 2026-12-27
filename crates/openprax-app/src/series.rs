@@ -12,7 +12,7 @@ use openprax_domain::calendar::{AppointmentState, MAX_SERIES, TimeRange, series_
 use openprax_store::appointments::{AppointmentData, NewAttendee};
 
 use crate::appointments::{
-    AppointmentRef, AppointmentView, ConflictHint, Hints, Place, check_time, view,
+    AppointmentRef, AppointmentView, ConflictHint, Hints, Place, Who, check_time, view,
 };
 use crate::billing::german;
 use crate::calendar::invalid;
@@ -212,7 +212,10 @@ impl Session {
         };
         let mut changes = vec![(chosen.reference(), new.clone())];
         for a in rest {
-            changes.push((a.reference(), carry_over(&chosen.data, new, &a.data)?));
+            changes.push((
+                a.reference(),
+                carry_over(&chosen.data, new, &a.data, chosen.who == Who::Nobody)?,
+            ));
         }
         Ok(changes)
     }
@@ -223,6 +226,7 @@ fn carry_over(
     old: &AppointmentData,
     new: &AppointmentData,
     other: &AppointmentData,
+    blocked_time: bool,
 ) -> Result<AppointmentData, AppError> {
     let days = new.day.since(old.day).map_or(0, |s| s.get_days());
     let day = other
@@ -259,7 +263,13 @@ fn carry_over(
         day,
         time,
         type_id: pick(new.type_id != old.type_id, &new.type_id, &other.type_id),
-        title: other.title.clone(),
+        // Only a blocked time has a title that was typed; next to a name it
+        // stays what the type says (T43).
+        title: if blocked_time && new.title != old.title {
+            new.title.clone()
+        } else {
+            other.title.clone()
+        },
         note: if new.note == old.note {
             other.note.clone()
         } else {

@@ -2187,6 +2187,42 @@ fn a_blocked_time_and_a_contact_can_have_a_series() {
     }
 }
 
+/// A blocked time has a title that the user typed. A new one reaches the
+/// following dates like any other change; next to a name no free title is ever
+/// stored (T43).
+#[test]
+fn a_new_title_of_a_blocked_time_reaches_the_following_ones() {
+    let mut fx = setup();
+    let mut first = fx.data(date(2027, 6, 1), 780);
+    first.title = "Fortbildung".into();
+    let lines =
+        fx.s.preview_series(&NewAttendee::Nobody, &first, 1, 3, now())
+            .unwrap();
+    let ids =
+        fx.s.book_series(&NewAttendee::Nobody, &lines, now())
+            .unwrap();
+    let chosen = fx.get(&ids[0]);
+    let mut new = chosen.data.clone();
+    new.title = "Urlaub".into();
+    let plan =
+        fx.s.series_changes(&chosen.reference(), &new, Scope::ThisAndFollowing)
+            .unwrap();
+    fx.s.change_appointments(&plan, now()).unwrap();
+    let titles: Vec<_> = ids.iter().map(|id| fx.get(id).data.title).collect();
+    assert_eq!(titles, ["Urlaub", "Urlaub", "Urlaub"]);
+
+    // With a name next to it the title stays what the type or nothing says.
+    let ids = five_weeks(&mut fx);
+    let chosen = fx.get(&ids[1]);
+    let mut new = chosen.data.clone();
+    new.title = "Krebs".into();
+    let plan =
+        fx.s.series_changes(&chosen.reference(), &new, Scope::ThisAndFollowing)
+            .unwrap();
+    fx.s.change_appointments(&plan, now()).unwrap();
+    assert!(ids.iter().all(|id| fx.get(id).data.title.is_empty()));
+}
+
 /// Builds five weekly appointments from 1 June and sets up the states that
 /// REQ-CAL-5 talks about: the first is done, the fourth was cancelled.
 fn five_weeks(fx: &mut Fx) -> Vec<String> {
