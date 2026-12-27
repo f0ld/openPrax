@@ -1225,6 +1225,65 @@ fn booked_since_the_last_time_it_was_moved() {
     assert_eq!(missed(&mut fx), written(&fx, 5), "moved to eleven");
 }
 
+/// The list reads the history of all rows together. Whatever the history looks
+/// like, the answer is the one that reading the history row by row gives.
+#[test]
+fn the_list_of_missed_ones_books_each_row_by_its_own_history() {
+    let mut fx = setup();
+    let day = date(2027, 6, 21);
+    let ids: Vec<_> = (0..6).map(|i| fx.book(day, 420 + 70 * i)).collect();
+    // 0: never touched. 1: moved twice, then a note. 2: moved away and back.
+    // 3: only a note. 4: somebody without a record. 5: done, not in the list.
+    let eleven = TimeRange::lasting(660, 60).unwrap();
+    fx.change(&ids[1], |d| d.time = eleven).unwrap();
+    fx.change(&ids[1], |d| d.time = TimeRange::lasting(720, 60).unwrap())
+        .unwrap();
+    fx.change(&ids[1], |d| d.note = "Hinten".into()).unwrap();
+    fx.change(&ids[2], |d| d.time = eleven).unwrap();
+    fx.change(&ids[2], |d| {
+        d.time = TimeRange::lasting(420 + 140, 60).unwrap();
+    })
+    .unwrap();
+    fx.change(&ids[3], |d| d.note = "Tür".into()).unwrap();
+    let (who, mut data) = (contact("Ohne Akte"), fx.data(day, 900));
+    data.room = None;
+    let other =
+        fx.s.book_appointments(&who, &[data], now())
+            .unwrap()
+            .remove(0);
+    let missed = |fx: &mut Fx, id: &String, state| {
+        let r = fx.get(id).reference();
+        fx.s.set_appointment_state(&[r], state, None, later())
+            .unwrap();
+    };
+    for id in [&ids[0], &ids[1], &ids[2], &ids[3], &other] {
+        missed(&mut fx, id, State::Missed);
+    }
+    missed(&mut fx, &ids[5], State::Done);
+
+    let list = fx.s.missed_appointments(later()).unwrap();
+    assert_eq!(list.len(), 5, "{list:?}");
+    for m in &list {
+        // The slow way: every history on its own, newest run of day and start.
+        let history = fx.s.appointment_history(&m.appointment.id).unwrap();
+        let when = |a: &AppointmentView| (a.data.day, a.data.time.start());
+        let newest = history.last().unwrap();
+        let run = history.iter().rev().take_while(|a| when(a) == when(newest));
+        let expected: Timestamp = run.last().unwrap().changed_at.parse().unwrap();
+        assert_eq!(m.booked_at, expected, "{}", m.appointment.id);
+    }
+    // Moved twice (versions 1 to 3), then a note: booked with version 3.
+    let first = |id: &String| list.iter().find(|m| &m.appointment.id == id).unwrap();
+    let written = |id: &String, version: usize| -> Timestamp {
+        let h = fx.s.appointment_history(id).unwrap();
+        h[version - 1].changed_at.parse().unwrap()
+    };
+    assert_eq!(first(&ids[1]).booked_at, written(&ids[1], 3));
+    assert_eq!(first(&ids[2]).booked_at, written(&ids[2], 3), "back again");
+    assert_eq!(first(&ids[3]).booked_at, written(&ids[3], 1));
+    assert_eq!(first(&other).booked_at, written(&other, 1));
+}
+
 /// P5-17: what is proposed is what the type says, at the prices of today, and
 /// never twice.
 #[test]

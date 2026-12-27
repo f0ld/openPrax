@@ -95,18 +95,18 @@ log), through the session, without drawing. Setup takes 52 s.
 | Next free time over six months | < 100 ms | 4.0 ms |
 | Open a Karteikarte, now with „Termine“ | < 100 ms | 0.7 ms (short record) |
 | List of open ends (10,493 of them), REQ-CAL-12 | < 200 ms | 33.9 ms |
-| List of missed or late cancelled appointments (4,008) | < 200 ms | 117 ms |
+| List of missed or late cancelled appointments (4,008) | < 200 ms | 28.0 ms |
 | Day list as PDF (60 appointments) | < 300 ms | 10.2 ms |
 | Daily deletion (60 appointments) | < 200 ms | 3.5 ms |
 
 The spec has no budget for the two lists; the 200 ms of the lists of billing
 apply. The list of missed appointments is the slowest of the calendar: its
 query has no index to use for the state, so it reads the versions in the order
-of the days (`SCAN v USING INDEX appointment_day`) and then one history per
-row for „booked at“. It grows with the number of appointments kept, and 117
-ms is the number for the worst case that is allowed. A narrower index would
-need a schema change (v15 is final); the history of the rows could be read
-with one query instead of 4,008.
+of the days (`SCAN v USING INDEX appointment_day`). „Booked at“ comes from one
+second query over the versions of exactly these appointments (by primary key),
+not from one history per row: it took 117 ms with 4,008 reads before and 28.0
+ms with two queries (2026-12-27, same dataset). It grows with the number of
+appointments kept. A narrower index would need a schema change (v15 is final).
 
 The check of the whole audit log, in the background, takes 5.1 s on this
 dataset, where 450,000 events belong to deleted appointments.

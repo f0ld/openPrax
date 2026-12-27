@@ -8,7 +8,6 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use openprax_domain::Permission;
 use openprax_domain::calendar::{AppointmentState, claim_until, deletion_day};
-use openprax_store::appointments::Appointment;
 use openprax_store::services::PerformedData;
 
 use crate::appointments::{AppointmentView, Place, Who, view};
@@ -109,14 +108,13 @@ impl Session {
         let settings = self.calendar_settings()?;
         let today = settings.zone.today(now);
         let mut out = Vec::new();
-        for a in self.store.missed_appointments()? {
+        for (a, booked) in self.store.missed_appointments()? {
             let a = view(&settings, a, Place::Calendar);
             if a.state != AppointmentState::Missed && !a.late && !a.held {
                 continue;
             }
-            let history = self.store.appointment_history(&a.id)?;
             out.push(MissedAppointment {
-                booked_at: booked_at(&history).ok_or(AppError::NotFound)?,
+                booked_at: booked.parse().map_err(|_| AppError::NotFound)?,
                 deleted_on: deleted_on(&settings, &a, today),
                 appointment: a,
             });
@@ -171,17 +169,4 @@ impl Session {
             services,
         }))
     }
-}
-
-/// When the version was written that first had the day and time of the newest
-/// one, without a change in between: what the patient knew of.
-fn booked_at(history: &[Appointment]) -> Option<Timestamp> {
-    let newest = history.last()?;
-    let when = |a: &Appointment| (a.data.day, a.data.time.start());
-    let same = history
-        .iter()
-        .rev()
-        .take_while(|a| when(a) == when(newest))
-        .last()?;
-    same.changed_at.parse().ok()
 }

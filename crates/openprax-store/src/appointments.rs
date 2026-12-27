@@ -7,6 +7,8 @@
 //! (section 3.2 of the specification), so it does not move the deadline of the
 //! record either.
 
+use std::collections::HashMap;
+
 use jiff::Timestamp;
 use jiff::civil::Date;
 use openprax_domain::calendar::{AppointmentState, MAX_SERIES, TimeRange};
@@ -484,16 +486,54 @@ impl Store {
         )
     }
 
-    /// Appointments that the patient missed or cancelled, the newest first.
-    pub fn missed_appointments(&self) -> Result<Vec<Appointment>, StoreError> {
-        list(
+    /// Appointments that the patient missed or cancelled, the newest first,
+    /// each with the moment it was booked for this day and time: the write of
+    /// the first version of the last run that did not change the day or the
+    /// start. Everything comes from two queries, not one per row.
+    pub fn missed_appointments(&self) -> Result<Vec<(Appointment, String)>, StoreError> {
+        let newest_missed = format!(
+            "SELECT v.appointment_id FROM appointment_version v \
+             WHERE v.status IN ('missed', 'cancelled_patient') AND {NEWEST}"
+        );
+        let missed = list(
             self.conn(),
             &format!(
                 "v.status IN ('missed', 'cancelled_patient') AND {NEWEST} \
                  ORDER BY v.day DESC, v.start_min DESC, v.appointment_id"
             ),
             [],
-        )
+        )?;
+        let mut booked: HashMap<String, (i64, String, String)> = HashMap::new();
+        let mut stmt = self.conn().prepare_cached(&format!(
+            "SELECT h.appointment_id, h.start_min, h.day, h.valid_from \
+             FROM appointment_version h WHERE h.appointment_id IN ({newest_missed}) \
+             ORDER BY h.appointment_id, h.version"
+        ))?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        })?;
+        for row in rows {
+            let (id, start, day, at) = row?;
+            // A run goes on while day and start stay the same.
+            match booked.get_mut(&id) {
+                Some(run) if run.0 == start && run.1 == day => {}
+                _ => {
+                    booked.insert(id, (start, day, at));
+                }
+            }
+        }
+        Ok(missed
+            .into_iter()
+            .filter_map(|a| {
+                let at = booked.remove(&a.id)?.2;
+                Some((a, at))
+            })
+            .collect())
     }
 
     /// Whether the record has an entry of this time, the end excluded.
