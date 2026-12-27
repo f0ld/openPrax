@@ -7,6 +7,15 @@ Akte verwenden.
 
 Neu in dieser Version:
 
+- **Zuverlässiger gesperrt vor dem Ruhezustand (Linux):** Verlor openPrax die
+  Verbindung zum Systemdienst, der den Ruhezustand ankündigt, sperrte es sich
+  bis zum nächsten Start erst nach dem Aufwachen. Jetzt baut es die Verbindung
+  von selbst wieder auf. Ein anderes Programm auf demselben Rechner konnte das
+  auslösen (Sicherheitslücke RUSTSEC-2026-0724 in der Bibliothek zbus, jetzt
+  geschlossen).
+
+Seit den vorigen Versionen dabei:
+
 - **Karteikarten aus SoliPrax:** openPrax ergänzt Patienten um ihre Einträge
   aus SoliPrax, einzeln oder für einen ganzen Ordner. Je Patient gehören zwei
   Dateien dazu: die „Patientenakte … .rps“ und die Auskunft nach DSGVO (PDF).
@@ -14,9 +23,6 @@ Neu in dieser Version:
   nichts kommt doppelt, nichts wird überschrieben. Eine Anleitung steht auf der
   Importseite. Bisher kennen wir diese Dateien nur aus einer Installation: Bitte
   einige Karteikarten vergleichen und SoliPrax weiter lesbar halten.
-
-Seit den vorigen Versionen dabei:
-
 - **Aktualisieren mit einem Klick:** openPrax sieht einmal pro Woche nach neuen
   Versionen, wenn Sie das erlauben. „Jetzt aktualisieren“ lädt die neue
   Version, prüft ihre Echtheit, sichert die Praxis und startet neu. Wer noch

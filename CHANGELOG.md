@@ -5,6 +5,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+## [0.1.0-alpha.5] – 2026-12-27
+
+Vorabversion (nur Testdaten).
+
 ### Sicherheit
 - Linux: Verliert openPrax die Verbindung zum Systemdienst, der den Ruhezustand
   ankündigt, baut es sie jetzt von selbst wieder auf. Bisher sperrte es sich
