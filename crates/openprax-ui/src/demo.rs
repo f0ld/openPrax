@@ -13,7 +13,7 @@ use slint::{ComponentHandle, Model};
 
 use crate::{
     AccessLog, AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Records,
-    Snippets, Svc, Users, demo_calendar,
+    Snippets, Svc, Users, demo_accounting, demo_calendar,
 };
 
 pub fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
@@ -45,10 +45,17 @@ pub fn font_scale() -> f32 {
 const CALENDAR: u32 = 1000;
 /// The step at which the pages of phase 6 begin.
 const RX: u32 = 160;
+/// The first step of the accounting; its script is in a file of its own.
+const ACCOUNTING: u32 = 2000;
 
 /// `OPENPRAX_DEMO_PART=calendar`: only the calendar.
 fn only_calendar() -> bool {
     std::env::var("OPENPRAX_DEMO_PART").is_ok_and(|part| part == "calendar")
+}
+
+/// `OPENPRAX_DEMO_PART=accounting`: only the accounting.
+fn only_accounting() -> bool {
+    std::env::var("OPENPRAX_DEMO_PART").is_ok_and(|part| part == "accounting")
 }
 
 #[allow(clippy::too_many_lines)] // a linear script of UI steps
@@ -118,6 +125,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     ui.invoke_setup_next();
                 }
                 7 if only_calendar() => step.set(CALENDAR),
+                7 if only_accounting() => step.set(ACCOUNTING),
                 7 => {
                     snapshot(&ui, &dir, "07-start");
                     ui.invoke_backup_now();
@@ -877,7 +885,8 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         step.set(CALENDAR);
                     }
                 }
-                CALENDAR.. if demo_calendar::step(&ui, &dir, s - CALENDAR) => {}
+                CALENDAR..ACCOUNTING if demo_calendar::step(&ui, &dir, s - CALENDAR) => {}
+                ACCOUNTING.. if demo_accounting::step(&ui, &dir, s - ACCOUNTING) => {}
                 CALENDAR.. => {
                     println!(
                         "demo: resident {} MB",

@@ -429,7 +429,7 @@ The bank statement stays where it is („Rechnungen“, tab „Kontoauszug“) a
 - **End of the year.** The tab „Jahr“ lists what is missing: receipts not booked, bookings without a receipt, questions not answered, cash income to add by hand. *Accept:* each item opens the place where it is solved; the sheet can be printed with open items, but then says so.
 - **Close.** Shows the difference to the last closing, asks once, writes figures, journal and PDF in one transaction. *Accept:* a failure leaves nothing behind.
 
-**Keyboard.** `Ctrl+Shift+E` „Ausgabe buchen“ and the commands „Beleg hinzufügen“, „Buchungen“, „Anlagen“, „Jahr“, „Auswertung“ in the palette; to be checked against the shortcuts of Phases 5 and 6. In the form: `Ctrl+Enter` books and moves to the next receipt, `Esc` returns to the list, arrow keys choose in lists. Amounts accept „1.234,56“ and simple sums such as „12,50+3“.
+**Keyboard.** `Ctrl+Shift+E` „Ausgabe buchen“ (checked against the shortcuts of Phases 5 and 6: free) and the commands „Beleg hinzufügen“ and „Buchungen“ in the palette; „Anlagen“, „Jahr“ and „Auswertung“ join with their pages. In the form: `Ctrl+Enter` books and moves to the next receipt, `Esc` returns to the list, arrow keys choose in lists. Amounts accept „1.234,56“ and simple sums such as „12,50+3“.
 
 **Rules for Slint** (from Phases 2–4)
 
@@ -539,9 +539,9 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 - [x] **P7-07** Store and session: receipts, numbers, putting aside, own receipts.
 - [x] **P7-08** Store and session: bookings with lines, drafts, reversal, bank entry only once.
-- [ ] **P7-09** Page shell „Buchhaltung“ with empty tabs, navigation, commands, shortcuts.
-- [ ] **P7-10** Tab „Belege“ with preview, drop, watched folder and booking form.
-- [ ] **P7-11** Tab „Buchungen“ with search, reversal and other income.
+- [x] **P7-09** Page shell „Buchhaltung“ with empty tabs, navigation, commands, shortcuts.
+- [x] **P7-10** Tab „Belege“ with preview, drop, watched folder and booking form.
+- [x] **P7-11** Tab „Buchungen“ with search, reversal and other income.
 - [x] **P7-12** Read e-invoices (UBL, CII) with fuzz target.
 - [x] **P7-13** E-invoices embedded in PDF; warning on differences (`EInvoice::picture`, `PICTURE_WARNING`). The view belongs to P7-10.
 - [x] **P7-14** Debits in the bank statement reader, extended fuzz target.
@@ -587,16 +587,16 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 | P7-07 | store `receipts.rs`, app `receipts.rs` | P7-05, -06 | P7-09, -12, -14, -16 | `lib.rs` of store and app |
 | P7-08 | store `bookings.rs`, app `accounting.rs`, `openprax-domain` | P7-02, -04, -06 | P7-07, -09, -16 | `lib.rs` of store and app |
 | P7-09 | `ui/accounting.slint`, `src/accounting.rs`, shell | P7-05 | P7-07, -08 | **main.rs, shell.slint, commands.rs** |
-| P7-10 | `ui/accounting/receipts.slint`, `src/scan_inbox.rs` | P7-07, -08, -09 | P7-17, -24 | `scan_inbox.rs` |
-| P7-11 | `ui/accounting/bookings.slint` | P7-08, -09 | P7-10, -17 | – |
+| P7-10 | `ui/accounting-receipts.slint`, `src/scan_inbox.rs` | P7-07, -08, -09 | P7-17, -24 | `scan_inbox.rs` |
+| P7-11 | `ui/accounting-bookings.slint` | P7-08, -09 | P7-10, -17 | – |
 | P7-12 | app `einvoice.rs`, `fuzz/` | – | all | `Cargo.toml` of fuzz |
 | P7-13 | app `einvoice.rs`, `openprax-docs/src/preview.rs` | P7-07, -12 | P7-11, -16 | `Cargo.toml` |
 | P7-14 | app `camt.rs`, `fuzz/` | – | all | `camt.rs` |
 | P7-15 | app `bank_import.rs`, `ui/billing.slint` | P7-08, -14 | P7-17, -18 | **billing.slint** |
 | P7-16 | store `assets.rs`, app `assets.rs` | P7-03, -06 | P7-07, -08 | `lib.rs` of store and app |
-| P7-17 | `ui/accounting/assets.slint` | P7-09, -16 | P7-10, -11 | – |
+| P7-17 | `ui/accounting-assets.slint` | P7-09, -16 | P7-10, -11 | – |
 | P7-18 | app `tax_year.rs`, store `ledger.rs` | P7-02, -04, -08, -16 | P7-10, -11, -17 | **ledger.rs** |
-| P7-19 | `ui/accounting/year.slint` | P7-09, -18 | P7-20, -22 | – |
+| P7-19 | `ui/accounting-year.slint` | P7-09, -18 | P7-20, -22 | – |
 | P7-20 | `openprax-docs/templates/euer.typ`, docs `src/` | P7-18 | P7-19, -22 | – |
 | P7-21 | store `year_close.rs`, app, `year.slint` | P7-19, -20 | P7-24 | `year.slint` |
 | P7-22 | app `bookkeeping.rs`, store `ledger.rs` | P7-18 | P7-19, -20 | **export, ledger.rs** |
@@ -613,7 +613,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 **Notes on order**
 
-- One page file per tab (`ui/accounting/*.slint`) keeps the interface tickets apart. P7-09 creates them all, so that later tickets do not touch the shell.
+- One page file per tab (`ui/accounting-*.slint`, flat, because `a11y_check` reads only the top folder) keeps the interface tickets apart. P7-09 creates them all, so that later tickets do not touch the shell.
 - There is one migration for the whole phase (P7-06). Later changes to the schema go into it as long as nothing is released.
 - P7-02, -03, -04, -12, -14 and -24 can start at once, also while Phases 5 and 6 are still being built. They need no migration and no shell.
 - P7-05 (`role.rs`) and P7-06 (migration number, `blob_use`) must be aligned with Phases 5 and 6: both phases may also change the roles and add files.

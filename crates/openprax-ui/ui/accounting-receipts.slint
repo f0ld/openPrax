@@ -1,0 +1,305 @@
+import { Button, CheckBox, ComboBox, LineEdit, ListView, ScrollView, Palette } from "std-widgets.slint";
+import { PathInput, PathKind } from "files.slint";
+import { ErrorText, Hint, LongCheckBox, Pressable, Screen } from "widgets.slint";
+import { Books, FocusHeading, Input } from "accounting-common.slint";
+import { BookingForm, Form } from "accounting-form.slint";
+
+export struct ReceiptRow {
+    // „B2026-0001 · 04.05.2026“
+    head: string,
+    name: string,
+    state: string,
+    alert: bool,
+}
+
+/// Tab „Belege“ (P7-10); Rust reads and writes this.
+export global Receipts {
+    in-out property <[ReceiptRow]> rows;
+    in-out property <bool> open-only: true;
+    in-out property <string> open-label: "Noch nicht gebucht";
+    in-out property <[string]> years;
+    in-out property <int> year-index;
+    in-out property <string> path;
+    in-out property <bool> scanned;
+    callback refresh();
+    callback open(int);
+    callback add();
+
+    // Folder for receipts (P7-10): chosen in the settings.
+    in-out property <string> folder;
+    in-out property <string> folder-status;
+    in-out property <[string]> waiting;
+    callback save-folder();
+    callback take(int);
+    callback take-all();
+
+    // The receipt that is open.
+    in-out property <bool> selected;
+    in-out property <string> title;
+    in-out property <string> facts;
+    // "new", "booked" or "discarded"
+    in-out property <string> state;
+    in-out property <string> invoice-text;
+    in-out property <image> image;
+    in-out property <bool> has-image;
+    in-out property <string> note;
+    in-out property <int> page: 1;
+    in-out property <int> pages;
+    callback goto-page(int);
+    in-out property <bool> discarding;
+    in-out property <string> reason;
+    in-out property <string> e-reason;
+    callback start-discard();
+    callback discard();
+    callback cancel-discard();
+    callback restore();
+    callback book-this();
+    in-out property <bool> exporting;
+    in-out property <string> export-path;
+    in-out property <string> export-status;
+    callback start-export();
+    callback export-copy();
+
+    // Eigenbeleg
+    in-out property <bool> own-open;
+    in-out property <string> own-party;
+    in-out property <string> own-text;
+    in-out property <string> own-amount;
+    in-out property <string> own-day;
+    in-out property <string> own-reason;
+    in-out property <string> own-error;
+    callback own-start();
+    callback own-save();
+    callback own-cancel();
+}
+
+component ReceiptList inherits VerticalLayout {
+    in property <bool> tall;
+    spacing: 8px;
+    property <int> tick: Books.focus-tick;
+    changed tick => {
+        if (Books.focus == "list") { filter.focus(); }
+    }
+    init => {
+        if (Books.focus == "list") { filter.focus(); }
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button { text: "Ausgabe ohne Beleg"; clicked => { Books.record-expense(); } }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button { text: "Eigenbeleg erstellen"; clicked => { Receipts.own-start(); } }
+    }
+    PathInput {
+        kind: PathKind.open-file;
+        stacked: true;
+        text <=> Receipts.path;
+        dialog-title: "Beleg auswählen";
+        label: "Datei eines Belegs";
+        placeholder: "Datei hierher ziehen oder wählen";
+        accepted => { Receipts.add(); }
+        property <int> t: Books.focus-tick;
+        changed t => { if (Books.focus == "path") { self.focus(); } }
+        init => { if (Books.focus == "path") { self.focus(); } }
+    }
+    LongCheckBox {
+        text: "Das ist ein eingescannter Papierbeleg";
+        checked <=> Receipts.scanned;
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button { text: "Hinzufügen"; clicked => { Receipts.add(); } }
+    }
+    Hint { height: self.preferred-height; text: "Ein Beleg lässt sich später nicht löschen, nur aussortieren."; }
+    if Receipts.waiting.length > 0: VerticalLayout {
+        spacing: 4px;
+        Text { height: self.preferred-height; text: "Neu im Beleg-Ordner"; font-weight: 700; wrap: word-wrap; }
+        Hint { height: self.preferred-height; text: "Beim Übernehmen speichert openPrax die Datei verschlüsselt und löscht sie aus dem Ordner."; }
+        for name[i] in Receipts.waiting: VerticalLayout {
+            spacing: 2px;
+            Text { text: name; overflow: elide; preferred-width: 0px; }
+            HorizontalLayout {
+                alignment: start;
+                Button { text: "Übernehmen"; accessible-label: name + " übernehmen"; clicked => { Receipts.take(i); } }
+            }
+        }
+        if Receipts.waiting.length > 1: HorizontalLayout {
+            alignment: start;
+            Button { text: "Alle übernehmen"; clicked => { Receipts.take-all(); } }
+        }
+    }
+    filter := CheckBox {
+        text: Receipts.open-label;
+        checked <=> Receipts.open-only;
+        toggled => { Receipts.refresh(); }
+    }
+    if !Receipts.open-only: ComboBox {
+        model: Receipts.years;
+        current-index <=> Receipts.year-index;
+        accessible-label: "Jahr der Belege";
+        selected => { Receipts.refresh(); }
+    }
+    if Receipts.rows.length == 0: Hint { height: self.preferred-height; text: Receipts.open-only ? "Alle Belege sind gebucht oder aussortiert." : "Noch keine Belege."; }
+    ListView {
+        vertical-stretch: 1;
+        min-height: root.tall ? 20rem : 6rem;
+        for r[i] in Receipts.rows: row := Pressable {
+            height: 4.4rem + 16px;
+            accessible-role: list-item;
+            accessible-label: r.head + ", " + r.name + ", " + r.state;
+            activated => { Receipts.open(i); }
+            Rectangle {
+                border-radius: 4px;
+                background: row.hovered ? Palette.foreground.with-alpha(0.05) : transparent;
+            }
+            VerticalLayout {
+                padding: 6px;
+                padding-right: 18px; // room for the scrollbar
+                spacing: 2px;
+                Text { text: r.head; font-weight: 700; overflow: elide; preferred-width: 0px; }
+                Text { text: r.name; overflow: elide; preferred-width: 0px; }
+                if r.alert: ErrorText { text: r.state; wrap: no-wrap; overflow: elide; preferred-width: 0px; }
+                if !r.alert: Text { text: r.state; color: Palette.foreground.with-alpha(0.7); overflow: elide; preferred-width: 0px; }
+            }
+        }
+    }
+}
+
+component OwnForm inherits VerticalLayout {
+    spacing: 10px;
+    alignment: start;
+    Text { height: self.preferred-height; text: "Eigenbeleg erstellen"; font-weight: 700; font-size: 1.1rem; wrap: word-wrap; }
+    Hint { height: self.preferred-height; text: "Für eine Ausgabe, zu der es keine Rechnung oder Quittung gibt. openPrax legt ein PDF mit diesen Angaben und Ihrem Namen als Beleg ab."; }
+    Input { label: "Gezahlt an"; key: "own-party"; text <=> Receipts.own-party; }
+    Input { label: "Wofür"; text <=> Receipts.own-text; }
+    Input { label: "Betrag in Euro"; name: "Betrag des Eigenbelegs"; text <=> Receipts.own-amount; }
+    Input { label: "Datum der Ausgabe"; placeholder: "z. B. heute"; text <=> Receipts.own-day; }
+    Input { label: "Warum gibt es keine Rechnung?"; text <=> Receipts.own-reason; }
+    if Receipts.own-error != "": ErrorText { height: self.preferred-height; text: Receipts.own-error; accessible-live-region: polite; }
+    FlexboxLayout {
+        spacing: 8px;
+        Button { text: "Eigenbeleg anlegen"; primary: true; clicked => { Receipts.own-save(); } }
+        Button { text: "Abbrechen"; clicked => { Receipts.own-cancel(); } }
+    }
+}
+
+/// The receipt itself: what it is, its picture, and what can be done with it.
+component ReceiptView inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    FocusHeading { text: Receipts.title; key: "view"; }
+    Hint { height: self.preferred-height; text: Receipts.facts; }
+    if Receipts.invoice-text != "": Text { height: self.preferred-height; text: Receipts.invoice-text; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
+    if Receipts.note != "": Hint { height: self.preferred-height; text: Receipts.note; }
+    if Receipts.has-image: Image {
+        source: Receipts.image;
+        image-fit: contain;
+        height: 24rem;
+        preferred-width: 0px;
+        accessible-role: image;
+        accessible-label: "Vorschau des Belegs" + (Receipts.pages > 1 ? ", Seite " + Receipts.page + " von " + Receipts.pages : "");
+    }
+    if Receipts.pages > 1: HorizontalLayout {
+        spacing: 8px;
+        alignment: center;
+        Button { text: "‹"; accessible-label: "Vorherige Seite"; enabled: Receipts.page > 1; clicked => { Receipts.goto-page(Receipts.page - 1); } }
+        Text { text: "Seite " + Receipts.page + " von " + Receipts.pages; vertical-alignment: center; }
+        Button { text: "›"; accessible-label: "Nächste Seite"; enabled: Receipts.page < Receipts.pages; clicked => { Receipts.goto-page(Receipts.page + 1); } }
+    }
+    FlexboxLayout {
+        spacing: 8px;
+        if Receipts.state == "new" && !Form.open: Button { text: "Diesen Beleg buchen"; primary: true; clicked => { Receipts.book-this(); } }
+        if Receipts.state == "new" && !Receipts.discarding: Button { text: "Aussortieren"; clicked => { Receipts.start-discard(); } }
+        if Receipts.state == "discarded": Button { text: "Zurückholen"; clicked => { Receipts.restore(); } }
+        if !Receipts.exporting: Button { text: "Kopie speichern …"; clicked => { Receipts.start-export(); } }
+    }
+    if Receipts.discarding: VerticalLayout {
+        spacing: 8px;
+        Input {
+            label: "Warum wird der Beleg nicht gebraucht?";
+            key: "reason";
+            text <=> Receipts.reason;
+            error: Receipts.e-reason;
+            accepted => { Receipts.discard(); }
+        }
+        FlexboxLayout {
+            spacing: 8px;
+            Button { text: "Jetzt aussortieren"; clicked => { Receipts.discard(); } }
+            Button { text: "Nicht aussortieren"; clicked => { Receipts.cancel-discard(); } }
+        }
+    }
+    if Receipts.exporting: VerticalLayout {
+        spacing: 8px;
+        Hint { height: self.preferred-height; text: "Die Kopie ist nicht verschlüsselt. Belege können Angaben über Patienten enthalten."; }
+        PathInput {
+            kind: PathKind.save-file;
+            stacked: true;
+            text <=> Receipts.export-path;
+            dialog-title: "Kopie speichern unter";
+            label: "Zieldatei der Kopie";
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Speichern"; clicked => { Receipts.export-copy(); } }
+        }
+    }
+    if Receipts.export-status != "": Text { height: self.preferred-height; text: Receipts.export-status; wrap: word-wrap; }
+}
+
+export component ReceiptsTab inherits HorizontalLayout {
+    spacing: 12px;
+    property <bool> detail: Receipts.selected || Form.open || Receipts.own-open;
+    if !Screen.narrow: ReceiptList {
+        width: 19rem;
+        horizontal-stretch: 0;
+    }
+    // On a narrow window the list alone, or what is open.
+    if Screen.narrow && !root.detail: ScrollView {
+        horizontal-stretch: 1;
+        VerticalLayout {
+            padding-right: 18px;
+            ReceiptList { tall: true; }
+        }
+    }
+    if Screen.narrow && root.detail: ScrollView {
+        horizontal-stretch: 1;
+        VerticalLayout {
+            padding-right: 18px;
+            spacing: 12px;
+            alignment: start;
+            HorizontalLayout {
+                alignment: start;
+                Button { text: "← Zur Liste"; clicked => { Books.back(); } }
+            }
+            if Receipts.own-open: OwnForm { }
+            if !Receipts.own-open && Receipts.selected: ReceiptView { }
+            if !Receipts.own-open && Form.open: BookingForm { }
+        }
+    }
+    if !Screen.narrow && !Receipts.own-open && Receipts.selected: ScrollView {
+        horizontal-stretch: 1;
+        preferred-width: 20rem;
+        VerticalLayout {
+            padding-right: 18px;
+            alignment: start;
+            ReceiptView { }
+        }
+    }
+    if !Screen.narrow && (Form.open || Receipts.own-open): ScrollView {
+        horizontal-stretch: 1;
+        preferred-width: 20rem;
+        VerticalLayout {
+            padding-right: 18px;
+            alignment: start;
+            if Receipts.own-open: OwnForm { }
+            if !Receipts.own-open && Form.open: BookingForm { }
+        }
+    }
+    if !Screen.narrow && !root.detail: VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: start;
+        Hint { height: self.preferred-height; text: "Wählen Sie links einen Beleg, ziehen Sie eine Datei in das Fenster, oder buchen Sie eine Ausgabe ohne Beleg."; }
+    }
+}

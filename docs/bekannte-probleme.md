@@ -98,6 +98,22 @@
 - **Rechnungen aus dem vorigen Programm** werden nicht übernommen. Sie müssen
   dort oder als PDF weiter aufbewahrt werden.
 
+## Buchhaltung (Vorschau)
+
+- Niemand hat die Buchhaltung fachlich geprüft. Sie ersetzt keine
+  Steuerberatung, und openPrax sendet nichts an das Finanzamt.
+- „Anlagen“ und „Jahr“ gibt es noch nicht. Damit fehlen auch die Angaben je
+  Jahr (Umsatzsteuer, Vorsteuer, kleine Anschaffungen): Solange sie fehlen,
+  bucht openPrax ohne Abzug von Vorsteuer, und der Sammelposten lässt sich
+  nicht wählen.
+- Abbuchungen vom Kontoauszug lassen sich noch nicht buchen.
+- Zu einer Buchung gehört in der Oberfläche höchstens ein Beleg.
+- Ein Geschenk je Zeile: für mehrere Empfänger je eine Zeile anlegen.
+- Dateien im Beleg-Ordner übernimmt openPrax erst, wenn Sie es sagen, und
+  löscht sie dann dort. Gelöscht heißt nicht überschrieben.
+- Bei einer E-Rechnung steht als Zahltag das Datum der Rechnung; bitte den
+  Tag der Zahlung eintragen.
+
 ## Kalender
 
 - **Noch nicht rechtlich geprüft.** Die Löschfrist von 3 Monaten ist eine

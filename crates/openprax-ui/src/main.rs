@@ -10,9 +10,11 @@
 #[cfg(test)]
 mod a11y_check;
 mod accesslog_ui;
+mod accounting_ui;
 mod appointment_series_ui;
 mod appointment_ui;
 mod billing_ui;
+mod booking_input;
 mod calendar_page;
 mod calendar_paper_ui;
 mod calendar_setup_ui;
@@ -27,6 +29,8 @@ mod consents_ui;
 #[cfg(feature = "demo")]
 mod demo;
 #[cfg(feature = "demo")]
+mod demo_accounting;
+#[cfg(feature = "demo")]
 mod demo_calendar;
 #[cfg(feature = "demo")]
 mod demo_rx;
@@ -39,15 +43,18 @@ mod e2e_rx;
 mod export_ui;
 mod files_ui;
 mod follow_up_ui;
+mod form_ui;
 mod import_ui;
 mod install_ui;
 mod jobs;
+mod journal_ui;
 mod patients_ui;
 mod power;
 mod printing;
 mod product_file_ui;
 mod product_use_ui;
 mod products_ui;
+mod receipts_ui;
 mod record_files_ui;
 mod records_ui;
 mod rx_ui;
@@ -91,16 +98,16 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AttachmentRow, BackupInfo, BankRow,
-    BatchRow, Billing, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointment,
+    BatchRow, Billing, Booking, Books, Calendar, CalendarPaper, CalendarSetup, CardAppointment,
     CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands, ConsentRow, Consents, DocumentRow,
-    Documents, Dx, DxItem, EntryRow, Files, FollowGroup, FollowUp, FulltextRow, GridBlock,
-    GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import, ImportColumn,
-    ImportPreviewRow, ImportQuestion, InvoiceRow, ListRow, MonthCell, PatientForm, PatientRow,
-    Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow, Products, RecordEntryRow,
-    RecordFileRow, RecordFiles, Records, ReviewRow, Rx, RxHit, RxItem, Screen, SeriesRow,
-    ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow, Sheets, ShortcutRow, SnippetRow,
-    Snippets, StepRow, SumLine, Svc, SwitchRow, Today, UnbilledRow, Updates, UseHit, Used, UserRow,
-    Users,
+    Documents, Dx, DxItem, EntryRow, Files, FollowGroup, FollowUp, Form, FormLine, FulltextRow,
+    GridBlock, GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import,
+    ImportColumn, ImportPreviewRow, ImportQuestion, InvoiceRow, Journal, JournalRow, ListRow,
+    MonthCell, PatientForm, PatientRow, Patients, PaymentRow, PersonHit, PriceRow, ProductColumn,
+    ProductRow, Products, ReceiptRow, Receipts, RecordEntryRow, RecordFileRow, RecordFiles,
+    Records, ReviewRow, Rx, RxHit, RxItem, Screen, SeriesRow, ServiceHit, ServiceItem, ServiceRow,
+    SetupRow, SheetRow, Sheets, ShortcutRow, SnippetRow, Snippets, StepRow, SumLine, Svc,
+    SwitchRow, Today, UnbilledRow, Updates, UseHit, Used, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -302,6 +309,7 @@ pub(crate) struct App {
     pub(crate) documents: documents_ui::DocumentsState,
     pub(crate) services: services_ui::ServicesState,
     pub(crate) billing: billing_ui::BillingState,
+    pub(crate) accounting: accounting_ui::AccountingState,
     pub(crate) calendar: calendar_ui::CalendarState,
     pub(crate) products: products_ui::ProductsState,
     pub(crate) rx: rx_ui::RxState,
@@ -411,6 +419,7 @@ fn start(
             documents: documents_ui::DocumentsState::default(),
             services: services_ui::ServicesState::default(),
             billing: billing_ui::BillingState::default(),
+            accounting: accounting_ui::AccountingState::default(),
             calendar: calendar_ui::CalendarState::default(),
             products: products_ui::ProductsState::default(),
             rx: rx_ui::RxState::default(),
@@ -445,12 +454,17 @@ fn start(
     documents_ui::wire(&ui);
     services_ui::wire(&ui);
     billing_ui::wire(&ui);
+    accounting_ui::wire(&ui);
     calendar_ui::wire(&ui);
     products_ui::wire(&ui);
     rx_ui::wire(&ui);
     product_use_ui::wire(&ui);
     let w = ui.as_weak();
-    ui.on_page_changed(move || rx_ui::page_changed(&w.unwrap()));
+    ui.on_page_changed(move || {
+        let ui = w.unwrap();
+        rx_ui::page_changed(&ui);
+        accounting_ui::page_changed(&ui);
+    });
     export_ui::setup(&ui);
     updates_ui::wire(&ui);
     install_ui::wire(&ui);
@@ -476,7 +490,9 @@ fn main() -> Result<()> {
         if let E::DroppedFile(path) = event
             && let Some(ui) = drop_target.upgrade()
         {
-            patients_ui::attach_file(&ui, path);
+            if !receipts_ui::dropped(&ui, path) {
+                patients_ui::attach_file(&ui, path);
+            }
             return EventResult::Propagate;
         }
         if matches!(event, E::KeyboardInput { .. })
@@ -811,6 +827,7 @@ fn enter_main(ui: &AppWindow) {
             documents_ui::on_unlocked(ui, s);
             services_ui::on_unlocked(ui, s);
             billing_ui::on_unlocked(ui, s);
+            accounting_ui::on_unlocked(ui, s, app.config.receipt_dir.as_deref());
             calendar_ui::on_unlocked(ui, s, app.config.hide_names);
             products_ui::on_unlocked(ui, s);
             rx_ui::on_unlocked(ui, s);
@@ -841,6 +858,7 @@ fn lock(ui: &AppWindow) {
     product_use_ui::put_away(ui);
     patients_ui::flush_draft(ui);
     billing_ui::flush(ui);
+    accounting_ui::flush(ui);
     rx_ui::flush(ui);
     products_ui::keep(ui);
     // Jobs hold a copy of the key.
@@ -880,6 +898,7 @@ fn lock(ui: &AppWindow) {
         documents_ui::clear(ui);
         services_ui::clear(ui);
         billing_ui::clear(ui);
+        accounting_ui::clear(ui);
         calendar_ui::clear(ui);
         products_ui::clear(ui);
         rx_ui::clear(ui);

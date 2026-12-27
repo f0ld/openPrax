@@ -1,0 +1,73 @@
+import { LineEdit } from "std-widgets.slint";
+import { ErrorText, Hint } from "widgets.slint";
+
+/// The page „Buchhaltung“ (P7-09). Named for what it keeps, because
+/// `Billing` already stands for the invoices.
+export global Books {
+    // May record expenses; only the Inhaber sees assets and the year.
+    in-out property <bool> allowed;
+    in-out property <bool> owner;
+    // "receipts", "bookings", "assets" or "year"
+    in-out property <string> tab: "receipts";
+    in-out property <string> message;
+    in-out property <bool> message-is-error;
+    // Which control gets the focus; `focus-tick` says when.
+    in-out property <string> focus;
+    in-out property <int> focus-tick;
+    callback load(string);
+    callback record-expense();
+    callback add-receipt();
+    // Esc: back from a form or an opened item to the list.
+    callback back() -> bool;
+    // Ctrl+Enter
+    callback submit() -> bool;
+}
+
+/// A text field that takes the focus when it is asked for by its `key`, and
+/// says below what is wrong with it.
+export component Input inherits VerticalLayout {
+    in property <string> label;
+    /// For the screen reader and the tests, if the label alone is not clear.
+    in property <string> name: root.label;
+    in property <string> key;
+    in property <string> placeholder;
+    in property <string> hint;
+    in property <string> error;
+    in-out property <string> text;
+    callback edited();
+    callback accepted();
+    spacing: 4px;
+    property <int> tick: Books.focus-tick;
+    changed tick => { if (root.key != "" && Books.focus == root.key) { edit.focus(); } }
+    Text { height: self.preferred-height; text: root.label; wrap: word-wrap; accessible-role: none; }
+    edit := LineEdit {
+        text <=> root.text;
+        placeholder-text: root.placeholder;
+        accessible-label: root.name;
+        edited => { root.edited(); }
+        accepted => { root.accepted(); }
+        init => { if (root.key != "" && Books.focus == root.key) { self.focus(); } }
+    }
+    if root.hint != "": Hint { height: self.preferred-height; text: root.hint; }
+    if root.error != "": ErrorText { height: self.preferred-height; text: root.error; }
+}
+
+/// A heading that can hold the focus, so that Esc and Tab start where the
+/// eyes are after a list row was opened.
+export component FocusHeading inherits FocusScope {
+    in property <string> text;
+    in property <string> key;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    height: label.preferred-height;
+    property <int> tick: Books.focus-tick;
+    changed tick => { if (Books.focus == root.key) { self.focus(); } }
+    init => { if (Books.focus == root.key) { self.focus(); } }
+    label := Text {
+        width: root.width;
+        text: root.text;
+        font-weight: 700;
+        wrap: word-wrap;
+        accessible-role: none;
+    }
+}

@@ -1,0 +1,62 @@
+import { Palette } from "std-widgets.slint";
+import { ErrorText, Heading, Hint, Pressable, Screen } from "widgets.slint";
+import { Books } from "accounting-common.slint";
+import { ReceiptsTab } from "accounting-receipts.slint";
+import { BookingsTab } from "accounting-bookings.slint";
+import { AssetsTab } from "accounting-assets.slint";
+import { YearTab } from "accounting-year.slint";
+
+component Tab inherits Pressable {
+    in property <string> name;
+    in property <string> text;
+    property <bool> current: Books.tab == root.name;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.current;
+    width: label.preferred-width + 24px;
+    height: label.preferred-height + 14px;
+    activated => { Books.load(root.name); }
+    Rectangle {
+        border-radius: 6px;
+        background: root.current ? Palette.accent-background.with-alpha(0.18) : root.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+    }
+    label := Text {
+        text: root.text;
+        font-weight: root.current ? 700 : 400;
+    }
+}
+
+export component AccountingPage inherits FocusScope {
+    capture-key-pressed(event) => {
+        if (event.modifiers.control && event.text == Key.Return && Books.submit()) {
+            return accept;
+        }
+        if (event.text == Key.Escape && Books.back()) {
+            return accept;
+        }
+        return reject;
+    }
+    VerticalLayout {
+        padding: Screen.narrow ? 8px : 16px;
+        spacing: 8px;
+        if !Screen.narrow: Heading { text: "Buchhaltung"; }
+        Hint {
+            height: self.preferred-height;
+            text: "Vorschau: Diese Buchhaltung hat noch niemand fachlich geprüft, sie ersetzt keine Steuerberatung, und openPrax sendet nichts an das Finanzamt.";
+            font-size: 0.9rem;
+        }
+        FlexboxLayout {
+            spacing: 4px;
+            Tab { name: "receipts"; text: "Belege"; }
+            Tab { name: "bookings"; text: "Buchungen"; }
+            if Books.owner: Tab { name: "assets"; text: "Anlagen"; }
+            if Books.owner: Tab { name: "year"; text: "Jahr"; }
+        }
+        if Books.message != "" && Books.message-is-error: ErrorText { height: self.preferred-height; text: Books.message; accessible-live-region: polite; }
+        if Books.message != "" && !Books.message-is-error: Text { height: self.preferred-height; text: Books.message; wrap: word-wrap; font-weight: 700; accessible-role: text; accessible-live-region: polite; }
+        if Books.tab == "receipts": ReceiptsTab { vertical-stretch: 1; }
+        if Books.tab == "bookings": BookingsTab { vertical-stretch: 1; }
+        if Books.tab == "assets": AssetsTab { vertical-stretch: 1; }
+        if Books.tab == "year": YearTab { vertical-stretch: 1; }
+    }
+}

@@ -34,6 +34,7 @@ use crate::{
     Records, Session, Svc, Updates, with_app,
 };
 
+mod accounting;
 mod calendar;
 
 pub(crate) const PASSWORD: &str = "ein-langes-passwort";
@@ -279,6 +280,7 @@ fn workflows_of_spec_7_2() {
         search_everything(&ui).await;
         import_from_access(&ui);
         calendar::all(&ui).await;
+        accounting::all(&ui, &dir).await;
         the_bar_stays_in_the_window(&ui).await;
         import_from_soliprax(&ui, &dir);
         records_from_soliprax(&ui, &dir).await;
