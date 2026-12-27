@@ -130,7 +130,7 @@ The rules, the act and the link for each state are in [`docs/holidays.md`](../ho
 | `absence` | Closed or absent from – to | In place; deleted after the deletion period | Yes |
 | `appointment_contact` | Name and phone of someone without a record | In place; deleted with the last appointment | Yes |
 | `appointment_version` | Everything about an appointment | **Never; a new version** | Yes |
-| `practice_detail` | `calendar.time_zone`, `.state` (code of the state), `.local_holidays` (names of the chosen days, one per line; none by default), `.grid_min` (15), `.delete_after_months` (3), `.notice_hours` (24), `.file_names` (`1`: names in the calendar file; anything else, also missing: off; set on its own, never with the others) | In place | Yes, as today |
+| `practice_detail` | `calendar.time_zone`, `.state` (code of the state), `.local_holidays` (names of the chosen days, one per line; none by default), `.grid_min` (15), `.delete_after_months` (3), `.notice_hours` (24), `.therapists_see_all` (`1`; see section 6), `.file_names` (`1`: names in the calendar file; anything else, also missing: off; set on its own, never with the others) | In place | Yes, as today |
 
 The path of the calendar file belongs to the computer, not to the database, and so does what the program knows about the file on that disk: whether it holds names (`holds_names`). It is set before a file with names is written and cleared only after one without names was written, so a failed write never makes the program believe the file is clean.
 
@@ -205,6 +205,8 @@ Two new permissions, `ReadCalendar` and `WriteAppointments`. Resources, hours, a
 | --- | --- | --- | --- | --- |
 | See the calendar, day list, card panel „Termine“ | yes | yes | yes | no |
 | Book, move, cancel, set the state | yes | yes | yes | no |
+| The two rows above for the appointments of others (E-18) | yes | yes; no, if the Inhaber limits it | yes | no |
+| Limit the Therapeuten to their own appointments (E-18) | yes (`ManagePractice`) | no | no | no |
 | Name behind a „Gesperrte Akte“ | yes (`ReadBlocked`, reason, logged) | no | no | no |
 | From the appointment to entries | yes | yes | no: opens master data | no |
 | Propose services after „Erledigt“ | yes | yes | no | – |
@@ -215,6 +217,8 @@ Two new permissions, `ReadCalendar` and `WriteAppointments`. Resources, hours, a
 | Switch names in the calendar file on or off (E-19) | yes (`ManagePractice`) | no | no | no |
 | Rooms, hours, types, absences, deletion period | yes | no | no | no |
 | Confirm the date of the computer before the deletion goes on (ADR-012) | yes (`DeleteRecords`) | no | no | no |
+
+**Only their own (owner's decision E-18 of 2026-12-27, A-32).** `calendar.therapists_see_all` in `practice_detail`: `1` or missing is everybody (default), anything else is only the calendars whose `resource.user` is the signed-in Therapeut. Every function in `openprax-app` that reads or changes appointments asks `Session::calendar_sight`; what is not in it is left out of lists and refused (`Forbidden`) when it is asked for by its ID, also for persons without a record who come only to others. Hints about conflicts say when a room or a patient is taken, not for whom or with whom. The slip for the patient says that appointments with others are not on it. A Therapeut without a calendar of their own sees no appointment, and the page has to say why.
 
 The automatic deletion needs no right: it runs for whoever is signed in, because nobody chooses what is deleted. The calendar shows „Gesperrte Akte“ to the Inhaber too, also after the record was opened with a reason; only the list on the opened card and the history of its appointments are complete then. For a blocked record an appointment can still be cancelled, withdrawn or kept for a claim, nothing else.
 
@@ -267,7 +271,7 @@ Every row can be built with the assumption; nothing waits except P5-21.
 | Q5-2 (A-29) | „Ausfallhonorar“ in this phase? | Record facts and list now; the invoice only after the answer on VAT (P5-21). Until then practices write it outside openPrax | Owner, **StB**, **RA** |
 | Q5-3 (A-30) | Does the role Abrechnung see the calendar? | No; with P5-21 only the list of missed appointments | Owner |
 | Q5-4 (A-31) | Names or patient numbers in the calendar file | **Decided by the owner on 2026-12-27:** an option for the name of the person, off by default, never patient numbers, types, notes, phone numbers or birth dates. The earlier answer was „Never; „Belegt“ is enough to see whether there is time“. A data-protection officer should look at it | Owner, **DSB** |
-| Q5-5 (A-32) | Do Therapeuten see and change each other's appointments? | Yes: small practices stand in for each other. A switch „nur eigene“ later if asked for | Owner, **DSB** |
+| Q5-5 (A-32) | Do Therapeuten see and change each other's appointments? | **Decided by the owner on 2026-12-27:** yes by default, and the Inhaber can limit them to their own (section 6) | Owner, **DSB** |
 | Q5-6 (A-33) | Delete master data of people who were never treated before 10 years have passed | Yes, on request of the Inhaber, if there is no entry, service, invoice or file. Its own ticket outside this phase | Owner, **DSB** |
 | Q5-7 (A-34) | Free note on an appointment | Yes, 200 characters, with the hint. Without it people write into the name | Owner |
 | Q5-8 (A-35) | Notice period and grid | 24 hours, 15 minutes; both adjustable. The 24 hours have no legal force of their own | Owner |

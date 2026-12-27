@@ -170,7 +170,8 @@ impl Session {
     /// The appointments a change reaches, the chosen one first: with
     /// `ThisAndFollowing` also those of its series that are later and still
     /// planned. Earlier ones, and those whose state somebody already changed
-    /// (arrived, cancelled, missed, …), are never in it.
+    /// (arrived, cancelled, missed, …), are never in it. Nor are those in a
+    /// calendar that this user does not see.
     pub fn series_reach(
         &self,
         r: &AppointmentRef,
@@ -181,12 +182,13 @@ impl Session {
         let chosen = self.current(r)?;
         let mut reach = vec![chosen.clone()];
         if let (Scope::ThisAndFollowing, Some(series)) = (scope, &chosen.series) {
+            let sight = self.sight(&settings)?;
             let all = self.store.series_appointments(series)?;
             let place = all.iter().position(|a| a.id == chosen.id);
             reach.extend(
                 all.into_iter()
                     .skip(place.map_or(usize::MAX, |p| p + 1))
-                    .filter(|a| a.state == AppointmentState::Planned),
+                    .filter(|a| a.state == AppointmentState::Planned && sight.has(&a.data.person)),
             );
         }
         Ok(reach

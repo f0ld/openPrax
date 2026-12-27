@@ -27,6 +27,7 @@ use openprax_store::patients::PatientRecord;
 
 use crate::billing::german;
 use crate::calendar::{CalendarSettings, invalid};
+use crate::calendar_sight::Sight;
 use crate::{AppError, Session};
 
 /// Whom an appointment is for, as this user may see it.
@@ -241,13 +242,26 @@ pub(crate) fn check_time(
     Ok(())
 }
 
+/// The appointment that is in the way.
+struct Other<'a> {
+    /// „von 10:00 bis 11:00“
+    time: String,
+    /// For whom and with whom, if this user sees it.
+    seen: Option<(String, &'a str)>,
+}
+
 impl Session {
-    /// The appointments of one record, or of one person without one. The caller
-    /// has checked that a blocked record was opened.
+    /// The appointments of one record, or of one person without one, as far as
+    /// this user sees them. The caller has checked that a blocked record was
+    /// opened.
     fn views(&self, all: Vec<Appointment>) -> Result<Vec<AppointmentView>, AppError> {
         let settings = self.calendar_settings()?;
-        let view = |a| view(&settings, a, Place::Record);
-        Ok(all.into_iter().map(view).collect())
+        let sight = self.sight(&settings)?;
+        Ok(all
+            .into_iter()
+            .filter(|a| sight.has(&a.data.person))
+            .map(|a| view(&settings, a, Place::Record))
+            .collect())
     }
 
     fn agenda(
@@ -275,11 +289,14 @@ impl Session {
     // --- Reading -------------------------------------------------------------
 
     /// Days of the calendar, both included. Those booked by mistake are left
-    /// out.
+    /// out, and those of others if this user sees only their own.
     pub fn calendar(&self, from: Date, to: Date, now: Timestamp) -> Result<CalendarView, AppError> {
         let settings = self.calendar_settings()?;
-        let appointments = self.store.appointments(from, to)?;
-        let bookings = self.store.bookings(from, to)?;
+        let sight = self.sight(&settings)?;
+        let mut appointments = self.store.appointments(from, to)?;
+        appointments.retain(|a| sight.has(&a.data.person));
+        let mut bookings = self.store.bookings(from, to)?;
+        bookings.retain(|b| sight.has(&b.person));
         Ok(CalendarView {
             now: settings.zone.wall_clock(now),
             appointments: appointments
@@ -292,14 +309,19 @@ impl Session {
     }
 
     /// Every version, oldest first. That of a blocked record only after it was
-    /// opened with a reason.
+    /// opened with a reason. Whose calendar it is in now decides who sees it,
+    /// also the versions from when it was in another one.
     pub fn appointment_history(&self, id: &str) -> Result<Vec<AppointmentView>, AppError> {
-        self.require(Permission::ReadCalendar)?;
+        let settings = self.calendar_settings()?;
         let history = self.store.appointment_history(id)?;
+        if let Some(newest) = history.last() {
+            Self::check_own(&self.sight(&settings)?, [&newest.data])?;
+        }
         if let Some(patient) = history.last().and_then(patient_of) {
             self.check_readable(patient)?;
         }
-        self.views(history)
+        let view = |a| view(&settings, a, Place::Record);
+        Ok(history.into_iter().map(view).collect())
     }
 
     /// Those of one patient that are not deleted yet, oldest first.
@@ -359,6 +381,9 @@ impl Session {
     ) -> Result<Vec<Hints>, AppError> {
         self.require(Permission::WriteAppointments)?;
         let settings = self.calendar_settings()?;
+        let sight = self.sight(&settings)?;
+        Self::check_own(&sight, wanted)?;
+        self.check_attendee(&sight, who)?;
         let patient = match who {
             NewAttendee::Patient(id) => Some(self.bookable(*id)?),
             _ => None,
@@ -393,7 +418,7 @@ impl Session {
                 Ok(Hints {
                     conflicts: conflicts
                         .into_iter()
-                        .map(|c| self.conflict_text(c, data, &names))
+                        .map(|c| self.conflict_text(c, data, &names, &sight))
                         .collect::<Result<_, _>>()?,
                     treatment_ended,
                 })
@@ -401,37 +426,48 @@ impl Session {
             .collect()
     }
 
+    /// Of an appointment that this user does not see, the hint says when it is
+    /// and nothing else.
     fn conflict_text(
         &self,
         conflict: Conflict,
         data: &AppointmentData,
         names: &HashMap<String, String>,
+        sight: &Sight,
     ) -> Result<ConflictHint, AppError> {
         let name = |id: &str| names.get(id).map_or("", String::as_str);
         let person = name(&data.person);
         let room = data.room.as_deref().map_or("", name);
         // When, for whom and with whom the other one is.
-        let other = |id: &str| -> Result<(String, String, &str), AppError> {
+        let other = |id: &str| -> Result<Other<'_>, AppError> {
             let a = self.store.appointment(id)?.ok_or(AppError::NotFound)?;
+            let time = format!("von {}", a.data.time);
+            if !sight.has(&a.data.person) {
+                return Ok(Other { time, seen: None });
+            }
             let person = name(&a.data.person);
             let who = who(a.attendee, Place::Calendar).label().to_owned();
-            Ok((format!("von {}", a.data.time), who, person))
+            Ok(Other {
+                time,
+                seen: Some((who, person)),
+            })
         };
         let mut in_the_way = None;
         let text = match conflict {
             Conflict::PersonBusy(id) => {
-                let (time, who, _) = other(&id)?;
-                in_the_way = Some(who);
+                let Other { time, seen } = other(&id)?;
+                in_the_way = seen.map(|(who, _)| who);
                 format!("{person} hat {time} schon einen Termin.")
             }
             Conflict::RoomBusy(id) => {
-                let (time, who, _) = other(&id)?;
-                in_the_way = Some(who);
+                let Other { time, seen } = other(&id)?;
+                in_the_way = seen.map(|(who, _)| who);
                 format!("{room} ist {time} belegt.")
             }
             Conflict::PatientBusy(id) => {
-                let (time, _, with) = other(&id)?;
-                format!("Für diese Person ist {time} schon ein Termin eingetragen, bei: {with}.")
+                let Other { time, seen } = other(&id)?;
+                let with = seen.map_or_else(String::new, |(_, with)| format!(", bei: {with}"));
+                format!("Für diese Person ist {time} schon ein Termin eingetragen{with}.")
             }
             Conflict::PracticeClosed => "Die Praxis ist geschlossen.".into(),
             Conflict::Holiday(name) => format!("Feiertag: {name}."),
@@ -453,6 +489,9 @@ impl Session {
         now: Timestamp,
     ) -> Result<Vec<(Date, u16)>, AppError> {
         let settings = self.calendar_settings()?;
+        if !self.sight(&settings)?.has(&search.person) {
+            return Err(AppError::Forbidden);
+        }
         let now = settings.zone.wall_clock(now);
         let mut search = search.clone();
         search.from = search.from.max(now);
@@ -512,6 +551,9 @@ impl Session {
         now: Timestamp,
     ) -> Result<Vec<String>, AppError> {
         self.require(Permission::WriteAppointments)?;
+        let sight = self.calendar_sight()?;
+        Self::check_own(&sight, wanted)?;
+        self.check_attendee(&sight, who)?;
         if let NewAttendee::Patient(id) = who {
             self.bookable(*id)?;
         }
@@ -535,12 +577,14 @@ impl Session {
         Ok(self.store.book_appointments(me, who, &wanted)?)
     }
 
-    /// The newest version, if it is still the one the user saw.
+    /// The newest version, if it is still the one the user saw. Every change
+    /// begins here, so nobody changes what they do not see.
     pub(crate) fn current(&self, r: &AppointmentRef) -> Result<Appointment, AppError> {
         let a = self
             .store
             .appointment(&r.id)?
             .ok_or_else(|| invalid("Diesen Termin gibt es nicht mehr."))?;
+        Self::check_own(&self.calendar_sight()?, [&a.data])?;
         if a.version == r.version {
             Ok(a)
         } else {
@@ -559,6 +603,8 @@ impl Session {
     ) -> Result<(), AppError> {
         self.require(Permission::WriteAppointments)?;
         let settings = self.calendar_settings()?;
+        // Nor may they be given away: the user could not take them back.
+        Self::check_own(&self.sight(&settings)?, changes.iter().map(|c| &c.1))?;
         let mut new = Vec::new();
         for (r, data) in changes {
             let a = self.current(r)?;
@@ -696,10 +742,18 @@ impl Session {
 
     // --- Persons without a record --------------------------------------------
 
-    /// Those who still have appointments, by name.
+    /// Those who still have appointments (that this user sees), by name.
     pub fn contacts(&self) -> Result<Vec<Contact>, AppError> {
-        self.require(Permission::ReadCalendar)?;
-        Ok(self.store.contacts()?)
+        let sight = self.calendar_sight()?;
+        let mut seen = Vec::new();
+        for contact in self.store.contacts()? {
+            match self.check_contact(&sight, &contact.id) {
+                Ok(()) => seen.push(contact),
+                Err(AppError::Forbidden) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(seen)
     }
 
     pub fn contact_appointments(&self, contact: &str) -> Result<Vec<AppointmentView>, AppError> {
@@ -711,18 +765,21 @@ impl Session {
 
     pub fn save_contact(&mut self, contact: &str, data: &ContactData) -> Result<(), AppError> {
         self.require(Permission::WriteAppointments)?;
+        self.check_contact(&self.calendar_sight()?, contact)?;
         let me = self.me();
         Ok(self.store.save_contact(me, contact, data)?)
     }
 
     /// Someone without a record has become a patient: their appointments move
-    /// to the record. Returns how many.
+    /// to the record, also those with others: it is the same person. Returns how
+    /// many.
     pub fn contact_to_patient(
         &mut self,
         contact: &str,
         patient: PatientId,
     ) -> Result<usize, AppError> {
         self.require(Permission::WriteAppointments)?;
+        self.check_contact(&self.calendar_sight()?, contact)?;
         self.bookable(patient)?;
         let me = self.me();
         Ok(self.store.contact_to_patient(me, contact, patient)?)
@@ -730,9 +787,11 @@ impl Session {
 
     /// Everything stored about someone without a record, as a PDF (Art. 15
     /// DSGVO). Who may export records may do this too; logged without the name.
+    /// Always complete, also with the appointments of others: half an answer
+    /// would be a wrong one.
     pub fn contact_sheet(&mut self, contact: &str, now: Timestamp) -> Result<Vec<u8>, AppError> {
         self.require(Permission::ExportRecords)?;
-        self.require(Permission::ReadCalendar)?;
+        self.check_contact(&self.calendar_sight()?, contact)?;
         let pdf = contact_pdf(&self.contact_doc(contact, now)?)?;
         let me = self.me();
         self.store.log_access(me, None, "contact_sheet")?;

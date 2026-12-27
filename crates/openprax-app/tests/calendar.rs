@@ -8,14 +8,16 @@ use openprax_app::{
     AppError, AppointmentData, AppointmentRef, AppointmentTypeData, AppointmentView,
     CalendarSettings, CleanUp, ContactData, DataDir, DayListOptions, NewAttendee, PerformedData,
     PracticeInfo, ResourceData, ResourceKind, Scope, ServiceData, ServiceProposal, Session,
-    SetupRequest, TypeService, Unfinished, Who, setup_practice,
+    SetupRequest, Sight, TypeService, Unfinished, Who, setup_practice,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::billing::VatKind;
 use openprax_domain::calendar::{AppointmentState as State, PracticeZone, TimeRange};
 use openprax_domain::holiday::State as Land;
 use openprax_domain::patient::MasterData;
-use openprax_domain::planning::{Absence, DayPart, FreeSearch, WorkHours, WorkSlot};
+use openprax_domain::planning::{
+    Absence, Booking, Conflict, DayPart, FreeSearch, WorkHours, WorkSlot,
+};
 use openprax_domain::{Cents, PatientId, Role};
 use tempfile::TempDir;
 
@@ -383,6 +385,346 @@ fn req_cal_9_rights_of_every_role() {
     assert_eq!(refused(&mut fx, &id), expected);
     let mut fx = fx.sign_in("abrechnung");
     assert_eq!(refused(&mut fx, &id).len(), 40, "nothing at all");
+}
+
+// --- Only their own (owner's decision E-18, A-32) ----------------------------
+
+struct Two {
+    fx: Fx,
+    /// The calendar of the Therapeut.
+    own: String,
+    /// One appointment in it, and one in that of Erika, in the same room.
+    mine: String,
+    theirs: String,
+}
+
+/// The Therapeut has a calendar; the switch is off, unless `all`.
+fn two_calendars(all: bool) -> Two {
+    let mut fx = setup();
+    let users = fx.s.users().unwrap();
+    let user = users.into_iter().find(|u| u.login == "therapeut").unwrap();
+    let data = ResourceData {
+        user: Some(user.id),
+        ..resource(ResourceKind::Person, "Tom")
+    };
+    let own = fx.s.save_calendar_resource(None, &data).unwrap();
+    let settings = CalendarSettings {
+        therapists_see_all: all,
+        ..CalendarSettings::default()
+    };
+    fx.s.set_calendar_settings(&settings).unwrap();
+    let theirs = fx.book(DAY, 600);
+    let who = fx.who();
+    let data = AppointmentData {
+        person: own.clone(),
+        ..fx.data(DAY, 720)
+    };
+    let mine = fx.s.book_appointments(&who, &[data], now()).unwrap();
+    Two {
+        mine: mine[0].clone(),
+        own,
+        theirs,
+        fx,
+    }
+}
+
+fn ids(all: &[AppointmentView]) -> Vec<&str> {
+    all.iter().map(|a| a.id.as_str()).collect()
+}
+
+/// Everybody sees everything until the Inhaber says otherwise, and the switch
+/// changes nothing for the others.
+#[test]
+fn e18_the_switch_is_for_therapists_only() {
+    let Two { mut fx, own, .. } = two_calendars(true);
+    fx = fx.sign_in("therapeut");
+    assert_eq!(fx.s.calendar_sight().unwrap(), Sight::Everybody);
+    assert_eq!(
+        fx.s.calendar(DAY, DAY, now()).unwrap().appointments.len(),
+        2
+    );
+
+    let Two { mut fx, .. } = {
+        drop((fx, own));
+        two_calendars(false)
+    };
+    for login in ["inhaber", "empfang"] {
+        fx = fx.sign_in(login);
+        assert_eq!(fx.s.calendar_sight().unwrap(), Sight::Everybody);
+        assert_eq!(
+            fx.s.calendar(DAY, DAY, now()).unwrap().appointments.len(),
+            2
+        );
+    }
+    fx = fx.sign_in("abrechnung");
+    assert!(forbidden(&fx.s.calendar_sight()));
+    // Nobody but the Inhaber switches it.
+    fx = fx.sign_in("therapeut");
+    let all = CalendarSettings::default();
+    assert!(forbidden(&fx.s.set_calendar_settings(&all)));
+}
+
+/// What a Therapeut reads: only what is in the own calendar.
+#[test]
+fn e18_a_therapist_reads_only_their_own() {
+    let Two {
+        mut fx,
+        own,
+        mine,
+        theirs,
+    } = two_calendars(false);
+    let person = fx.person.clone();
+    let day = |fx: &Fx| fx.s.calendar(DAY, DAY, now()).unwrap();
+    // Somebody without a record on each side, and one of each missed.
+    let (guest, data) = (contact("Fremder Gast"), fx.data(DAY, 900));
+    fx.s.book_appointments(&guest, &[data], now()).unwrap();
+    let data = AppointmentData {
+        person: own.clone(),
+        ..fx.data(DAY, 1000)
+    };
+    fx.s.book_appointments(&contact("Eigener Gast"), &[data], now())
+        .unwrap();
+    let foreign = fx.s.contacts().unwrap();
+    let foreign = foreign.iter().find(|c| c.data.name == "Fremder Gast");
+    let foreign = foreign.unwrap().id.clone();
+
+    fx = fx.sign_in("therapeut");
+    assert_eq!(
+        fx.s.calendar_sight().unwrap(),
+        Sight::Own(vec![own.clone()])
+    );
+    let view = day(&fx);
+    assert!(view.appointments.iter().all(|a| a.data.person == own));
+    assert_eq!(view.appointments.len(), 2);
+    // Nor behind what is drawn: at ten there is somebody with Erika.
+    let at_ten = |person: &str| Booking {
+        id: String::new(),
+        day: DAY,
+        time: TimeRange::lasting(600, 60).unwrap(),
+        person: person.into(),
+        room: None,
+        patient: None,
+    };
+    let busy = view.agenda.conflicts(&at_ten(&person));
+    assert!(!busy.iter().any(|c| matches!(c, Conflict::PersonBusy(_))));
+    assert_eq!(fx.s.calendar_overview(DAY, DAY).unwrap()[0].appointments, 2);
+    let patient = fx.patient;
+    assert_eq!(ids(&fx.s.patient_appointments(patient).unwrap()), [&mine]);
+    assert_eq!(
+        ids(&fx.s.coming_appointments(patient, now()).unwrap()),
+        [&mine]
+    );
+    assert_eq!(fx.s.appointment_history(&mine).unwrap().len(), 1);
+    assert!(forbidden(&fx.s.appointment_history(&theirs)));
+    let mut search = fx.search();
+    assert!(forbidden(&fx.s.free_times(&search, now())));
+    search.person.clone_from(&own);
+    assert!(!forbidden(&fx.s.free_times(&search, now())));
+    // Persons without a record: only those who come to them.
+    let names = |c: Vec<openprax_app::Contact>| -> Vec<String> {
+        c.into_iter().map(|c| c.data.name).collect()
+    };
+    assert_eq!(names(fx.s.contacts().unwrap()), ["Eigener Gast"]);
+    assert_eq!(fx.s.contact_appointments(&foreign).unwrap(), []);
+    assert!(forbidden(&fx.s.contact_sheet(&foreign, now())));
+    // On paper: not even an empty list of the others.
+    let only = |person: &str| DayListOptions {
+        person: Some(person.into()),
+        ..Default::default()
+    };
+    assert!(forbidden(&fx.s.day_list(DAY, &only(&person), now())));
+    fx.s.day_list(DAY, &only(&own), now()).unwrap();
+    fx.s.day_list(DAY, &DayListOptions::default(), now())
+        .unwrap();
+
+    // Follow-up, the day after.
+    let tomorrow = at(DAY.tomorrow().unwrap(), 8, 0);
+    let open = fx.s.open_ends(tomorrow).unwrap();
+    assert!(!open.is_empty());
+    assert!(open.iter().all(|o| o.appointment.data.person == own));
+    fx = fx.sign_in("inhaber");
+    for id in [&mine, &theirs] {
+        let r = fx.get(id).reference();
+        fx.s.set_appointment_state(&[r], State::Missed, None, tomorrow)
+            .unwrap();
+    }
+    assert_eq!(fx.s.missed_appointments(tomorrow).unwrap().len(), 2);
+    fx = fx.sign_in("therapeut");
+    let missed = fx.s.missed_appointments(tomorrow).unwrap();
+    assert_eq!(missed.len(), 1);
+    assert_eq!(missed[0].appointment.id, mine);
+    // Missed ones count in the month, as they do for everybody.
+    assert_eq!(fx.s.calendar_overview(DAY, DAY).unwrap()[0].appointments, 2);
+}
+
+/// What a Therapeut writes: nothing in the calendars of others, neither there
+/// nor from there nor to there, and nothing is half done.
+#[test]
+fn e18_a_therapist_changes_only_their_own() {
+    let Two {
+        mut fx,
+        own,
+        mine,
+        theirs,
+    } = two_calendars(false);
+    let theirs = fx.get(&theirs);
+    let mine_before = fx.get(&mine);
+    let guest = contact("Fremder Gast");
+    let data = fx.data(DAY, 900);
+    fx.s.book_appointments(&guest, &[data], now()).unwrap();
+    let foreign = fx.s.contacts().unwrap()[0].id.clone();
+
+    fx = fx.sign_in("therapeut");
+    let (who, patient) = (fx.who(), fx.patient);
+    let there = fx.data(DAY, 840);
+    let here = AppointmentData {
+        person: own,
+        ..there.clone()
+    };
+    let r = theirs.reference();
+    let (s, one) = (&mut fx.s, std::slice::from_ref);
+    let refused = [
+        (
+            "check",
+            forbidden(&s.check_appointments(&who, one(&there), &[])),
+        ),
+        (
+            "book",
+            forbidden(&s.book_appointments(&who, one(&there), now())),
+        ),
+        (
+            "book both",
+            forbidden(&s.book_appointments(&who, &[here.clone(), there.clone()], now())),
+        ),
+        (
+            "preview",
+            forbidden(&s.preview_series(&who, &there, 1, 3, now())),
+        ),
+        ("reach", forbidden(&s.series_reach(&r, Scope::OnlyThis))),
+        (
+            "take",
+            forbidden(&s.change_appointments(&[(r.clone(), here.clone())], now())),
+        ),
+        (
+            "give away",
+            forbidden(&s.change_appointments(&[(mine_before.reference(), there)], now())),
+        ),
+        (
+            "state",
+            forbidden(&s.set_appointment_state(
+                std::slice::from_ref(&r),
+                State::Arrived,
+                None,
+                now(),
+            )),
+        ),
+        ("hold", forbidden(&s.hold_appointment(&r, true))),
+        (
+            "book for a stranger",
+            forbidden(&s.book_appointments(
+                &NewAttendee::Contact(foreign.clone()),
+                one(&here),
+                now(),
+            )),
+        ),
+        (
+            "rename",
+            forbidden(&s.save_contact(&foreign, &ContactData::default())),
+        ),
+        (
+            "to patient",
+            forbidden(&s.contact_to_patient(&foreign, patient)),
+        ),
+    ];
+    for (what, was) in refused {
+        assert!(was, "{what}");
+    }
+    // Their own works, and the end of a treatment cancels only their own.
+    fx.s.book_appointments(&who, &[here], now()).unwrap();
+    fx.set(&mine, State::Arrived, None).unwrap();
+    assert_eq!(fx.s.cancel_coming_appointments(patient, now()).unwrap(), 2);
+    fx = fx.sign_in("inhaber");
+    assert_eq!(fx.get(&theirs.id), theirs, "untouched");
+    assert_eq!(fx.get(&mine).state, State::CancelledByPractice);
+    fx.assert_chain();
+}
+
+/// A room or a patient that is taken is said, but not for whom and with whom.
+#[test]
+fn e18_conflicts_with_others_say_only_when() {
+    let Two { mut fx, own, .. } = two_calendars(false);
+    let other = MasterData::new("Fremd", "Frieda", date(1980, 1, 1));
+    let other = fx.s.create_patient(&other).unwrap().id;
+    let wanted = AppointmentData {
+        person: own,
+        ..fx.data(DAY, 600)
+    };
+    let hints = |fx: &Fx, who: PatientId| -> Vec<String> {
+        let who = NewAttendee::Patient(who);
+        let hints =
+            fx.s.check_appointments(&who, std::slice::from_ref(&wanted), &[]);
+        let conflicts = hints.unwrap().remove(0).conflicts;
+        conflicts.iter().map(ToString::to_string).collect()
+    };
+    let room = "Raum 1 ist von 10:00 bis 11:00 belegt";
+    let same = "Für diese Person ist von 10:00 bis 11:00 schon ein Termin eingetragen";
+    let all = hints(&fx, fx.patient);
+    assert!(all.contains(&format!("{room} (Muster, Max).")), "{all:?}");
+    assert!(all.contains(&format!("{same}, bei: Erika.")), "{all:?}");
+    fx = fx.sign_in("therapeut");
+    let own = hints(&fx, fx.patient);
+    assert!(own.contains(&format!("{room}.")), "{own:?}");
+    assert!(own.contains(&format!("{same}.")), "{own:?}");
+    for text in own.iter().chain(&hints(&fx, other)) {
+        assert!(
+            !text.contains("Muster") && !text.contains("Erika"),
+            "{text}"
+        );
+    }
+}
+
+/// A series that went to somebody else in part: the rest stays where it is.
+#[test]
+fn e18_a_series_reaches_only_their_own() {
+    let Two { mut fx, own, .. } = two_calendars(false);
+    let who = fx.who();
+    let days = [date(2027, 6, 22), date(2027, 6, 29), date(2027, 7, 6)];
+    let wanted = days.map(|day| AppointmentData {
+        person: own.clone(),
+        ..fx.data(day, 600)
+    });
+    let ids = fx.s.book_appointments(&who, &wanted, now()).unwrap();
+    let erika = fx.person.clone();
+    fx.change(&ids[1], |d| d.person = erika).unwrap();
+    fx = fx.sign_in("therapeut");
+    let first = fx.get(&ids[0]).reference();
+    let reach = fx.s.series_reach(&first, Scope::ThisAndFollowing).unwrap();
+    let reach: Vec<_> = reach.into_iter().map(|a| a.id).collect();
+    assert_eq!(reach, [ids[0].clone(), ids[2].clone()]);
+    // It was theirs once; now it is not, with all its versions.
+    assert!(forbidden(&fx.s.appointment_history(&ids[1])));
+}
+
+/// The Inhaber has not said yet which calendar is whose: rather nothing.
+#[test]
+fn e18_without_a_calendar_of_their_own_there_is_nothing() {
+    let mut fx = setup();
+    fx.book(DAY, 600);
+    let settings = CalendarSettings {
+        therapists_see_all: false,
+        ..CalendarSettings::default()
+    };
+    fx.s.set_calendar_settings(&settings).unwrap();
+    fx = fx.sign_in("therapeut");
+    assert_eq!(fx.s.calendar_sight().unwrap(), Sight::Own(vec![]));
+    assert!(
+        fx.s.calendar(DAY, DAY, now())
+            .unwrap()
+            .appointments
+            .is_empty()
+    );
+    assert!(forbidden(&fx.try_book(DAY, 900)));
+    assert!(fx.s.appointment_slip(fx.patient, now()).unwrap().is_none());
 }
 
 // --- Blocked records (REQ-CAL-10) --------------------------------------------

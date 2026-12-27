@@ -14,6 +14,7 @@ use openprax_store::calendar::ResourceKind;
 
 use crate::appointments::{AppointmentView, CalendarView, Who};
 use crate::billing::german;
+use crate::calendar_sight::Sight;
 use crate::{AppError, Session};
 
 /// What the list of a day shows.
@@ -27,7 +28,9 @@ pub struct DayListOptions {
 
 impl Session {
     /// The list of a day as a PDF. Only what takes time is on it, and a blocked
-    /// record without its name (REQ-CAL-10). Logged with the day (T42).
+    /// record without its name (REQ-CAL-10). Logged with the day (T42). Who sees
+    /// only their own appointments gets only their own list; the others are not
+    /// on it as if nobody came to them.
     pub fn day_list(
         &mut self,
         day: Date,
@@ -51,6 +54,10 @@ impl Session {
         let mut view = self.calendar(day, day, now)?;
         view.appointments.retain(|a| a.state.takes_time());
         view.appointments.sort_by_key(|a| a.data.time.start());
+        let sight = self.calendar_sight()?;
+        if options.person.as_ref().is_some_and(|p| !sight.has(p)) {
+            return Err(AppError::Forbidden);
+        }
         let resources = self.store.calendar_resources()?;
         let room = |id: &str| {
             let room = resources.iter().find(|r| r.id == id);
@@ -59,7 +66,7 @@ impl Session {
         let mut people = Vec::new();
         for r in &resources {
             let wanted = options.person.as_ref().is_none_or(|p| *p == r.id);
-            if r.data.kind != ResourceKind::Person || !wanted {
+            if r.data.kind != ResourceKind::Person || !wanted || !sight.has(&r.id) {
                 continue;
             }
             let own = view.appointments.iter().filter(|a| a.data.person == r.id);
@@ -121,7 +128,8 @@ impl Session {
     }
 
     /// The slip with the next appointments of one patient. `None` if there are
-    /// none.
+    /// none. If this user sees only their own, the slip says that there may be
+    /// others.
     pub fn appointment_slip(
         &self,
         patient: PatientId,
@@ -167,6 +175,7 @@ impl Session {
                 })
                 .collect(),
             printed: german(zone.today(now)),
+            partial: self.calendar_sight()? != Sight::Everybody,
         }))
     }
 
@@ -197,6 +206,7 @@ fn away(view: &CalendarView, person: &str, day: Date) -> &'static str {
 mod tests {
     use jiff::civil::date;
     use openprax_crypto::KdfParams;
+    use openprax_domain::Role;
     use openprax_domain::calendar::{AppointmentState, TimeRange};
     use openprax_domain::holiday::State;
     use openprax_domain::patient::MasterData;
@@ -212,7 +222,7 @@ mod tests {
     const DAY: Date = date(2027, 3, 8);
 
     struct Fx {
-        _tmp: tempfile::TempDir,
+        tmp: tempfile::TempDir,
         s: Session,
         now: Timestamp,
     }
@@ -235,7 +245,7 @@ mod tests {
         settings.state = Some(State::Berlin);
         s.set_calendar_settings(&settings).unwrap();
         Fx {
-            _tmp: tmp,
+            tmp,
             s,
             now: "2027-03-08T06:40:00Z".parse().unwrap(),
         }
@@ -286,6 +296,45 @@ mod tests {
                 .set_appointment_state(&[r], state, None, self.now)
                 .unwrap();
         }
+    }
+
+    /// Who sees only their own appointments (E-18) gets a list without the
+    /// others, not one that says that nobody comes to them, and a slip that
+    /// says that there may be more.
+    #[test]
+    fn e18_paper_of_somebody_who_sees_only_their_own() {
+        let mut fx = setup();
+        let password = "ein-langes-passwort";
+        let tom = fx.s.create_user("tom", "Tom", Role::Therapeut, password);
+        let erika = fx.resource(ResourceKind::Person, "Erika");
+        let data = ResourceData {
+            kind: ResourceKind::Person,
+            user: Some(tom.unwrap().id),
+            name: "Tom".into(),
+            colour: 0,
+            active: true,
+        };
+        let own = fx.s.save_calendar_resource(None, &data).unwrap();
+        let patient = fx.patient("Muster");
+        fx.book(&NewAttendee::Patient(patient), &erika, DAY, 600);
+        fx.book(&NewAttendee::Patient(patient), &own, DAY, 720);
+        let mut settings = fx.s.calendar_settings().unwrap();
+        settings.therapists_see_all = false;
+        fx.s.set_calendar_settings(&settings).unwrap();
+        let printed = |s: &Session| {
+            let list = s.day_list_doc(DAY, &DayListOptions::default(), fx.now);
+            let people: Vec<String> = list.unwrap().people.into_iter().map(|p| p.name).collect();
+            let slip = s.slip_doc(patient, fx.now).unwrap().unwrap();
+            (people, slip.rows.len(), slip.partial)
+        };
+        let all = vec!["Erika".to_owned(), "Tom".to_owned()];
+        assert_eq!(printed(&fx.s), (all, 2, false));
+
+        drop(fx.s.lock());
+        let dir = DataDir::new(fx.tmp.path().join("p"));
+        let kdf = KdfParams::insecure_for_tests();
+        let s = Session::unlock_with_kdf(&dir, "tom", password, kdf).unwrap();
+        assert_eq!(printed(&s), (vec!["Tom".to_owned()], 1, true));
     }
 
     #[test]

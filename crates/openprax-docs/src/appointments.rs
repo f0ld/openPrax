@@ -59,6 +59,8 @@ pub struct SlipDoc {
     pub more: usize,
     /// "15.06.2027"
     pub printed: String,
+    /// Whoever prints it does not see the appointments with others.
+    pub partial: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -148,6 +150,7 @@ mod tests {
             rows: vec![row; SLIP_ROWS],
             more: 3,
             printed: "07.05.2027".into(),
+            partial: true,
         };
         assert_eq!(check("terminzettel.pdf", &slip_pdf(&doc).unwrap()), 1);
     }

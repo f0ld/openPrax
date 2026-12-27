@@ -33,6 +33,7 @@
     )).flatten(),
   )
   #if d.more > 0 [#text(size: 9pt)[und #d.more weitere]]
+  #if d.partial [#text(size: 9pt)[Termine bei anderen Behandelnden der Praxis stehen nicht auf diesem Zettel.]]
   #place(bottom + left, text(size: 8.5pt)[
     Können Sie nicht kommen? Bitte sagen Sie uns früh Bescheid. \
     #text(fill: luma(90))[Stand: #d.printed]

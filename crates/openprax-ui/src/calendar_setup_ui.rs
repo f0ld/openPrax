@@ -1033,6 +1033,8 @@ fn typed_rules(ui: &AppWindow) -> Result<CalendarSettings, String> {
             .unwrap_or(15),
         delete_after_months: chosen_months(ui),
         notice_hours,
+        // Not on the page yet: what is stored stays.
+        therapists_see_all: with_setup(|p| p.settings.therapists_see_all).unwrap_or(true),
     })
 }
 

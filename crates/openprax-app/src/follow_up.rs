@@ -72,8 +72,12 @@ impl Session {
         let clinical = self.user().role.allows(Permission::ReadClinical);
         let settings = self.calendar_settings()?;
         let today = settings.zone.today(now);
+        let sight = self.sight(&settings)?;
         let mut out = Vec::new();
         for a in self.store.unfinished_appointments(today)? {
+            if !sight.has(&a.data.person) {
+                continue;
+            }
             let a = view(&settings, a, Place::Calendar);
             let missing = if a.state.is_open() {
                 Unfinished::State
@@ -107,8 +111,12 @@ impl Session {
         self.require(Permission::ReadCalendar)?;
         let settings = self.calendar_settings()?;
         let today = settings.zone.today(now);
+        let sight = self.sight(&settings)?;
         let mut out = Vec::new();
         for (a, booked) in self.store.missed_appointments()? {
+            if !sight.has(&a.data.person) {
+                continue;
+            }
             let a = view(&settings, a, Place::Calendar);
             if a.state != AppointmentState::Missed && !a.late && !a.held {
                 continue;
