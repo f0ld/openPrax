@@ -326,7 +326,7 @@ New files belong to phase 5 alone: `domain/src/calendar.rs`, `domain/src/holiday
 | **P5-22** | Appointments in the Art. 15 export (v3) and sheet for persons without a record. | store, app | P5-07 | yes | X C |
 | **P5-23** | Templates: records of processing (calendar now inside openPrax), patient notice (turns approved ones into drafts: **once together with phase 6**), DSFA, TOM. | docs | P5-19 | yes | D C |
 | **Gate** | | | | | |
-| **P5-24** | Demo and reference data, budgets, idle memory. | app, xtask | P5-17 | yes | B |
+| **P5-24** | Demo and reference data, budgets, idle memory. **Open: idle memory.** Done: reference data with the mix of section 7 (`benches/calendar.rs`, `cargo xtask fake-data`), budgets for the lists of open ends and of missed appointments and for the day list as PDF, numbers in `docs/performance.md`; the demo (c00–c51) is in `demo_calendar.rs`. | app, xtask | P5-17 | yes | B |
 | **P5-25** | Threat model, registers, glossary, quick-start guide. | – | P5-23 | yes | D |
 | **P5-26** | Review by a data-protection officer (3.1, 3.2) and a lawyer (3.4, 3.5). | – | P5-23 | yes | D |
 | **P5-27** | Usability test: book by phone, move, day with ten patients, at 100 % and 200 %. | – | P5-24 | yes | – |

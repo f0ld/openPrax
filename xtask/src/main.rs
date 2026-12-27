@@ -28,6 +28,12 @@ enum Cmd {
         patients: u32,
         #[arg(long, default_value_t = 400_000)]
         entries: u32,
+        /// Working days of appointments before 1 November 2026, kept (12 months).
+        #[arg(long, default_value_t = 250)]
+        kept_days: usize,
+        /// Working days of appointments from 1 November 2026 on (about 5,000).
+        #[arg(long, default_value_t = 84)]
+        upcoming_days: usize,
         #[arg(long, default_value = "dev-data")]
         out: PathBuf,
     },
@@ -49,6 +55,8 @@ fn main() -> Result<()> {
             seed,
             patients,
             entries,
+            kept_days,
+            upcoming_days,
             out,
         } => {
             let started = Instant::now();
@@ -58,10 +66,13 @@ fn main() -> Result<()> {
             write_jsonl(&out.join("patients.jsonl"), &ps)?;
             let es = generator.entries(&ps, entries);
             write_jsonl(&out.join("entries.jsonl"), &es)?;
+            let appointments = generator.appointments(&ps, kept_days, upcoming_days);
+            write_jsonl(&out.join("appointments.jsonl"), &appointments)?;
             println!(
-                "{} Patienten, {} Einträge nach {} geschrieben ({:.1} s, Seed {seed})",
+                "{} Patienten, {} Einträge, {} Termine nach {} geschrieben ({:.1} s, Seed {seed})",
                 ps.len(),
                 es.len(),
+                appointments.len(),
                 out.display(),
                 started.elapsed().as_secs_f64()
             );

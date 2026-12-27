@@ -14,7 +14,8 @@ take 50 years). What is fast here stays fast.
 | --- | --- |
 | Unlock, search, open card, save, full-text, billing (fails on breach; runs in CI) | `cargo bench -p openprax-app --features demo --bench budgets` |
 | The same with a PDF of its own for each invoice (4 GB, for the check and the backup) | with `OPENPRAX_BUDGETS_PDFS=100000`; `TMPDIR` and `OPENPRAX_BUDGETS_DIR` on a disk with 15 GB free |
-| Calendar, with 20,000 appointments and 150,000 deleted ones (fails on breach; not in CI yet) | `cargo bench -p openprax-app --bench calendar` |
+| Calendar, with 20,000 appointments and 150,000 deleted ones, incl. series, blocked times, missed ones and people without a record (fails on breach; not in CI yet) | `cargo bench -p openprax-app --bench calendar` |
+| The same calendar as data for others (invented names, seed 42): patients, entries and `appointments.jsonl` | `cargo xtask fake-data --out dev-data` |
 | Store-level micro-benchmarks | `cargo bench -p openprax-store` |
 | Cold start to unlock screen | `OPENPRAX_STARTUP_PROBE=1 target/release/openprax` |
 | Idle memory on the reference dataset | `OPENPRAX_BUDGETS_DIR=/tmp/ref/praxis cargo bench -p openprax-app --features demo --bench budgets`, then a config in a folder of its own with `"data_dir": "/tmp/ref/praxis", "recovery_confirmed": true` (backups go beside the config) and `OPENPRAX_CONFIG=… OPENPRAX_STARTUP_PROBE=1 OPENPRAX_PROBE_LOGIN=bench OPENPRAX_PROBE_PASSWORD=referenz-passwort-123 target/release/openprax` |
@@ -61,24 +62,57 @@ database, which can grow to 64 MB with use). After a first backup of 100,000 PDF
 files, 180 MB stay in use until the program is closed: the list of files is large,
 and the C library keeps what was freed.
 
-Calendar (phase 5), on a dataset of its own: 3 practitioners, 2 rooms, 60
-appointments a day kept for 12 months, 5,000 of them ahead, 20,000 patients; in
-the audit log also ten years of deleted ones (225,000 versions):
+Calendar (phase 5), on a dataset of its own (`benches/calendar.rs`): 3
+practitioners, 2 rooms, 20 appointments per practitioner and day (60 a day),
+250 working days kept (12 months) and 84 ahead, so 5,040 upcoming; 20,000
+patients; in the audit log also ten years of deleted ones (225,000 versions).
+The mix is not uniform: one in 40 is a blocked time, one in 12 is for somebody
+without a record, half of the past ones are done and three in ten of the
+others missed or cancelled (patient and practice), the rest planned (so more
+than 10,000 earlier ones are unfinished). 40 series of 26 weekly dates come on
+top, after the working hours. `cargo xtask fake-data` writes the same kind of
+calendar as `appointments.jsonl` (seed 42: 21,080 lines, with invented names
+from the lists of the other data).
+
+Measured with `cargo bench -p openprax-app --bench calendar` on the release
+build, Framework 13 (Linux), 2026-12-27. Each figure is the median of 9 runs
+(5 for the series and the lists, 1 for the first week and the check of the
+log), through the session, without drawing. Setup takes 52 s.
 
 | Metric | Budget | Measured |
 | --- | --- | --- |
-| Open a week with 300 appointments, incl. conflicts and places | < 100 ms | 0.9 ms (the first one 1.7 ms) |
-| Open a month | < 100 ms | 0.6 ms |
-| Book or move, incl. the conflict check; change the state | < 30 ms | 0.8 ms; 0.3 ms |
-| Save a series of 52, incl. the check | < 200 ms | 15 ms |
+| Open the first week with 300 appointments, incl. conflicts and places | < 100 ms | 2.2 ms |
+| Open a week | < 100 ms | 0.9 ms |
+| Open a day (60 appointments) | < 100 ms | 0.2 ms |
+| Open a month | < 100 ms | 0.7 ms |
 | Conflicts while typing | < 50 ms | 0.3 ms |
-| Next free time over six months | < 100 ms | 5 ms |
-| Open a Karteikarte, now with appointments | < 100 ms | 0.8 ms (short record) |
-| Daily deletion (60 appointments) | < 200 ms | 3 ms |
+| Book, incl. the conflict check | < 30 ms | 0.7 ms |
+| Move, incl. the conflict check | < 30 ms | 0.5 ms |
+| Change the state | < 30 ms | 0.2 ms |
+| Preview of a series of 52 (the check of 52 dates) | – | 4.1 ms |
+| Save a series of 52, incl. the check, one transaction | < 200 ms | 13.6 ms |
+| Next free time, ten hours free nowhere (all days of 3.5 months looked at) | < 100 ms | 3.6 ms |
+| Next free time over six months | < 100 ms | 4.0 ms |
+| Open a Karteikarte, now with „Termine“ | < 100 ms | 0.7 ms (short record) |
+| List of open ends (10,493 of them), REQ-CAL-12 | < 200 ms | 33.9 ms |
+| List of missed or late cancelled appointments (4,008) | < 200 ms | 117 ms |
+| Day list as PDF (60 appointments) | < 300 ms | 10.2 ms |
+| Daily deletion (60 appointments) | < 200 ms | 3.5 ms |
 
-This is without drawing: there is no page yet. The check of the audit log, in
-the background, takes 6 s on this dataset, where 450,000 events belong to
-deleted appointments.
+The spec has no budget for the two lists; the 200 ms of the lists of billing
+apply. The list of missed appointments is the slowest of the calendar: its
+query has no index to use for the state, so it reads the versions in the order
+of the days (`SCAN v USING INDEX appointment_day`) and then one history per
+row for „booked at“. It grows with the number of appointments kept, and 117
+ms is the number for the worst case that is allowed. A narrower index would
+need a schema change (v15 is final); the history of the rows could be read
+with one query instead of 4,008.
+
+The check of the whole audit log, in the background, takes 5.1 s on this
+dataset, where 450,000 events belong to deleted appointments.
+
+Not measured here: idle memory with the week view open (P5-24 stays open for
+it), and drawing the page.
 
 Not budgeted, tracked for regressions: Karteikarte PDF with 2,000 entries and
 250 invoices 350 ms; Art. 15 export of that record 480 ms; audit data of ten
