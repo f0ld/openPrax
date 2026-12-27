@@ -726,6 +726,22 @@ pub fn computed_vat(input: &LineInput) -> Option<Cents> {
     Some(contained_tax(sum(&input.amount)?, *rate))
 }
 
+/// The input tax of a line if none is typed, to show what „leer“ means.
+pub fn computed_apart(
+    input: &LineInput,
+    category: &Category,
+    income: bool,
+    answers: &YearAnswers,
+) -> Option<Cents> {
+    let empty = LineInput {
+        apart: String::new(),
+        ..input.clone()
+    };
+    let mut unsaid = Problems(Vec::new());
+    let line = amounts(&empty, 0, category, income, answers, &mut unsaid)?;
+    Some(Cents(line.vat_apart.0.saturating_abs()))
+}
+
 #[cfg(test)]
 mod tests {
     use jiff::civil::date;

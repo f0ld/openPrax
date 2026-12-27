@@ -111,8 +111,9 @@
 - Ein Geschenk je Zeile: für mehrere Empfänger je eine Zeile anlegen.
 - Dateien im Beleg-Ordner übernimmt openPrax erst, wenn Sie es sagen, und
   löscht sie dann dort. Gelöscht heißt nicht überschrieben.
-- Bei einer E-Rechnung steht als Zahltag das Datum der Rechnung; bitte den
-  Tag der Zahlung eintragen.
+- Eine E-Rechnung sagt nicht, wann gezahlt wurde: Der Tag der Zahlung bleibt
+  leer. Ist auf ihr ein Teil abgezogen (zum Beispiel Pfand), tragen Sie die
+  Beträge selbst ein.
 
 ## Kalender
 

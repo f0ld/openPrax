@@ -3,7 +3,7 @@
 
 use openprax_app::{BookingView, ReceiptFilter, ReceiptState, today};
 use openprax_domain::accounting::VatRegime;
-use openprax_domain::booking::BookingData;
+use openprax_domain::booking::{BookingData, BookingWay};
 use openprax_domain::tax_year::YearAnswers;
 use openprax_domain::{Cents, Role};
 
@@ -184,6 +184,7 @@ pub async fn all(ui: &AppWindow, dir: &Path) {
     sleep(Duration::from_millis(30)).await;
     from_the_folder(ui, dir).await;
     an_own_receipt(ui).await;
+    e_invoices(ui, &files).await;
     what_is_missing_at_the_field(ui).await;
     wages(ui, &files).await;
     as_billing(ui).await;
@@ -249,6 +250,10 @@ async fn an_expense_without_a_receipt(ui: &AppWindow, tag: &str) {
         Some("Miete der Praxis")
     );
     el_containing(ui, "wie bei der letzten Buchung");
+    // What the person changes afterwards stays, also when they go on typing.
+    choose(ui, "Zahlungsweg", BookingWay::ALL[1].label()).await;
+    fill(ui, "Tag der Zahlung", "heute");
+    assert_eq!(ui.global::<Form>().get_way(), 1);
     // Half typed: the draft is kept, and can be thrown away.
     until("the draft", || ui.global::<Form>().get_has_draft()).await;
     press(ui, "Eingaben verwerfen");
@@ -257,6 +262,37 @@ async fn an_expense_without_a_receipt(ui: &AppWindow, tag: &str) {
     shortcut(ui, &[], Key::Escape);
     focus_on(ui, "Noch nicht gebucht").await;
     assert!(!ui.global::<Form>().get_open());
+}
+
+/// A bill that says it all, and one with a part taken off.
+async fn e_invoices(ui: &AppWindow, files: &Path) {
+    let whole = include_str!("../../../openprax-app/tests/fixtures/einvoice/cii-invoice.xml");
+    let less = whole
+        .replace(">12.50<", ">-12.50<")
+        .replace(">2.38<", ">-2.38<")
+        .replace(">262.50<", ">237.50<")
+        .replace(">264.88<", ">235.12<");
+    press(ui, "Buchhaltung");
+    for (name, text) in [("rechnung.xml", whole), ("pfand.xml", less.as_str())] {
+        focus_on(ui, "Noch nicht gebucht").await;
+        let path = files.join(name);
+        std::fs::write(&path, text).unwrap();
+        add_file(ui, &path).await;
+        // The day decides the tax year: it is asked, not taken from the bill.
+        focus_on(ui, "Tag der Zahlung").await;
+        let f = ui.global::<Form>();
+        assert_eq!(f.get_day(), "");
+        el_containing(ui, "Bitte den Tag eintragen, an dem gezahlt wurde.");
+        let amounts: Vec<_> = f.get_lines().iter().map(|l| l.amount).collect();
+        if name == "rechnung.xml" {
+            assert_eq!(amounts, ["250,00", "14,88"]);
+        } else {
+            assert_eq!(amounts, [""], "no amount with the wrong sign");
+            el_containing(ui, "Ein Teil der Rechnung ist abgezogen");
+        }
+        shortcut(ui, &[], Key::Escape);
+    }
+    focus_on(ui, "Noch nicht gebucht").await;
 }
 
 async fn receipts_one_after_the_other(ui: &AppWindow, files: &Path, tag: &str) {

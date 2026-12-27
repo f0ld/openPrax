@@ -22,6 +22,13 @@ impl Session {
         Ok(self.store.asset(id)?)
     }
 
+    /// Whether an asset still counts. Also for those who only enter expenses:
+    /// they enter a booking again that bought one.
+    pub fn asset_exists(&self, id: &str) -> Result<bool, AppError> {
+        self.require(Permission::RecordExpenses)?;
+        Ok(self.store.asset(id)?.void.is_none())
+    }
+
     /// The bookings that paid for an asset or its sale.
     pub fn asset_payments(&self, id: &str) -> Result<Vec<AssetPayment>, AppError> {
         self.require(Permission::Accounting)?;

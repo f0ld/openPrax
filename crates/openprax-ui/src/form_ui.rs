@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::time::Duration;
 
 use jiff::civil::Date;
-use openprax_app::einvoice::{DocumentKind, EInvoice};
+use openprax_app::einvoice::{DocumentKind, EInvoice, PICTURE_WARNING, Picture};
 use openprax_app::{
     AppError, BookedAsset, NewBooking, OwnReceipt, ReceiptFilter, Session, StoredBooking, today,
 };
@@ -50,6 +50,9 @@ pub struct FormState {
     attempted: bool,
     /// The category comes from the last booking for this name.
     proposed: bool,
+    /// The name the last booking was looked up for. Other fields must not
+    /// bring a proposal back that the person has changed.
+    looked_up: String,
     from_journal: bool,
 }
 
@@ -254,6 +257,7 @@ fn open(ui: &AppWindow, start: Start) {
             dirty: false,
             attempted: false,
             proposed: false,
+            looked_up: typed.party.clone(),
             from_journal: start.from_journal,
         });
     });
@@ -330,16 +334,27 @@ pub fn open_blank(ui: &AppWindow, income: bool, from_journal: bool) {
 fn from_einvoice(s: &Session, e: &EInvoice, receipt: &str) -> (FormInput, String) {
     let mut typed = FormInput {
         party: e.seller.clone(),
-        day: german(e.issued_on),
         receipts: vec![receipt.to_owned()],
         ..FormInput::default()
     };
-    let mut note = "Als Tag steht das Datum der Rechnung da. Bitte den Tag eintragen, an dem \
-                    gezahlt wurde."
-        .to_owned();
+    // Not the day of payment: at the turn of the year the wrong tax year.
+    let mut note = format!(
+        "Rechnung vom {}. Bitte den Tag eintragen, an dem gezahlt wurde.",
+        german(e.issued_on)
+    );
     let last = s.last_booking_with(&e.seller).ok().flatten();
     let category = last.and_then(|b| b.data.lines.first().map(|l| l.category.clone()));
     match e.proposal() {
+        // For example a deposit that comes back: the form has one direction.
+        Ok(parts)
+            if parts.iter().any(|p| p.gross < Cents::ZERO)
+                && parts.iter().any(|p| p.gross > Cents::ZERO) =>
+        {
+            note = format!(
+                "{note} Ein Teil der Rechnung ist abgezogen, zum Beispiel Pfand. Bitte die \
+                 Beträge selbst eintragen."
+            );
+        }
         Ok(parts) => {
             typed.income = parts.first().is_some_and(|p| p.gross < Cents::ZERO);
             typed.lines = parts
@@ -476,11 +491,10 @@ pub fn open_again(ui: &AppWindow, old: &StoredBooking) {
             .enumerate()
             .map(|(i, l)| {
                 let asset = old.assets.iter().find(|(line, _)| *line == i);
-                // One that was never bought is entered anew. Only the Inhaber
-                // can see that; for others the form offers it.
+                // One that was never bought is entered anew.
                 let asset = asset
                     .map(|(_, id)| id)
-                    .filter(|id| s.asset(id).map_or(true, |a| a.void.is_none()));
+                    .filter(|id| s.asset_exists(id).unwrap_or(true));
                 let mut typed = again(l, asset);
                 // Input tax that was deducted in part, not as computed.
                 if let Some(c) = euer::category(&l.category) {
@@ -544,6 +558,7 @@ pub fn prefill_own(ui: &AppWindow, own: &OwnReceipt) {
     with_state(|a| {
         if let Some(state) = &mut a.form {
             state.dirty = true;
+            state.looked_up.clone_from(&typed.party);
         }
     });
     decorate(ui);
@@ -625,7 +640,10 @@ fn decorate(ui: &AppWindow) {
         row.show_asset_life = asks.asset && !pool && matches!(line.asset_method, LINEAR | 1);
         let vat = input::computed_vat(line);
         row.vat_placeholder = vat.map(Cents::plain).unwrap_or_default().into();
-        row.apart_placeholder = row.vat_placeholder.clone();
+        let apart = category
+            .and_then(|c| input::computed_apart(line, c, typed.income, &answers))
+            .or(vat);
+        row.apart_placeholder = apart.map(Cents::plain).unwrap_or_default().into();
         row.asset_preview = if asks.asset {
             preview(&typed, i, &answers).into()
         } else {
@@ -843,7 +861,15 @@ fn touched(ui: &AppWindow) {
 /// same name, as long as the person has not chosen a category.
 fn propose(ui: &AppWindow) {
     let Some(mut typed) = read(ui) else { return };
-    let proposed = with_state(|a| a.form.as_ref().is_some_and(|s| s.proposed));
+    let proposed = with_state(|a| {
+        let state = a.form.as_mut()?;
+        if state.looked_up == typed.party {
+            return None;
+        }
+        state.looked_up.clone_from(&typed.party);
+        Some(state.proposed)
+    });
+    let Some(proposed) = proposed else { return };
     let untouched = typed.lines.len() == 1 && typed.lines[0].category.is_empty();
     if !untouched && !proposed {
         return;
@@ -973,6 +999,10 @@ pub fn invoice_text(e: &EInvoice) -> String {
             text.push_str(" und weitere");
         }
         text.push('.');
+    }
+    if e.picture == Some(Picture::TotalNotFound) {
+        text.push(' ');
+        text.push_str(PICTURE_WARNING);
     }
     text
 }
