@@ -4,7 +4,20 @@ Stand: 27. Dezember 2026
 
 openPrax ist ein freies Programm für Heilpraktiker-Praxen: Patientenakte,
 Rechnungen, Kalender, Rezeptblätter. Es läuft auf dem Rechner der Praxis, die
-Datenbank ist verschlüsselt, es sendet nichts.
+Datenbank ist verschlüsselt. Patientendaten sendet es nicht.
+
+Ins Internet geht es nur, um nach neuen Versionen zu suchen, und nur, wenn die
+Inhaberin oder der Inhaber das eingeschaltet hat (dann etwa einmal in der Woche)
+oder „Jetzt suchen“ drückt:
+
+- Es lädt von GitHub (`raw.githubusercontent.com`) eine kleine signierte Datei
+  mit Version, Datum, einem Satz und den Prüfsummen der Pakete. Die Anfrage
+  nennt den Namen „openPrax“, keine Version und keine Kennung. GitHub erfährt
+  die IP-Adresse.
+- Drückt die Inhaberin oder der Inhaber „Jetzt aktualisieren“ (ab
+  0.1.0-alpha.3), lädt openPrax das neue Paket aus der Veröffentlichung auf
+  GitHub; auch dabei erfährt GitHub die IP-Adresse. Geladen und installiert
+  wird nichts von selbst.
 
 Zu jeder Frage steht dabei, wovon das Programm bis zu einer Antwort ausgeht.
 Es genügt, die Nummern zu nennen, die falsch oder ungenau sind. Die
@@ -54,10 +67,13 @@ Datei noch alte Namen enthält, ohne Namen zu nennen. (A-70)
 
 ## 2. Kalender
 
-**2.1** Dürfen Therapeutinnen und Therapeuten und der Empfang die Termine aller
-sehen und ändern? (A-32)
+**2.1** Voreingestellt sehen und ändern Therapeutinnen und Therapeuten und der
+Empfang die Termine aller. Die Praxis kann die Therapeuten auf den eigenen
+Kalender beschränken; Empfang und Inhaber sehen immer alle. Ist „alle“ als
+Voreinstellung richtig, oder sollte die Beschränkung voreingestellt sein?
+(A-32)
 
-> Annahme: Ja. Kleine Praxen vertreten sich.
+> Annahme: Voreingestellt „alle“. Kleine Praxen vertreten sich.
 
 **2.2** Vergangene Termine werden 3 Monate nach dem Tag gelöscht (einstellbar
 1 bis 12). Ist das „eine kurze Frist“? (A-28)
