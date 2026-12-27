@@ -261,19 +261,27 @@ fn main() {
     });
     check("Change the state", Some(30), time);
 
-    let series: Vec<_> = (0..MAX_SERIES)
-        .map(|week| AppointmentData {
-            day: TODAY
-                .checked_add(i64::try_from(week).unwrap().weeks())
-                .unwrap(),
-            ..wanted.clone()
+    // The preview is made before; what is saved is what it showed, checked once
+    // more. Both are measured: the preview is the check of 52 dates.
+    let first = AppointmentData {
+        day: TODAY,
+        ..wanted.clone()
+    };
+    let time = measure(5, || {
+        let lines = s.preview_series(&who, &first, 1, MAX_SERIES, now).unwrap();
+        assert_eq!(lines.len(), MAX_SERIES);
+    });
+    check("Preview of a series of 52", Some(200), time);
+    let mut saves: Vec<Duration> = (0..5)
+        .map(|_| {
+            let lines = s.preview_series(&who, &first, 1, MAX_SERIES, now).unwrap();
+            let begin = Instant::now();
+            assert_eq!(s.book_series(&who, &lines, now).unwrap().len(), MAX_SERIES);
+            begin.elapsed()
         })
         .collect();
-    let time = measure(5, || {
-        s.check_appointments(&who, &series, &[]).unwrap();
-        s.book_appointments(&who, &series, now).unwrap();
-    });
-    check("Series of 52, with the check", Some(200), time);
+    saves.sort();
+    check("Save a series of 52, with the check", Some(200), saves[2]);
 
     // Nobody is free for ten hours: every day has to be looked at.
     let search = FreeSearch {

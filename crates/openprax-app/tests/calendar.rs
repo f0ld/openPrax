@@ -7,8 +7,8 @@ use jiff::{Timestamp, ToSpan};
 use openprax_app::{
     AppError, AppointmentData, AppointmentRef, AppointmentTypeData, AppointmentView,
     CalendarSettings, CleanUp, ContactData, DataDir, DayListOptions, NewAttendee, PerformedData,
-    PracticeInfo, ResourceData, ResourceKind, ServiceData, ServiceProposal, Session, SetupRequest,
-    TypeService, Unfinished, Who, setup_practice,
+    PracticeInfo, ResourceData, ResourceKind, Scope, ServiceData, ServiceProposal, Session,
+    SetupRequest, TypeService, Unfinished, Who, setup_practice,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::billing::VatKind;
@@ -302,6 +302,23 @@ fn refused(fx: &mut Fx, id: &str) -> Vec<&'static str> {
             forbidden(&s.book_appointments(&who, std::slice::from_ref(&data), now())),
         ),
         (
+            "preview series",
+            forbidden(&s.preview_series(&who, &data, 1, 3, now())),
+        ),
+        (
+            "check series",
+            forbidden(&s.check_series(&who, std::slice::from_ref(&data), now())),
+        ),
+        ("book series", forbidden(&s.book_series(&who, &[], now()))),
+        (
+            "series reach",
+            forbidden(&s.series_reach(&r, Scope::ThisAndFollowing)),
+        ),
+        (
+            "series changes",
+            forbidden(&s.series_changes(&r, &data, Scope::OnlyThis)),
+        ),
+        (
             "change",
             forbidden(&s.change_appointments(&[(r.clone(), data)], now())),
         ),
@@ -363,7 +380,7 @@ fn req_cal_9_rights_of_every_role() {
     let expected = [&["file", "sheet"][..], &PRACTICE_ONLY].concat();
     assert_eq!(refused(&mut fx, &id), expected);
     let mut fx = fx.sign_in("abrechnung");
-    assert_eq!(refused(&mut fx, &id).len(), 34, "nothing at all");
+    assert_eq!(refused(&mut fx, &id).len(), 39, "nothing at all");
 }
 
 // --- Blocked records (REQ-CAL-10) --------------------------------------------
@@ -578,6 +595,15 @@ fn everything_that_depends_on_time() -> String {
         "{:?}",
         fx.s.free_times(&fx.search(), night).unwrap()
     ));
+    // A series over the change of the clock, with a time that does not exist.
+    let first = fx.data(date(2027, 3, 21), 150);
+    let early = at(date(2027, 3, 1), 8, 0);
+    let lines = fx.s.preview_series(&who, &first, 1, 3, early).unwrap();
+    let shown: Vec<_> = lines
+        .iter()
+        .map(|l| (l.data.day, l.refused.is_some()))
+        .collect();
+    out.push(format!("{shown:?}"));
     for night in [at(date(2027, 6, 27), 0, 30), at(date(2027, 6, 28), 0, 30)] {
         out.push(format!("{:?}", fx.s.clean_up_calendar(night).unwrap()));
     }
@@ -1755,4 +1781,805 @@ fn req_cal_13_the_day_list_is_logged_with_its_day() {
         fx.s.appointment_slip(patient, now()),
         Err(AppError::RecordBlocked)
     ));
+}
+
+// --- Series (P5-14, REQ-CAL-5) -----------------------------------------------
+
+/// A Monday; a series over it passes All Saints' Day (Bayern) on the 1st of
+/// November.
+const MONDAY_BEFORE_SAINTS: Date = date(2027, 10, 25);
+
+impl Fx {
+    fn series(
+        &self,
+        first: Date,
+        start: u16,
+        every: u16,
+        times: usize,
+    ) -> Vec<openprax_app::SeriesLine> {
+        let data = self.data(first, start);
+        let lines = self
+            .s
+            .preview_series(&self.who(), &data, every, times, now());
+        lines.unwrap()
+    }
+
+    fn book_all(&mut self, lines: &[openprax_app::SeriesLine]) -> Vec<String> {
+        let who = self.who();
+        self.s.book_series(&who, lines, now()).unwrap()
+    }
+
+    fn second_person(&mut self) -> String {
+        let data = resource(ResourceKind::Person, "Tom");
+        self.s.save_calendar_resource(None, &data).unwrap()
+    }
+
+    fn versions(&self, id: &str) -> usize {
+        self.s.appointment_history(id).unwrap().len()
+    }
+}
+
+fn days(lines: &[openprax_app::SeriesLine]) -> Vec<Date> {
+    lines.iter().map(|l| l.data.day).collect()
+}
+
+fn marks(line: &openprax_app::SeriesLine) -> Vec<String> {
+    line.hints
+        .conflicts
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// REQ-MDR-2: nothing is filled in, and the limits hold.
+#[test]
+fn req_cal_5_the_user_enters_the_interval_and_the_count() {
+    let fx = setup();
+    let first = fx.data(DAY, 600);
+    let who = fx.who();
+    let preview = |every, times| fx.s.preview_series(&who, &first, every, times, now());
+    assert!(message(preview(0, 5)).contains("alle wie viele Wochen"));
+    assert!(message(preview(1, 0)).contains("wie viele Termine"));
+    assert!(message(preview(1, 1)).contains("mindestens 2"));
+    assert!(message(preview(1, 53)).contains("höchstens 52"));
+    assert!(message(preview(105, 2)).contains("höchstens 104 Wochen"));
+    let two = preview(2, 3).unwrap();
+    assert_eq!(
+        days(&two),
+        [DAY, date(2027, 6, 29), date(2027, 7, 13)],
+        "the first one is the one typed"
+    );
+    assert_eq!(preview(1, 52).unwrap().len(), 52);
+    // Nothing was written by looking.
+    assert_eq!(
+        fx.s.calendar(DAY, date(2029, 1, 1), now())
+            .unwrap()
+            .appointments
+            .len(),
+        0
+    );
+}
+
+/// REQ-CAL-5: further than 24 months ahead is shown and refused, per date.
+#[test]
+fn req_cal_5_not_more_than_24_months_ahead() {
+    let mut fx = setup();
+    // Every four weeks: the 27th is on 12 June 2029, the 28th beyond the 15th.
+    let lines = fx.series(DAY, 600, 4, 30);
+    let refused: Vec<_> = lines
+        .iter()
+        .position(|l| l.refused.is_some())
+        .into_iter()
+        .collect();
+    assert_eq!(refused, [27]);
+    assert!(lines[27].refused.as_ref().unwrap().contains("möglich"));
+    assert!(lines[26].refused.is_none());
+    assert!(lines[27..].iter().all(|l| l.refused.is_some()));
+    let who = fx.who();
+    let text = message(fx.s.book_series(&who, &lines, now()));
+    assert!(text.contains("überspringen"), "{text}");
+    assert_eq!(
+        fx.s.calendar(DAY, date(2029, 12, 31), now())
+            .unwrap()
+            .appointments
+            .len(),
+        0
+    );
+    // Without them it works.
+    let fine = lines[..27].to_vec();
+    assert_eq!(fx.book_all(&fine).len(), 27);
+}
+
+/// REQ-CAL-5, REQ-CAL-3: every reason is marked at its date, and the series
+/// can still be booked with them.
+#[test]
+fn req_cal_5_the_preview_marks_every_date() {
+    let mut fx = setup();
+    let tom = fx.second_person();
+    let mut settings = fx.s.calendar_settings().unwrap();
+    settings.state = Some(Land::Bayern);
+    fx.s.set_calendar_settings(&settings).unwrap();
+    // Monday 8 November: closed. 15th: the practitioner is busy. 22nd: the room.
+    // 29th: the patient has an appointment with somebody else.
+    let closed = Fx::absence(None, date(2027, 11, 8));
+    fx.s.save_absence(None, &closed).unwrap();
+    let other = contact("Fremd");
+    let busy = |day: Date, person: &str, room: Option<String>| {
+        let mut data = fx.data(day, 600);
+        data.person = person.into();
+        data.room = room;
+        data
+    };
+    let (person, room) = (fx.person.clone(), fx.room.clone());
+    let cases = [
+        busy(date(2027, 11, 15), &person, None),
+        busy(date(2027, 11, 22), &tom, Some(room.clone())),
+    ];
+    let mine = busy(date(2027, 11, 29), &tom, None);
+    fx.s.book_appointments(&other, &cases, now()).unwrap();
+    fx.s.book_appointments(&fx.who(), &[mine], now()).unwrap();
+
+    let lines = fx.series(MONDAY_BEFORE_SAINTS, 600, 1, 6);
+    let found: Vec<_> = lines.iter().map(marks).collect();
+    assert_eq!(found[0], [""; 0]);
+    assert_eq!(found[1], ["Feiertag: Allerheiligen."]);
+    assert_eq!(found[2], ["Die Praxis ist geschlossen."]);
+    assert_eq!(
+        found[3],
+        ["Erika hat von 10:00 bis 11:00 schon einen Termin (Fremd)."]
+    );
+    assert_eq!(found[4], ["Raum 1 ist von 10:00 bis 11:00 belegt (Fremd)."]);
+    assert_eq!(
+        found[5],
+        ["Für diese Person ist von 10:00 bis 11:00 schon ein Termin eingetragen, bei: Tom."]
+    );
+    assert!(lines.iter().all(|l| l.refused.is_none()));
+    // Outside the hours of the practitioner: every date says so.
+    fx.s.set_work_hours(&Fx::hours(None, &[(480, 720)]))
+        .unwrap();
+    let late = fx.series(MONDAY_BEFORE_SAINTS, 900, 1, 3);
+    for line in &late {
+        assert!(marks(line).contains(&"Außerhalb der Arbeitszeit von Erika.".to_string()));
+    }
+    // All the same it is booked, one appointment per date, as one series.
+    let ids = fx.book_all(&lines);
+    assert_eq!(ids.len(), 6);
+    let series: Vec<_> = ids.iter().map(|id| fx.get(id).series).collect();
+    assert!(series[0].is_some() && series.iter().all(|s| *s == series[0]));
+    assert!(ids.iter().all(|id| fx.versions(id) == 1));
+    fx.assert_chain();
+}
+
+/// A date can be skipped or moved before saving.
+#[test]
+fn req_cal_5_single_dates_are_skipped_or_moved() {
+    let mut fx = setup();
+    let who = fx.who();
+    let mut lines = fx.series(DAY, 600, 1, 4);
+    lines.remove(1);
+    // The last one goes to the Wednesday and half an hour later.
+    let mut moved = lines[2].data.clone();
+    moved.day = moved.day.checked_add(1.day()).unwrap();
+    moved.time = TimeRange::lasting(630, 60).unwrap();
+    lines[2].data = moved.clone();
+    let wanted: Vec<_> = lines.iter().map(|l| l.data.clone()).collect();
+    let again = fx.s.check_series(&who, &wanted, now()).unwrap();
+    assert_eq!(again[2].data, moved);
+    let ids = fx.s.book_series(&who, &again, now()).unwrap();
+    assert_eq!(ids.len(), 3);
+    let got: Vec<_> = ids
+        .iter()
+        .map(|id| {
+            let a = fx.get(id);
+            (a.data.day, a.data.time.start())
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (DAY, 600),
+            (date(2027, 6, 29), 600),
+            (date(2027, 7, 7), 630)
+        ]
+    );
+
+    // Two dates on top of each other are noticed among themselves.
+    let mut clash = fx.series(date(2027, 9, 7), 600, 1, 3);
+    clash[1].data.day = clash[0].data.day;
+    let wanted: Vec<_> = clash.iter().map(|l| l.data.clone()).collect();
+    let clash = fx.s.check_series(&who, &wanted, now()).unwrap();
+    assert_eq!(
+        marks(&clash[0]),
+        ["Dieser Termin überschneidet sich mit einem anderen der Serie."]
+    );
+    assert_eq!(marks(&clash[1]), marks(&clash[0]));
+    assert_eq!(marks(&clash[2]), [""; 0]);
+}
+
+/// REQ-CAL-2: the time on the wall stays, and a time that does not exist is
+/// shown and refused, not moved.
+#[test]
+fn req_cal_2_a_series_over_the_change_of_the_clock() {
+    let mut fx = setup();
+    let early = at(date(2027, 3, 1), 8, 0);
+    let who = fx.who();
+    let data = fx.data(date(2027, 3, 21), 150);
+    let lines = fx.s.preview_series(&who, &data, 1, 3, early).unwrap();
+    // 21 March, 28 March 02:30 (does not exist), 4 April.
+    assert_eq!(
+        days(&lines),
+        [date(2027, 3, 21), date(2027, 3, 28), date(2027, 4, 4)]
+    );
+    assert!(lines[0].refused.is_none() && lines[2].refused.is_none());
+    let why = lines[1].refused.clone().unwrap();
+    assert!(why.contains("28.03.2027") && why.contains("nicht"), "{why}");
+    assert_eq!(lines[1].data.time.start(), 150, "not shifted");
+    let text = message(fx.s.book_series(&who, &lines, early));
+    assert!(text.contains("28.03.2027"), "{text}");
+    assert_eq!(
+        fx.s.calendar(date(2027, 3, 1), date(2027, 5, 1), early)
+            .unwrap()
+            .appointments
+            .len(),
+        0
+    );
+    // Skipped, the rest is booked at the same time on the wall.
+    let rest = [lines[0].clone(), lines[2].clone()];
+    let ids = fx.s.book_series(&who, &rest, early).unwrap();
+    assert!(ids.iter().all(|id| fx.get(id).data.time.start() == 150));
+
+    // 10:00 every Sunday: the same on the wall, an hour apart in UTC.
+    let data = fx.data(date(2027, 3, 14), 600);
+    let lines = fx.s.preview_series(&who, &data, 2, 3, early).unwrap();
+    let zone = PracticeZone::from_name(PracticeZone::DEFAULT).unwrap();
+    let moments: Vec<_> = lines
+        .iter()
+        .map(|l| zone.instant(l.data.day, 600))
+        .collect();
+    let expected: Vec<Timestamp> = [
+        "2027-03-14T09:00Z",
+        "2027-03-28T08:00Z",
+        "2027-04-11T08:00Z",
+    ]
+    .iter()
+    .map(|s| s.parse().unwrap())
+    .collect();
+    assert_eq!(moments, expected);
+    fx.s.book_series(&who, &lines, early).unwrap();
+    // The autumn: half past two exists twice and is allowed.
+    let data = fx.data(date(2027, 10, 24), 150);
+    let lines = fx.s.preview_series(&who, &data, 1, 2, early).unwrap();
+    assert!(lines.iter().all(|l| l.refused.is_none()));
+}
+
+/// All or none: a failure in the middle leaves nothing behind, not even the
+/// audit chain is touched.
+#[test]
+fn req_cal_5_a_series_is_saved_whole_or_not_at_all() {
+    let mut fx = setup();
+    let who = fx.who();
+    let mut lines = fx.series(DAY, 600, 1, 5);
+    // The third one names a room that does not exist: the store refuses it.
+    lines[2].data.room = Some("gibt-es-nicht".into());
+    let wanted: Vec<_> = lines.iter().map(|l| l.data.clone()).collect();
+    let lines = fx.s.check_series(&who, &wanted, now()).unwrap();
+    assert!(fx.s.book_series(&who, &lines, now()).is_err());
+    assert_eq!(
+        fx.s.calendar(DAY, date(2027, 12, 31), now())
+            .unwrap()
+            .appointments
+            .len(),
+        0
+    );
+    let (ok, _) = fx.s.verify(None).unwrap();
+    assert!(ok.is_ok());
+    // A new person is not left behind either.
+    let data = fx.data(DAY, 600);
+    let new =
+        fx.s.preview_series(&contact("Neu"), &data, 1, 3, now())
+            .unwrap();
+    let mut broken = new.clone();
+    broken[1].data.person = "gibt-es-nicht".into();
+    let wanted: Vec<_> = broken.iter().map(|l| l.data.clone()).collect();
+    let broken = fx.s.check_series(&contact("Neu"), &wanted, now()).unwrap();
+    assert!(fx.s.book_series(&contact("Neu"), &broken, now()).is_err());
+    assert_eq!(fx.s.contacts().unwrap().len(), 0);
+    fx.assert_chain();
+}
+
+/// What changed between the preview and saving is noticed.
+#[test]
+fn req_cal_5_a_change_after_the_preview_is_noticed() {
+    let mut fx = setup();
+    let who = fx.who();
+    let lines = fx.series(DAY, 600, 1, 4);
+    assert!(lines.iter().all(|l| marks(l).is_empty()));
+    // Meanwhile somebody takes the practitioner at the third date.
+    fx.book(date(2027, 6, 29), 600);
+    let text = message(fx.s.book_series(&who, &lines, now()));
+    assert!(text.contains("Seit der Vorschau"), "{text}");
+    assert_eq!(
+        fx.s.patient_appointments(fx.patient).unwrap().len(),
+        1,
+        "only the other one"
+    );
+    // Looking again shows it, and then it can be booked in spite of it.
+    let again = fx.series(DAY, 600, 1, 4);
+    assert_eq!(marks(&again[2]).len(), 3);
+    fx.book_all(&again);
+    assert_eq!(fx.s.patient_appointments(fx.patient).unwrap().len(), 5);
+}
+
+/// Booked, then something is found: closing an hour is a change as well.
+#[test]
+fn a_new_absence_after_the_preview_is_noticed() {
+    let mut fx = setup();
+    let who = fx.who();
+    let lines = fx.series(DAY, 600, 1, 3);
+    let closed = Fx::absence(None, date(2027, 6, 22));
+    fx.s.save_absence(None, &closed).unwrap();
+    assert!(fx.s.book_series(&who, &lines, now()).is_err());
+}
+
+/// REQ-CAL-5, REQ-CAL-10: no series for a record that is blocked, deleted or
+/// whose treatment has ended.
+#[test]
+fn req_cal_5_no_series_for_a_blocked_or_ended_record() {
+    let mut fx = setup();
+    let first = fx.data(DAY, 600);
+    let two = [fx.data(DAY, 600), fx.data(date(2027, 6, 22), 600)];
+    let who = fx.who();
+    // Ended: the single appointment is a question, the series is refused.
+    fx.s.set_treatment_end(fx.patient, Some(date(2020, 5, 1)))
+        .unwrap();
+    let text = message(fx.s.preview_series(&who, &first, 1, 3, now()));
+    assert!(
+        text.contains("beendet") && text.contains("01.05.2020"),
+        "{text}"
+    );
+    assert!(message(fx.s.book_appointments(&who, &two, now())).contains("beendet"));
+    assert!(fx.s.book_appointments(&who, &two[..1], now()).is_ok());
+    fx.s.set_treatment_end(fx.patient, None).unwrap();
+    assert!(fx.s.preview_series(&who, &first, 1, 3, now()).is_ok());
+    // Blocked.
+    let patient = fx.patient;
+    fx.s.set_blocked(patient, true, "Widerspruch").unwrap();
+    let blocked = |r: Result<Vec<openprax_app::SeriesLine>, AppError>| {
+        matches!(r, Err(AppError::RecordBlocked))
+    };
+    assert!(blocked(fx.s.preview_series(&who, &first, 1, 3, now())));
+    let wanted = [first.clone()];
+    assert!(blocked(fx.s.check_series(&who, &wanted, now())));
+    // Nobody is named in what is said about the others.
+    let other = NewAttendee::Patient(
+        fx.s.create_patient(&MasterData::new("Andere", "Eva", date(1980, 1, 1)))
+            .unwrap()
+            .id,
+    );
+    let lines = fx.s.preview_series(&other, &first, 1, 2, now()).unwrap();
+    let shown = format!("{lines:?}");
+    assert!(
+        shown.contains("Gesperrte Akte") && !shown.contains("Muster"),
+        "{shown}"
+    );
+    // Deleted.
+    let gone =
+        fx.s.create_patient(&MasterData::new("Weg", "Karl", date(1960, 1, 1)))
+            .unwrap()
+            .id;
+    fx.s.set_treatment_end(gone, Some(date(2010, 1, 1)))
+        .unwrap();
+    fx.s.delete_record(gone, openprax_app::today()).unwrap();
+    let r =
+        fx.s.preview_series(&NewAttendee::Patient(gone), &first, 1, 3, now());
+    assert!(matches!(r, Err(AppError::NotFound)));
+}
+
+/// A series for nobody (a blocked time every week) or for somebody without a
+/// record is possible.
+#[test]
+fn a_blocked_time_and_a_contact_can_have_a_series() {
+    let mut fx = setup();
+    for who in [NewAttendee::Nobody, contact("Weber")] {
+        let data = fx.data(DAY, 780);
+        let lines = fx.s.preview_series(&who, &data, 1, 3, now()).unwrap();
+        assert_eq!(fx.s.book_series(&who, &lines, now()).unwrap().len(), 3);
+    }
+}
+
+/// Builds five weekly appointments from 1 June and sets up the states that
+/// REQ-CAL-5 talks about: the first is done, the fourth was cancelled.
+fn five_weeks(fx: &mut Fx) -> Vec<String> {
+    let lines = fx.series(date(2027, 6, 1), 600, 1, 5);
+    let ids = fx.book_all(&lines);
+    fx.set(&ids[0], State::Done, None).unwrap();
+    fx.set(&ids[3], State::CancelledByPatient, None).unwrap();
+    ids
+}
+
+#[test]
+fn req_cal_5_moving_this_and_all_following() {
+    let mut fx = setup();
+    let ids = five_weeks(&mut fx);
+    let before: Vec<_> = ids.iter().map(|id| fx.versions(id)).collect();
+    assert_eq!(before, [2, 1, 1, 2, 1]);
+    let chosen = fx.get(&ids[2]);
+    let mut new = chosen.data.clone();
+    new.day = date(2027, 6, 16);
+    new.time = TimeRange::lasting(660, 60).unwrap();
+
+    // Only this one.
+    let only =
+        fx.s.series_changes(&chosen.reference(), &new, Scope::OnlyThis)
+            .unwrap();
+    assert_eq!(only.len(), 1);
+
+    // This and all following: the 5th (planned) follows, the 4th (cancelled)
+    // and the earlier ones do not.
+    let reach =
+        fx.s.series_reach(&chosen.reference(), Scope::ThisAndFollowing)
+            .unwrap();
+    let reached: Vec<_> = reach.iter().map(|a| a.id.clone()).collect();
+    assert_eq!(reached, [ids[2].clone(), ids[4].clone()]);
+    let plan =
+        fx.s.series_changes(&chosen.reference(), &new, Scope::ThisAndFollowing)
+            .unwrap();
+    let refs: Vec<_> = plan.iter().map(|(r, _)| r.clone()).collect();
+    // The conflicts of all of them are looked at together.
+    fx.s.check_appointments(
+        &fx.who(),
+        &plan.iter().map(|p| p.1.clone()).collect::<Vec<_>>(),
+        &refs,
+    )
+    .unwrap();
+    fx.s.change_appointments(&plan, now()).unwrap();
+
+    let place = |id: &str| {
+        let a = fx.get(id);
+        (a.data.day, a.data.time.start(), a.state)
+    };
+    assert_eq!(place(&ids[2]), (date(2027, 6, 16), 660, State::Planned));
+    assert_eq!(
+        place(&ids[4]),
+        (date(2027, 6, 30), 660, State::Planned),
+        "a day later, as the first"
+    );
+    assert_eq!(
+        place(&ids[3]),
+        (date(2027, 6, 22), 600, State::CancelledByPatient)
+    );
+    assert_eq!(place(&ids[0]), (date(2027, 6, 1), 600, State::Done));
+    assert_eq!(place(&ids[1]), (date(2027, 6, 8), 600, State::Planned));
+    let after: Vec<_> = ids.iter().map(|id| fx.versions(id)).collect();
+    assert_eq!(
+        after,
+        [2, 1, 2, 2, 2],
+        "earlier ones and changed states have no new version"
+    );
+    fx.assert_chain();
+}
+
+#[test]
+fn req_cal_5_only_what_was_changed_is_carried_over() {
+    let mut fx = setup();
+    let tom = fx.second_person();
+    let ids = five_weeks(&mut fx);
+    let chosen = fx.get(&ids[1]);
+    let mut new = chosen.data.clone();
+    new.person = tom.clone();
+    new.note = "Hintereingang".into();
+    let plan =
+        fx.s.series_changes(&chosen.reference(), &new, Scope::ThisAndFollowing)
+            .unwrap();
+    fx.s.change_appointments(&plan, now()).unwrap();
+    for id in [&ids[1], &ids[2], &ids[4]] {
+        let a = fx.get(id).data;
+        assert_eq!(
+            (a.person.as_str(), a.note.as_str(), a.time.start()),
+            (tom.as_str(), "Hintereingang", 600)
+        );
+    }
+    assert_eq!(
+        fx.get(&ids[3]).data.person,
+        fx.person,
+        "cancelled: left alone"
+    );
+    // Another length only: the day and the person of each stay.
+    let chosen = fx.get(&ids[2]);
+    let mut new = chosen.data.clone();
+    new.time = TimeRange::lasting(600, 30).unwrap();
+    let plan =
+        fx.s.series_changes(&chosen.reference(), &new, Scope::ThisAndFollowing)
+            .unwrap();
+    fx.s.change_appointments(&plan, now()).unwrap();
+    let a = fx.get(&ids[4]).data;
+    assert_eq!(
+        (a.day, a.time.minutes(), a.person.as_str()),
+        (date(2027, 6, 29), 30, tom.as_str())
+    );
+}
+
+#[test]
+fn req_cal_5_cancelling_this_and_all_following() {
+    let mut fx = setup();
+    let ids = five_weeks(&mut fx);
+    let chosen = fx.get(&ids[1]).reference();
+    let reach = fx.s.series_reach(&chosen, Scope::ThisAndFollowing).unwrap();
+    let refs: Vec<_> = reach
+        .iter()
+        .map(openprax_app::AppointmentView::reference)
+        .collect();
+    assert_eq!(refs.len(), 3, "the 2nd, 3rd and 5th");
+    fx.s.set_appointment_state(&refs, State::CancelledByPractice, None, now())
+        .unwrap();
+    let states: Vec<_> = ids.iter().map(|id| fx.get(id).state).collect();
+    assert_eq!(
+        states,
+        [
+            State::Done,
+            State::CancelledByPractice,
+            State::CancelledByPractice,
+            State::CancelledByPatient,
+            State::CancelledByPractice
+        ]
+    );
+    assert_eq!(
+        fx.get(&ids[3]).version,
+        2,
+        "the one the patient cancelled keeps its state"
+    );
+    // Nur dieser Termin.
+    let only =
+        fx.s.series_reach(&fx.get(&ids[0]).reference(), Scope::OnlyThis)
+            .unwrap();
+    assert_eq!(only.len(), 1);
+    // A single appointment has no following ones.
+    let single = fx.book(date(2027, 8, 3), 600);
+    let r =
+        fx.s.series_reach(&fx.get(&single).reference(), Scope::ThisAndFollowing)
+            .unwrap();
+    assert_eq!(r.len(), 1);
+    fx.assert_chain();
+}
+
+/// All or none, and a date that does not exist says which one.
+#[test]
+fn req_cal_5_a_change_that_reaches_a_missing_time_changes_nothing() {
+    let mut fx = setup();
+    let early = at(date(2027, 3, 1), 8, 0);
+    let who = fx.who();
+    let data = fx.data(date(2027, 3, 21), 600);
+    let lines = fx.s.preview_series(&who, &data, 1, 3, early).unwrap();
+    let ids = fx.s.book_series(&who, &lines, early).unwrap();
+    let view =
+        fx.s.calendar(date(2027, 3, 1), date(2027, 5, 1), early)
+            .unwrap();
+    let first = view.appointments.iter().find(|a| a.id == ids[0]).unwrap();
+    let mut new = first.data.clone();
+    new.time = TimeRange::lasting(150, 60).unwrap();
+    // 02:30 exists on the 21st and the 4th, but not on the 28th.
+    let plan =
+        fx.s.series_changes(&first.reference(), &new, Scope::ThisAndFollowing)
+            .unwrap();
+    let text = message(fx.s.change_appointments(&plan, early));
+    assert!(text.contains("28.03.2027"), "{text}");
+    assert!(ids.iter().all(|id| fx.versions(id) == 1));
+}
+
+/// Somebody else changed one of them since it was shown.
+#[test]
+fn a_changed_appointment_is_not_overwritten_by_a_series_change() {
+    let mut fx = setup();
+    let ids = five_weeks(&mut fx);
+    let chosen = fx.get(&ids[1]);
+    let mut new = chosen.data.clone();
+    new.time = TimeRange::lasting(660, 60).unwrap();
+    let plan =
+        fx.s.series_changes(&chosen.reference(), &new, Scope::ThisAndFollowing)
+            .unwrap();
+    fx.change(&ids[4], |d| d.note = "Zwischendurch".into())
+        .unwrap();
+    assert!(message(fx.s.change_appointments(&plan, now())).contains("inzwischen geändert"));
+    assert!(ids.iter().all(|id| fx.get(id).data.time.start() == 600));
+}
+
+#[test]
+fn req_cal_9_series_rights() {
+    let mut fx = setup();
+    let ids = five_weeks(&mut fx);
+    let (who, first) = (fx.who(), fx.data(date(2027, 9, 7), 600));
+    let wanted = [first.clone()];
+    let r = fx.get(&ids[1]).reference();
+    for login in ["inhaber", "therapeut", "empfang", "abrechnung"] {
+        if login != "inhaber" {
+            fx = fx.sign_in(login);
+        }
+        let denied = [
+            forbidden(&fx.s.preview_series(&who, &first, 1, 3, now())),
+            forbidden(&fx.s.check_series(&who, &wanted, now())),
+            forbidden(&fx.s.book_series(&who, &[], now())),
+            forbidden(&fx.s.series_reach(&r, Scope::ThisAndFollowing)),
+            forbidden(&fx.s.series_changes(&r, &first, Scope::OnlyThis)),
+        ];
+        assert_eq!(denied, [login == "abrechnung"; 5], "{login}");
+    }
+}
+
+// --- The next free time (P5-15) ----------------------------------------------
+
+fn free(fx: &Fx, search: &FreeSearch, now: Timestamp) -> Vec<(Date, u16)> {
+    fx.s.free_times(search, now).unwrap()
+}
+
+/// Section 5.3: length, practitioner, room, weekdays, morning or afternoon; the
+/// next ten. Hours, absences, closures, holidays and appointments count.
+#[test]
+fn the_next_ten_free_times_respect_everything() {
+    let mut fx = setup();
+    let (person, room) = (fx.person.clone(), fx.room.clone());
+    let tom = fx.second_person();
+    // Monday to Friday 8 to 12, and Sundays, so that a local holiday can matter.
+    let mut practice = Fx::hours(None, &[(480, 720)]);
+    practice.slots.push(WorkSlot {
+        weekday: Weekday::Sunday,
+        time: TimeRange::new(480, 600).unwrap(),
+    });
+    fx.s.set_work_hours(&practice).unwrap();
+    let mut settings = fx.s.calendar_settings().unwrap();
+    settings.state = Some(Land::Bayern);
+    fx.s.set_calendar_settings(&settings).unwrap();
+    let monday = date(2027, 5, 24);
+    let early = at(monday, 8, 0);
+    let mut search = fx.search();
+    search.from = (monday, 0);
+    search.until = date(2027, 6, 30);
+    search.limit = 10;
+
+    // The practice is closed on Tuesday, Erika is away on Wednesday, the room
+    // is away on Friday, Thursday is Fronleichnam (Bayern).
+    for (resource, day) in [
+        (None, date(2027, 5, 25)),
+        (Some(person.as_str()), date(2027, 5, 26)),
+        (Some(room.as_str()), date(2027, 5, 28)),
+    ] {
+        fx.s.save_absence(None, &Fx::absence(resource, day))
+            .unwrap();
+    }
+    // Monday: an appointment of Erika from 9 to 10, one of Tom in the room
+    // from 10 to 11; and a blocked time (nobody) from 8 to 8:30.
+    let data = AppointmentData {
+        time: TimeRange::new(540, 600).unwrap(),
+        room: None,
+        ..fx.data(monday, 540)
+    };
+    fx.s.book_appointments(&fx.who(), &[data], early).unwrap();
+    let data = AppointmentData {
+        person: tom.clone(),
+        time: TimeRange::new(600, 660).unwrap(),
+        ..fx.data(monday, 600)
+    };
+    fx.s.book_appointments(&contact("Fremd"), &[data], early)
+        .unwrap();
+    let data = AppointmentData {
+        time: TimeRange::new(480, 510).unwrap(),
+        room: None,
+        title: "Pause".into(),
+        ..fx.data(monday, 480)
+    };
+    fx.s.book_appointments(&NewAttendee::Nobody, &[data], early)
+        .unwrap();
+
+    // Without a room only Erika's time counts: 8:30 is taken by the blocked
+    // time, 9 to 10 by the appointment.
+    let found = free(&fx, &search, early);
+    let tuesday = date(2027, 5, 25);
+    assert_eq!(found.len(), 10);
+    // What is offered does not overlap itself: 10 to 11, 11 to 12, then Friday.
+    assert_eq!(
+        &found[..3],
+        [(monday, 600), (monday, 660), (date(2027, 5, 28), 480)]
+    );
+    assert!(found.iter().all(|(d, _)| *d != tuesday), "closed");
+    assert!(found.iter().all(|(d, _)| *d != date(2027, 5, 26)), "away");
+    assert!(
+        found.iter().all(|(d, _)| *d != date(2027, 5, 27)),
+        "Fronleichnam"
+    );
+    assert!(found.is_sorted());
+    // The next day with time: Friday.
+    assert!(
+        found
+            .iter()
+            .any(|(d, m)| (*d, *m) == (date(2027, 5, 28), 480))
+    );
+
+    // With the room: Tom's appointment takes 10 to 11 from it, and on Friday
+    // the room is away.
+    search.room = Some(room.clone());
+    let found = free(&fx, &search, early);
+    assert_eq!(found[0], (monday, 660), "after the blocked time and Tom");
+    assert!(found.iter().all(|(d, _)| *d != date(2027, 5, 28)));
+    search.room = None;
+
+    // Never in the past: at 9:05 the next quarter hour that fits, 9 to 10 is
+    // taken, so it is 10:00.
+    let nine = at(monday, 9, 5);
+    assert_eq!(free(&fx, &search, nine)[0], (monday, 600));
+    let after = at(monday, 11, 50);
+    assert_eq!(
+        free(&fx, &search, after)[0].0,
+        date(2027, 5, 28),
+        "nothing fits any more"
+    );
+
+    // Weekday and part of the day.
+    search.weekdays = vec![Weekday::Friday];
+    search.part = DayPart::Morning;
+    let fridays = free(&fx, &search, early);
+    assert!(
+        fridays
+            .iter()
+            .all(|(d, m)| d.weekday() == Weekday::Friday && *m < 720)
+    );
+    search.weekdays.clear();
+    search.part = DayPart::Afternoon;
+    assert_eq!(
+        free(&fx, &search, early),
+        [],
+        "the practice works in the morning"
+    );
+    search.part = DayPart::Any;
+}
+
+/// A local holiday only counts where the practice switched it on.
+#[test]
+fn a_local_holiday_is_skipped_only_when_switched_on() {
+    let mut fx = setup();
+    let mut practice = Fx::hours(None, &[(480, 720)]);
+    practice.slots.push(WorkSlot {
+        weekday: Weekday::Sunday,
+        time: TimeRange::new(480, 600).unwrap(),
+    });
+    fx.s.set_work_hours(&practice).unwrap();
+    let mut settings = fx.s.calendar_settings().unwrap();
+    settings.state = Some(Land::Bayern);
+    fx.s.set_calendar_settings(&settings).unwrap();
+    let early = at(date(2027, 5, 24), 8, 0);
+    let sunday = date(2027, 8, 8);
+    let mut august = fx.search();
+    august.person = fx.person.clone();
+    august.from = (sunday, 0);
+    august.until = sunday;
+    august.minutes = 30;
+    august.limit = 10;
+    assert_eq!(free(&fx, &august, early).len(), 4, "an ordinary Sunday");
+    settings.local_holidays = vec!["Augsburger Friedensfest".into()];
+    fx.s.set_calendar_settings(&settings).unwrap();
+    assert_eq!(free(&fx, &august, early), []);
+}
+
+/// REQ-CAL-10: a blocked record takes its time like any other, and is named
+/// nowhere in what the search says.
+#[test]
+fn req_cal_10_the_search_for_free_times_names_nobody() {
+    let mut fx = setup();
+    fx.s.set_work_hours(&Fx::hours(None, &[(540, 660)]))
+        .unwrap();
+    let id = fx.book(DAY, 540);
+    fx.change(&id, |d| d.note = "Rückruf".into()).unwrap();
+    let patient = fx.patient;
+    fx.s.set_blocked(patient, true, "Widerspruch").unwrap();
+    let mut search = fx.search();
+    search.limit = 10;
+    search.until = DAY;
+    let found = free(&fx, &search, now());
+    assert_eq!(
+        found,
+        [(DAY, 600)],
+        "the hour of the blocked record is taken"
+    );
+    assert!(!format!("{found:?}").contains("Muster"));
+    // The same for the reception.
+    let fx = fx.sign_in("empfang");
+    assert_eq!(free(&fx, &search, now()), [(DAY, 600)]);
 }

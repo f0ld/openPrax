@@ -209,7 +209,7 @@ const fn can_be_moved(state: AppointmentState) -> bool {
     matches!(state, AppointmentState::Planned | AppointmentState::Arrived)
 }
 
-fn check_time(
+pub(crate) fn check_time(
     settings: &CalendarSettings,
     data: &AppointmentData,
     now: Timestamp,
@@ -476,7 +476,7 @@ impl Session {
     // --- Booking and changing ------------------------------------------------
 
     /// A patient who can get an appointment: neither deleted nor blocked.
-    fn bookable(&self, id: PatientId) -> Result<PatientId, AppError> {
+    pub(crate) fn bookable(&self, id: PatientId) -> Result<PatientId, AppError> {
         self.store.patient(id)?.ok_or(AppError::NotFound)?;
         self.check_not_blocked(id)?;
         Ok(id)
@@ -484,7 +484,11 @@ impl Session {
 
     /// The title is the name of the type. Only a blocked time has one that was
     /// typed: next to a name it would be the place for an illness (T43).
-    fn title(&self, data: &AppointmentData, for_somebody: bool) -> Result<String, AppError> {
+    pub(crate) fn title(
+        &self,
+        data: &AppointmentData,
+        for_somebody: bool,
+    ) -> Result<String, AppError> {
         match &data.type_id {
             Some(id) => self
                 .store
@@ -511,6 +515,10 @@ impl Session {
         if let NewAttendee::Patient(id) = who {
             self.bookable(*id)?;
         }
+        if wanted.len() > 1 {
+            // More than one is a series, whichever way it was made.
+            self.check_series_attendee(who)?;
+        }
         let settings = self.calendar_settings()?;
         let for_somebody = *who != NewAttendee::Nobody;
         let wanted = wanted
@@ -528,7 +536,7 @@ impl Session {
     }
 
     /// The newest version, if it is still the one the user saw.
-    fn current(&self, r: &AppointmentRef) -> Result<Appointment, AppError> {
+    pub(crate) fn current(&self, r: &AppointmentRef) -> Result<Appointment, AppError> {
         let a = self
             .store
             .appointment(&r.id)?

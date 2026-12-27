@@ -430,6 +430,18 @@ impl Store {
         )
     }
 
+    /// Every appointment of a series, in time, without those booked by mistake.
+    pub fn series_appointments(&self, series: &str) -> Result<Vec<Appointment>, StoreError> {
+        list(
+            self.conn(),
+            &format!(
+                "v.series_id = ?1 AND v.status <> 'withdrawn' AND {NEWEST} \
+                 ORDER BY v.day, v.start_min, v.appointment_id"
+            ),
+            [series],
+        )
+    }
+
     /// Why a record cannot be deleted yet because of its appointments, if so.
     pub fn appointments_keep_record(
         &self,

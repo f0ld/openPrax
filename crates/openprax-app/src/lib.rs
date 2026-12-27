@@ -24,6 +24,7 @@ mod prescriptions;
 pub mod product_csv;
 mod products;
 pub mod rtf;
+mod series;
 mod session;
 pub mod soliprax;
 pub mod update;
@@ -50,6 +51,7 @@ pub use openprax_store::access::AccessRecord;
 pub use openprax_store::appointments::{
     AppointmentData, AppointmentPatient, CleanUpReport, Contact, ContactData, NewAttendee,
 };
+pub use series::{Scope, SeriesLine};
 
 pub use openprax_store::backup::{AnchorReport, BackupReport};
 pub use openprax_store::calendar::{
