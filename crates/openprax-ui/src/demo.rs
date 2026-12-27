@@ -43,6 +43,8 @@ pub fn font_scale() -> f32 {
 
 /// The first step of the calendar; its script is in a file of its own.
 const CALENDAR: u32 = 1000;
+/// The step at which the pages of phase 6 begin.
+const RX: u32 = 160;
 
 /// `OPENPRAX_DEMO_PART=calendar`: only the calendar.
 fn only_calendar() -> bool {
@@ -77,7 +79,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
             }
             // `OPENPRAX_DEMO_FROM=rx`: only what phase 6 needs, then its pages.
             if step.get() == 22 && std::env::var_os("OPENPRAX_DEMO_FROM").is_some() {
-                step.set(155);
+                step.set(RX);
             }
             let s = step.get();
             step.set(s + 1);
@@ -530,6 +532,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     snapshot(&ui, &dir, "50a-soliprax-pruefen");
                     im.invoke_run();
                     snapshot(&ui, &dir, "50a-soliprax-importiert");
+                    records_from_soliprax(&ui, &dir);
                     im.set_path(
                         concat!(
                             env!("CARGO_MANIFEST_DIR"),
@@ -864,11 +867,13 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                 }
                 155 => {
                     snapshot(&ui, &dir, "92-angaben-ganz");
-                    crate::demo_rx::step(&ui, &dir, 0);
+                    folder_of_records(&ui, &dir);
                 }
+                // The files are read one per tick.
+                158 => snapshot(&ui, &dir, "93-karteikarten-ordner"),
                 // Phases 6 and 5 have files of their own.
-                156..CALENDAR => {
-                    if !crate::demo_rx::step(&ui, &dir, s - 155) {
+                RX..CALENDAR => {
+                    if !crate::demo_rx::step(&ui, &dir, s - RX) {
                         step.set(CALENDAR);
                     }
                 }
@@ -1004,4 +1009,56 @@ fn lab_report_pdf() -> Vec<u8> {
         .as_bytes(),
     );
     out
+}
+
+/// Records of single patients (P3-21), with an invented one.
+fn records_from_soliprax(ui: &AppWindow, dir: &std::path::Path) {
+    const FILES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../openprax-app/tests/fixtures/soliprax/"
+    );
+    crate::with_app(|app| {
+        if let crate::Phase::Unlocked(s) = &mut app.phase {
+            let erika = openprax_domain::patient::MasterData::new(
+                "Müller-Lüdenscheidt",
+                "Erika",
+                None::<jiff::civil::Date>,
+            );
+            s.create_patient(&erika).unwrap();
+        }
+    });
+    let im = ui.global::<Import>();
+    im.invoke_open_page();
+    snapshot(ui, dir, "50a-anleitung");
+    im.set_path(format!("{FILES}akte.rps").into());
+    im.invoke_load();
+    snapshot(ui, dir, "50a-karteikarte-pruefen");
+    ui.global::<crate::RecordFiles>().invoke_run();
+    snapshot(ui, dir, "50a-karteikarte-uebernommen");
+    im.set_path(format!("{FILES}auskunft.pdf").into());
+    im.invoke_load();
+    snapshot(ui, dir, "50a-auskunft-pruefen");
+    ui.global::<crate::RecordFiles>().invoke_run();
+    ui.global::<crate::RecordFiles>().invoke_open_card();
+    snapshot(ui, dir, "50a-karteikarte-offen");
+    im.invoke_open_page();
+}
+
+/// Many patients at once: here the same record again and again, and one
+/// damaged file.
+fn folder_of_records(ui: &AppWindow, dir: &std::path::Path) {
+    const FILE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../openprax-app/tests/fixtures/soliprax/akte.rps"
+    );
+    let folder = dir.join("karteikarten");
+    std::fs::create_dir_all(&folder).unwrap();
+    for n in 1..=7 {
+        std::fs::copy(FILE, folder.join(format!("Patientenakte {n}.rps"))).unwrap();
+    }
+    std::fs::write(folder.join("Patientenakte 8.rps"), "beschädigt").unwrap();
+    let im = ui.global::<Import>();
+    im.invoke_open_page();
+    im.set_path(folder.to_string_lossy().into_owned().into());
+    im.invoke_load();
 }

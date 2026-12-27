@@ -11,9 +11,13 @@
 - **Kein Terminmodul.** Termine und E-Mail folgen in späteren Phasen.
 - **Ein Arbeitsplatz.** Die Daten können nicht von mehreren Rechnern
   gleichzeitig benutzt werden.
-- **Keine automatischen Updates.** Neue Versionen manuell herunterladen. Eine
-  freiwillige Suche nach neuen Versionen ist vorbereitet; sie erscheint in den
-  Einstellungen, sobald Veröffentlichungen unterschrieben werden.
+- **Aktualisieren mit einem Klick** geht beim AppImage und bei der
+  Installation unter Windows. Das `.deb`-Paket und die Mac-Version öffnet
+  openPrax zum Installieren. Flatpak, ZIP-Datei und Archiv müssen von Hand
+  ersetzt werden. Windows fragt bei jeder neuen Version nach der Erlaubnis und
+  nennt dabei einen unbekannten Herausgeber.
+  Unter Windows und auf dem Mac ist das noch nicht auf einem echten Gerät
+  erprobt.
 
 ## Bedienung
 
@@ -145,9 +149,15 @@
 
 - Aus Excel- und CSV-Dateien und Access-Datenbanken werden nur Stammdaten
   übernommen.
-- **SoliPrax:** Gelesen wird die Datei „Patientendaten.xls“. Karteikarten,
-  Behandlungen und Rechnungen enthält sie nicht; das alte Programm oder
-  Ausdrucke daraus müssen bis zum Ende der Aufbewahrungsfristen lesbar bleiben.
+- **SoliPrax:** Gelesen werden die Datei „Patientendaten.xls“ und je Patient die
+  „Patientenakte … .rps“ und die Auskunft nach DSGVO (PDF). Erfasste Leistungen,
+  Rechnungen, Anhänge und Bilder in Texten enthalten sie nicht; das alte
+  Programm oder Ausdrucke daraus müssen bis zum Ende der Aufbewahrungsfristen
+  lesbar bleiben. Beide Dateien je Patient kennen wir bisher nur aus einer
+  Installation: Bitte Karteikarten nach dem Import vergleichen. Eine unbekannte
+  Datei lehnt openPrax ganz ab. Anamnese, Befunde und Medikation haben in
+  SoliPrax kein Datum; sie stehen unter dem Tag, an dem die PDF-Datei entstand,
+  und sagen das dazu. Diagnosen kommen als Text, ohne ICD-Code.
   Angaben ohne eigenes Feld stehen in der Notiz, auch wer statt des Patienten
   die Rechnung bekommt: Beim Schreiben einer Rechnung den Empfänger prüfen. Eine
   in SoliPrax vermerkte Einwilligung ersetzt keinen Eintrag unter

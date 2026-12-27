@@ -35,6 +35,10 @@ png = { version = "0.18", optional = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus.workspace = true
 
+# The tests stand in for logind.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true, features = ["service"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
 
@@ -81,6 +85,7 @@ slint-build.workspace = true
 winresource.workspace = true
 
 [dev-dependencies]
+hex.workspace = true
 i-slint-backend-testing.workspace = true
 jsonschema.workspace = true
 sha2.workspace = true

@@ -44,6 +44,11 @@ pub struct Config {
     pub hide_names: bool,
     /// The calendar file that is written again after every change (P5-19).
     pub calendar_file: Option<CalendarFile>,
+    /// The Inhaber has said whether openPrax may search.
+    pub update_asked: bool,
+    /// Version that was about to take the place of this one: the next start
+    /// says whether it worked.
+    pub update_started: Option<Version>,
 }
 
 /// The times of one practitioner, by the ID in the database.
@@ -82,6 +87,8 @@ impl Default for Config {
             update_known: None,
             hide_names: false,
             calendar_file: None,
+            update_asked: false,
+            update_started: None,
         }
     }
 }

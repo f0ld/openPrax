@@ -139,6 +139,48 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   umleiten.
 - Auch das eigene Passwort, ein weiterer Inhaber und das Passwort eines anderen
   Inhabers lassen sich nur noch mit Ihrem jetzigen Passwort ändern oder anlegen.
+- Linux: Verliert openPrax die Verbindung zum Systemdienst, der den Ruhezustand
+  ankündigt, baut es sie jetzt von selbst wieder auf. Bisher sperrte es sich
+  dann bis zum nächsten Start nicht mehr vor dem Einschlafen, sondern erst
+  danach. Ein anderes Programm auf demselben Rechner konnte das auslösen
+  (Sicherheitslücke RUSTSEC-2026-0724 in der Bibliothek zbus).
+
+## [0.1.0-alpha.4] – 2026-12-25
+
+Vorabversion (nur Testdaten).
+
+### Neu
+- **Karteikarten aus SoliPrax:** openPrax liest jetzt die „Patientenakte … .rps“
+  eines Patienten mit allen Einträgen des Journals und die Auskunft nach DSGVO
+  (PDF) mit Anamnese, Befunden, Therapien, Medikation und Dauerdiagnose. Beides
+  ergänzt Patienten, die schon in openPrax stehen, einzeln oder ein ganzer
+  Ordner auf einmal. Vorher ist zu sehen, zu wem eine Datei gehört und was neu
+  ist; nichts kommt doppelt, nichts wird überschrieben. Fehlen Geburtsdatum,
+  Anschrift oder Versicherung, kommen sie aus der Auskunft. Die Importseite
+  führt Schritt für Schritt durch den Umstieg.
+
+### Geändert
+- Einträge aus einem Import ohne Uhrzeit zeigen nur noch das Datum.
+
+## [0.1.0-alpha.3] – 2026-12-25
+
+Vorabversion (nur Testdaten). Diese Version muss noch einmal von Hand
+installiert werden; ab der nächsten genügt ein Klick.
+
+### Neu
+- **Aktualisieren mit einem Klick:** Gibt es eine neue Version, steht das auf
+  der Startseite. „Jetzt aktualisieren“ lädt sie, prüft ihre Echtheit, sichert
+  die Praxis und startet openPrax neu (AppImage und Windows-Installation). Beim
+  `.deb`-Paket und auf dem Mac öffnet openPrax die geprüfte Datei zum
+  Installieren.
+- openPrax fragt einmal, ob es wöchentlich nach neuen Versionen suchen darf.
+  Ohne Ihre Zustimmung geht es nicht ins Internet.
+
+### Behoben
+- Wer beim Schließen „Zurück zu openPrax“ wählte, während die Sicherung noch
+  lief, dem schloss sich das Programm danach trotzdem.
+- Eine beschädigte Excel-Datei konnte beim Import den ganzen Arbeitsspeicher
+  belegen. Jetzt erscheint eine Meldung.
 
 ## [0.1.0-alpha.2] – 2026-12-25
 

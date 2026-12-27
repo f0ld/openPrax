@@ -20,7 +20,9 @@ pub mod excel;
 mod export;
 pub mod fee_csv;
 mod follow_up;
+pub mod install;
 pub mod logging;
+mod patient_file;
 mod prescriptions;
 pub mod product_csv;
 mod products;
@@ -28,6 +30,8 @@ pub mod rtf;
 mod series;
 mod session;
 pub mod soliprax;
+pub mod soliprax_disclosure;
+pub mod soliprax_report;
 pub mod update;
 
 pub use access::action_label;
@@ -45,7 +49,7 @@ pub use calendar_file::{IcsFile, KeptWritten};
 pub use calendar_print::DayListOptions;
 pub use calendar_sight::Sight;
 pub use documents::{NoticeStatus, Workstation};
-pub use export::entry_note;
+pub use export::{entry_note, entry_time, time_of};
 pub use follow_up::{MissedAppointment, OpenEnd, ServiceProposal, Unfinished};
 pub use openprax_catalogs::beihilfe::AS_OF as BEIHILFE_AS_OF;
 pub use openprax_docs::compliance::ComplianceDoc;
@@ -54,6 +58,7 @@ pub use openprax_store::access::AccessRecord;
 pub use openprax_store::appointments::{
     AppointmentData, AppointmentPatient, CleanUpReport, Contact, ContactData, NewAttendee,
 };
+pub use patient_file::{EntryState, FileCheck, FileEntry, Owners, PatientFile, read_patient_file};
 pub use series::{Scope, SeriesLine};
 
 pub use openprax_store::backup::{AnchorReport, BackupReport};

@@ -10,7 +10,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use openprax_app::{
     AppError, AppointmentView, Attachment, FulltextHit, PatientHit, PatientRecord, Session,
-    TimelineEntry, entry_note, preview,
+    TimelineEntry, entry_note, entry_time, preview, time_of,
 };
 use openprax_domain::Permission;
 use openprax_domain::patient::{InsuranceKind, MasterData, Sex, born};
@@ -104,7 +104,7 @@ fn entry_row(e: &TimelineEntry) -> EntryRow {
     EntryRow {
         id: e.id.to_string().into(),
         kind: e.kind.label().into(),
-        date: local(&e.created_at, "%d.%m.%Y %H:%M").into(),
+        date: entry_time(e).into(),
         author: e.author_name.clone().into(),
         body: e.body.clone().into(),
         note: entry_note(e).into(),
@@ -1181,12 +1181,7 @@ fn ft_run(ui: &AppWindow, q: &str) {
                 .iter()
                 .map(|h| FulltextRow {
                     patient: h.patient_name.clone().into(),
-                    meta: format!(
-                        "{} · {}",
-                        local(&h.created_at, "%d.%m.%Y %H:%M"),
-                        h.kind.label()
-                    )
-                    .into(),
+                    meta: format!("{} · {}", time_of(&h.created_at), h.kind.label()).into(),
                     snippet: h.snippet.clone().into(),
                 })
                 .collect();

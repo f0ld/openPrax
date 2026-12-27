@@ -517,6 +517,25 @@ impl Store {
 }
 
 impl Store {
+    /// Everybody whose surname and given names, in this or the other order,
+    /// have this search key (`search_key`), blocked ones too.
+    pub fn patients_named(&self, key: &str) -> Result<Vec<PatientId>, StoreError> {
+        let mut stmt = self.conn().prepare_cached(
+            "SELECT patient_id FROM patient_current \
+                 WHERE surname_key || ' ' || given_key = ?1 OR given_key || ' ' || surname_key = ?1 \
+                 ORDER BY patient_no",
+        )?;
+        let ids = stmt
+            .query_map([key], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        ids.iter()
+            .map(|id| {
+                id.parse()
+                    .map_err(|_| StoreError::Invalid("ungültige Patienten-ID".into()))
+            })
+            .collect()
+    }
+
     /// Whether the record is blocked or purged.
     pub fn is_blocked(&self, id: PatientId) -> Result<bool, StoreError> {
         Ok(self

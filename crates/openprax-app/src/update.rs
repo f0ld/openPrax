@@ -3,8 +3,9 @@
 //! The project publishes one small file, `update.json`, with a signature made
 //! by a key that never touches the download server. This module checks the
 //! signature, compares versions and compares a downloaded installer with the
-//! signed hash. It does not go online; fetching the two files is up to the
-//! desktop app, and only if the user has switched it on.
+//! signed hash; [`crate::install`] puts it in place. It does not go online;
+//! fetching the files is up to the desktop app, and only if the user has
+//! switched it on.
 
 use std::fs::File;
 use std::io::Read;
@@ -16,10 +17,13 @@ use semver::Version;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-/// Public keys whose signature counts. Empty until the release key exists
-/// (P3-16): then there is no update check, and the app does not offer one.
-/// A second entry allows changing the key: ship it before it is used.
-pub const RELEASE_KEYS: &[&str] = &[];
+/// Public keys whose signature counts, also in `SECURITY.md`. Without any the
+/// app does not offer the update check. The second one is a reserve that is
+/// kept offline: it still reaches every practice if the first one is lost.
+pub const RELEASE_KEYS: &[&str] = &[
+    "U0zO6Q2VHSiV0MgsenjoFQmpeI8Qg97eCES8dCyQpqrHky0IiN1E+7J0",
+    "U0xDQku5DE5Z0k+0RJiZQEj227AejWfIXAxElWOIyyX/ewwedK89EER2",
+];
 
 /// Comment inside the signature, so that a signature made for another file
 /// cannot be reused for this one.
@@ -47,13 +51,13 @@ pub struct Release {
     /// One German sentence for the user.
     #[serde(default)]
     pub summary: String,
-    files: Vec<ReleaseFile>,
+    pub(crate) files: Vec<ReleaseFile>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-struct ReleaseFile {
-    name: String,
-    sha256: String,
+pub(crate) struct ReleaseFile {
+    pub(crate) name: String,
+    pub(crate) sha256: String,
 }
 
 impl Release {
@@ -155,7 +159,7 @@ mod tests {
         assert!(Release::verify(JSON, "", &[test_key()]).is_err());
     }
 
-    /// Until a release key exists nothing may pass, least of all the test key.
+    /// The key of these tests is public: a notice signed with it is no notice.
     #[test]
     fn the_test_key_is_not_a_release_key() {
         assert!(!RELEASE_KEYS.contains(&test_key()));

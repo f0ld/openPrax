@@ -28,7 +28,7 @@ pub fn wire(ui: &AppWindow) {
         to_text(d.save_file())
     });
     let w = ui.as_weak();
-    files.on_pick_folder(move |title, start| {
+    files.on_choose_folder(move |title, start| {
         let d = dialog(&w.unwrap(), &title, &start, "", "");
         let start = start.trim();
         let d = if Path::new(start).is_dir() {

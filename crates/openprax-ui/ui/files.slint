@@ -8,7 +8,7 @@ import { LineEdit, Button } from "std-widgets.slint";
 export global Files {
     callback open-file(/* title */ string, /* start */ string, /* filter name */ string, /* extensions */ string) -> string;
     callback save-file(/* title */ string, /* start */ string, /* filter name */ string, /* extensions */ string) -> string;
-    callback pick-folder(/* title */ string, /* start */ string) -> string;
+    callback choose-folder(/* title */ string, /* start */ string) -> string;
 }
 
 /// What a `PathInput` asks the dialog for.
@@ -31,7 +31,7 @@ export component PathInput inherits VerticalLayout {
     /// Enter in the field, or a path chosen in the dialog.
     callback accepted();
     function browse() {
-        let chosen = root.kind == PathKind.folder ? Files.pick-folder(root.dialog-title, root.text)
+        let chosen = root.kind == PathKind.folder ? Files.choose-folder(root.dialog-title, root.text)
             : root.kind == PathKind.save-file ? Files.save-file(root.dialog-title, root.text, root.filter-name, root.extensions)
             : Files.open-file(root.dialog-title, root.text, root.filter-name, root.extensions);
         if (chosen != "") {

@@ -7,6 +7,20 @@ Akte verwenden.
 
 Neu in dieser Version:
 
+- **Karteikarten aus SoliPrax:** openPrax ergänzt Patienten um ihre Einträge
+  aus SoliPrax, einzeln oder für einen ganzen Ordner. Je Patient gehören zwei
+  Dateien dazu: die „Patientenakte … .rps“ und die Auskunft nach DSGVO (PDF).
+  Vor dem Speichern ist zu sehen, zu wem eine Datei gehört und was neu ist;
+  nichts kommt doppelt, nichts wird überschrieben. Eine Anleitung steht auf der
+  Importseite. Bisher kennen wir diese Dateien nur aus einer Installation: Bitte
+  einige Karteikarten vergleichen und SoliPrax weiter lesbar halten.
+
+Seit den vorigen Versionen dabei:
+
+- **Aktualisieren mit einem Klick:** openPrax sieht einmal pro Woche nach neuen
+  Versionen, wenn Sie das erlauben. „Jetzt aktualisieren“ lädt die neue
+  Version, prüft ihre Echtheit, sichert die Praxis und startet neu. Wer noch
+  0.1.0-alpha.2 oder älter hat, installiert diese Version einmal von Hand.
 - **Umstieg von SoliPrax:** Die Datei „Patientendaten.xls“ aus SoliPrax wird
   erkannt, alle Patienten werden mit Geburtsdatum, Anschrift, Telefon, E-Mail
   und Warnhinweisen angelegt.

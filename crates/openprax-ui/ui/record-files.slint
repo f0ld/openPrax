@@ -1,0 +1,138 @@
+import { Button, LineEdit, ComboBox, ScrollView, Palette } from "std-widgets.slint";
+import { Hint, ErrorText, Pressable } from "widgets.slint";
+
+export struct RecordFileRow {
+    name: string,
+    detail: string,
+    // 0 something to take over, 1 the user has to decide or it cannot be read,
+    // 2 nothing new
+    state: int,
+}
+
+export struct RecordEntryRow {
+    day: string,
+    heading: string,
+    text: string,
+    // "neu", or why it is not added
+    note: string,
+    is-new: bool,
+}
+
+/// Records of single patients from SoliPrax (P3-21); Rust reads and writes
+/// this.
+export global RecordFiles {
+    in-out property <[RecordFileRow]> files;
+    // The one shown below, -1 for none.
+    in-out property <int> file: -1;
+    in-out property <string> progress;
+    in-out property <string> summary;
+    in-out property <string> remarks;
+    in-out property <string> problem;
+    in-out property <[RecordEntryRow]> entries;
+    // Can the patient be chosen? The first owner is „Bitte wählen“.
+    in-out property <bool> can-choose;
+    in-out property <[string]> owners;
+    in-out property <int> owner;
+    in-out property <string> query;
+    in-out property <string> run-text;
+    in-out property <bool> can-run;
+    in-out property <bool> can-open;
+    callback select(int);
+    callback choose-owner(int);
+    callback search(string);
+    callback run();
+    callback open-card();
+}
+
+component FileList inherits VerticalLayout {
+    for f[i] in RecordFiles.files: Pressable {
+        accessible-role: list-item;
+        accessible-item-selectable: true;
+        accessible-item-selected: i == RecordFiles.file;
+        accessible-item-index: i;
+        accessible-label: f.name + ", " + f.detail;
+        activated => { RecordFiles.select(i); }
+        Rectangle {
+            border-radius: 4px;
+            background: i == RecordFiles.file ? Palette.accent-background.with-alpha(0.2)
+                : parent.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+        }
+        VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            Text { text: f.name; font-weight: 700; overflow: elide; accessible-role: none; }
+            if f.state == 1: ErrorText { text: f.detail; accessible-role: none; }
+            if f.state != 1: Hint { text: f.detail; accessible-role: none; }
+        }
+    }
+}
+
+/// The files read, whose the chosen one is, and its entries. What to check
+/// comes before the button.
+export component RecordFilesPart inherits VerticalLayout {
+    in property <length> page-width;
+    property <bool> chosen: RecordFiles.file >= 0 && RecordFiles.file < RecordFiles.files.length;
+    spacing: 12px;
+    if RecordFiles.progress != "": Text { text: RecordFiles.progress; wrap: word-wrap; accessible-role: text; }
+    if RecordFiles.files.length > 0: Text { text: "Prüfung"; font-weight: 700; font-size: 1.1rem; }
+    if RecordFiles.summary != "": Text { text: RecordFiles.summary; wrap: word-wrap; }
+    if RecordFiles.files.length > 0 && RecordFiles.files.length <= 5: FileList { }
+    // A long list scrolls by itself, so that the chosen file stays in view.
+    if RecordFiles.files.length > 5: ScrollView {
+        height: 18rem;
+        FileList { alignment: start; }
+    }
+    if root.chosen: VerticalLayout {
+        spacing: 8px;
+        if RecordFiles.files.length > 1: Text { text: RecordFiles.files[RecordFiles.file].name; font-weight: 700; font-size: 1.1rem; wrap: word-wrap; }
+        if RecordFiles.can-choose: HorizontalLayout {
+            alignment: start;
+            ComboBox {
+                width: min(32rem, root.page-width);
+                model: RecordFiles.owners;
+                current-index: RecordFiles.owner;
+                accessible-label: "Gehört zu";
+                selected => { RecordFiles.choose-owner(self.current-index); }
+            }
+        }
+        if RecordFiles.can-choose: HorizontalLayout {
+            alignment: start;
+            LineEdit {
+                width: min(18rem, root.page-width);
+                text <=> RecordFiles.query;
+                placeholder-text: "Anderen Patienten suchen";
+                accessible-label: "Anderen Patienten suchen";
+                accepted => { RecordFiles.search(self.text); }
+            }
+        }
+        if RecordFiles.problem != "": ErrorText { text: RecordFiles.problem; }
+        if RecordFiles.remarks != "": Hint { text: RecordFiles.remarks; }
+    }
+    if RecordFiles.files.length > 0: HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button {
+            text: RecordFiles.run-text;
+            primary: true;
+            enabled: RecordFiles.can-run;
+            clicked => { RecordFiles.run(); }
+        }
+        Button {
+            text: "Karteikarte öffnen";
+            enabled: RecordFiles.can-open;
+            clicked => { RecordFiles.open-card(); }
+        }
+    }
+    if root.chosen: VerticalLayout {
+        spacing: 8px;
+        for e in RecordFiles.entries: HorizontalLayout {
+            spacing: 12px;
+            accessible-role: list-item;
+            accessible-label: e.day + ", " + e.heading + ", " + e.note + ": " + e.text;
+            Text { text: e.day; width: 6.5rem; color: e.is-new ? Palette.foreground : Palette.foreground.with-alpha(0.7); }
+            Text { text: e.heading; width: min(11rem, root.page-width * 0.26); overflow: elide; font-weight: e.is-new ? 700 : 400; }
+            Text { text: e.text; horizontal-stretch: 1; overflow: elide; color: e.is-new ? Palette.foreground : Palette.foreground.with-alpha(0.7); }
+            Text { text: e.note; color: e.is-new ? Palette.foreground : Palette.foreground.with-alpha(0.7); }
+        }
+    }
+}

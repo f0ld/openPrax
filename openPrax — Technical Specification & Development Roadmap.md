@@ -381,7 +381,7 @@ Details, tickets and decisions: [`docs/spec/phase-7-accounting.md`](docs/spec/ph
 
 ### 9.3 Secure development
 
-- `cargo-deny` (licences, advisories, banned crates) and `cargo-audit` in CI; dependency updates via Renovate weekly.
+- `cargo-deny` (licences, advisories, banned crates) and `cargo-audit` in CI; dependency updates via Dependabot weekly.
 - No `unsafe` outside vetted dependencies (`#![forbid(unsafe_code)]` in own crates). Sole exception: the Windows and macOS sleep notifications in `openprax-ui` (ADR-005).
 - CycloneDX SBOM attached to every release; reproducible builds checked in CI.
 - Releases signed with minisign; Windows binaries signed (SignPath Foundation offers free signing for OSS); macOS signed and notarized (Apple Developer Program, about €99/year).
@@ -520,15 +520,16 @@ Phase 3 ends with the v0.2 beta gate (section 10). Tickets P3-01 to P3-04 depend
 - [x] **P3-13** Linux packages: AppImage and .deb with desktop entry and icon; Flatpak manifest.
 - [x] **P3-14** Windows MSI via `cargo-wix` with Start-menu entry and icon. Built in the release workflow on 2026-12-23; not yet installed on a real PC.
 - [x] **P3-15** macOS .dmg with app bundle icon. Built in the release workflow on 2026-12-23; not yet opened on a real Mac.
-- [ ] **P3-16** Signing in the release workflow: SignPath for Windows, codesign + notarization for macOS, minisign signatures for all artifacts; publish the public key in `SECURITY.md`.
-- [ ] **P3-17** Supply chain: CycloneDX SBOM per release, Renovate weekly updates, reproducible-build check in CI (spec 9.3). SBOM and reproducible build (linux-x86_64) work since 2026-12-24; Renovate needs the consent of the owner.
+- [ ] **P3-16** Signing in the release workflow: SignPath for Windows, codesign + notarization for macOS, minisign signatures for all artifacts; publish the public key in `SECURITY.md`. The release key and a reserve exist since 2026-12-25; they sign the update notice, which holds the hash of every package. SignPath and Apple are open.
+- [ ] **P3-17** Supply chain: CycloneDX SBOM per release, Dependabot weekly updates, reproducible-build check in CI (spec 9.3). SBOM and reproducible build (linux-x86_64) work since 2026-12-24; Dependabot instead of Renovate since 2026-12-27 (no access for another app).
 - [x] **P3-18** ARM64 builds for Linux and Windows (section 4). Built in the release workflow on 2026-12-24; not yet run on such a device.
-- [x] **P3-19** Opt-in update check with signature verification (REQ-DS-3); ADR choosing Velopack or a minisign-verified download. Built as a signed notice without a download (ADR-010); inactive until the release key of P3-16 is in `RELEASE_KEYS`.
+- [x] **P3-19** Opt-in update check with signature verification (REQ-DS-3); ADR choosing Velopack or a minisign-verified download. Built as a signed notice without a download (ADR-010); active since 0.1.0-alpha.3.
+- [ ] **P3-34** Update with one click (REQ-DS-3): notice on the start page, download, check against the signed hash, backup, replace, restart (ADR-015). Built for AppImage and MSI, .deb and .dmg are opened for installing. Active since 0.1.0-alpha.3. Open: a first update on a real Windows PC and a real Mac.
 
 **SoliPrax import** (needs P3-04)
 
 - [x] **P3-20** SoliPrax patient master data importer: parser for the formats found in P3-04, reusing the P2-23 column-mapping dialog; dry-run report; fuzz target. Reads the export `Patientendaten.xls`; other Excel, CSV and Access files go through the mapping dialog.
-- [ ] **P3-21** SoliPrax record import: entries and diagnoses keep their original dates, are marked „importiert“ and are authored by the importing user (REQ-DOC-1/2 tests); attachments where the format allows. Prepared: storage with origin and original dates (schema v9), RTF to text; the mapping, the check run and the dialog are missing.
+- [x] **P3-21** SoliPrax record import: entries keep their original dates, are marked „importiert“ and are authored by the importing user (REQ-DOC-1/2 tests). Reads the two files SoliPrax writes for one patient: the timeline (`.rps`) and the report according to Art. 15 DSGVO (PDF), one by one or a folder; compares them with the record and adds what is missing. Diagnoses come as text; the files hold no attachments, services or invoices.
 
 **Compliance templates** (REQ-DS-5, REQ-GOBD-5)
 
@@ -609,7 +610,7 @@ Started on 23 Dec 2026, before the Phase 3 gate: the parts of Phase 3 still open
 - [ ] Do the BfArM ICD-10-GM usage terms allow bundling the catalogue in GPL releases?
 - [ ] Is the hash-chain design sufficient as tamper evidence under § 630f Abs. 1 S. 3 BGB and the GoBD? Lawyer + tax advisor.
 - [ ] Which DSFA template and TOM list should ship, and does the project need its own data-protection statement for the website? Data-protection officer.
-- [x] Can SoliPrax data be exported in a usable format (CSV, database file)? Master data yes, as Excel file (`docs/import/soliprax.md`). Record entries: still open, the database is encrypted.
+- [x] Can SoliPrax data be exported in a usable format (CSV, database file)? Master data yes, as Excel file (`docs/import/soliprax.md`). Record entries yes, one patient at a time (P3-21); services and invoices no.
 
 ### 12.2 Risks
 

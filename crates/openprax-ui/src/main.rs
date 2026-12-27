@@ -40,6 +40,7 @@ mod export_ui;
 mod files_ui;
 mod follow_up_ui;
 mod import_ui;
+mod install_ui;
 mod jobs;
 mod patients_ui;
 mod power;
@@ -47,6 +48,7 @@ mod printing;
 mod product_file_ui;
 mod product_use_ui;
 mod products_ui;
+mod record_files_ui;
 mod records_ui;
 mod rx_ui;
 mod scan_inbox;
@@ -94,10 +96,11 @@ pub use crate::ui::{
     Documents, Dx, DxItem, EntryRow, Files, FollowGroup, FollowUp, FulltextRow, GridBlock,
     GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import, ImportColumn,
     ImportPreviewRow, ImportQuestion, InvoiceRow, ListRow, MonthCell, PatientForm, PatientRow,
-    Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow, Products, Records,
-    ReviewRow, Rx, RxHit, RxItem, Screen, SeriesRow, ServiceHit, ServiceItem, ServiceRow, SetupRow,
-    SheetRow, Sheets, ShortcutRow, SnippetRow, Snippets, StepRow, SumLine, Svc, SwitchRow, Today,
-    UnbilledRow, Updates, UseHit, Used, UserRow, Users,
+    Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow, Products, RecordEntryRow,
+    RecordFileRow, RecordFiles, Records, ReviewRow, Rx, RxHit, RxItem, Screen, SeriesRow,
+    ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow, Sheets, ShortcutRow, SnippetRow,
+    Snippets, StepRow, SumLine, Svc, SwitchRow, Today, UnbilledRow, Updates, UseHit, Used, UserRow,
+    Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -294,6 +297,7 @@ pub(crate) struct App {
     pub(crate) records: records_ui::RecordsState,
     pub(crate) access_log: accesslog_ui::AccessLogState,
     pub(crate) import: import_ui::ImportState,
+    pub(crate) record_files: record_files_ui::RecordFilesState,
     pub(crate) users: users_ui::UsersState,
     pub(crate) documents: documents_ui::DocumentsState,
     pub(crate) services: services_ui::ServicesState,
@@ -304,6 +308,7 @@ pub(crate) struct App {
     pub(crate) sheets: sheets_ui::SheetsState,
     pub(crate) used: product_use_ui::UsedState,
     pub(crate) updates: updates_ui::UpdatesState,
+    pub(crate) install: install_ui::InstallState,
     pub(crate) jobs: jobs::JobState,
     /// Shown recovery key, until the user has re-typed it.
     pending_recovery: Option<RecoveryKey>,
@@ -401,6 +406,7 @@ fn start(
             records: records_ui::RecordsState::default(),
             access_log: accesslog_ui::AccessLogState::default(),
             import: import_ui::ImportState::default(),
+            record_files: record_files_ui::RecordFilesState::default(),
             users: users_ui::UsersState::default(),
             documents: documents_ui::DocumentsState::default(),
             services: services_ui::ServicesState::default(),
@@ -411,6 +417,7 @@ fn start(
             sheets: sheets_ui::SheetsState::default(),
             used: product_use_ui::UsedState::default(),
             updates: updates_ui::UpdatesState::default(),
+            install: install_ui::InstallState::default(),
             jobs: jobs::JobState::default(),
             pending_recovery: None,
             recovery_pdf: None,
@@ -432,6 +439,7 @@ fn start(
     records_ui::wire(&ui);
     accesslog_ui::wire(&ui);
     import_ui::wire(&ui);
+    record_files_ui::wire(&ui);
     files_ui::wire(&ui);
     users_ui::wire(&ui);
     documents_ui::wire(&ui);
@@ -445,6 +453,7 @@ fn start(
     ui.on_page_changed(move || rx_ui::page_changed(&w.unwrap()));
     export_ui::setup(&ui);
     updates_ui::wire(&ui);
+    install_ui::wire(&ui);
     jobs::wire(&ui);
     let idle_timer = start_idle_timer(&ui);
     Ok((ui, idle_timer))
@@ -502,10 +511,15 @@ fn main() -> Result<()> {
     }
 
     ui.run()?;
+    let update = with_app(|app| app.install.take(&mut app.config, &app.config_path));
     // Closing the window locks: the session (and its key) is dropped here.
     with_app(|app| app.jobs.shut_down());
     APP.with(|a| a.borrow_mut().take());
     printing::sweep();
+    // Only now, with the practice closed and backed up.
+    if let Some(update) = update {
+        update.apply()?;
+    }
     Ok(())
 }
 

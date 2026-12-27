@@ -13,7 +13,7 @@ use openprax_domain::Permission;
 use openprax_domain::patient::born;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::{AppWindow, Import, ImportColumn, ImportPreviewRow, Phase, with_app};
+use crate::{AppWindow, Import, ImportColumn, ImportPreviewRow, Phase, record_files_ui, with_app};
 
 /// Rows listed in the check; the summary counts all.
 const PREVIEW: usize = 300;
@@ -91,6 +91,7 @@ pub fn clear(ui: &AppWindow) {
     im.set_error("".into());
     im.set_done("".into());
     reset(&im);
+    record_files_ui::clear(ui);
 }
 
 /// Forgets the file read, not its path.
@@ -114,6 +115,10 @@ fn load(ui: &AppWindow) {
     let password = im.get_password().to_string();
     reset(&im);
     with_app(|app| app.import = ImportState::default());
+    record_files_ui::clear(ui);
+    if Path::new(&path).is_dir() {
+        return record_files_ui::load_folder(ui, Path::new(&path));
+    }
     let is_access = Path::new(&path)
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("mdb") || e.eq_ignore_ascii_case("accdb"));
@@ -126,6 +131,16 @@ fn load(ui: &AppWindow) {
     };
     if is_excel(&bytes) {
         return load_excel(ui, bytes);
+    }
+    if record_files_ui::show_file(ui, Path::new(&path), &bytes) {
+        return;
+    }
+    if bytes.starts_with(b"%PDF") {
+        return im.set_error(
+            "Diese PDF-Datei ist keine Auskunft über gespeicherte Daten aus SoliPrax. Andere \
+             PDF-Dateien lassen sich auf der Karteikarte als Anhang hinzufügen."
+                .into(),
+        );
     }
     if wrong_soliprax_file(Path::new(&path)) {
         return im.set_error(
