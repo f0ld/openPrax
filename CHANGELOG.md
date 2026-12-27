@@ -29,6 +29,13 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     klappt das nicht, sagt es, dass sie noch Namen enthält. Kopien auf
     Handys lassen sich nicht zurückholen. Das Zugriffsprotokoll vermerkt, ob
     eine Datei Namen enthielt.
+  - Die Inhaberin oder der Inhaber kann unter „Kalender einrichten“
+    einstellen, dass Therapeuten nur die Termine im eigenen Kalender sehen und
+    ändern. Voreingestellt sehen weiter alle alles; Empfang und Inhaber sehen
+    immer alle. Verborgen werden nur die Termine: Dass eine Zeit, ein Raum oder
+    eine Person mit Termin belegt ist, sagt openPrax weiterhin. Wer keinen
+    eigenen Kalender hat, sieht dann keinen Termin. Das Verzeichnis von
+    Verarbeitungstätigkeiten nennt, was eingestellt ist.
   - Die Kalenderdatei, die openPrax aktuell hält, wird jetzt auch nach dem
     Sperren und Entsperren einer Akte, nach einer Namenskorrektur, nach dem
     Löschen einer Akte und nach dem täglichen Löschen alter Termine neu
