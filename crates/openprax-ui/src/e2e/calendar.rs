@@ -45,6 +45,7 @@ pub async fn all(ui: &AppWindow) {
     names_in_the_file(ui, 1.0).await;
     names_in_the_file(ui, 2.0).await;
     the_kept_file_follows_the_people(ui).await;
+    deleting_a_record_takes_the_name_out(ui);
     choosing_the_kept_file_with_care(ui).await;
     a_blocked_record(ui, people[0]).await;
     today_on_the_start_page(ui, people).await;
@@ -1015,6 +1016,68 @@ async fn the_kept_file_follows_the_people(ui: &AppWindow) {
     assert!(!file_text(&path).contains("Alt"), "{}", file_text(&path));
     press(ui, "Start");
     keep_off();
+}
+
+/// A record that may be deleted, with an appointment of today that is done:
+/// the file that is kept names the person until the record is gone.
+fn deletable_today(surname: &str, start: u16) -> PatientId {
+    let patient = new_patient(surname, "Rosa");
+    let today = date(2027, 5, 4);
+    book(patient, today, start);
+    let a = appointment(today, &format!("{surname}, Rosa"));
+    session(|s| {
+        s.set_appointment_state(&[a.reference()], State::Done, None, calendar_ui::now())
+            .unwrap();
+        s.set_treatment_end(patient, Some(date(2010, 6, 30)))
+            .unwrap();
+    });
+    patient
+}
+
+fn delete_for_good(ui: &AppWindow, patient: PatientId) {
+    patients_ui::open_patient(ui, patient);
+    press(ui, "Akte endgültig löschen …");
+    let r = ui.global::<Records>();
+    assert!(r.get_delete_confirm(), "{}", r.get_error());
+    press(ui, "Endgültig löschen");
+    assert_eq!(r.get_error(), "");
+}
+
+/// Deleting a record takes its name out of the kept file; if the file cannot
+/// be written, the page says that the old one still holds names.
+fn deleting_a_record_takes_the_name_out(ui: &AppWindow) {
+    let path = keep_here(false);
+    let first = deletable_today("Weg", 9 * 60);
+    let second = deletable_today("Fort", 9 * 60 + 30);
+    calendar_paper_ui::keep_up_to_date(ui);
+    let text = file_text(&path);
+    assert!(
+        text.contains("Weg\\, Rosa") && text.contains("Fort\\, Rosa"),
+        "{text}"
+    );
+
+    delete_for_good(ui, first);
+    let after = file_text(&path);
+    assert!(!after.contains("Weg"), "a deleted record is named: {after}");
+    assert!(after.contains("Fort\\, Rosa"), "the others stay: {after}");
+
+    let folder = path.parent().unwrap().to_owned();
+    let away = folder.with_file_name(format!(
+        "{}-weg",
+        folder.file_name().unwrap().to_string_lossy()
+    ));
+    std::fs::rename(&folder, &away).unwrap();
+    delete_for_good(ui, second);
+    let said = ui.global::<Records>().get_page_message();
+    assert!(said.contains("gelöscht"), "{said}");
+    assert!(said.contains("Die alte Datei enthält noch Namen"), "{said}");
+    let bar = ui.global::<CalendarPaper>().get_kept_failure_short();
+    assert!(bar.contains("noch alte Namen"), "{bar}");
+    std::fs::rename(&away, &folder).unwrap();
+    calendar_paper_ui::keep_up_to_date(ui);
+    assert!(!file_text(&path).contains("Fort"));
+    keep_off();
+    press(ui, "Start");
 }
 
 /// The daily deletion removes appointments; the kept file must not go on
