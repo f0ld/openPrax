@@ -263,19 +263,28 @@ pub struct Gifts {
     pub input_tax_to_correct: Cents,
 }
 
-/// Adds up the gifts of a year per person. Small differences in writing the
-/// name do not make another person.
+/// Small differences in writing a name do not make another person.
+fn name_key(name: &str) -> String {
+    name.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+impl Gifts {
+    /// Whether these are the gifts to somebody of that name.
+    #[must_use]
+    pub fn is(&self, name: &str) -> bool {
+        name_key(&self.recipient) == name_key(name)
+    }
+}
+
+/// Adds up the gifts of a year per person.
 #[must_use]
 pub fn gifts(year: &[Gift]) -> Vec<Gifts> {
-    let key = |name: &str| {
-        name.split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase()
-    };
     let mut people: Vec<(String, Gifts)> = Vec::new();
     for g in year {
-        let k = key(&g.recipient);
+        let k = name_key(&g.recipient);
         let i = people.iter().position(|(other, _)| *other == k);
         let i = i.unwrap_or_else(|| {
             let empty = Gifts {

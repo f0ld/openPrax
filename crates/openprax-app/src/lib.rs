@@ -36,6 +36,7 @@ mod session;
 pub mod soliprax;
 pub mod soliprax_disclosure;
 pub mod soliprax_report;
+mod tax_year;
 pub mod update;
 
 pub use access::action_label;
@@ -65,6 +66,9 @@ pub use openprax_store::appointments::{
 };
 pub use patient_file::{EntryState, FileCheck, FileEntry, Owners, PatientFile, read_patient_file};
 pub use series::{Scope, SeriesLine};
+pub use tax_year::{
+    CASH, Finding, NO_CASH, Place, RowSource, SheetLine, SheetRow, SheetValue, YearSheet,
+};
 
 pub use openprax_store::assets::{
     AssetLink, AssetPayment, AssetVersion, Disposal, Special, StoredAsset,
@@ -99,6 +103,7 @@ pub use openprax_store::retention::{
 pub use openprax_store::services::{PerformedData, PerformedService, Service, ServiceData};
 pub use openprax_store::snippets::Snippet;
 pub use openprax_store::users::User;
+pub use openprax_store::year_items::StoredYearItem;
 pub use openprax_store::{DataDir, PracticeInfo};
 pub use prescriptions::{ItemChange, SheetPreview, SheetProposal};
 pub use receipts::{OwnReceipt, ReceiptCounts};

@@ -339,7 +339,7 @@ For each payment of the year, `divide` (from `bookkeeping.rs`) splits the amount
 | Kleinunternehmer | Kz 111, also in 119 | not expected: warning | Kz 111 | Kz 111, also in 119 |
 | Normal taxation | Kz 103 | net Kz 112, tax Kz 140 | not expected: warning | Kz 103 |
 
-The last column is an assumption **[StB]**. A change of the regime within a year is not computed (REQ-ACC-16).
+The last column is an assumption **[StB]**. A change of the regime within a year is not computed (REQ-ACC-16). Payments under the other rule are entered as their invoice says and pointed out (A-74).
 
 ### 4.5 Bank statement
 
@@ -541,7 +541,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 - [x] **P7-16** Store and session: assets, special depreciation, disposal, opening values.
 - [ ] **P7-17** Tab „Anlagen“ and the question when booking a purchase.
-- [ ] **P7-18** Year calculation: income from payments, expenses, depreciation, year items, list of open points.
+- [x] **P7-18** Year calculation: income from payments, expenses, depreciation, year items, list of open points.
 - [ ] **P7-19** Tab „Jahr“ with questions, lines and the rows behind each value.
 - [ ] **P7-20** PDF „Ausfüllhilfe Anlage EÜR“ with Anlage AVEÜR and asset register; CSV.
 - [ ] **P7-21** Lock, reopen, close with frozen journal.

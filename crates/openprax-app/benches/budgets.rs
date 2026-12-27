@@ -280,6 +280,12 @@ fn billing(
     check("Buchungsstapel of a year", Some(1_000), m);
     let m = export(s, from, to, &audit);
     check("Audit data of a year", Some(1_000), m);
+    let mut payments = 0;
+    let m = measure(3, || {
+        let sheet = s.year_sheet(last_year, today()).unwrap();
+        payments = sheet.income_without_line.len();
+    });
+    check(&format!("Year sheet ({payments} payments)"), Some(1_000), m);
     let start = today().checked_sub(11.years()).unwrap();
     let m = export(s, start, today(), &audit);
     check("Audit data of ten years (100,000)", None, m);

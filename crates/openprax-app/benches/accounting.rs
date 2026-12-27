@@ -197,6 +197,12 @@ fn main() {
     });
     check("500 assets with their depreciation", 200, time);
 
+    let time = measure(9, || {
+        let sheet = s.year_sheet(2026, today()).unwrap();
+        assert!(sheet.lines.len() > 5);
+    });
+    check("Year sheet (5,000 bookings, 500 assets)", 500, time);
+
     let mut scan = b"%PDF-1.7 ".to_vec();
     scan.resize(5 * 1024 * 1024, 7);
     let time = measure(5, || {

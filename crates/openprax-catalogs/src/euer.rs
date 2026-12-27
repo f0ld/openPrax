@@ -54,6 +54,11 @@ pub const SPECIAL_DEPRECIATION: Field = field(25, 134);
 /// What was left of an asset when it was sold or scrapped.
 pub const REMAINING_VALUE: Field = field(25, 135);
 pub const EXPENSE_SUM: Field = field(25, 199);
+/// Money for assets that were sold or taken home.
+pub const ASSET_SALES: Field = field(20, 102);
+pub const GIFTS: Field = field(25, 174);
+/// Above the limit of the year.
+pub const GIFTS_LOST: Field = field(25, 164);
 pub const OTHER_INTEREST: Field = field(25, 234);
 pub const COMMUTING_COSTS: Field = field(25, 142);
 pub const CAR_PRIVATE_USE: Field = field(20, 106);
@@ -146,6 +151,14 @@ fn number<T: std::str::FromStr>(s: &str) -> T {
 pub fn lines(year: i16) -> Option<&'static [Line]> {
     let table = TABLES.iter().find(|t| t.year == year)?;
     Some(&table.lines)
+}
+
+/// The lines of the newest form, for the order and the labels of a year whose
+/// form is not known.
+#[must_use]
+pub fn newest_lines() -> &'static [Line] {
+    let newest = TABLES.iter().max_by_key(|t| t.year);
+    &newest.expect("at least one form").lines
 }
 
 /// Where the form of a year was published.
