@@ -63,9 +63,11 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           target: ${{ matrix.platform == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-          # The action sets "-D warnings" otherwise, and that would switch
-          # off the static C runtime of .cargo/config.toml.
+          # RUSTFLAGS would switch off the static C runtime of
+          # .cargo/config.toml.
           rustflags: ""
+          # CI refuses warnings. A remark of a linker must not stop a release.
+          build-warnings: warn
       - name: Install system libraries (Slint)
         if: matrix.platform == 'linux'
         run: >-
@@ -206,6 +208,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           rustflags: ""
+          build-warnings: warn
           cache: false
       - name: Install system libraries (Slint)
         run: >-

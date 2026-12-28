@@ -33,6 +33,9 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           components: clippy, rustfmt
+          # The Mac linker warns about the size of the debug information.
+          # Clippy below refuses warnings in the code on every system.
+          build-warnings: ${{ runner.os == 'macOS' && 'warn' || 'deny' }}
       - name: Install system libraries (OpenSSL, Slint)
         if: runner.os == 'Linux'
         run: >-
@@ -49,7 +52,7 @@ jobs:
         if: runner.os == 'Linux'
         run: dbus-run-session -- cargo test --workspace ${{ matrix.features }}
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --features openprax-ui/demo ${{ matrix.features }}
+        run: cargo clippy --workspace --all-targets --features openprax-ui/demo ${{ matrix.features }} -- -D warnings
 
   # Spec 4: the build fails when a performance budget is exceeded on the
   # reference dataset (20,000 patients, 400,000 entries, 100,000 invoices).
