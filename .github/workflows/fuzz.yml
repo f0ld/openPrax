@@ -22,6 +22,7 @@ on:
       - crates/openprax-app/src/patient_file.rs
       - crates/openprax-app/src/camt.rs
       - crates/openprax-app/src/fee_csv.rs
+      - crates/openprax-app/src/product_csv.rs
       - crates/openprax-app/src/rtf.rs
       - crates/openprax-catalogs/src/icd.rs
       - fuzz/**

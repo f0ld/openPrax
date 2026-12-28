@@ -48,11 +48,19 @@ fn invalid(message: impl Into<String>) -> AppError {
     AppError::Store(StoreError::Invalid(message.into()))
 }
 
-/// Identifies the wording: the template and every answer in it.
-fn fingerprint(practice: &PracticeInfo, details: &PracticeDetails) -> String {
+/// What an approval holds for: the wording of the template, the answers that
+/// are printed in it, and the period after which appointments are deleted.
+fn fingerprint(
+    source: &str,
+    practice: &PracticeInfo,
+    details: &PracticeDetails,
+    months: u8,
+) -> String {
     let mut h = Sha256::new();
+    let months = months.to_string();
     for part in [
-        &ComplianceDoc::PatientNotice.source(),
+        source,
+        &months,
         &practice.name,
         &practice.owner,
         &practice.address,
@@ -68,7 +76,21 @@ fn fingerprint(practice: &PracticeInfo, details: &PracticeDetails) -> String {
     hex::encode(h.finalize())
 }
 
-fn notice_status(practice: &PracticeInfo, details: &PracticeDetails) -> NoticeStatus {
+fn notice_status(practice: &PracticeInfo, details: &PracticeDetails, months: u8) -> NoticeStatus {
+    notice_status_of(
+        &ComplianceDoc::PatientNotice.source(),
+        practice,
+        details,
+        months,
+    )
+}
+
+fn notice_status_of(
+    source: &str,
+    practice: &PracticeInfo,
+    details: &PracticeDetails,
+    months: u8,
+) -> NoticeStatus {
     let missing: Vec<&'static str> = [
         ("Name der Praxis", practice.name.is_empty()),
         ("Inhaber", practice.owner.is_empty()),
@@ -87,7 +109,7 @@ fn notice_status(practice: &PracticeInfo, details: &PracticeDetails) -> NoticeSt
         return NoticeStatus::Incomplete(missing);
     }
     match details.notice_approval.split_once(' ') {
-        Some((date, print)) if print == fingerprint(practice, details) => date
+        Some((date, print)) if print == fingerprint(source, practice, details, months) => date
             .parse()
             .map_or(NoticeStatus::Changed, NoticeStatus::Approved),
         Some(_) => NoticeStatus::Changed,
@@ -129,6 +151,7 @@ impl Session {
         Ok(notice_status(
             &self.store.practice()?,
             &self.store.practice_details()?,
+            self.calendar_values()?.delete_after_months,
         ))
     }
 
@@ -138,10 +161,17 @@ impl Session {
         self.require(Permission::ManagePractice)?;
         let practice = self.store.practice()?;
         let mut details = self.store.practice_details()?;
-        if let NoticeStatus::Incomplete(missing) = notice_status(&practice, &details) {
+        let months = self.calendar_values()?.delete_after_months;
+        if let NoticeStatus::Incomplete(missing) = notice_status(&practice, &details, months) {
             return Err(invalid(format!("Es fehlt noch: {}.", missing.join(", "))));
         }
-        details.notice_approval = format!("{today} {}", fingerprint(&practice, &details));
+        let print = fingerprint(
+            &ComplianceDoc::PatientNotice.source(),
+            &practice,
+            &details,
+            months,
+        );
+        details.notice_approval = format!("{today} {print}");
         let me = self.me();
         Ok(self.store.set_practice_details(me, &details)?)
     }
@@ -161,7 +191,8 @@ impl Session {
         })?;
         let practice = self.store.practice()?;
         let details = self.store.practice_details()?;
-        let approved = match notice_status(&practice, &details) {
+        let months = self.calendar_values()?.delete_after_months;
+        let approved = match notice_status(&practice, &details, months) {
             NoticeStatus::Approved(date) => german(date),
             _ => String::new(),
         };
@@ -214,6 +245,8 @@ impl Session {
             version: workstation.version.clone(),
             schema: SCHEMA_VERSION,
             date: german(today),
+            appointment_months: months,
+            therapists_own_only: !self.calendar_values()?.therapists_see_all,
             approved,
         };
         Ok(compliance::pdf(doc, &data)?)
@@ -312,6 +345,77 @@ mod tests {
         assert_eq!(s.practice_details().unwrap().backup_place, "Tresor");
         let (report, _) = s.verify(None).unwrap();
         assert!(report.is_ok(), "{:?}", report.problems);
+    }
+
+    /// An approval holds for one wording: another template text is another
+    /// fingerprint. Tested on the function itself, so that no template has to
+    /// change for it.
+    #[test]
+    fn a_changed_template_text_turns_an_approval_into_a_draft() {
+        let (practice, details) = answers();
+        let approved = |source: &str, months| PracticeDetails {
+            notice_approval: format!("{DAY} {}", fingerprint(source, &practice, &details, months)),
+            ..details.clone()
+        };
+        let status = |source: &str, months| {
+            notice_status_of(source, &practice, &approved("Text eins", 3), months)
+        };
+        assert_eq!(status("Text eins", 3), NoticeStatus::Approved(DAY));
+        assert_eq!(status("Text zwei", 3), NoticeStatus::Changed);
+        assert_ne!(
+            fingerprint("Text eins", &practice, &details, 3),
+            fingerprint("Text zwei", &practice, &details, 3)
+        );
+        // The real template is part of it.
+        let real = fingerprint(
+            &ComplianceDoc::PatientNotice.source(),
+            &practice,
+            &details,
+            3,
+        );
+        assert_ne!(real, fingerprint("", &practice, &details, 3));
+        // The period is printed in the notice: another one is another text.
+        assert_eq!(status("Text eins", 4), NoticeStatus::Changed);
+    }
+
+    /// The notice says after how many months appointments are deleted; if the
+    /// practice sets another period, the approved text is a draft again.
+    #[test]
+    fn a_changed_deletion_period_turns_an_approval_into_a_draft() {
+        let (_t, _d, mut s) = setup();
+        let (practice, details) = answers();
+        s.set_practice_details(&practice, &details).unwrap();
+        s.approve_notice(DAY).unwrap();
+        assert_eq!(s.notice_status().unwrap(), NoticeStatus::Approved(DAY));
+        let mut settings = s.calendar_settings().unwrap();
+        settings.delete_after_months = 6;
+        s.set_calendar_settings(&settings).unwrap();
+        assert_eq!(s.notice_status().unwrap(), NoticeStatus::Changed);
+        s.approve_notice(DAY).unwrap();
+        assert_eq!(s.notice_status().unwrap(), NoticeStatus::Approved(DAY));
+    }
+
+    /// The records of processing follow the setting of who sees whose
+    /// appointments (E-18). The patient information does not mention it, so
+    /// its approval holds.
+    #[test]
+    fn the_records_of_processing_follow_the_calendar_rights() {
+        let (_t, _d, mut s) = setup();
+        let (practice, details) = answers();
+        s.set_practice_details(&practice, &details).unwrap();
+        s.approve_notice(DAY).unwrap();
+        let w = Workstation::default();
+        let records = |s: &Session| {
+            s.compliance_pdf(ComplianceDoc::ProcessingRecords, &w, DAY)
+                .unwrap()
+        };
+        let before = records(&s);
+        assert!(before == records(&s), "nothing else differs");
+        let mut settings = s.calendar_settings().unwrap();
+        settings.therapists_see_all = false;
+        s.set_calendar_settings(&settings).unwrap();
+        assert!(before != records(&s));
+        assert_eq!(s.notice_status().unwrap(), NoticeStatus::Approved(DAY));
     }
 
     #[test]

@@ -12,7 +12,8 @@
 //! shortens what the law requires.
 //!
 //! Invoices, payments and reminders have a period of their own (REQ-GOBD-3).
-//! A record is kept until that of the last one has ended too.
+//! A record is kept until that of the last one has ended too. Appointments are
+//! not part of the record and move nothing (`appointments.rs`).
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -189,19 +190,21 @@ fn billing_until(
     rules: &[RetentionRule],
     id: PatientId,
 ) -> Result<Option<Date>, StoreError> {
-    let last: Option<String> = conn.query_row(
-        "SELECT max(day) FROM ( \
+    let (last, decided): (Option<String>, Option<String>) = conn.query_row(
+        "SELECT (SELECT max(day) FROM ( \
            SELECT issued_on AS day FROM invoice WHERE patient_id = ?1 \
            UNION ALL SELECT p.day FROM payment p JOIN invoice i ON i.id = p.invoice_id \
            WHERE i.patient_id = ?1 \
            UNION ALL SELECT d.issued_on FROM dunning d JOIN invoice i ON i.id = d.invoice_id \
-           WHERE i.patient_id = ?1 \
-           UNION ALL SELECT substr(c.created_at, 1, 10) FROM invoice_closing c \
+           WHERE i.patient_id = ?1)), \
+         (SELECT max(c.created_at) FROM invoice_closing c \
            JOIN invoice i ON i.id = c.invoice_id WHERE i.patient_id = ?1)",
         [id.to_string()],
-        |r| r.get(0),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    let Some(last) = parse_date(last)? else {
+    // Saved times are UTC, the day is the one in the practice.
+    let decided = decided.as_deref().and_then(local_date);
+    let Some(last) = parse_date(last)?.max(decided) else {
         return Ok(None);
     };
     let rule = applicable_rule(rules, RecordClass::BookingRecord, last)

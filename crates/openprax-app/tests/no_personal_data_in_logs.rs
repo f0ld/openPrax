@@ -7,14 +7,19 @@
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
+use openprax_app::product_csv::guess_columns;
 use openprax_app::{
-    BillingSettings, DataDir, LedgerExport, PerformedData, PracticeInfo, Session, SetupRequest,
-    setup_practice, today,
+    AppointmentData, AppointmentRef, BillingSettings, ContactData, DataDir, DayListOptions,
+    LedgerExport, NewAttendee, PerformedData, PracticeDetails, PracticeInfo, ResourceData,
+    ResourceKind, Sale, Session, SetupRequest, setup_practice, today,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::billing::VatKind;
+use openprax_domain::calendar::{AppointmentState, TimeRange};
 use openprax_domain::patient::MasterData;
-use openprax_domain::{Cents, Role};
+use openprax_domain::prescription::{SheetDraft, SheetItem};
+use openprax_domain::product::{ProductData, SalePrice, Supply};
+use openprax_domain::{Cents, PatientId, Role};
 use tempfile::TempDir;
 
 #[derive(Clone, Default)]
@@ -34,11 +39,13 @@ impl Write for Capture {
 /// A patient from the first entry to the export, with an invoice and a bank
 /// statement; also what goes wrong on the way.
 fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
-    s.set_billing_settings(&BillingSettings {
+    let settings = BillingSettings {
         iban: "DE89370400440532013000".into(),
+        profession: "Heilpraktikerin".into(),
         ..Default::default()
-    })
-    .unwrap();
+    };
+    s.with_password("geheimes-passwort-1", |s| s.set_billing_settings(&settings))
+        .unwrap();
     let mut data = MasterData::new("Patientin", "Paula", jiff::civil::date(1980, 3, 12));
     data.street = "Rosenweg 12".into();
     let patient = s.create_patient(&data).unwrap().id;
@@ -79,7 +86,150 @@ fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
     };
     s.export_ledger(today(), today(), &everything, &dir.join("pruefung.zip"))
         .unwrap();
+    prescribe(s, patient);
+    apply_and_sell(s, patient, dir);
     s.export_patient(patient, &dir.join("auskunft.zip"))
+        .unwrap();
+}
+
+/// Someone without a record, a patient, a cancellation, the sheet, and the
+/// automatic deletion.
+fn plan(s: &mut Session) {
+    let person = s
+        .save_calendar_resource(
+            None,
+            &ResourceData {
+                kind: ResourceKind::Person,
+                user: None,
+                name: "Behandlerin Berta".into(),
+                colour: 0,
+                active: true,
+            },
+        )
+        .unwrap();
+    let now: jiff::Timestamp = "2027-06-15T06:00:00Z".parse().unwrap();
+    let appointment = AppointmentData {
+        person,
+        room: None,
+        day: jiff::civil::date(2027, 6, 16),
+        time: TimeRange::lasting(600, 60).unwrap(),
+        type_id: None,
+        title: String::new(),
+        note: "Hintereingang benutzen".into(),
+    };
+    let caller = NewAttendee::NewContact(ContactData {
+        name: "Anruferin Agathe".into(),
+        phone: "0761 99887".into(),
+    });
+    let ids = s.book_appointments(&caller, std::slice::from_ref(&appointment), now);
+    let first = AppointmentRef {
+        id: ids.unwrap().remove(0),
+        version: 1,
+    };
+    let contact = s.contacts().unwrap().remove(0);
+    s.contact_sheet(&contact.id, now).unwrap();
+    let list = DayListOptions {
+        person: None,
+        contact_data: true,
+    };
+    s.day_list(jiff::civil::date(2027, 6, 16), &list, now)
+        .unwrap();
+    let person = appointment.person.clone();
+    s.calendar_file(&person, now).unwrap();
+    s.set_calendar_file_names(true).unwrap();
+    s.calendar_file(&person, now).unwrap();
+    s.write_kept_file(&person, now, false, &mut |_| Ok(()), &mut |_| Ok(()))
+        .unwrap();
+    s.set_appointment_state(
+        std::slice::from_ref(&first),
+        AppointmentState::CancelledByPatient,
+        Some(now),
+        now,
+    )
+    .unwrap();
+    let stale = s.change_appointments(&[(first, appointment.clone())], now);
+    assert!(stale.is_err());
+    let data = MasterData::new("Patientin", "Paula", jiff::civil::date(1980, 3, 12));
+    let patient = s.create_patient(&data).unwrap().id;
+    s.contact_to_patient(&contact.id, patient).unwrap();
+    s.check_appointments(&NewAttendee::Patient(patient), &[appointment], &[])
+        .unwrap();
+    for day in ["2027-10-01T06:00:00Z", "2027-10-02T06:00:00Z"] {
+        s.clean_up_calendar(day.parse().unwrap()).unwrap();
+    }
+    assert!(s.patient_appointments(patient).unwrap().is_empty());
+}
+
+/// A sheet from the preview to its withdrawal, also refused.
+fn prescribe(s: &mut Session, patient: PatientId) {
+    let product = ProductData {
+        name: "Quittensalbe".into(),
+        instructions: "dünn auftragen".into(),
+        active: true,
+        ..ProductData::default()
+    };
+    let p = s.save_product(None, &product).unwrap();
+    assert!(s.save_product(None, &product).is_err(), "twice");
+    s.search_products("quitten", 5).unwrap();
+    let draft = SheetDraft {
+        items: vec![SheetItem::from_product(&p.id, p.version, &p.data)],
+        ..SheetDraft::default()
+    };
+    s.save_sheet_draft(patient, &draft).unwrap();
+    assert!(s.preview_sheet(patient, &draft).is_err(), "no phone");
+    let details = PracticeDetails {
+        phone: "0761 5550123".into(),
+        ..PracticeDetails::default()
+    };
+    s.set_practice_details(&s.practice().unwrap(), &details)
+        .unwrap();
+    let preview = s.preview_sheet(patient, &draft).unwrap();
+    let sheet = s.issue_sheet(&preview).unwrap();
+    s.sheet_document(&sheet.id).unwrap();
+    s.withdraw_sheet(&sheet.id, "Allergie bekannt").unwrap();
+}
+
+/// A batch that was applied and sold, the search for it, and the product list
+/// as a file; also what is refused.
+fn apply_and_sell(s: &mut Session, patient: PatientId, dir: &std::path::Path) {
+    s.set_sells_products(true).unwrap();
+    let product = ProductData {
+        name: "Zinkpastillen".into(),
+        supply: Supply::NoMedicine,
+        active: true,
+        ..ProductData::default()
+    };
+    let p = s.save_product(None, &product).unwrap();
+    let price = SalePrice {
+        amount: Cents(1_290),
+        vat: VatKind::Reduced,
+    };
+    let mut sale = Sale {
+        day: today(),
+        product_id: p.id.clone(),
+        quantity: 2,
+        batch: "CH4711X".into(),
+    };
+    assert!(s.record_sale(patient, &sale).is_err(), "no price yet");
+    s.set_product_price(&p.id, Some(price)).unwrap();
+    s.record_sale(patient, &sale).unwrap();
+    sale.batch = "CH4711X".repeat(50);
+    assert!(s.record_sale(patient, &sale).is_err(), "too long");
+    s.add_quick_entry(patient, "M: Zinkpastillen, 2 ml, Ch.-B. CH4711X")
+        .unwrap();
+    assert_eq!(s.batch_search("CH4711X").unwrap().hits.len(), 2);
+
+    let list = dir.join("produkte.csv");
+    s.export_products(&list).unwrap();
+    assert!(s.export_products(&list).is_err(), "never overwrites");
+    std::fs::write(&list, "Name;PZN\nZinkpastillen;abc\nRingelblume;\n").unwrap();
+    let table = s.read_product_list(&list).unwrap();
+    let columns = guess_columns(&table.headers);
+    let plan = s.plan_product_import(&table, &columns).unwrap();
+    assert_eq!((plan.new.len(), plan.errors.len()), (1, 1));
+    s.import_products(&plan, &[]).unwrap();
+    let me = s.user().id;
+    s.set_name_and_profession(me, "Erika Umbenannt", "Osteopathin")
         .unwrap();
 }
 
@@ -100,6 +250,15 @@ fn no_personal_data_in_logs() {
         "Migräne",
         "Kernspin",
         "Eigenblut",
+        "Quittensalbe",
+        "auftragen",
+        "Allergie",
+        "Zinkpastillen",
+        "CH4711X",
+        "Ringelblume",
+        "Umbenannt",
+        "Osteopathin",
+        "5550123",
         // Bank accounts and who paid, from the statement
         "DE89370400440532013000",
         "DE89 3704",
@@ -109,6 +268,12 @@ fn no_personal_data_in_logs() {
         "Mueller",
         "Weiss & Sohn",
         "Hausverwaltung",
+        // Calendar
+        "Behandlerin Berta",
+        "Anruferin",
+        "Agathe",
+        "0761 99887",
+        "Hintereingang",
     ];
     let capture = Capture::default();
     let writer = capture.clone();
@@ -145,6 +310,7 @@ fn no_personal_data_in_logs() {
         )
         .unwrap();
         treat_and_bill(&mut s, tmp.path());
+        plan(&mut s);
         let report = s.backup(&tmp.path().join("usb")).unwrap();
         s.test_restore(&report.path).unwrap();
         let _ = s.lock();

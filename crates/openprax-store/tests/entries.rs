@@ -252,7 +252,10 @@ fn structured_diagnoses_are_stored_and_audited() {
             laterality: Laterality::Keine,
         },
     ];
-    let e = fx.store.add_diagnoses(fx.user, fx.patient, &items).unwrap();
+    let e = fx
+        .store
+        .add_diagnoses(fx.user, fx.patient, &items, None)
+        .unwrap();
     assert_eq!(e.kind, EntryKind::Diagnose);
     assert_eq!(e.body, "M54.5 G Kreuzschmerz\nV Erschöpfungssyndrom");
     assert_eq!(fx.store.diagnoses(e.id).unwrap(), items);

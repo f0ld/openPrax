@@ -2024,6 +2024,7 @@ checksum = "175dc66334db3b9ab9985bf8b61cfed50dc16d20964bb47f9e479adcae984a7f"
 dependencies = [
  "jiff-core",
  "jiff-static",
+ "jiff-tzdb",
  "jiff-tzdb-platform",
  "log",
  "portable-atomic",
@@ -2477,7 +2478,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openprax-app"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "calamine",
  "csv",
@@ -2505,7 +2506,7 @@ dependencies = [
 
 [[package]]
 name = "openprax-catalogs"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "openprax-domain",
  "openprax-store",
@@ -2515,7 +2516,7 @@ dependencies = [
 
 [[package]]
 name = "openprax-crypto"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -2528,7 +2529,7 @@ dependencies = [
 
 [[package]]
 name = "openprax-docs"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "comemo",
  "hayro",
@@ -2545,7 +2546,7 @@ dependencies = [
 
 [[package]]
 name = "openprax-domain"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "jiff",
  "serde",
@@ -2562,11 +2563,12 @@ dependencies = [
  "openprax-app",
  "openprax-catalogs",
  "openprax-docs",
+ "openprax-domain",
 ]
 
 [[package]]
 name = "openprax-store"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "age",
  "hex",

@@ -196,13 +196,17 @@ fn clear_unused_entries(file: &mut [u8]) -> Option<()> {
 
 /// Any other list: the first row with values holds the column names.
 pub fn as_csv_table(rows: Vec<Vec<String>>) -> Result<CsvTable, String> {
-    let mut filled = rows.into_iter().filter(|r| r.iter().any(|v| !v.is_empty()));
-    let headers = filled
+    let mut filled = (1..)
+        .zip(rows)
+        .filter(|(_, r)| r.iter().any(|v| !v.is_empty()));
+    let (_, headers) = filled
         .next()
         .ok_or("Die Excel-Datei enthält keine Daten.")?;
+    let (lines, rows) = filled.unzip();
     Ok(CsvTable {
         headers,
-        rows: filled.collect(),
+        rows,
+        lines,
         encoding: "Excel",
         delimiter: ';',
     })

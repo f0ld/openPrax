@@ -3,7 +3,10 @@
 use std::rc::Rc;
 
 use jiff::civil::Date;
-use openprax_app::{AppError, PerformedData, PerformedService, Service, Session, today};
+use openprax_app::{
+    AppError, AppointmentView, PerformedData, PerformedService, Service, ServiceProposal, Session,
+    today,
+};
 use openprax_domain::billing::VatKind;
 use openprax_domain::consent::ConsentKind;
 use openprax_domain::patient::search_key;
@@ -82,6 +85,8 @@ pub struct ServicesState {
     recorded: Vec<PerformedService>,
     /// The recorded service being changed.
     editing: Option<PerformedService>,
+    /// The day the panel was opened for: „Wie am …“ is about the one before.
+    day: Option<Date>,
 }
 
 fn with_session<R>(f: impl FnOnce(&mut Session, &mut ServicesState) -> R) -> Option<R> {
@@ -118,9 +123,9 @@ pub(crate) fn rank(query: &str, number: &str, title: &str) -> Option<u8> {
 pub fn wire(ui: &AppWindow) {
     let v = ui.global::<Svc>();
     let w = ui.as_weak();
-    v.on_start(move || start(&w.unwrap(), false));
+    v.on_start(move || start_here(&w.unwrap()));
     let w = ui.as_weak();
-    v.on_start_plan(move || start(&w.unwrap(), true));
+    v.on_start_plan(move || start(&w.unwrap(), true, None));
     let w = ui.as_weak();
     v.on_search(move |q| search(&w.unwrap(), &q));
     let w = ui.as_weak();
@@ -261,9 +266,12 @@ pub fn refresh(ui: &AppWindow) {
     }
 }
 
-/// A card was opened: start with the newest services.
+/// A card was opened: start with the newest services. Those of the card before
+/// go first, so that none is left if loading fails.
 pub fn card_opened(ui: &AppWindow) {
     close(ui);
+    with_app(|app| app.services.recorded.clear());
+    show_recorded(ui);
     ui.global::<Svc>().set_show_all(false);
     refresh(ui);
 }
@@ -305,16 +313,71 @@ fn row(p: &PerformedService) -> ServiceRow {
     let state = p
         .invoice
         .map_or_else(|| "offen".to_owned(), |n| format!("Rechnung {n}"));
+    let batch = p
+        .sold_batch
+        .as_ref()
+        .filter(|b| !b.is_empty())
+        .map(|b| format!(" · Ch.-B. {b}"))
+        .unwrap_or_default();
     ServiceRow {
         title: title.trim().into(),
-        info: format!("{} · {} · {state}", german(d.day), d.amount()).into(),
+        info: format!("{} · {} · {state}{batch}", german(d.day), d.amount()).into(),
         billed: p.invoice.is_some(),
     }
 }
 
+/// „Leistungen erfassen“ on the card. Opened from an appointment, it begins with
+/// the services of its type.
+fn start_here(ui: &AppWindow) {
+    let v = ui.global::<Svc>();
+    let in_use = v.get_open() && !v.get_editing() && !v.get_planning();
+    let of_appointment = patients_ui::opened_from()
+        .filter(|_| !in_use)
+        .and_then(|a| {
+            let proposal = with_session(|s, _| s.services_to_record(&a))?;
+            proposal.ok().flatten().map(|p| (a, p))
+        })
+        .filter(|(_, p)| !p.services.is_empty() || p.gone > 0);
+    match of_appointment {
+        Some((a, proposal)) => propose(ui, &a, &proposal),
+        None => start(ui, false, None),
+    }
+}
+
+/// The services of an appointment that is done, on its card: filled in, but not
+/// saved (REQ-CAL-11).
+pub fn propose(ui: &AppWindow, a: &AppointmentView, proposal: &ServiceProposal) {
+    start(ui, false, Some(a.data.day));
+    let v = ui.global::<Svc>();
+    if !v.get_open() {
+        return;
+    }
+    for d in &proposal.services {
+        add(ui, Item::new(d));
+    }
+    let mut info = Vec::new();
+    if !proposal.services.is_empty() {
+        info.push(format!(
+            "Vorschlag für „{}“. Bitte prüfen: Erfasst ist erst, was Sie speichern.",
+            a.data.title
+        ));
+    }
+    match proposal.gone {
+        0 => {}
+        1 => info.push("Eine Leistung dieser Terminart steht nicht mehr in der Preisliste.".into()),
+        n => info.push(format!(
+            "{n} Leistungen dieser Terminart stehen nicht mehr in der Preisliste."
+        )),
+    }
+    info.push(v.get_info().into());
+    info.retain(|t| !t.is_empty());
+    v.set_info(info.join(" ").into());
+}
+
 /// Opens the panel, to record services or to plan them for a cost
-/// information.
-fn start(ui: &AppWindow, planning: bool) {
+/// information. Without a day it is that of the appointment the card was opened
+/// from, or today.
+fn start(ui: &AppWindow, planning: bool, day: Option<Date>) {
     let v = ui.global::<Svc>();
     if v.get_open() && !v.get_editing() && v.get_planning() == planning {
         return;
@@ -324,19 +387,24 @@ fn start(ui: &AppWindow, planning: bool) {
     };
     close(ui);
     crate::dx_ui::close(ui);
+    crate::product_use_ui::put_away(ui);
+    let about = || patients_ui::entry_about().and_then(crate::calendar_ui::practice_day);
+    let on = day.or_else(about).unwrap_or_else(today);
     let result = with_session(|s, state| {
         state.prices = s.services(false)?;
-        let last = s.services_of_last_visit(patient, today())?;
+        state.day = Some(on);
+        let last = s.services_of_last_visit(patient, on)?;
         let day = state
             .recorded
             .iter()
+            // What was sold is not repeated.
+            .filter(|p| p.sold_batch.is_none() && p.data.day < on)
             .map(|p| p.data.day)
-            .filter(|d| *d < today())
             .max();
         let informed = s.has_consent(patient, ConsentKind::Kosteninformation)?;
         Ok::<_, AppError>((state.prices.is_empty(), last.len(), day, informed))
     });
-    v.set_day(german(today()).into());
+    v.set_day(german(on).into());
     with_app(|app| v.set_items(app.services.model.clone().into()));
     match result {
         Some(Ok((no_prices, count, day, informed))) => {
@@ -462,7 +530,10 @@ fn repeat_last(ui: &AppWindow) {
     let Some(patient) = patients_ui::current_patient() else {
         return;
     };
-    match with_session(|s, _| s.services_of_last_visit(patient, today())) {
+    let of_last_visit = |s: &mut Session, state: &mut ServicesState| {
+        s.services_of_last_visit(patient, state.day.unwrap_or_else(today))
+    };
+    match with_session(of_last_visit) {
         Some(Ok(list)) => {
             for d in &list {
                 add(ui, Item::new(d));
@@ -511,6 +582,7 @@ fn select(ui: &AppWindow, i: i32) {
     };
     close(ui);
     crate::dx_ui::close(ui);
+    crate::product_use_ui::put_away(ui);
     let v = ui.global::<Svc>();
     v.set_day(german(p.data.day).into());
     v.set_editing(true);

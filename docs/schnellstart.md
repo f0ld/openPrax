@@ -31,14 +31,18 @@ starten.
 
 **Linux (x86_64 oder ARM64, glibc ab 2.35, z. B. Ubuntu 22.04, Fedora 36)**
 
-Drei Wege, alle mit Eintrag im Anwendungsmenü:
+Drei Wege:
 
-- **Debian, Ubuntu, Linux Mint:** die `.deb`-Datei doppelklicken oder
-  `sudo apt install ./openprax_*_amd64.deb` (ARM: `_arm64.deb`).
+- **Debian, Ubuntu, Linux Mint:** die `.deb`-Datei (`…_amd64.deb`, ARM:
+  `…_arm64.deb`) herunterladen, doppelklicken und „Paket installieren“ wählen.
+  Danach steht openPrax im Anwendungsmenü. Im Terminal:
+  `sudo apt install ./openprax_*_amd64.deb`.
 - **Jede Distribution, ohne Installation:** die `.AppImage`-Datei
-  ausführbar machen und starten
-  (`chmod +x openprax-*.AppImage && ./openprax-*.AppImage`). Sie liegt
-  nicht im Anwendungsmenü, außer man richtet das selbst ein.
+  herunterladen. Rechtsklick → „Eigenschaften“ → „Zugriffsrechte“ → „Datei als
+  Programm ausführen“ ankreuzen (je nach Desktop etwas anders benannt), dann
+  doppelklicken. Ohne diesen Haken geschieht beim Doppelklick nichts. Im
+  Terminal: `chmod +x openprax-*.AppImage && ./openprax-*.AppImage`. Im
+  Anwendungsmenü steht openPrax so nicht.
 - **Flatpak (z. B. Fedora Silverblue, nur x86_64):**
   `flatpak install --user openprax-*.flatpak`. Das Programm darf nur auf den
   persönlichen Ordner und auf USB-Laufwerke zugreifen, nicht ins Netz.
@@ -58,19 +62,22 @@ Datei bitte selbst herunterladen.
 
 ## 2. Einrichtung (einmalig)
 
-Beim ersten Start führt ein Assistent durch fünf Schritte:
+Beim ersten Start führt ein Assistent durch fünf Schritte; oben im Fenster steht
+„Schritt x von 5“:
 
-1. **Praxisdaten:** Name der Praxis, Inhaberin oder Inhaber, Anschrift.
-2. **Ihr Konto:** Anmeldename und ein Passwort mit mindestens 10 Zeichen.
+1. **Willkommen:** Hinweise zur Vorabversion und zum Zweck des Programms.
+2. **Praxisdaten:** Name der Praxis, Inhaberin oder Inhaber, Anschrift.
+3. **Ihr Konto:** Anmeldename und ein Passwort mit mindestens 10 Zeichen.
    Das Passwort schützt alle Daten; es gibt kein „Passwort vergessen“ per
    E-Mail.
-3. **Speicherorte:** wo die Praxisdaten liegen und wohin gesichert wird
+4. **Speicherorte:** wo die Praxisdaten liegen und wohin gesichert wird
    (am besten ein USB-Stick oder eine externe Festplatte).
-4. **Notfallschlüssel:** „Zum Drucken öffnen (PDF)“, ausdrucken und an einem
+5. **Notfallschlüssel:** „Zum Drucken öffnen (PDF)“, ausdrucken und an einem
    sicheren Ort aufbewahren (Tresor, Steuerberatung). Zur Bestätigung den
    Schlüssel einmal abtippen. Ohne Passwort *und* ohne diesen Schlüssel
    kann niemand die Daten wiederherstellen.
-5. Fertig – openPrax öffnet die Startseite.
+
+Danach öffnet sich die Startseite.
 
 ## 3. Der Praxisalltag
 
@@ -118,11 +125,45 @@ sperrt sich nach 5 Minuten ohne Eingabe (einstellbar). Strg+L sperrt sofort.
 Fehlt in SoliPrax ein Geburtsdatum, zeigt openPrax das in der Liste und auf der
 Karteikarte. Es lässt sich in den Stammdaten ergänzen.
 
+### Kalender
+
+Seitenleiste „Kalender“ (Strg+T). Neuer Termin von jeder Seite mit
+Strg+Umschalt+T.
+
+| Aufgabe | So geht es |
+| --- | --- |
+| Termin eintragen | „Neuer Termin“ oder Strg+Umschalt+T, dann eine Zeile tippen, zum Beispiel „fr 9:30 müller 45“ (Tag, Uhrzeit, Name, Länge in Minuten; die Reihenfolge ist egal, auch der Name einer Terminart geht). Was nicht eindeutig ist, fragt openPrax nach. Auch für Personen ohne Akte (Name und Telefon) |
+| Verschieben, absagen | Termin wählen, dann „Verschieben (V)“ oder „Absagen (Entf)“; bei einer Serie „Nur dieser Termin“ oder „Dieser und alle folgenden“ |
+| Serie | „Wiederholen“ im Terminformular; die Vorschau zeigt Feiertage, Abwesenheiten und Überschneidungen |
+| Freie Zeit | „Freie Zeit suchen“, ebenfalls im Terminformular, nennt die nächsten zehn freien Zeiten |
+| Wartende am Bildschirm | „Namen verbergen“ blendet die Namen aus (nur der Bildschirm) |
+| Nach dem Termin | „Erledigt“ öffnet für Benutzer, die Leistungen erfassen, die Karteikarte mit den vorgeschlagenen Leistungen (nicht bei verborgenen Namen); „Nachbereitung“ zeigt, was noch offen ist, und die versäumten Termine |
+| Drucken | „Drucken …“: die Tagesliste. Den Terminzettel zum Mitgeben druckt die Karteikarte unter „Termine“ („Terminzettel drucken“) |
+| Handy | „Drucken …“ → „Kalenderdatei“: Datei (`.ics`) speichern, auf Wunsch „Nach jeder Änderung aktualisieren“. Ob Namen darin stehen, stellt die Inhaberin oder der Inhaber unter „Einrichten“ ein |
+
+Zu wissen:
+
+- **Termine gehören nicht in die Karteikarte.** Was für die Behandlung wichtig
+  ist, tragen Sie dort ein. Termine löscht openPrax nach der eingestellten
+  Frist selbst (voreingestellt 3 Monate nach dem Tag). In Sicherungen bleiben
+  sie bis zu einem Jahr.
+- **Die Kalenderdatei ist nicht verschlüsselt.** Sie enthält nur Zeiten und
+  das Wort „Belegt“. Nur die Inhaberin oder der Inhaber kann unter „Kalender
+  einrichten“ Namen einschalten, nach einer Bestätigung. Namen von Menschen mit
+  Termin sind Gesundheitsdaten; Handys kopieren Kalender oft in eine Cloud.
+  Fragen Sie im Zweifel Ihre Datenschutzbeauftragte oder Ihren
+  Datenschutzbeauftragten.
+- **Abrechnung** sieht den Kalender nicht.
+- **Nur die eigenen Termine:** Unter „Kalender einrichten“ lässt sich
+  einstellen, dass Therapeuten nur ihren eigenen Kalender sehen; dafür braucht
+  jede und jeder dort einen Kalender mit dem eigenen Zugang.
+
 ## 4. Abrechnung
 
 Einmalig einrichten (Praxisinhaber):
 
-1. „Rechnungen“ → „Angaben“: Anschrift, Steuernummer und IBAN eintragen. Wer
+1. „Rechnungen“ → „Angaben“: Anschrift, Steuernummer und IBAN eintragen. Die
+   Bankverbindung bestätigen Sie mit Ihrem Passwort, auch bei jeder Änderung. Wer
    während des Jahres von einem anderen Programm wechselt, legt dort auch fest,
    mit welcher Nummer es weitergeht. Nach dem Wiederherstellen einer älteren
    Sicherung bitte ebenso prüfen.
@@ -149,7 +190,33 @@ Danach:
 Eine ausgestellte Rechnung lässt sich nicht mehr ändern oder löschen. Das
 verlangt das Steuerrecht.
 
-## 5. Datensicherung
+## 5. Rezepte und Produkte
+
+Einmalig einrichten (Praxisinhaber):
+
+1. „Datenschutz“ → „Angaben der Praxis“: die Telefonnummer. „Benutzer“ → „Name
+   und Beruf …“: die Berufsbezeichnung, die auf dem Blatt stehen soll. Fehlt
+   etwas, nennt openPrax es beim Schreiben.
+2. „Produkte“: Mittel anlegen, die Sie oft aufschreiben, oder als CSV-Datei
+   einlesen. openPrax liefert keine Produkte mit. Tragen Sie bei „Abgabe“ ein,
+   was auf der Packung steht; davon hängt ab, was sich verordnen lässt.
+
+Danach:
+
+| Aufgabe | So geht es |
+| --- | --- |
+| Rezept oder Empfehlung schreiben | Karteikarte, Strg+R: Mittel tippen, Enter übernimmt den ersten Treffer, Einnahmetext prüfen. Rechts steht die Vorschau; Strg+Enter stellt aus und druckt. Im Druckdialog „Tatsächliche Größe“ wählen, dann unterschreiben |
+| Wie beim letzten Mal | Strg+R, Enter übernimmt das letzte Blatt. Was sich an den Produkten geändert hat, steht dabei |
+| Rezept erneut drucken, zurückziehen | Links auf der Karteikarte unter „Rezepte“ das Blatt anklicken |
+| Angewendetes Mittel eintragen | Karteikarte, Strg+M: Mittel, Menge und Charge („Ch.-B.“). Strg+Enter übernimmt es in den Eintrag, dort noch speichern |
+| Rückruf einer Charge | „Produkte“ → „Charge suchen …“ zeigt, wer etwas daraus bekommen hat |
+| Produkte verkaufen | „Produkte“ → „Verkauf …“ einschalten (nur Praxisinhaber, vorher mit der Steuerberatung klären). Preis beim Produkt eintragen, dann auf der Karteikarte „Mittel verkauft“ |
+
+Verschreibungspflichtige Mittel dürfen Heilpraktikerinnen und Heilpraktiker
+nicht verordnen; openPrax lehnt sie auf einem Privatrezept ab. Dosierungen und
+Wechselwirkungen prüft openPrax nicht.
+
+## 6. Datensicherung
 
 openPrax sichert von selbst: beim Schließen des Fensters und einmal am Tag,
 sobald die eingestellte Stunde erreicht (Vorgabe: 12 Uhr) und die Praxis
@@ -177,7 +244,7 @@ Jede Sicherung und jeder Karteikarten-Ausdruck enthält einen Prüfwert des
 Änderungsprotokolls. Passt eine ältere Sicherung nicht mehr dazu, meldet
 openPrax das und löscht sie nicht.
 
-## 6. Datenschutz-Funktionen
+## 7. Datenschutz-Funktionen
 
 - **Behandlung abschließen** (Karteikarte): openPrax berechnet, bis wann die
   Akte aufzubewahren ist (10 Jahre, § 630f BGB).
@@ -191,7 +258,7 @@ openPrax das und löscht sie nicht.
   Frist. Gesperrte Akten verschwinden aus allen Listen.
 - **Akte löschen**: erst nach Fristablauf, nur durch die Praxisleitung.
 - **Datenauskunft** (Art. 15 DSGVO): Karteikarte → „Datenauskunft“ erzeugt
-  eine ZIP-Datei mit allem, was gespeichert ist, auch mit Rechnungen,
+  eine ZIP-Datei mit allem, was gespeichert ist, auch mit Rezepten, Rechnungen,
   Zahlungen und den Zeitpunkten der Zugriffe (ohne Namen). Bitte vor der
   Übergabe prüfen, ob darin andere Personen genannt sind.
 - **Karteikarte als PDF**: ohne Rechnungen; „Mit Rechnungen“ nimmt Leistungen
@@ -204,14 +271,17 @@ openPrax das und löscht sie nicht.
   Karteikarte „Information drucken“ und „Heute ausgehändigt“.
 - **Zugriffsprotokoll**: wer wann welche Akte geöffnet hat.
 
-## 7. Benutzer und Rollen
+## 8. Benutzer und Rollen
 
 Die Praxisinhaberin bzw. der Praxisinhaber sieht alles. Weitere Rollen:
-Therapeut (Karteikarte und Leistungen), Abrechnung (Stammdaten, Leistungen und
+Therapeut (Karteikarte, Rezepte und Leistungen; bitte nur an Personen
+vergeben, die behandeln dürfen), Abrechnung (Stammdaten, Leistungen und
 Rechnungen, keine Karteikarte) und Empfang (nur Stammdaten). Weitere
 Benutzer legt die Inhaberin oder der Inhaber unter „Benutzer“ in der
-Seitenleiste an; dort lassen sich auch Rollen ändern, Passwörter zurücksetzen
-und Benutzer deaktivieren.
+Seitenleiste an; dort lassen sich auch Name, Beruf und Rolle ändern,
+Passwörter zurücksetzen und Benutzer deaktivieren. Für das eigene Passwort und
+für alles, was jemandem die Rolle Inhaber oder Zugang zu einem Inhaber-Konto
+gibt, fragt openPrax nach Ihrem jetzigen Passwort.
 
 Für die Einrichtung per Skript geht es auch mit dem mitgelieferten
 Kommandozeilenprogramm (openPrax vorher schließen):
@@ -223,7 +293,7 @@ openprax-cli --dir <Datenverzeichnis> user-add --login <Ihr Anmeldename> \
 
 Rollen: `Inhaber`, `Therapeut`, `Empfang`, `Abrechnung`.
 
-## 8. Wo liegen die Daten?
+## 9. Wo liegen die Daten?
 
 Einstellungen → „Über openPrax“ zeigt das Datenverzeichnis. Alles darin ist
 verschlüsselt. Zum Entfernen: Programm löschen, dann das Datenverzeichnis

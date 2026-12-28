@@ -22,6 +22,11 @@
 #let gaps(n) = for _ in range(n) {
   block(above: 0.4em, below: 0.4em, box(width: 100%, height: 1.3em, stroke: (bottom: 0.5pt + luma(110))))
 }
+// Months after which past appointments are deleted, as the practice has set
+// them: "einen Monat", "3 Monate"; a line to fill in if it is not known.
+#let period = if d.appointment_months == 0 {
+  text(fill: red, weight: "bold")[(bitte ergänzen)]
+} else if d.appointment_months == 1 [einen Monat] else [#d.appointment_months Monate]
 #let lines(value) = value.split("\n").map(l => l.trim()).filter(l => l != "")
 #let tick = box(width: 0.75em, height: 0.75em, stroke: 0.6pt, baseline: 0.05em)
 #let todo(..items) = grid(

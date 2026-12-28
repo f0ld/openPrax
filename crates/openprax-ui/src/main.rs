@@ -10,30 +10,53 @@
 #[cfg(test)]
 mod a11y_check;
 mod accesslog_ui;
+mod appointment_series_ui;
+mod appointment_ui;
 mod billing_ui;
+mod calendar_page;
+mod calendar_paper_ui;
+mod calendar_setup_ui;
+mod calendar_ui;
+mod calendar_view;
+mod card_appointments_ui;
+mod clean_up_ui;
 mod commands;
 mod commands_ui;
 mod config;
 mod consents_ui;
 #[cfg(feature = "demo")]
 mod demo;
+#[cfg(feature = "demo")]
+mod demo_calendar;
+#[cfg(feature = "demo")]
+mod demo_rx;
 mod documents_ui;
 mod dx_ui;
 #[cfg(test)]
 mod e2e;
+#[cfg(test)]
+mod e2e_rx;
 mod export_ui;
 mod files_ui;
+mod follow_up_ui;
 mod import_ui;
 mod install_ui;
 mod jobs;
 mod patients_ui;
 mod power;
 mod printing;
+mod product_file_ui;
+mod product_use_ui;
+mod products_ui;
 mod record_files_ui;
 mod records_ui;
+mod rx_ui;
 mod scan_inbox;
+mod scroll;
 mod services_ui;
+mod sheets_ui;
 mod snippets_ui;
+mod today_ui;
 mod updates_ui;
 mod users_ui;
 mod wizard;
@@ -67,27 +90,55 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AccessLog, AccessRow, AccountRow, AppWindow, AttachmentRow, BackupInfo, BankRow, Billing,
-    ChoiceRow, CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem,
-    EntryRow, Files, FulltextRow, HistoryRow, IcdRow, Import, ImportColumn, ImportPreviewRow,
-    InvoiceRow, PatientForm, PatientRow, Patients, PaymentRow, PriceRow, RecordEntryRow,
-    RecordFileRow, RecordFiles, Records, ReviewRow, ServiceHit, ServiceItem, ServiceRow,
-    ShortcutRow, SnippetRow, Snippets, SumLine, Svc, UnbilledRow, Updates, UserRow, Users,
+    AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AttachmentRow, BackupInfo, BankRow,
+    BatchRow, Billing, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointment,
+    CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands, ConsentRow, Consents, DocumentRow,
+    Documents, Dx, DxItem, EntryRow, Files, FollowGroup, FollowUp, FulltextRow, GridBlock,
+    GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import, ImportColumn,
+    ImportPreviewRow, ImportQuestion, InvoiceRow, ListRow, MonthCell, PatientForm, PatientRow,
+    Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow, Products, RecordEntryRow,
+    RecordFileRow, RecordFiles, Records, ReviewRow, Rx, RxHit, RxItem, Screen, SeriesRow,
+    ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow, Sheets, ShortcutRow, SnippetRow,
+    Snippets, StepRow, SumLine, Svc, SwitchRow, Today, UnbilledRow, Updates, UseHit, Used, UserRow,
+    Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
 /// the main window takes over, so that shortcuts keep working (Ctrl+L above
-/// all).
+/// all). If it was only scrolled away, it comes back into view: the text
+/// would be lost otherwise.
 pub(crate) fn keep_focus(ui: &AppWindow) {
-    let window = i_slint_core::window::WindowInner::from_pub(ui.window());
-    let focused = window.focus_item.borrow().upgrade();
-    if !focused.is_some_and(|item| item.is_visible()) {
+    let is_visible = || {
+        let window = i_slint_core::window::WindowInner::from_pub(ui.window());
+        let focused = window.focus_item.borrow().upgrade();
+        focused.is_some_and(|item| item.is_visible())
+    };
+    if is_visible() {
+        return;
+    }
+    scroll::to_focus(ui);
+    if !is_visible() {
         ui.invoke_restore_focus();
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// What a test would have opened, and what the file contained.
+    pub(crate) static OPENED: RefCell<Vec<(PathBuf, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
+}
+
 /// Opens a file with the system's default program (PDF viewer for printing).
+/// Tests and the demo run on somebody's desktop and open nothing there.
 pub(crate) fn open_with_system(path: &std::path::Path) -> Result<(), String> {
+    #[cfg(test)]
+    OPENED.with(|o| {
+        let content = std::fs::read(path).unwrap_or_default();
+        o.borrow_mut().push((path.to_owned(), content));
+    });
+    if cfg!(any(test, feature = "demo")) {
+        return Ok(());
+    }
     #[cfg(target_os = "windows")]
     let mut cmd = {
         use std::os::windows::process::CommandExt as _;
@@ -138,7 +189,8 @@ pub(crate) fn memory_mb(field: &str) -> String {
 /// and the memory in use, then quits (spec 4 cold-start budget, P2-24).
 /// With `OPENPRAX_PROBE_LOGIN` and `OPENPRAX_PROBE_PASSWORD` (synthetic
 /// reference data only) it then unlocks, searches, opens the first card and
-/// prints the memory again (idle-memory budget).
+/// prints the memory again (idle-memory budget). With `OPENPRAX_PROBE_CALENDAR`
+/// it goes on to the week of today in the calendar (P5-24).
 fn startup_probe(ui: &AppWindow, started: Instant) {
     let done = std::cell::Cell::new(false);
     let weak = ui.as_weak();
@@ -171,6 +223,7 @@ fn startup_probe(ui: &AppWindow, started: Instant) {
 }
 
 fn probe_after_unlock(ui: &AppWindow) {
+    let calendar = std::env::var_os("OPENPRAX_PROBE_CALENDAR").is_some();
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     let step = std::cell::Cell::new(0);
@@ -191,15 +244,29 @@ fn probe_after_unlock(ui: &AppWindow) {
                 0 => ui.invoke_show_patients(),
                 1 => p.invoke_search("m".into()),
                 2 => p.invoke_open(0),
-                3..=7 => {} // let it settle
-                _ => {
+                8 => {
                     println!(
                         "probe: unlocked, list and card shown, resident {} MB, at most {} MB",
                         memory_mb("VmRSS"),
                         memory_mb("VmHWM")
                     );
+                    if calendar {
+                        ui.global::<Calendar>().invoke_load();
+                        ui.global::<Calendar>().invoke_go("week".into());
+                    } else {
+                        let _ = slint::quit_event_loop();
+                    }
+                }
+                14 => {
+                    println!(
+                        "probe: week with {} appointments shown, resident {} MB, at most {} MB",
+                        slint::Model::row_count(&ui.global::<Calendar>().get_blocks()),
+                        memory_mb("VmRSS"),
+                        memory_mb("VmHWM")
+                    );
                     let _ = slint::quit_event_loop();
                 }
+                _ => {} // let it settle
             }
         },
     );
@@ -235,6 +302,11 @@ pub(crate) struct App {
     pub(crate) documents: documents_ui::DocumentsState,
     pub(crate) services: services_ui::ServicesState,
     pub(crate) billing: billing_ui::BillingState,
+    pub(crate) calendar: calendar_ui::CalendarState,
+    pub(crate) products: products_ui::ProductsState,
+    pub(crate) rx: rx_ui::RxState,
+    pub(crate) sheets: sheets_ui::SheetsState,
+    pub(crate) used: product_use_ui::UsedState,
     pub(crate) updates: updates_ui::UpdatesState,
     pub(crate) install: install_ui::InstallState,
     pub(crate) jobs: jobs::JobState,
@@ -339,6 +411,11 @@ fn start(
             documents: documents_ui::DocumentsState::default(),
             services: services_ui::ServicesState::default(),
             billing: billing_ui::BillingState::default(),
+            calendar: calendar_ui::CalendarState::default(),
+            products: products_ui::ProductsState::default(),
+            rx: rx_ui::RxState::default(),
+            sheets: sheets_ui::SheetsState::default(),
+            used: product_use_ui::UsedState::default(),
             updates: updates_ui::UpdatesState::default(),
             install: install_ui::InstallState::default(),
             jobs: jobs::JobState::default(),
@@ -353,6 +430,7 @@ fn start(
     });
 
     wire_callbacks(&ui);
+    scroll::wire(&ui);
     patients_ui::wire(&ui);
     snippets_ui::wire(&ui);
     dx_ui::wire(&ui);
@@ -367,6 +445,12 @@ fn start(
     documents_ui::wire(&ui);
     services_ui::wire(&ui);
     billing_ui::wire(&ui);
+    calendar_ui::wire(&ui);
+    products_ui::wire(&ui);
+    rx_ui::wire(&ui);
+    product_use_ui::wire(&ui);
+    let w = ui.as_weak();
+    ui.on_page_changed(move || rx_ui::page_changed(&w.unwrap()));
     export_ui::setup(&ui);
     updates_ui::wire(&ui);
     install_ui::wire(&ui);
@@ -399,6 +483,7 @@ fn main() -> Result<()> {
             && let Some(ui) = drop_target.upgrade()
         {
             keep_focus(&ui);
+            scroll::after_key(&ui);
         }
         if matches!(
             event,
@@ -726,6 +811,10 @@ fn enter_main(ui: &AppWindow) {
             documents_ui::on_unlocked(ui, s);
             services_ui::on_unlocked(ui, s);
             billing_ui::on_unlocked(ui, s);
+            calendar_ui::on_unlocked(ui, s, app.config.hide_names);
+            products_ui::on_unlocked(ui, s);
+            rx_ui::on_unlocked(ui, s);
+            product_use_ui::on_unlocked(ui, s);
             updates_ui::on_unlocked(ui, s, app.config.update_check);
         }
     });
@@ -734,12 +823,14 @@ fn enter_main(ui: &AppWindow) {
     ui.set_user_role(role.into());
     practice_renamed(ui, &practice);
     ui.set_page("start".into());
+    products_ui::restore(ui);
     ui.set_error("".into());
     ui.set_backup(BackupInfo::default());
     ui.set_can_backup(with_app(|app| {
         matches!(&app.phase, Phase::Unlocked(s) if s.user().role.allows(Permission::RunBackup))
     }));
     jobs::refresh(ui);
+    today_ui::open(ui);
     ui.set_screen("main".into());
     jobs::tick(ui);
 }
@@ -747,8 +838,11 @@ fn enter_main(ui: &AppWindow) {
 /// Locks the session: closes the database and wipes the key from memory.
 fn lock(ui: &AppWindow) {
     // Never lose input: save the unsaved entry text before the key is dropped.
+    product_use_ui::put_away(ui);
     patients_ui::flush_draft(ui);
     billing_ui::flush(ui);
+    rx_ui::flush(ui);
+    products_ui::keep(ui);
     // Jobs hold a copy of the key.
     with_app(|app| app.jobs.cancel());
     jobs::stop_closing(ui);
@@ -786,6 +880,10 @@ fn lock(ui: &AppWindow) {
         documents_ui::clear(ui);
         services_ui::clear(ui);
         billing_ui::clear(ui);
+        calendar_ui::clear(ui);
+        products_ui::clear(ui);
+        rx_ui::clear(ui);
+        product_use_ui::clear(ui);
         export_ui::clear(ui);
         ui.set_password("".into());
         ui.set_recovery_key("".into());
@@ -894,6 +992,16 @@ fn on_settings_changed(ui: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tests_open_no_other_program() {
+        let path = std::path::Path::new("/nirgends/Blatt.pdf");
+        assert_eq!(open_with_system(path), Ok(()));
+        assert_eq!(
+            OPENED.with(|o| o.borrow().clone()),
+            [(path.to_owned(), Vec::new())]
+        );
+    }
 
     #[test]
     fn windows_paths_are_always_quoted() {

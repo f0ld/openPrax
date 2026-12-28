@@ -1,0 +1,488 @@
+import { Button, CheckBox, ComboBox, GroupBox, LineEdit, ListView, ScrollView, TextEdit, Palette } from "std-widgets.slint";
+import { ErrorText, Field, Heading, Hint, LongCheckBox, Pressable, Screen } from "widgets.slint";
+import { PathInput, PathKind } from "files.slint";
+
+export struct ProductRow {
+    name: string,
+    // „Tropfen, 50 ml · PZN 01234567 · apothekenpflichtig“
+    info: string,
+    // Empty unless the practice sells products.
+    price: string,
+    active: bool,
+}
+
+// A column of an imported file.
+export struct ProductColumn {
+    header: string,
+    sample: string,
+    target: int,
+}
+
+// Something of a known product that is only changed if somebody agrees.
+export struct ImportQuestion {
+    title: string,
+    old: string,
+    new: string,
+    warning: string,
+    yes: bool,
+}
+
+export struct BatchRow {
+    patient: string,
+    info: string,
+    text: string,
+}
+
+/// The practice's own list of products (P6-10); Rust reads and writes this.
+export global Products {
+    // May see the list.
+    in-out property <bool> allowed;
+    // Everything but the price; the price; files, and whether anything is sold.
+    in-out property <bool> can-edit;
+    in-out property <bool> can-price;
+    in-out property <bool> can-manage;
+    in-out property <bool> can-search-batch;
+    in-out property <bool> selling;
+    // "list", "import", "export", "batch" or "selling"
+    in-out property <string> view: "list";
+    in-out property <string> message;
+    in-out property <bool> message-is-error;
+    callback load();
+    callback show(string);
+
+    // List
+    in-out property <string> query;
+    in-out property <bool> only-active: true;
+    in-out property <bool> only-unknown;
+    in-out property <[ProductRow]> rows;
+    in-out property <string> summary;
+    // Counted up when the form was closed: the filter gets the focus.
+    in-out property <int> focus-list;
+    callback refresh();
+    callback open(int);
+    callback start-new();
+
+    // Form
+    in-out property <bool> form-open;
+    in-out property <bool> form-new;
+    in-out property <string> name;
+    in-out property <string> pzn;
+    in-out property <string> maker;
+    in-out property <string> form;
+    in-out property <string> package;
+    in-out property <[string]> supply-labels;
+    in-out property <int> supply;
+    in-out property <string> instructions;
+    in-out property <bool> active: true;
+    in-out property <string> price;
+    in-out property <[string]> vat-labels;
+    in-out property <int> vat;
+    // Why there can be no price, or empty.
+    in-out property <string> no-price;
+    in-out property <string> form-hint;
+    in-out property <string> form-error;
+    in-out property <[string]> history;
+    in-out property <bool> history-open;
+    callback form-edited();
+    callback save();
+    callback close-form();
+    callback show-history();
+
+    // Import and export
+    in-out property <string> file;
+    in-out property <string> file-info;
+    in-out property <[ProductColumn]> columns;
+    in-out property <[string]> targets;
+    in-out property <string> plan;
+    in-out property <string> plan-notes;
+    in-out property <string> plan-errors;
+    in-out property <[ImportQuestion]> questions;
+    in-out property <string> questions-more;
+    in-out property <bool> plan-ready;
+    callback read-file();
+    callback set-target(int, int);
+    callback answer(int, bool);
+    callback answer-all();
+    callback run-import();
+    callback run-export();
+
+    // Who got something of a batch
+    in-out property <string> batch;
+    in-out property <string> batch-info;
+    // Said while not all of them are shown.
+    in-out property <string> batch-more;
+    in-out property <[BatchRow]> batch-rows;
+    callback search-batch();
+    callback show-all-hits();
+    callback open-hit(int);
+
+    callback set-selling(bool);
+}
+
+component Message inherits VerticalLayout {
+    if Products.message != "" && Products.message-is-error: ErrorText { text: Products.message; }
+    if Products.message != "" && !Products.message-is-error: Text { text: Products.message; wrap: word-wrap; font-weight: 700; }
+}
+
+component ProductList inherits VerticalLayout {
+    spacing: 10px;
+    property <int> focus-list: Products.focus-list;
+    changed focus-list => { filter.focus(); }
+    filter := LineEdit {
+        text <=> Products.query;
+        placeholder-text: "Name, Hersteller oder PZN";
+        accessible-label: "Produkte filtern";
+        init => { if (!Products.form-open) { self.focus(); } }
+        edited => { Products.refresh(); }
+        accepted => { if (Products.rows.length > 0) { Products.open(0); } }
+    }
+    FlexboxLayout {
+        spacing: 12px;
+        cross-axis-alignment: center;
+        CheckBox { text: "Nur aktive"; checked <=> Products.only-active; toggled => { Products.refresh(); } }
+        CheckBox { text: "Abgabe unbekannt"; checked <=> Products.only-unknown; toggled => { Products.refresh(); } }
+    }
+    Hint { text: Products.summary; }
+    ListView {
+        vertical-stretch: 1;
+        // Rows of the same height, so that a long list stays quick.
+        for p[i] in Products.rows: row := Pressable {
+            height: 2.9rem + 14px;
+            accessible-role: list-item;
+            accessible-label: p.name + ", " + p.info + (p.price != "" ? ", " + p.price : "") + (p.active ? "" : ", wird nicht mehr angeboten");
+            activated => { Products.open(i); }
+            Rectangle {
+                border-radius: 4px;
+                background: row.hovered ? Palette.foreground.with-alpha(0.05) : transparent;
+            }
+            VerticalLayout {
+                padding: 6px;
+                padding-right: 18px; // room for the scrollbar
+                spacing: 2px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: p.name; font-weight: 700; horizontal-stretch: 1; preferred-width: 0px; overflow: elide; color: p.active ? Palette.foreground : Palette.foreground.with-alpha(0.7); }
+                    if p.price != "": Text { text: p.price; font-weight: 600; }
+                }
+                Text {
+                    text: (p.active ? "" : "Nicht mehr angeboten · ") + p.info;
+                    preferred-width: 0px;
+                    overflow: elide;
+                    color: Palette.foreground.with-alpha(0.7);
+                }
+            }
+        }
+    }
+}
+
+component PriceFields inherits VerticalLayout {
+    spacing: 8px;
+    if Products.no-price != "": Hint { text: "Verkaufspreis: " + Products.no-price; }
+    if Products.no-price == "": HorizontalLayout {
+        spacing: 8px;
+        Field {
+            label: "Verkaufspreis (€)";
+            text <=> Products.price;
+            horizontal-stretch: 1;
+            init => { if (!Products.can-edit) { self.focus(); } }
+        }
+        VerticalLayout {
+            spacing: 4px;
+            horizontal-stretch: 1;
+            Text { text: "Umsatzsteuer"; }
+            ComboBox {
+                model: Products.vat-labels;
+                current-index <=> Products.vat;
+                accessible-label: "Umsatzsteuer";
+            }
+        }
+    }
+    if Products.no-price == "": Hint { text: "Preis mit Umsatzsteuer; leer heißt nicht verkauft. Welcher Steuersatz gilt, klären Sie bitte mit Ihrer Steuerberatung."; }
+}
+
+component ProductForm inherits VerticalLayout {
+    horizontal-stretch: 1;
+    min-width: 20rem;
+    preferred-width: 20rem;
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: 12px;
+            padding-right: 20px;
+            spacing: 10px;
+            alignment: start;
+            Text { text: Products.form-new ? "Neues Produkt" : Products.can-edit ? "Produkt ändern" : "Produkt"; font-weight: 700; font-size: 1.1rem; }
+            if !Products.can-edit: Hint { text: "Mit Ihrer Rolle können Sie nur den Preis ändern."; }
+            Field {
+                label: "Name *";
+                text <=> Products.name;
+                enabled: Products.can-edit;
+                // Also for a look at it: the form is far down the tab order.
+                init => { if (Products.can-edit) { self.focus(); } }
+            }
+            if Screen.narrow: Field { label: "Darreichungsform und Stärke"; text <=> Products.form; enabled: Products.can-edit; }
+            if Screen.narrow: Field { label: "Packung"; text <=> Products.package; enabled: Products.can-edit; }
+            if !Screen.narrow: HorizontalLayout {
+                spacing: 8px;
+                Field { label: "Darreichungsform und Stärke"; placeholder: "z. B. Tropfen"; text <=> Products.form; enabled: Products.can-edit; horizontal-stretch: 1; }
+                Field { label: "Packung"; placeholder: "z. B. 50 ml"; text <=> Products.package; enabled: Products.can-edit; horizontal-stretch: 1; }
+            }
+            Field { label: "Hersteller"; text <=> Products.maker; enabled: Products.can-edit; }
+            Field { label: "PZN"; placeholder: "8 Ziffern, steht auf der Packung"; text <=> Products.pzn; enabled: Products.can-edit; }
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Abgabe"; }
+                ComboBox {
+                    model: Products.supply-labels;
+                    current-index <=> Products.supply;
+                    enabled: Products.can-edit;
+                    accessible-label: "Abgabe";
+                    selected => { Products.form-edited(); }
+                }
+            }
+            if Products.form-hint != "": Hint { text: Products.form-hint; }
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Üblicher Einnahmetext"; }
+                TextEdit {
+                    height: 5rem;
+                    text <=> Products.instructions;
+                    enabled: Products.can-edit;
+                    wrap: word-wrap;
+                    accessible-label: "Üblicher Einnahmetext";
+                }
+                Hint { text: "Steht als Vorschlag auf dem Rezept und lässt sich dort ändern. Bitte keine Patientennamen eintragen: Die Liste gehört zu keiner Karteikarte und wird mit keiner gelöscht."; }
+            }
+            if Products.can-price: PriceFields { }
+            if !Products.form-new && Products.can-edit: CheckBox { text: "Wird angeboten"; checked <=> Products.active; }
+            if !Products.form-new: HorizontalLayout {
+                alignment: start;
+                Button { text: Products.history-open ? "Verlauf schließen" : "Verlauf zeigen"; clicked => { Products.show-history(); } }
+            }
+            if Products.history-open: VerticalLayout {
+                spacing: 6px;
+                for line in Products.history: Hint { text: line; }
+            }
+        }
+    }
+    Rectangle { height: 1px; background: Palette.border; }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        if Products.form-error != "": ErrorText { text: Products.form-error; }
+        FlexboxLayout {
+            spacing: 8px;
+            Button { text: Screen.narrow ? "Speichern" : "Speichern (Strg+Enter)"; primary: true; clicked => { Products.save(); } }
+            Button { text: Screen.narrow ? "Abbrechen" : "Abbrechen (Esc)"; clicked => { Products.close-form(); } }
+        }
+    }
+}
+
+/// Heading of everything that takes the place of the list.
+component ToolHeading inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 12px;
+    Button { text: "← Liste"; accessible-label: "Zurück zur Produktliste"; horizontal-stretch: 0; clicked => { Products.show("list"); } }
+    Text { text: root.text; font-weight: 700; font-size: 1.1rem; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+}
+
+component ImportView inherits ScrollView {
+    VerticalLayout {
+        padding-right: 18px;
+        spacing: 12px;
+        alignment: start;
+        ToolHeading { text: "Produktliste importieren"; }
+        Hint { text: "Liest eine Tabelle als CSV-Datei. Die erste Zeile enthält die Namen der Spalten. Vor dem Speichern sehen Sie, was sich ändert. Leere Felder ändern nichts. Importieren Sie nur Listen, die Sie nutzen dürfen."; }
+        HorizontalLayout {
+            spacing: 8px;
+            PathInput {
+                text <=> Products.file;
+                dialog-title: "Produktliste wählen";
+                filter-name: "Tabelle (CSV)";
+                extensions: "csv,txt";
+                placeholder: "/pfad/zur/liste.csv";
+                label: "CSV-Datei";
+                accepted => { Products.read-file(); }
+            }
+            Button { text: "Lesen"; horizontal-stretch: 0; clicked => { Products.read-file(); } }
+        }
+        Message { }
+        if Products.file-info != "": Hint { text: Products.file-info; }
+        if Products.columns.length > 0: Text { text: "Spalten zuordnen"; font-weight: 700; }
+        for c[i] in Products.columns: VerticalLayout {
+            spacing: 2px;
+            if Screen.narrow: Text { text: c.header; font-weight: 700; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 12px;
+                if !Screen.narrow: Text { text: c.header; width: 12rem; vertical-alignment: center; overflow: elide; font-weight: 700; }
+                Text { text: c.sample; preferred-width: 0px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; color: Palette.foreground.with-alpha(0.7); }
+                ComboBox {
+                    width: 13rem;
+                    model: Products.targets;
+                    current-index: c.target;
+                    accessible-label: "Spalte " + c.header + " übernehmen als";
+                    selected => { Products.set-target(i, self.current-index); }
+                }
+            }
+        }
+        if Products.plan != "": Text { text: "Was sich ändert"; font-weight: 700; }
+        if Products.plan != "": Text { text: Products.plan; wrap: word-wrap; }
+        if Products.plan-notes != "": Hint { text: Products.plan-notes; }
+        if Products.plan-errors != "": ErrorText { text: Products.plan-errors; }
+        if Products.questions.length > 0: Text { text: "Diese Angaben stehen anders in Ihrer Liste. Angekreuzte werden ersetzt:"; font-weight: 700; wrap: word-wrap; }
+        if Products.questions-more != "": Text { text: Products.questions-more; wrap: word-wrap; }
+        if Products.questions.length > 1: HorizontalLayout {
+            alignment: start;
+            Button { text: "Alle ankreuzen"; clicked => { Products.answer-all(); } }
+        }
+        for q[i] in Products.questions: VerticalLayout {
+            spacing: 2px;
+            LongCheckBox {
+                text: q.title;
+                label: q.title + ". Bisher: " + q.old + ". Neu: " + q.new + ". " + q.warning;
+                checked: q.yes;
+                toggled => { Products.answer(i, self.checked); }
+            }
+            HorizontalLayout { padding-left: 28px; Hint { text: "Bisher: " + q.old; } }
+            HorizontalLayout { padding-left: 28px; Text { text: "Neu: " + q.new; wrap: word-wrap; } }
+            if q.warning != "": HorizontalLayout { padding-left: 28px; ErrorText { text: q.warning; } }
+        }
+        if Products.plan != "": HorizontalLayout {
+            alignment: start;
+            Button { text: "Importieren"; primary: true; enabled: Products.plan-ready; clicked => { Products.run-import(); } }
+        }
+    }
+}
+
+component ExportView inherits ScrollView {
+    VerticalLayout {
+        padding-right: 18px;
+        spacing: 12px;
+        alignment: start;
+        ToolHeading { text: "Produktliste exportieren"; }
+        Hint { text: "Schreibt alle Produkte, die Sie anbieten, in eine CSV-Datei. Sie lässt sich mit einer Tabellenkalkulation öffnen und wieder importieren."; }
+        PathInput {
+            kind: PathKind.save-file;
+            text <=> Products.file;
+            dialog-title: "Produktliste speichern";
+            filter-name: "Tabelle (CSV)";
+            extensions: "csv";
+            label: "Zieldatei";
+            accepted => { Products.run-export(); }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Speichern"; primary: true; accessible-label: "Liste speichern"; clicked => { Products.run-export(); } }
+        }
+        Message { }
+    }
+}
+
+component BatchView inherits VerticalLayout {
+    spacing: 12px;
+    ToolHeading { text: "Wer hat etwas aus dieser Charge bekommen?"; }
+    Hint { text: "Für einen Rückruf. openPrax sucht in verkauften Produkten und in den Texten der Karteikarten. Groß- und Kleinschreibung, Leerzeichen und Bindestriche spielen keine Rolle. Die Suche wird protokolliert."; }
+    HorizontalLayout {
+        spacing: 8px;
+        LineEdit {
+            text <=> Products.batch;
+            placeholder-text: "z. B. 12A34";
+            accessible-label: "Chargenbezeichnung";
+            init => { self.focus(); }
+            accepted => { Products.search-batch(); }
+        }
+        Button { text: "Suchen"; primary: true; horizontal-stretch: 0; clicked => { Products.search-batch(); } }
+    }
+    Message { }
+    if Products.batch-info != "": Text { text: Products.batch-info; wrap: word-wrap; }
+    if Products.batch-more != "": HorizontalLayout {
+        spacing: 12px;
+        Text { text: Products.batch-more; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        Button { text: "Alle zeigen"; accessible-label: "Alle Fundstellen zeigen"; horizontal-stretch: 0; clicked => { Products.show-all-hits(); } }
+    }
+    ListView {
+        vertical-stretch: 1;
+        for h[i] in Products.batch-rows: hit := Pressable {
+            accessible-role: list-item;
+            accessible-label: h.patient + ", " + h.info + ": " + h.text + ". Karteikarte öffnen";
+            activated => { Products.open-hit(i); }
+            Rectangle {
+                border-radius: 4px;
+                background: hit.hovered ? Palette.foreground.with-alpha(0.05) : transparent;
+            }
+            VerticalLayout {
+                padding: 8px;
+                padding-right: 18px;
+                spacing: 2px;
+                Text { text: h.patient; font-weight: 700; wrap: word-wrap; }
+                Hint { text: h.info; }
+                Text { text: h.text; wrap: word-wrap; }
+            }
+        }
+    }
+}
+
+component SellingView inherits ScrollView {
+    VerticalLayout {
+        padding-right: 18px;
+        spacing: 12px;
+        alignment: start;
+        ToolHeading { text: "Produkte verkaufen"; }
+        LongCheckBox {
+            text: "Diese Praxis verkauft Produkte an Patientinnen und Patienten";
+            checked <=> Products.selling;
+            toggled => { Products.set-selling(self.checked); }
+        }
+        Message { }
+        Text { text: "Eingeschaltet können Sie in der Produktliste Preise eintragen und auf der Karteikarte Verkäufe erfassen. Sie erscheinen mit Umsatzsteuer auf der Rechnung."; wrap: word-wrap; }
+        Text { text: "Bitte klären Sie vorher mit Ihrer Steuerberatung:"; font-weight: 700; wrap: word-wrap; }
+        Hint { text: "• Ein Verkauf ist keine Heilbehandlung. Er ist umsatzsteuerpflichtig, außer Sie sind Kleinunternehmer."; }
+        Hint { text: "• Der Handel mit Waren ist ein Gewerbe und meist anzumelden. In einer Gemeinschaftspraxis kann er alle Einkünfte gewerblich machen."; }
+        Hint { text: "• Apothekenpflichtige und verschreibungspflichtige Arzneimittel dürfen Sie nicht verkaufen (§ 43 AMG). Für sie nimmt openPrax keinen Preis an. Für frei verkäufliche brauchen Sie einen Sachkundenachweis (§ 50 AMG)."; }
+        Hint { text: "Barzahlungen erfasst openPrax nicht."; }
+    }
+}
+
+export component ProductsPage inherits FocusScope {
+    capture-key-pressed(event) => {
+        if (Products.form-open && Products.view == "list") {
+            if (event.modifiers.control && event.text == Key.Return) {
+                Products.save();
+                return accept;
+            }
+            if (event.text == Key.Escape) {
+                Products.close-form();
+                return accept;
+            }
+        } else if (Products.view != "list" && event.text == Key.Escape) {
+            Products.show("list");
+            return accept;
+        }
+        return reject;
+    }
+    VerticalLayout {
+        padding: Screen.narrow ? 12px : 24px;
+        spacing: 12px;
+        if Products.view == "list" && !(Screen.narrow && Products.form-open): Heading { text: "Produkte"; }
+        if Products.view == "list" && !(Screen.narrow && Products.form-open): FlexboxLayout {
+            spacing: 8px;
+            if Products.can-edit: Button { text: "Neues Produkt"; primary: true; clicked => { Products.start-new(); } }
+            if Products.can-manage: Button { text: "Importieren …"; clicked => { Products.show("import"); } }
+            if Products.can-manage: Button { text: "Exportieren …"; clicked => { Products.show("export"); } }
+            if Products.can-search-batch: Button { text: "Charge suchen …"; clicked => { Products.show("batch"); } }
+            if Products.can-manage: Button { text: "Verkauf …"; clicked => { Products.show("selling"); } }
+        }
+        if Products.view == "list" && !(Screen.narrow && Products.form-open): Message { }
+        if Products.view == "list": HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+            if !(Screen.narrow && Products.form-open): ProductList { horizontal-stretch: 1; min-width: 18rem; preferred-width: 20rem; }
+            if Products.form-open && !Screen.narrow: Rectangle { width: 1px; background: Palette.border; }
+            if Products.form-open: ProductForm { }
+        }
+        if Products.view == "import": ImportView { vertical-stretch: 1; }
+        if Products.view == "export": ExportView { vertical-stretch: 1; }
+        if Products.view == "batch": BatchView { vertical-stretch: 1; }
+        if Products.view == "selling": SellingView { vertical-stretch: 1; }
+    }
+}

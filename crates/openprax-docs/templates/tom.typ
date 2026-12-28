@@ -22,16 +22,21 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
   - Automatische Sperre nach #d.idle_minutes Minuten ohne Eingabe und vor dem Ruhezustand. Die Einstellung gilt für diesen Rechner.
   - openPrax überträgt keine Praxis- oder Patientendaten über das Internet; es gibt keine Fernwartung und keine Nutzungsstatistik.#if d.update_check [ Eingeschaltet ist die wöchentliche Suche nach neuen Versionen: Sie ruft eine Datei von GitHub ab; dabei wird die IP-Adresse des Anschlusses übermittelt. Neue Versionen werden erst auf Knopfdruck geladen, ebenfalls von GitHub, und nur mit gültiger Signatur und nach einer Datensicherung eingespielt.]
   - Beim Drucken entsteht eine unverschlüsselte Kopie im temporären Ordner des angemeldeten Benutzers. openPrax löscht sie beim nächsten Druck, beim Sperren und beim Beenden. Gelingt das nicht, weil das PDF-Programm sie noch geöffnet hat, versucht openPrax es beim nächsten Sperren oder Start erneut.
+  - Der Kalender zeigt Namen von Menschen mit einem Termin; das sind Gesundheitsdaten. Abrechnung sieht den Kalender nicht. Die Schaltfläche „Namen verbergen“ im Kalender blendet die Namen auf dem Bildschirm aus. Eine gedruckte Tagesliste enthält nur, was gebraucht wird (nicht abgesagte Termine, keine Notizen; Geburtsdatum und Telefon nur auf Wunsch), und steht im Zugriffsprotokoll.
+  - Die Kalenderdatei für das Handy ist nicht verschlüsselt. Ohne Einstellung enthält sie nur Zeiten und das Wort „Belegt“. Nur die Praxisleitung kann Namen einschalten, nach einer Bestätigung; gesperrte Akten und Sperrzeiten bleiben „Belegt“. Ausschalten schreibt die gehaltene Datei sofort neu; Kopien auf Handys und in Clouds bleiben.
   - Gesperrte Akten (Art. 18 DSGVO) erscheinen in keiner Liste; nur die Praxisleitung kann sie mit Angabe eines Grundes öffnen.
 ], todo(
   [Praxisräume und Aktenschränke sind außerhalb der Öffnungszeiten abgeschlossen.],
-  [Bildschirme sind von Wartenden nicht einsehbar.],
+  [Bildschirme sind von Wartenden nicht einsehbar. Der Bildschirm mit dem Kalender steht so, dass der Empfangsbereich nicht mitliest, oder „Namen verbergen“ ist eingeschaltet.],
+  [Gedruckte Tageslisten liegen nicht offen aus und werden nach dem Tag vernichtet.],
+  [Wird die Kalenderdatei benutzt: Ort der Datei und Handy sind geschützt (Gerätesperre, Verschlüsselung des Handys); ob die Cloud des Handys Termine kopiert, ist geklärt: #gap("", width: 5cm)],
   [Am Rechner meldet sich jede Person mit eigenem Betriebssystem-Konto an; dessen Sperre ist eingerichtet.],
   [Passwörter werden nicht weitergegeben und nicht am Arbeitsplatz notiert.],
   [Der Notfallschlüssel liegt getrennt vom Rechner an einem sicheren Ort: #gap("", width: 5.5cm)],
   [Mitarbeitende sind schriftlich zur Verschwiegenheit verpflichtet, am: #gap("", width: 4cm)],
   [Konten ausgeschiedener Personen werden am letzten Arbeitstag deaktiviert.],
   [Unverschlüsselte Ausdrucke und Exporte (PDF, ZIP, CSV) werden danach gelöscht oder vernichtet.],
+  [Ausgestellte Rezepte liegen nicht offen aus; blanko unterschriebene Blätter gibt es nicht.],
   [Heruntergeladene Kontoauszüge sind aufzubewahren (§ 147 AO) und liegen an einem geschützten Ort, nicht im Download-Ordner.],
   [Daten für die Steuerberatung gehen auf einem sicheren Weg dorthin, und zwar: #gap("", width: 5.5cm)],
   [Betreuung der Rechner durch: #gap(d.it_support, width: 7cm). Ein Vertrag nach Art. 28 DSGVO liegt vor, sofern Zugriff auf Patientendaten möglich ist.],
@@ -40,6 +45,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 #goal([2 Integrität], [
   - Einträge werden nie überschrieben: Jede Korrektur ist eine neue Fassung mit Zeitpunkt, Person und Grund; frühere Fassungen bleiben lesbar.
   - Ausgestellte Rechnungen und gebuchte Zahlungen sind unveränderlich; berichtigt wird durch Storno und Gegenbuchung.
+  - Ausgestellte Rezepte und Empfehlungen sind unveränderlich; ein erneuter Ausdruck zeigt genau das gespeicherte Blatt.
   - Alle Änderungen stehen in einem Protokoll, dessen Einträge durch Prüfwerte verkettet sind. Nachträgliche Eingriffe in die Datenbank fallen bei der Prüfung auf.
   - Datenbank und Protokoll werden täglich nach der Anmeldung und bei jeder Sicherung geprüft; Auffälligkeiten zeigt die Startseite. Automatische Sicherungen halten dann an.
   - Der Prüfwert steht in jeder Sicherung und auf jeder gedruckten Karteikarte, also auch außerhalb der Datenbank.
@@ -72,7 +78,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 ))
 
 #goal([5 Transparenz], [
-  - Das Zugriffsprotokoll zeigt der Praxisleitung, wer welche Akte wann geöffnet oder exportiert hat.
+  - Das Zugriffsprotokoll zeigt der Praxisleitung, wer welche Akte wann geöffnet oder exportiert, wer ein Rezept erneut gedruckt und wer nach einer Charge gesucht hat.
   - Quelltext, Datenformat und Prüfverfahren von openPrax sind öffentlich dokumentiert.
 ], todo(
   [Patientinnen und Patienten erhalten die Informationen zum Datenschutz (Art. 13 DSGVO); das Datum steht auf der Karteikarte.],
@@ -83,6 +89,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 #goal([6 Intervenierbarkeit (Rechte der Betroffenen)], [
   - Auskunft, Kopie und Datenübertragung: „Datenauskunft“ erzeugt alle gespeicherten Daten als PDF, JSON und Originaldateien.
   - Berichtigung mit erhaltener Vorgeschichte, Einschränkung durch „Akte sperren“.
+  - Termine löscht openPrax selbst, #period nach dem Tag des Termins (einstellbar von einem bis zwölf Monaten).
   - Löschung nach Ablauf der Aufbewahrungsfrist; Löschprotokoll ohne Inhalte. In Sicherungen bleiben gelöschte Akten bis zu etwa zwölf Monate enthalten und werden nicht anderweitig genutzt.
 ], todo(
   [Anfragen werden innerhalb eines Monats beantwortet; zuständig: #gap("", width: 5cm)],
@@ -92,6 +99,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 
 #goal([7 Datenminimierung], [
   - Pflichtangaben sind nur Name und Geburtsdatum, alles Weitere ist freiwillig.
+  - Auf Rezepten und Empfehlungen steht die Anschrift nur auf Wunsch, eine Diagnose nie von selbst.
   - Dateinamen von Ausdrucken und Exporten enthalten die Patienten- oder Rechnungsnummer, nicht den Namen.
 ], todo(
   [Es wird nur erfasst, was für Behandlung, Abrechnung oder gesetzliche Pflichten nötig ist.],

@@ -1,0 +1,174 @@
+import { Button, LineEdit, ListView, Palette, ScrollView } from "std-widgets.slint";
+import { ErrorText, Hint, LongCheckBox, Pressable, Screen } from "widgets.slint";
+
+export struct UseHit {
+    title: string,
+    info: string,
+}
+
+/// Products applied or sold, on the card (P6-14, P6-15); Rust reads and
+/// writes this.
+export global Used {
+    in-out property <bool> can-apply;
+    // The role may record it, and the practice sells products.
+    in-out property <bool> can-sell;
+    // "", "apply" or "sell"
+    in-out property <string> open;
+    in-out property <string> name;
+    in-out property <[UseHit]> hits;
+    in-out property <string> batch;
+    in-out property <string> error;
+    callback start(string);
+    callback search(string);
+    callback choose(int);
+    callback edited();
+    callback save();
+    callback cancel();
+    // Like cancel, but what was noted goes into the quick entry.
+    callback put-away();
+
+    // Applied: what is noted so far, and the amount as free text.
+    in-out property <[string]> lines;
+    in-out property <string> amount;
+    in-out property <bool> mixed;
+    callback add-line();
+
+    // Sold
+    in-out property <string> day;
+    in-out property <string> quantity;
+    // „2 × 12,90 € = 25,80 €, darin 19 % Umsatzsteuer“
+    in-out property <string> sum;
+    in-out property <string> status;
+}
+
+component NameField inherits VerticalLayout {
+    in property <string> placeholder;
+    // Moves on when a hit was taken.
+    callback taken();
+    public function start() { edit.focus(); }
+    spacing: 4px;
+    edit := LineEdit {
+        text <=> Used.name;
+        placeholder-text: root.placeholder;
+        accessible-label: Used.open == "sell" ? "Produkt" : "Mittel";
+        init => { self.focus(); }
+        edited(text) => { Used.search(text); }
+        accepted => { if (Used.hits.length > 0) { Used.choose(0); root.taken(); } }
+    }
+    if Used.hits.length > 0: ListView {
+        height: min(Used.hits.length, Screen.narrow ? 2 : 4) * (2.6rem + 8px);
+        for h[i] in Used.hits: hit := Pressable {
+            height: 2.6rem + 8px;
+            accessible-role: list-item;
+            accessible-label: h.title + ", " + h.info + ". Übernehmen";
+            // The list goes away with the hit that has the focus.
+            activated => { Used.choose(i); root.taken(); }
+            Rectangle { border-radius: 4px; background: hit.hovered ? Palette.foreground.with-alpha(0.06) : transparent; }
+            VerticalLayout {
+                padding: 4px;
+                padding-right: 18px;
+                Text { text: h.title; font-weight: 600; preferred-width: 0px; overflow: elide; }
+                Text { text: h.info; preferred-width: 0px; overflow: elide; color: Palette.foreground.with-alpha(0.7); }
+            }
+        }
+    }
+}
+
+component ApplyFields inherits VerticalLayout {
+    spacing: 6px;
+    Text { text: "Mittel angewendet"; font-weight: 700; }
+    for line in Used.lines: Text { text: line; wrap: word-wrap; }
+    name := NameField {
+        placeholder: Screen.narrow ? "Mittel" : "Mittel: Name eintippen oder aus der Produktliste wählen (Enter)";
+        taken => { amount.focus(); }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        amount := LineEdit {
+            text <=> Used.amount;
+            placeholder-text: Screen.narrow ? "Menge" : "Menge und Art, z. B. 2 ml i.m.";
+            accessible-label: "Menge und Art der Anwendung";
+            accepted => { batch.focus(); }
+        }
+        Text { text: "Ch.-B."; vertical-alignment: center; }
+        batch := LineEdit {
+            text <=> Used.batch;
+            placeholder-text: Screen.narrow ? "" : "Charge";
+            accessible-label: "Chargenbezeichnung";
+            accepted => { Used.save(); }
+        }
+    }
+    if Used.lines.length > 0: LongCheckBox { text: "Mit dem vorigen Mittel gemischt"; checked <=> Used.mixed; }
+    if Used.lines.length > 0 && Used.mixed: Hint { text: "Mischungen können anzeigepflichtig sein (§ 67 AMG)."; }
+    if Used.error != "": ErrorText { text: Used.error; }
+    FlexboxLayout {
+        spacing: 8px;
+        alignment: end;
+        Button { text: Screen.narrow ? "Abbrechen" : "Abbrechen (Esc)"; clicked => { Used.cancel(); } }
+        Button { text: "Weiteres Mittel"; clicked => { Used.add-line(); name.start(); } }
+        Button { text: Screen.narrow ? "In den Eintrag" : "In den Eintrag übernehmen (Strg+Enter)"; primary: true; clicked => { Used.save(); } }
+    }
+}
+
+component SellFields inherits VerticalLayout {
+    spacing: 6px;
+    Text { text: "Mittel verkauft"; font-weight: 700; }
+    NameField {
+        placeholder: Screen.narrow ? "Produkt suchen" : "Produkt aus Ihrer Liste suchen, Enter übernimmt den ersten Treffer";
+        taken => { quantity.focus(); }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: "Anzahl"; vertical-alignment: center; }
+        quantity := LineEdit {
+            width: 3.5rem;
+            text <=> Used.quantity;
+            horizontal-alignment: right;
+            accessible-label: "Anzahl";
+            edited => { Used.edited(); }
+            accepted => { batch.focus(); }
+        }
+        Text { text: "Ch.-B."; vertical-alignment: center; }
+        batch := LineEdit {
+            text <=> Used.batch;
+            placeholder-text: Screen.narrow ? "" : "Charge, wenn vorhanden";
+            accessible-label: "Chargenbezeichnung";
+            accepted => { Used.save(); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: "Verkauft am"; vertical-alignment: center; }
+        LineEdit {
+            width: 7.5rem;
+            text <=> Used.day;
+            accessible-label: "Verkauft am TT.MM.JJJJ";
+        }
+        Rectangle { }
+    }
+    if Used.sum != "": Text { text: Used.sum; wrap: word-wrap; font-weight: 700; }
+    if Used.status != "": Text { text: Used.status; wrap: word-wrap; }
+    if Used.error != "": ErrorText { text: Used.error; }
+    FlexboxLayout {
+        spacing: 8px;
+        alignment: end;
+        Button { text: Screen.narrow ? "Schließen" : "Schließen (Esc)"; clicked => { Used.cancel(); } }
+        Button { text: Screen.narrow ? "Erfassen" : "Erfassen (Strg+Enter)"; primary: true; clicked => { Used.save(); } }
+    }
+}
+
+/// Below the timeline, instead of the quick entry.
+export component UsedPanel inherits VerticalLayout {
+    if !Screen.narrow && Used.open == "apply": ApplyFields { }
+    if !Screen.narrow && Used.open == "sell": SellFields { }
+    // At large font sizes the hits push the rest out of the window.
+    if Screen.narrow: ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding-right: 18px; // room for the scrollbar
+            alignment: start;
+            if Used.open == "apply": ApplyFields { }
+            if Used.open == "sell": SellFields { }
+        }
+    }
+}

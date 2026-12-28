@@ -1,0 +1,64 @@
+import { Button, GroupBox } from "std-widgets.slint";
+import { ErrorText, Hint, Screen } from "widgets.slint";
+import { Calendar } from "calendar.slint";
+import { FollowUp } from "follow-up.slint";
+import { StepList, StepRow } from "step-list.slint";
+
+/// „Heute“ on the start page (P5-16); Rust fills it while the page is shown.
+export global Today {
+    in-out property <bool> shown;
+    in-out property <string> title;
+    in-out property <string> note; // holiday or closure, or that there is nothing
+    in-out property <[StepRow]> rows;
+    in-out property <int> row: -1;
+    // „3 erledigte zeigen“, or nothing
+    in-out property <string> earlier;
+    // „Alle Behandler“ or „Nur meine“, or nothing
+    in-out property <string> other-people;
+    in-out property <string> message;
+    in-out property <bool> message-is-error;
+    in-out property <bool> can-undo;
+    in-out property <string> spoken;
+    callback key(string);
+    callback pick(int);
+    callback step(int, string);
+    callback toggle-earlier();
+    callback toggle-people();
+    callback undo();
+}
+
+export component TodayBox inherits GroupBox {
+    title: Today.title;
+    VerticalLayout {
+        spacing: 8px;
+        if Today.note != "": Text { text: Today.note; wrap: word-wrap; }
+        if Today.rows.length > 0: StepList {
+            name: "Termine heute";
+            rows: Today.rows;
+            current: Today.row;
+            spoken: Today.spoken;
+            key(name) => { Today.key(name); }
+            pick(i) => { Today.pick(i); }
+            step(i, id) => { Today.step(i, id); }
+        }
+        if Today.message != "" && Today.message-is-error: ErrorText { text: Today.message; accessible-live-region: polite; }
+        if Today.message != "" && !Today.message-is-error: Text { text: Today.message; wrap: word-wrap; font-weight: 600; accessible-live-region: polite; }
+        if FollowUp.due != "": HorizontalLayout {
+            spacing: 8px;
+            Text { text: FollowUp.due; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+            VerticalLayout {
+                alignment: center;
+                Button { text: "Nachbereiten …"; clicked => { FollowUp.load(); } }
+            }
+        }
+        FlexboxLayout {
+            spacing: 6px;
+            if Today.can-undo: Button { text: "Rückgängig"; clicked => { Today.undo(); } }
+            if Today.earlier != "": Button { text: Today.earlier; clicked => { Today.toggle-earlier(); } }
+            if Today.other-people != "": Button { text: Today.other-people; clicked => { Today.toggle-people(); } }
+            if Today.rows.length > 0: Button { text: Calendar.hide-names ? "Namen zeigen" : "Namen verbergen"; clicked => { Calendar.toggle-names(); } }
+            Button { text: "Zum Kalender"; clicked => { Calendar.load(); } }
+        }
+        if Today.rows.length > 0 && !Screen.narrow: Hint { text: "In der Liste: Pfeiltasten wählen, Enter öffnet die Karteikarte, A heißt angekommen, E erledigt."; font-size: 0.85rem; }
+    }
+}

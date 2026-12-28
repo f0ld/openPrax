@@ -241,6 +241,7 @@ pub fn clear(ui: &AppWindow) {
         Billing::set_tax_number,
         Billing::set_profession,
         Billing::set_iban,
+        Billing::set_bank_password,
         Billing::set_bic,
         Billing::set_bank,
         Billing::set_default_intro,
@@ -259,6 +260,7 @@ pub fn clear(ui: &AppWindow) {
     }
     b.set_action("".into());
     b.set_confirm_issue(false);
+    b.set_bank_confirm(false);
     b.set_show_document(false);
     b.set_price_open(false);
     b.set_bank_loaded(false);
@@ -1076,15 +1078,20 @@ fn changed(ui: &AppWindow) {
 /// Saves the draft if it was changed. Also before locking: nothing typed is
 /// lost. Returns what went wrong.
 pub fn flush(ui: &AppWindow) -> Option<String> {
-    let dirty = with_app(|app| {
-        let w = app.billing.writing.as_mut();
-        w.is_some_and(|w| std::mem::take(&mut w.dirty))
-    });
+    let dirty = with_app(|app| app.billing.writing.as_ref().is_some_and(|w| w.dirty));
     if !dirty {
         return None;
     }
     let (patient, draft) = draft(ui)?;
-    let e = with_session(|s, _| s.save_invoice_draft(patient, &draft))?.err()?;
+    // Without a session (busy elsewhere) it stays unsaved and is tried again.
+    let result = with_session(|s, state| {
+        s.save_invoice_draft(patient, &draft)?;
+        if let Some(w) = &mut state.writing {
+            w.dirty = false;
+        }
+        Ok::<_, AppError>(())
+    });
+    let e = result?.err()?;
     ui.global::<Billing>().set_error(e.to_string().into());
     Some(format!("Der Entwurf wurde nicht gespeichert: {e}"))
 }
@@ -1887,6 +1894,8 @@ fn load_settings(ui: &AppWindow) {
             b.set_new_number("".into());
             b.set_number_reason("".into());
             b.set_number_hints(hints.join("\n").into());
+            b.set_bank_confirm(false);
+            b.set_bank_password("".into());
             settings_status(ui, "", false);
         }
         Some(Err(e)) => settings_status(ui, e.to_string(), true),
@@ -1931,27 +1940,47 @@ fn save_settings(ui: &AppWindow) {
         reminder_days: b.get_reminder_days().try_into().unwrap_or(14),
         reminder_fee,
     };
-    let (address, tax_number) = (b.get_address(), b.get_tax_number());
-    let result = with_session(|s, _| {
+    let address = b.get_address().trim().to_owned();
+    let tax_number = b.get_tax_number().trim().to_owned();
+    let save = move |s: &mut Session| {
         s.set_billing_settings(&settings)?;
         let old = s.practice()?;
         let new = PracticeInfo {
-            address: address.trim().to_owned(),
-            tax_number: tax_number.trim().to_owned(),
+            address,
+            tax_number,
             ..old.clone()
         };
         if new != old {
             s.update_practice(&new)?;
         }
         Ok::<_, AppError>(())
-    });
+    };
+    let password = b.get_bank_password();
+    if b.get_bank_confirm() && !password.is_empty() {
+        // Checking it takes about a second.
+        crate::with_session_in_background(ui, move |s| s.with_password(&password, save), saved);
+    } else if let Some(result) = with_session(|s, _| save(s)) {
+        saved(ui, result);
+    }
+}
+
+fn saved(ui: &AppWindow, result: Result<(), AppError>) {
+    let b = ui.global::<Billing>();
+    b.set_bank_password("".into());
     match result {
-        Some(Ok(())) => {
+        Ok(()) => {
             load_settings(ui);
             settings_status(ui, "Gespeichert.", false);
         }
-        Some(Err(e)) => settings_status(ui, e.to_string(), true),
-        None => {}
+        Err(e) => {
+            // The form says what is needed; it stays open after a wrong one.
+            let asked = matches!(e, AppError::PasswordNeeded) && !b.get_bank_confirm();
+            if matches!(e, AppError::PasswordNeeded | AppError::WrongPassword) {
+                b.set_bank_confirm(true);
+            }
+            let text = if asked { String::new() } else { e.to_string() };
+            settings_status(ui, text, true);
+        }
     }
 }
 

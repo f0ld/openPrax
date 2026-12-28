@@ -6,9 +6,11 @@
 //! also appends to the hash-chained audit log ([`audit`]).
 
 pub mod access;
+pub mod appointments;
 pub mod attachments;
 pub mod audit;
 pub mod backup;
+pub mod calendar;
 pub mod consents;
 mod datadir;
 pub mod details;
@@ -16,6 +18,8 @@ pub mod entries;
 mod error;
 pub mod export;
 pub mod export_billing;
+pub mod export_calendar;
+pub mod export_prescriptions;
 pub mod fulltext;
 pub mod icd;
 pub mod import;
@@ -26,6 +30,9 @@ pub mod ledger;
 mod migrate;
 pub mod patient_files;
 pub mod patients;
+pub mod prescriptions;
+pub mod product_use;
+pub mod products;
 pub mod purge;
 pub mod retention;
 pub mod services;

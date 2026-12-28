@@ -47,14 +47,16 @@ Begründung: #gaps(2)
 == 1 Beschreibung der Verarbeitung
 openPrax ist ein Programm zur Patientenverwaltung, Behandlungsdokumentation und Abrechnung. Es läuft auf einem
 Rechner der Praxis und speichert alle Daten dort verschlüsselt; es überträgt keine
-Patientendaten über das Internet. Verarbeitet werden Stammdaten, Gesundheitsdaten, Rechnungen und Zahlungen der Patientinnen
+Patientendaten über das Internet. Verarbeitet werden Stammdaten, Termine, Gesundheitsdaten, Rezepte und Empfehlungen, Rechnungen und Zahlungen der Patientinnen
 und Patienten sowie Zugriffsdaten der Benutzer. Einzelheiten: Verzeichnis von Verarbeitungstätigkeiten, Teil A. Das
-Programm berechnet und schlägt keine Diagnosen oder Therapien vor.
+Programm berechnet und schlägt keine Diagnosen, Therapien, Mittel oder Dosierungen vor und prüft auch nicht, ob ein
+Mittel zu einer Person passt.
 
 == 2 Notwendigkeit und Verhältnismäßigkeit
 - Die Dokumentation ist gesetzlich vorgeschrieben (§ 630f BGB), auch elektronisch zulässig.
 - Pflichtangaben sind nur Name und Geburtsdatum.
 - Diagnosen schlägt openPrax für die Rechnung nur bei versicherten Personen vor; die Praxis kann sie weglassen. In Daten für Steuerberatung und Finanzverwaltung sind sie nicht enthalten.
+- Auf Rezepten und Empfehlungen stehen Name, Geburtsdatum und die Mittel; die Anschrift nur auf Wunsch, eine Diagnose nie von selbst.
 - Aus Kontoauszügen wird nur gespeichert, was die Praxis einer Rechnung zuordnet.
 - Die Speicherdauer folgt der gesetzlichen Frist; längere Aufbewahrung nur im Einzelfall mit Grund.
 - Rechte der Betroffenen: Auskunft, Berichtigung, Sperrung und Löschung sind Funktionen des Programms.
@@ -75,8 +77,11 @@ Bewerten Sie das verbleibende Risiko mit *gering*, *mittel* oder *hoch*.
   [Passwort und Notfallschlüssel gehen beide verloren], [Mehrere Konten möglich; Notfallschlüssel wird bei der Einrichtung geprüft], [Notfallschlüssel ausdrucken und sicher verwahren. Ohne beides sind die Daten endgültig verloren.], [],
   [Ausdrucke oder Exporte geraten in falsche Hände], [Warnung vor dem Export, Protokoll, Dateinamen ohne Patientennamen], [Übergabe nur an Berechtigte; Dateien danach löschen], [],
   [Daten für Steuerberatung oder Finanzverwaltung verraten Gesundheitsdaten], [Keine Diagnosen in den Ausgaben; Bezeichnungen der Leistungen nur auf Wunsch; Buchungsstapel für DATEV ohne Namen; Warnung und Protokoll], [Sicheren Weg für die Übergabe vereinbaren; Diagnosen auf Rechnungs-PDF bei Bedarf schwärzen], [],
+  [Ein Rezept wird für die falsche Person oder mit falschem Mittel ausgestellt], [Name, Geburtsdatum und Warnhinweise stehen über dem Formular; ausgestellt wird nur, was die Vorschau zeigt; beim Wiederholen sind Änderungen der Produktliste gekennzeichnet; Zurückziehen mit Grund], [Vorschau und Ausdruck vor der Unterschrift lesen; ein falsches Blatt zurückholen und vernichten], [],
+  [Bei einem Rückruf werden Betroffene nicht gefunden], [Suche nach der Charge in Verkäufen und Karteikarten; Hinweis auf gesperrte Akten], [Chargen beim Anwenden und Verkaufen eintragen], [],
   [Zahlung wird falsch zugeordnet, jemand wird zu Unrecht gemahnt], [Zuordnungen sind Vorschläge und werden erst nach Bestätigung gebucht; Zahlungen lassen sich übertragen; jede Mahnung wird einzeln ausgelöst], [Unsichere Vorschläge prüfen; vor dem Mahnen den Kontoauszug einlesen], [],
   [Kontoauszüge enthalten Daten Unbeteiligter], [Die Datei wird nur gelesen, nicht gespeichert; Eingänge ohne passende Rechnung sind ausgeblendet], [Heruntergeladene Datei geschützt aufbewahren, nicht im Download-Ordner lassen], [],
+  [Der Kalender oder eine Kalenderdatei verrät, wer in Behandlung ist], [Abrechnung sieht den Kalender nicht; Zugriffsprotokoll für Ausdrucke und Kalenderdatei; „Namen verbergen“ für den Bildschirm; Tagesliste nur mit dem Nötigen; Kalenderdatei ohne Namen, Namen nur nach Einschalten durch die Praxisleitung mit Bestätigung, nie für gesperrte Akten; Termine werden nach der Frist gelöscht], [Bildschirm nicht für Wartende sichtbar; Datei und Handy schützen, Cloud des Handys klären; Tageslisten vernichten; Namen nur einschalten, wenn die Datenschutzbeauftragte oder der Datenschutzbeauftragte es für vertretbar hält], [],
   [Daten werden zu lange gespeichert], [Fristen je Akte, jährliche Erinnerung, Löschung mit Protokoll], [Jährliche Prüfung durchführen; alte Datenträger vernichten], [],
   [Fehler im Programm], [Offener Quelltext, automatische Tests; Vorabversionen sind nicht für echte Patientendaten bestimmt], [Aktualisierungen einspielen; Sicherungen testen], [],
 )

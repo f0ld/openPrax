@@ -1,0 +1,81 @@
+import { Button, GroupBox, Palette, ScrollView } from "std-widgets.slint";
+import { ErrorText, Heading, Hint, Screen } from "widgets.slint";
+import { Calendar } from "calendar.slint";
+import { StepList, StepRow } from "step-list.slint";
+
+export struct FollowGroup {
+    title: string,
+    hint: string,
+    // Instead of the rows: that there is nothing.
+    empty: string,
+    rows: [StepRow],
+    // „12 weitere …“, or nothing
+    more: string,
+    row: int,
+    spoken: string,
+}
+
+/// „Nachbereitung“: what is left to do after appointments (P5-17, P5-20).
+export global FollowUp {
+    // On the start page: „2 Termine sind noch offen.“, or nothing.
+    in-out property <string> due;
+    in-out property <[FollowGroup]> groups;
+    in-out property <string> message;
+    in-out property <bool> message-is-error;
+    in-out property <bool> can-undo;
+    callback load();
+    callback key(int, string);
+    callback pick(int, int);
+    callback step(int, int, string);
+    callback undo();
+}
+
+export component FollowUpPage inherits VerticalLayout {
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: 20px;
+            padding-right: 28px;
+            spacing: 14px;
+            alignment: start;
+            FlexboxLayout {
+                spacing: 6px;
+                back := Button { text: "← Kalender"; clicked => { Calendar.load(); } }
+                Button { text: Calendar.hide-names ? "Namen zeigen" : "Namen verbergen"; clicked => { Calendar.toggle-names(); } }
+            }
+            init => { back.focus(); }
+            Heading { text: "Nachbereitung"; }
+            for g[n] in FollowUp.groups: GroupBox {
+                title: g.title;
+                VerticalLayout {
+                    spacing: 8px;
+                    if g.empty != "": Text { text: g.empty; wrap: word-wrap; }
+                    if g.empty == "": Hint { text: g.hint; }
+                    if g.empty == "": StepList {
+                        name: g.title;
+                        rows: g.rows;
+                        current: g.row;
+                        spoken: g.spoken;
+                        time-width: Screen.narrow ? 7.5rem : 9rem;
+                        key(name) => { FollowUp.key(n, name); }
+                        pick(i) => { FollowUp.pick(n, i); }
+                        step(i, id) => { FollowUp.step(n, i, id); }
+                    }
+                    if g.more != "": Hint { text: g.more; }
+                }
+            }
+        }
+    }
+    // Always in view: a step takes its row off the list.
+    if FollowUp.message != "": Rectangle {
+        background: Palette.alternate-background;
+        HorizontalLayout {
+            padding: 8px;
+            padding-left: 20px;
+            spacing: 8px;
+            if FollowUp.message-is-error: ErrorText { text: FollowUp.message; horizontal-stretch: 1; vertical-alignment: center; accessible-live-region: polite; }
+            if !FollowUp.message-is-error: Text { text: FollowUp.message; wrap: word-wrap; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; accessible-live-region: polite; }
+            if FollowUp.can-undo: Button { text: "Rückgängig"; horizontal-stretch: 0; clicked => { FollowUp.undo(); } }
+        }
+    }
+}

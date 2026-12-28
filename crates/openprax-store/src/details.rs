@@ -2,7 +2,7 @@
 //! authority, recipients of data and so on. Every change is audited.
 
 use openprax_domain::UserId;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::audit::{self, Op};
 use crate::{Store, StoreError, now};
@@ -42,6 +42,31 @@ impl PracticeDetails {
     }
 }
 
+/// Writes one value with its audit event.
+pub(crate) fn put(
+    tx: &Transaction<'_>,
+    actor: UserId,
+    key: &str,
+    value: &str,
+) -> Result<(), StoreError> {
+    let changed = tx.execute(
+        "UPDATE practice_detail SET value = ?2, updated_at = ?3, author_id = ?4 WHERE key = ?1",
+        params![key, value, now(), actor.to_string()],
+    )?;
+    let op = if changed == 0 {
+        tx.execute(
+            "INSERT INTO practice_detail (key, value, updated_at, author_id) \
+             VALUES (?1, ?2, ?3, ?4)",
+            params![key, value, now(), actor.to_string()],
+        )?;
+        Op::Insert
+    } else {
+        Op::Update
+    };
+    audit::record_row(tx, Some(actor), "practice_detail", key, op)?;
+    Ok(())
+}
+
 impl Store {
     /// The stored values of these keys; empty if never set.
     pub fn details(&self, keys: &[&str]) -> Result<Vec<String>, StoreError> {
@@ -79,26 +104,9 @@ impl Store {
         let old = self.details(&keys)?;
         self.write(Some(actor), |tx| {
             for ((key, value), old) in values.iter().zip(&old) {
-                let value = value.trim();
-                if value == old {
-                    continue;
+                if value.trim() != old {
+                    put(tx, actor, key, value.trim())?;
                 }
-                let changed = tx.execute(
-                    "UPDATE practice_detail SET value = ?2, updated_at = ?3, author_id = ?4 \
-                     WHERE key = ?1",
-                    params![key, value, now(), actor.to_string()],
-                )?;
-                let op = if changed == 0 {
-                    tx.execute(
-                        "INSERT INTO practice_detail (key, value, updated_at, author_id) \
-                         VALUES (?1, ?2, ?3, ?4)",
-                        params![key, value, now(), actor.to_string()],
-                    )?;
-                    Op::Insert
-                } else {
-                    Op::Update
-                };
-                audit::record_row(tx, Some(actor), "practice_detail", key, op)?;
             }
             Ok(())
         })

@@ -5,7 +5,7 @@ exclude = ["spikes", "fuzz"]
 # default-members
 
 [workspace.package]
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 edition = "2024"
 # The real minimum of our dependencies (Slint, Typst); cargo picks versions by it.
 rust-version = "1.92"
@@ -29,7 +29,9 @@ tracing-appender = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v7", "serde"] }
-jiff = { version = "0.2", features = ["serde"] }
+# With its own copy of the time zones: appointments must not depend on whether the
+# computer has one (ADR-012). A copy of the system, which is newer, goes first.
+jiff = { version = "0.2", features = ["serde", "tzdb-bundle-always"] }
 typst = "0.15.1"
 comemo = "0.5"
 csv = "1.4"
@@ -99,10 +101,20 @@ module_name_repetitions = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 assert_is_empty = "allow"
+# Some tests compare whole PDF files; `assert_eq!` would print all their bytes.
+manual_assert_eq = "allow"
 
 [profile.release]
 lto = "thin"
 codegen-units = 1
+strip = "symbols"
+
+# The code of the pages is large and runs once per click: small is worth more
+# than fast here (P5-24: 12 MB less on disk, 4 MB less in memory). Without the
+# second line cargo forgets `strip` for this package, and the program would be
+# larger than before.
+[profile.release.package.openprax-ui]
+opt-level = "s"
 strip = "symbols"
 
 # `jetdb` calculates with page numbers from the file it reads. In a damaged

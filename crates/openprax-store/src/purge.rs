@@ -131,7 +131,64 @@ fn remove_billing(tx: &Transaction<'_>, actor: UserId, id: PatientId) -> Result<
     )
 }
 
-/// Removes the attachments, the invoices and the files nobody else uses; returns
+/// Removes prescriptions and recommendations. The products stay: the list
+/// belongs to the practice.
+fn remove_prescriptions(
+    tx: &Transaction<'_>,
+    actor: UserId,
+    id: PatientId,
+) -> Result<(), StoreError> {
+    tx.execute(
+        "DELETE FROM prescription_draft WHERE patient_id = ?1",
+        [id.to_string()],
+    )?;
+    let withdrawals = ids(
+        tx,
+        "SELECT w.prescription_id FROM prescription_withdrawal w \
+         JOIN prescription p ON p.id = w.prescription_id WHERE p.patient_id = ?1",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "prescription_withdrawal",
+        &withdrawals,
+        "DELETE FROM prescription_withdrawal WHERE prescription_id = ?1",
+    )?;
+    tx.execute(
+        "DELETE FROM prescription_item WHERE prescription_id IN \
+         (SELECT id FROM prescription WHERE patient_id = ?1)",
+        [id.to_string()],
+    )?;
+    // A sheet refers to the earlier one it repeats, so the newest goes first.
+    let sheets = ids(
+        tx,
+        "SELECT id FROM prescription WHERE patient_id = ?1 ORDER BY rowid DESC",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "prescription",
+        &sheets,
+        "DELETE FROM prescription WHERE id = ?1",
+    )?;
+    let sold = ids(
+        tx,
+        "SELECT t.performed_id FROM performed_product t \
+         JOIN performed_service p ON p.id = t.performed_id WHERE p.patient_id = ?1",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "performed_product",
+        &sold,
+        "DELETE FROM performed_product WHERE performed_id = ?1",
+    )
+}
+
+/// Removes attachments, prescriptions, invoices and the files nobody else uses; returns
 /// the number of attachments and the blob files to delete after commit.
 fn remove_attachments(
     tx: &Transaction<'_>,
@@ -143,9 +200,11 @@ fn remove_attachments(
         "SELECT sha256 FROM attachment WHERE patient_id = ?1 \
          UNION SELECT pdf_sha256 FROM invoice WHERE patient_id = ?1 \
          UNION SELECT d.pdf_sha256 FROM dunning d JOIN invoice i ON i.id = d.invoice_id \
-         WHERE i.patient_id = ?1",
+         WHERE i.patient_id = ?1 \
+         UNION SELECT pdf_sha256 FROM prescription WHERE patient_id = ?1",
         id,
     )?;
+    remove_prescriptions(tx, actor, id)?;
     remove_billing(tx, actor, id)?;
     let attachments = ids(tx, "SELECT id FROM attachment WHERE patient_id = ?1", id)?;
     purge_rows(
@@ -183,6 +242,7 @@ fn remove_content(
     actor: UserId,
     id: PatientId,
 ) -> Result<(usize, usize, Vec<String>), StoreError> {
+    crate::appointments::purge_of_patient(tx, actor, id)?;
     tx.execute("DELETE FROM draft WHERE patient_id = ?1", [id.to_string()])?;
     let consents = ids(tx, "SELECT id FROM consent WHERE patient_id = ?1", id)?;
     purge_rows(
@@ -287,7 +347,8 @@ fn remove_content(
 
 impl Store {
     /// Deletes a record whose retention ended before `today` (state
-    /// *Löschbar*). Refuses every other record (REQ-DOC-3).
+    /// *Löschbar*). Refuses every other record (REQ-DOC-3), and one with
+    /// appointments that are still ahead or kept for a claim.
     pub fn purge_patient(
         &mut self,
         actor: UserId,
@@ -306,6 +367,9 @@ impl Store {
             return Err(StoreError::Invalid(
                 "Die Akte kann erst nach Ablauf der Aufbewahrungsfrist gelöscht werden.".into(),
             ));
+        }
+        if let Some(why) = crate::appointments::keeps_record(self.conn(), id, today)? {
+            return Err(StoreError::Invalid(why.into()));
         }
         let retain_until = info.retain_until.expect("Löschbar has a deadline");
         let attachments_dir = self.data_dir().attachments();

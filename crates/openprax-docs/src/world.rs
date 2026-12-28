@@ -16,6 +16,11 @@ pub enum DocError {
     Template(String),
     #[error("PDF-Daten: {0}")]
     Data(#[from] serde_json::Error),
+    #[error(
+        "Die Angaben zu Praxis und Person sind zu lang für dieses Papier. \
+         Bitte ein größeres wählen."
+    )]
+    NoRoom,
 }
 
 struct Fonts {

@@ -320,14 +320,16 @@ impl AccessDb {
                 table.skipped, table.name
             )));
         }
+        let rows: Vec<Vec<String>> = table
+            .rows
+            .iter()
+            .map(|r| r.iter().map(Cell::to_text).collect::<Vec<_>>())
+            .filter(|r| r.iter().any(|v| !v.is_empty()))
+            .collect();
         Ok(CsvTable {
             headers: table.columns,
-            rows: table
-                .rows
-                .iter()
-                .map(|r| r.iter().map(Cell::to_text).collect::<Vec<_>>())
-                .filter(|r| r.iter().any(|v| !v.is_empty()))
-                .collect(),
+            lines: (2..).take(rows.len()).collect(),
+            rows,
             encoding: self.format(),
             delimiter: ';',
         })

@@ -2,6 +2,8 @@ import { Button, GroupBox, LineEdit, Slider, SpinBox, Switch, ScrollView, Palett
 import { PathInput, PathKind } from "files.slint";
 import { Users, UsersPage } from "users.slint";
 import { Documents, DocumentsPage } from "documents.slint";
+import { FollowUpPage } from "follow-up.slint";
+import { Today, TodayBox } from "today.slint";
 import { Updates, UpdateNotice, UpdateQuestion, UpdateSettings } from "updates.slint";
 import { Heading, Hint, ErrorText, Pressable, Screen } from "widgets.slint";
 import { PatientsPage, PatientFormPage, CardPage, FulltextPage } from "patients.slint";
@@ -13,6 +15,12 @@ import { AccessLog, AccessLogPage } from "accesslog.slint";
 import { Svc } from "services.slint";
 import { Billing, BillingPage, InvoiceEditPage, InvoicePage } from "billing.slint";
 import { Import, ImportPage, ImportSettings } from "import.slint";
+import { Calendar, CalendarPage } from "calendar.slint";
+import { CalendarSetupPage } from "calendar-setup.slint";
+import { CleanUp, CleanUpNotice } from "clean-up.slint";
+import { CalendarPaper } from "calendar-paper.slint";
+import { Products, ProductsPage } from "products.slint";
+import { Rx, RxPage } from "rx.slint";
 
 export struct BackupInfo {
     last-backup: string,
@@ -62,7 +70,7 @@ component StartPage inherits ScrollView {
         spacing: 16px;
         alignment: start;
         Heading { text: "Guten Tag, " + root.user-name; }
-        Hint { text: "Vorabversion: Patientensuche und Karteikarte mit Schnelleintrag sind verfügbar. Bitte nur mit Testdaten arbeiten."; }
+        Hint { text: "Vorabversion: Bitte nur mit Testdaten arbeiten."; }
         if root.backup.problems != "": GroupBox {
             title: "Auffälligkeiten in den Daten";
             VerticalLayout {
@@ -82,6 +90,8 @@ component StartPage inherits ScrollView {
             title: "Neue Versionen";
             UpdateQuestion { }
         }
+        if CleanUp.text != "" || CleanUp.after != "": CleanUpNotice { }
+        if Today.shown: TodayBox { }
         if Records.review-due: GroupBox {
             title: "Aufbewahrungsfristen";
             ReviewReminder { }
@@ -90,10 +100,10 @@ component StartPage inherits ScrollView {
             title: "Datensicherung";
             VerticalLayout {
                 spacing: 8px;
-                Text { text: "Letzte Sicherung: " + root.backup.last-backup; }
+                Text { text: "Letzte Sicherung: " + root.backup.last-backup; wrap: word-wrap; }
                 if root.backup.warning != "": ErrorText { text: root.backup.warning; }
                 Hint { text: "openPrax sichert einmal am Tag und beim Schließen."; }
-                Text { text: "Letzter erfolgreicher Wiederherstellungstest: " + root.backup.last-test; }
+                Text { text: "Letzter erfolgreicher Wiederherstellungstest: " + root.backup.last-test; wrap: word-wrap; }
                 if root.backup.test-due: ErrorText {
                     text: "Bitte testen Sie die Wiederherstellung – nur eine getestete Sicherung ist eine Sicherung.";
                 }
@@ -268,25 +278,40 @@ export component Shell inherits Rectangle {
             HorizontalLayout {
                 padding: 10px;
                 spacing: 12px;
-                Text { text: root.practice-name; font-weight: 700; font-size: 1.1rem; vertical-alignment: center; }
+                Text { text: root.practice-name; font-weight: 700; font-size: 1.1rem; vertical-alignment: center; overflow: elide; }
                 Rectangle { }
-                Text { text: root.user-name + " · " + root.user-role; vertical-alignment: center; }
-                Button { text: "Sperren (Strg+L)"; clicked => { root.lock(); } }
+                Text { text: root.user-name + " · " + root.user-role; vertical-alignment: center; overflow: elide; }
+                // Long names give way, never the button.
+                Button { horizontal-stretch: 0; text: "Sperren (Strg+L)"; clicked => { root.lock(); } }
             }
         }
-        HorizontalLayout {
+        // Whatever the pages want, the bar below stays in the window: this part
+        // gives way (a page scrolls, and so does the navigation).
+        Rectangle {
+          min-height: 0px;
+          vertical-stretch: 1;
+          clip: true;
+          HorizontalLayout {
             // The same width on every page. At large font sizes only as wide as
             // „Zugriffsprotokoll“, so that it does not eat the content (P3-09).
-            VerticalLayout {
+            ScrollView {
                 horizontal-stretch: 0;
-                width: Screen.narrow ? 8rem + 36px : 13rem;
+                // Room for the scroll bar, which shows when the items do not fit.
+                width: (Screen.narrow ? 8rem + 36px : 13rem) + 16px;
+                content-width: self.visible-width;
+              VerticalLayout {
                 padding: 8px;
                 spacing: 4px;
                 alignment: start;
                 NavButton { text: "Start"; active: root.page == "start"; clicked => { root.page = "start"; } }
+                if Calendar.allowed: NavButton {
+                    text: "Kalender";
+                    active: root.page == "calendar" || root.page == "calendar-setup" || root.page == "follow-up";
+                    clicked => { Calendar.load(); }
+                }
                 NavButton {
                     text: "Patienten";
-                    active: root.page == "patients" || root.page == "card" || root.page == "patient-form";
+                    active: root.page == "patients" || root.page == "card" || root.page == "patient-form" || root.page == "rx";
                     clicked => { root.show-patients(); }
                 }
                 if Patients.clinical-allowed: NavButton {
@@ -298,6 +323,11 @@ export component Shell inherits Rectangle {
                     text: "Rechnungen";
                     active: root.page == "billing" || root.page == "invoice" || root.page == "invoice-edit";
                     clicked => { Billing.load("open"); }
+                }
+                if Products.allowed: NavButton {
+                    text: "Produkte";
+                    active: root.page == "products";
+                    clicked => { Products.load(); }
                 }
                 if Records.can-review: NavButton {
                     text: "Aufbewahrung";
@@ -320,6 +350,7 @@ export component Shell inherits Rectangle {
                     clicked => { Documents.load(); }
                 }
                 NavButton { text: "Einstellungen"; active: root.page == "settings"; clicked => { root.page = "settings"; } }
+              }
             }
             Rectangle {
                 width: 1px;
@@ -350,6 +381,11 @@ export component Shell inherits Rectangle {
             if root.page == "billing": BillingPage { }
             if root.page == "invoice-edit": InvoiceEditPage { }
             if root.page == "invoice": InvoicePage { }
+            if root.page == "calendar": CalendarPage { }
+            if root.page == "calendar-setup": CalendarSetupPage { }
+            if root.page == "follow-up": FollowUpPage { }
+            if root.page == "products": ProductsPage { }
+            if root.page == "rx": RxPage { }
             if root.page == "users": UsersPage { }
             if root.page == "documents": DocumentsPage { }
             if root.page == "settings": SettingsPage {
@@ -368,13 +404,17 @@ export component Shell inherits Rectangle {
                 changed => { root.settings-changed(); }
             }
         }
+        }
         Rectangle {
             background: Palette.alternate-background;
-            HorizontalLayout {
+            accessible-role: groupbox;
+            accessible-label: "Statusleiste";
+            VerticalLayout {
                 padding-left: 10px;
                 padding-right: 10px;
                 padding-top: 4px;
                 padding-bottom: 4px;
+                spacing: 2px;
                 Hint {
                     text: root.busy ? "Bitte warten …"
                         : root.backup.activity != "" ? root.backup.activity
@@ -383,6 +423,17 @@ export component Shell inherits Rectangle {
                 }
                 if root.backup.warning != "" || root.backup.problems != "": ErrorText {
                     text: "Achtung: " + (root.backup.problems != "" ? "Auffälligkeiten in den Daten" : "Problem mit der Datensicherung") + ", siehe Startseite";
+                    font-size: 0.9rem;
+                }
+                // Short, so that it never takes the page; the reason is on the
+                // calendar page (opening it tries again).
+                if CalendarPaper.kept-failure-short != "": ErrorText {
+                    text: CalendarPaper.kept-failure-short;
+                    font-size: 0.9rem;
+                    accessible-live-region: polite;
+                }
+                if CleanUp.text != "" && root.backup.warning == "" && root.backup.problems == "": ErrorText {
+                    text: "Bitte das Datum prüfen, siehe Startseite";
                     font-size: 0.9rem;
                 }
             }

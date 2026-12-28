@@ -19,7 +19,7 @@ use crate::retention::{refresh, today};
 use crate::{Store, StoreError, now};
 
 const MAX_NUMBER_LEN: usize = 12;
-const MAX_TITLE_LEN: usize = 500;
+pub(crate) const MAX_TITLE_LEN: usize = 500;
 
 /// One item of the price list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +74,8 @@ pub struct PerformedService {
     pub withdrawn: bool,
     /// The invoice it is on, unless that was cancelled.
     pub invoice: Option<InvoiceNumber>,
+    /// The batch of a sold product, or empty; `None` if this is no sale.
+    pub sold_batch: Option<String>,
 }
 
 pub(crate) fn invalid(message: impl Into<String>) -> StoreError {
@@ -181,7 +183,8 @@ fn service_from_row(r: &Row<'_>) -> rusqlite::Result<Service> {
 const PERFORMED: &str = "SELECT p.id, p.patient_id, v.day, v.service_id, v.number, v.title, \
      v.by_analogy, v.quantity, v.fee, v.vat, v.withdrawn, \
      (SELECT b.year FROM billed_service b WHERE b.performed_id = p.id), \
-     (SELECT b.no FROM billed_service b WHERE b.performed_id = p.id) \
+     (SELECT b.no FROM billed_service b WHERE b.performed_id = p.id), \
+     (SELECT batch FROM performed_product WHERE performed_id = p.id) \
      FROM performed_service p JOIN performed_service_version v ON v.performed_id = p.id \
      AND v.version = (SELECT max(version) FROM performed_service_version WHERE performed_id = p.id)";
 
@@ -206,6 +209,7 @@ fn performed_from_row(r: &Row<'_>) -> rusqlite::Result<PerformedService> {
         },
         withdrawn: r.get(10)?,
         invoice,
+        sold_batch: r.get(13)?,
     })
 }
 
@@ -217,6 +221,22 @@ pub(crate) fn performed(
         .prepare_cached(&format!("{PERFORMED} WHERE p.id = ?1"))?
         .query_row([id], performed_from_row)
         .optional()?)
+}
+
+/// Day, quantity and price of a sale can be corrected. What was sold cannot:
+/// product and batch are recorded once, and a sale is never a treatment
+/// (REQ-RX-15).
+fn same_sale(old: &PerformedData, new: &PerformedData) -> bool {
+    let what = |d: &PerformedData| {
+        (
+            d.title.clone(),
+            d.number.clone(),
+            d.service_id.clone(),
+            d.by_analogy,
+            d.vat,
+        )
+    };
+    what(old) == what(new)
 }
 
 /// Records a service that was performed; `d` is checked already.
@@ -487,6 +507,11 @@ impl Store {
             }
             if old.data == data && old.withdrawn == withdrawn {
                 return Ok(());
+            }
+            if old.sold_batch.is_some() && !same_sale(&old.data, &data) {
+                return Err(invalid(
+                    "Ein Verkauf bleibt ein Verkauf. Bitte löschen und neu erfassen.",
+                ));
             }
             let version: i64 = tx.query_row(
                 "SELECT max(version) + 1 FROM performed_service_version WHERE performed_id = ?1",
