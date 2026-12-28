@@ -5,7 +5,9 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
-Aus den ersten Rückmeldungen.
+## [0.1.0-alpha.6] – 2026-12-28
+
+Vorabversion (nur Testdaten). Aus den ersten Rückmeldungen.
 
 ### Neu
 - **Später nachtragen:** Über dem neuen Eintrag steht jetzt der
