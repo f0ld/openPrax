@@ -94,7 +94,13 @@ export global Patients {
     in-out property <int> scroll-request;
     // „Termin am Montag, 3. Mai 2027“: what is written is about that day.
     in-out property <string> entry-about;
+    // The same day as typed; empty: today. An error once the user goes on.
+    in-out property <string> entry-day;
+    in-out property <string> entry-day-error;
     callback entry-today();
+    callback entry-yesterday();
+    callback entry-day-edited(string);
+    callback entry-day-done();
     callback save-quick-entry();
     callback quick-edited(string);
 
@@ -360,6 +366,20 @@ export global CardKeys {
     }
 }
 
+/// The day new entries get, in words, or why it is none.
+component EntryDay inherits VerticalLayout {
+    alignment: center;
+    if Patients.entry-day-error != "": ErrorText { text: Patients.entry-day-error; }
+    if Patients.entry-day-error == "": Text {
+        text: Patients.entry-about;
+        font-weight: 600;
+        // One line in a small window; the time is in the field, too.
+        wrap: Screen.narrow ? no-wrap : word-wrap;
+        overflow: Screen.narrow ? elide : clip;
+        accessible-live-region: polite;
+    }
+}
+
 export component CardPage inherits FocusScope {
     in property <bool> can-edit;
     in property <bool> can-correct;
@@ -496,7 +516,7 @@ export component CardPage inherits FocusScope {
                     property <bool> hidden: Screen.narrow && (Svc.open || Used.open != "");
                     max-height: self.hidden ? 0px : 100000px;
                     // A notice must not push the entry field out of a small window.
-                    min-height: self.hidden || (Screen.narrow && Sheets.notice != "") ? 0px : 3rem;
+                    min-height: self.hidden || (Screen.narrow && (Sheets.notice != "" || Patients.entry-day-error != "")) ? 0px : 3rem;
                     for e[i] in Patients.entries: entry := Pressable {
                         // Selecting an entry opens it for correction.
                         enabled: Patients.clinical-allowed && root.can-correct;
@@ -596,11 +616,29 @@ export component CardPage inherits FocusScope {
                     }
                     if Patients.export-status != "": Hint { text: Patients.export-status; }
                 }
-                if Patients.entry-about != "" && root.can-correct && !Patients.preview-open && !Svc.open && Used.open == "" && Patients.selected-entry < 0: HorizontalLayout {
-                    spacing: 8px;
+                // Documented later: the day the entry is about.
+                if Patients.clinical-allowed && root.can-correct && !Patients.preview-open && !Svc.open && Used.open == "" && Patients.selected-entry < 0: VerticalLayout {
+                    spacing: 4px;
                     vertical-stretch: 0;
-                    Text { text: Patients.entry-about + ": Neue Einträge bekommen dieses Datum."; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; accessible-live-region: polite; }
-                    Button { text: "Datum von heute"; horizontal-stretch: 0; clicked => { Patients.entry-today(); } }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        if !Screen.narrow: Text { text: "Behandlungstag"; vertical-alignment: center; horizontal-stretch: 0; }
+                        LineEdit {
+                            width: 10rem;
+                            horizontal-stretch: 0;
+                            text <=> Patients.entry-day;
+                            placeholder-text: Screen.narrow ? "Tag: heute" : "heute";
+                            accessible-label: "Behandlungstag des Eintrags";
+                            edited(text) => { Patients.entry-day-edited(text); }
+                            accepted => { Patients.entry-day-done(); }
+                        }
+                        if !Screen.narrow && (Patients.entry-day-error != "" || Patients.entry-about != ""): EntryDay { horizontal-stretch: 1; }
+                        if Screen.narrow || (Patients.entry-day-error == "" && Patients.entry-about == ""): Hint { text: Screen.narrow ? "" : "Zum Nachtragen, z. B. „Freitag“ oder „23.12. 14:30“"; horizontal-stretch: 1; vertical-alignment: center; }
+                        if Patients.entry-day == "": Button { text: "Gestern"; horizontal-stretch: 0; clicked => { Patients.entry-yesterday(); } }
+                        if Patients.entry-day != "": Button { text: Screen.narrow ? "Heute" : "Datum von heute"; horizontal-stretch: 0; clicked => { Patients.entry-today(); } }
+                    }
+                    // Beside the field there is no room for it.
+                    if Screen.narrow && (Patients.entry-day-error != "" || Patients.entry-about != ""): EntryDay { }
                 }
                 if Dx.open && !Patients.preview-open: DiagnosisPanel { vertical-stretch: 0; }
                 if Svc.open && !Dx.open && !Patients.preview-open: ServicesPanel { vertical-stretch: 4; }
@@ -664,7 +702,7 @@ export component CardPage inherits FocusScope {
                     TextEdit {
                         min-height: 5.5rem;
                         text <=> Patients.quick-text;
-                        placeholder-text: "Neuer Eintrag – A: Anamnese, B: Befund, D: Diagnose, T: Therapie; ohne Präfix: Verlauf. #kürzel für Textbausteine. Strg+Enter speichert.";
+                        placeholder-text: "Neuer Eintrag – A: Anamnese, B: Befund, D: Diagnose, T: Therapie, auch ausgeschrieben („Befund: …“); ohne Angabe: Verlauf. #kürzel für Textbausteine. Strg+Enter speichert.";
                         edited(text) => { Patients.quick-edited(text); }
                         accessible-label: "Neuer Eintrag";
                         // Open card: type right away, Ctrl+Enter saves (spec 7.2).

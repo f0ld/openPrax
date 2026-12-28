@@ -86,7 +86,8 @@ Danach öffnet sich die Startseite.
 | Patient suchen | „Patienten“ (oder Strg+K) und lostippen: Name, Geburtsdatum (`12.03.1980` oder `1980`), Patientennummer oder Telefon |
 | Neuer Patient | Strg+N; Pflicht sind nur Nachname, Vorname, Geburtsdatum. Bei möglichen Doppelten warnt openPrax |
 | Karteikarte | Enter in der Liste öffnet sie: links Stammdaten, Behandlung, Einwilligungen, Anhänge; Mitte der Verlauf |
-| Eintrag schreiben | Unten tippen, Strg+Enter speichert. Vorsilben legen die Art fest: `A:` Anamnese, `B:` Befund, `D:` Diagnose, `T:` Therapie, `M:` Medikation, `N:` Notiz |
+| Eintrag schreiben | Unten tippen, Strg+Enter speichert. Vorsilben legen die Art fest: `A:` Anamnese, `B:` Befund, `D:` Diagnose, `T:` Therapie, `M:` Medikation, `N:` Notiz. Ausgeschrieben geht es auch: `Befund:`, `Therapie:`, `Verlauf:`, `Aufklärung:` … |
+| Später nachtragen | Über dem Eintrag steht „Behandlungstag“: „Gestern“ drücken oder einen früheren Tag eingeben, zum Beispiel `Freitag`, `23.12.` oder `23.12. 14:30`. Einträge, Diagnosen und Leistungen bekommen dann diesen Tag, die Leistungen auch auf der Rechnung. Am Eintrag steht zusätzlich, wann er geschrieben wurde |
 | Textbausteine | In den Einstellungen anlegen; im Eintrag `#kürzel` und Leertaste tippen |
 | Diagnose mit ICD | Strg+D (ICD-10-GM vorher in den Einstellungen aus dem eigenen BfArM-Download importieren; Freitext geht immer) |
 | Eintrag korrigieren | Eintrag anklicken (oder mit Tab wählen und Enter), ändern, Grund angeben. Das Original bleibt erhalten |

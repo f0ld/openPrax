@@ -1,6 +1,9 @@
 //! Karteikarte entries (spec 6.1, 7.2).
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+
+use crate::patient::search_key;
 
 /// The kind of a documented entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -84,8 +87,9 @@ impl EntryKind {
 }
 
 /// Splits quick-entry text into kind and body (spec 7.2): `A: …` is an
-/// Anamnese, `B:` Befund, `D:` Diagnose, `T:` Therapie (also `M:`, `N:`);
-/// without a prefix it is a Verlauf entry. Prefixes are case-insensitive.
+/// Anamnese, `B:` Befund, `D:` Diagnose, `T:` Therapie (also `M:`, `N:`).
+/// Every kind can be written out, too: `Befund: …`. Without either it is a
+/// Verlauf entry. Upper and lower case are the same.
 #[must_use]
 pub fn parse_quick_entry(text: &str) -> (EntryKind, String) {
     let t = text.trim();
@@ -96,7 +100,59 @@ pub fn parse_quick_entry(text: &str) -> (EntryKind, String) {
             return (kind, chars.as_str().trim().to_owned());
         }
     }
+    if let Some((word, body)) = t.split_once(':') {
+        let word = search_key(word);
+        let named = EntryKind::ALL
+            .into_iter()
+            // „Aufklaerung“ for a keyboard without umlauts.
+            .find(|k| [k.label(), k.code()].iter().any(|n| search_key(n) == word));
+        if let Some(kind) = named {
+            return (kind, body.trim().to_owned());
+        }
+    }
     (EntryKind::Verlauf, t.to_owned())
+}
+
+/// Stands before and after the time in a stored draft. Nobody types it.
+const DRAFT_MARK: char = '\u{1f}';
+
+/// An entry that is not saved yet.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EntryDraft {
+    pub text: String,
+    /// What it is about, if that is not today. Without it, an entry about
+    /// Friday would be one about today after the screen was locked.
+    pub at: Option<Timestamp>,
+}
+
+impl EntryDraft {
+    /// The one text that is kept of it; empty if nothing was written.
+    #[must_use]
+    pub fn stored(&self) -> String {
+        match self.at {
+            _ if self.text.trim().is_empty() => String::new(),
+            Some(at) => format!("{DRAFT_MARK}{at}{DRAFT_MARK}{}", self.text),
+            None => self.text.clone(),
+        }
+    }
+
+    #[must_use]
+    pub fn from_stored(stored: &str) -> Self {
+        let marked = stored
+            .strip_prefix(DRAFT_MARK)
+            .and_then(|rest| rest.split_once(DRAFT_MARK))
+            .and_then(|(at, text)| Some((at.parse().ok()?, text)));
+        match marked {
+            Some((at, text)) => Self {
+                text: text.to_owned(),
+                at: Some(at),
+            },
+            None => Self {
+                text: stored.to_owned(),
+                at: None,
+            },
+        }
+    }
 }
 
 #[cfg(test)]
@@ -133,6 +189,61 @@ mod tests {
             parse_quick_entry("Ab: kein Präfix"),
             (EntryKind::Verlauf, "Ab: kein Präfix".into())
         );
+    }
+
+    /// Asked for by practitioners: the word instead of its letter.
+    #[test]
+    fn quick_entry_kinds_written_out() {
+        for kind in EntryKind::ALL {
+            for name in [
+                kind.label().to_owned(),
+                kind.code().to_lowercase(),
+                kind.label().to_uppercase(),
+                format!("{} ", kind.label()),
+            ] {
+                assert_eq!(
+                    parse_quick_entry(&format!(" {name}: Text: mehr ")),
+                    (kind, "Text: mehr".into()),
+                    "{name}"
+                );
+            }
+        }
+        for text in [
+            "Befund vom Hausarzt: unauffällig",
+            "Befund unauffällig",
+            "Puls: 72",
+            ": leer",
+        ] {
+            assert_eq!(
+                parse_quick_entry(text),
+                (EntryKind::Verlauf, text.into()),
+                "{text}"
+            );
+        }
+        assert_eq!(parse_quick_entry("Befund:").1, "", "nothing to save");
+    }
+
+    #[test]
+    fn a_draft_keeps_what_it_is_about() {
+        let at: Timestamp = "2026-12-24T11:00:00Z".parse().unwrap();
+        for at in [None, Some(at)] {
+            let draft = EntryDraft {
+                text: "B: Nacken\nweicher".into(),
+                at,
+            };
+            assert_eq!(EntryDraft::from_stored(&draft.stored()), draft);
+        }
+        // Nothing written: nothing to keep.
+        let empty = EntryDraft {
+            text: " \n".into(),
+            at: Some(at),
+        };
+        assert_eq!(empty.stored(), "");
+        // Drafts of earlier versions, and text that only looks like one.
+        for text in ["", "N: alt", "\u{1f}kein Datum\u{1f}x", "\u{1f}"] {
+            let draft = EntryDraft::from_stored(text);
+            assert_eq!((draft.text.as_str(), draft.at), (text, None));
+        }
     }
 
     #[test]

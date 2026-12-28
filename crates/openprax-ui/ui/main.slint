@@ -49,6 +49,7 @@ export component AppWindow inherits Window {
 
     // Appearance (spec 4: themes, 100–200 % font size)
     in-out property <bool> dark;
+    in-out property <bool> start-maximized: true;
     in-out property <float> font-scale: 1.0;
     default-font-size: 14px * root.font-scale;
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
@@ -232,6 +233,7 @@ export component AppWindow inherits Window {
             backup: root.backup;
             busy: root.busy;
             dark <=> root.dark;
+            start-maximized <=> root.start-maximized;
             font-scale <=> root.font-scale;
             idle-minutes <=> root.idle-minutes;
             data-dir: root.data-dir;

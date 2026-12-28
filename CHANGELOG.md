@@ -5,6 +5,23 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+Aus den ersten Rückmeldungen.
+
+### Neu
+- **Später nachtragen:** Über dem neuen Eintrag steht jetzt der
+  „Behandlungstag“. Er ist heute, bis Sie „Gestern“ drücken oder einen
+  beliebigen früheren Tag eingeben, zum Beispiel „Freitag“, „23.12.“ oder
+  „23.12. 14:30“. Einträge, Diagnosen und Leistungen bekommen diesen Tag, und
+  so steht er auch auf der Rechnung. Am Eintrag bleibt sichtbar, wann er
+  geschrieben wurde. Der Tag bleibt auch erhalten, wenn openPrax sich sperrt.
+- Die Art eines Eintrags lässt sich ausschreiben: „Befund: …“ statt „B: …“.
+  Das geht für alle Arten, auch „Verlauf:“, „Aufklärung:“, „Einwilligung:“ und
+  „Brief:“.
+
+### Geändert
+- Das Fenster öffnet sich maximiert. Wer das nicht möchte, schaltet es in den
+  Einstellungen unter „Darstellung“ aus.
+
 ## [0.1.0-alpha.5] – 2026-12-28
 
 Vorabversion (nur Testdaten).

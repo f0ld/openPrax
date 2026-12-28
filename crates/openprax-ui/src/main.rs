@@ -373,6 +373,7 @@ fn start(
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_dark(config.dark);
     ui.set_font_scale(config.clamped_font_scale());
+    ui.set_start_maximized(config.maximized);
     ui.set_idle_minutes(i32::try_from(config.idle_minutes.clamp(1, 60)).unwrap_or(5));
     ui.set_data_dir(config.data_dir.to_string_lossy().into_owned().into());
     ui.set_backup_dir(config.backup_dir.to_string_lossy().into_owned().into());
@@ -504,6 +505,10 @@ fn main() -> Result<()> {
         EventResult::Propagate
     });
 
+    // The demo takes pictures at sizes of its own.
+    if cfg!(not(feature = "demo")) && ui.get_start_maximized() {
+        ui.window().set_maximized(true);
+    }
     #[cfg(feature = "demo")]
     let _demo = demo::start(&ui);
     if std::env::var_os("OPENPRAX_STARTUP_PROBE").is_some() {
@@ -977,10 +982,12 @@ fn on_test_restore(ui: &AppWindow) {
 fn on_settings_changed(ui: &AppWindow) {
     let dark = ui.get_dark();
     let scale = ui.get_font_scale().clamp(1.0, 2.0);
+    let maximized = ui.get_start_maximized();
     let minutes = u32::try_from(ui.get_idle_minutes().clamp(1, 60)).unwrap_or(5);
     with_app(|app| {
         app.config.dark = dark;
         app.config.font_scale = scale;
+        app.config.maximized = maximized;
         app.config.idle_minutes = minutes;
         let _ = app.config.save(&app.config_path);
         if let Phase::Unlocked(s) = &mut app.phase {

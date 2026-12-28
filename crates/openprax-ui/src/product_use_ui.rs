@@ -138,7 +138,8 @@ fn start(ui: &AppWindow, what: &str) {
     services_ui::close(ui);
     put_away(ui);
     patients_ui::close_correction(ui);
-    v.set_day(german(today()).into());
+    let about = patients_ui::entry_about().and_then(crate::calendar_ui::practice_day);
+    v.set_day(german(about.unwrap_or_else(today)).into());
     v.set_open(what.into());
 }
 

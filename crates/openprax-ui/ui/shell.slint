@@ -123,6 +123,7 @@ component StartPage inherits ScrollView {
 
 component SettingsPage inherits ScrollView {
     in-out property <bool> dark;
+    in-out property <bool> start-maximized;
     in-out property <float> font-scale;
     in-out property <int> idle-minutes;
     in property <string> data-dir;
@@ -148,6 +149,11 @@ component SettingsPage inherits ScrollView {
                 Switch {
                     text: "Dunkles Design";
                     checked <=> root.dark;
+                    toggled => { root.changed(); }
+                }
+                Switch {
+                    text: "Fenster beim Start maximieren";
+                    checked <=> root.start-maximized;
                     toggled => { root.changed(); }
                 }
                 HorizontalLayout {
@@ -252,6 +258,7 @@ export component Shell inherits Rectangle {
     in property <BackupInfo> backup;
     in property <bool> busy;
     in-out property <bool> dark;
+    in-out property <bool> start-maximized;
     in-out property <float> font-scale;
     in-out property <int> idle-minutes;
     in property <string> data-dir;
@@ -390,6 +397,7 @@ export component Shell inherits Rectangle {
             if root.page == "documents": DocumentsPage { }
             if root.page == "settings": SettingsPage {
                 dark <=> root.dark;
+                start-maximized <=> root.start-maximized;
                 font-scale <=> root.font-scale;
                 idle-minutes <=> root.idle-minutes;
                 data-dir: root.data-dir;
