@@ -7,6 +7,18 @@ Akte verwenden.
 
 Neu in dieser Version:
 
+- **Kalender:** Tag, Woche, Monat und Liste für jede behandelnde Person und
+  jeden Raum, Termine mit einer Zeile eintragen („fr 9:30 müller
+  folgetermin“), Serien, freie Zeiten suchen, Tagesliste und Terminzettel
+  drucken, Kalenderdatei für das Handy. „Erledigt“ führt zur Karteikarte und
+  schlägt die Leistungen vor. Vergangene Termine löscht openPrax nach einer
+  Frist, die Sie einstellen.
+- **Rezepte und Produkte:** Privatrezepte und Empfehlungen drucken, eigene
+  Produktliste, angewendete Mittel mit Charge, auf Wunsch Verkauf. openPrax
+  prüft keine Dosierung und keine Wechselwirkungen.
+- **Patienteninformation neu freigeben:** Sie beschreibt jetzt auch Termine,
+  Rezepte und Produkte und ist deshalb wieder ein Entwurf, auch wenn Sie sie
+  schon freigegeben hatten.
 - **Zuverlässiger gesperrt vor dem Ruhezustand (Linux):** Verlor openPrax die
   Verbindung zum Systemdienst, der den Ruhezustand ankündigt, sperrte es sich
   bis zum nächsten Start erst nach dem Aufwachen. Jetzt baut es die Verbindung
@@ -38,8 +50,8 @@ Seit den vorigen Versionen dabei:
 
 Dazu die Karteikarte mit Schnelleinträgen, Verlauf, Diagnosen, Anhängen,
 Einwilligungen, Volltextsuche, Aufbewahrungsfristen, Datenauskunft und
-verschlüsselter Datensicherung. Alles bleibt auf dem eigenen Rechner. Termine
-und Rezepte fehlen noch. Alle Änderungen stehen im
+verschlüsselter Datensicherung. Alles bleibt auf dem eigenen Rechner. Die
+Buchhaltung mit Ausgaben fehlt noch. Alle Änderungen stehen im
 [Änderungsprotokoll](https://github.com/f0ld/openPrax/blob/main/CHANGELOG.md).
 
 | Datei | System |

@@ -3,15 +3,19 @@
 
 use openprax_app::{
     AppError, BlockedItem, DeletionLogEntry, InvoiceFilter, RetentionInfo, ReviewItem, Session,
-    today,
+    Sight, today,
 };
 use openprax_domain::patient::born;
 use openprax_domain::retention::RetentionState;
 use openprax_domain::search::parse_german_date;
+use openprax_domain::typed::long_day;
 use openprax_domain::{PatientId, Permission};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::{AppWindow, Phase, Records, ReviewRow, patients_ui, with_app};
+use crate::{
+    AppWindow, Phase, Records, ReviewRow, calendar_paper_ui, calendar_ui, card_appointments_ui,
+    patients_ui, with_app,
+};
 
 #[derive(Default)]
 pub struct RecordsState {
@@ -149,6 +153,76 @@ fn invoice_count(patient: PatientId) -> usize {
     with_session(|s, _| s.invoices(&filter).map_or(0, |i| i.len())).unwrap_or(0)
 }
 
+/// „Noch 2 Termine eingetragen, der nächste am …“; empty if there is none, or
+/// if the user has nothing to do with the calendar.
+fn coming(patient: PatientId) -> String {
+    let coming = with_session(|s, _| s.coming_appointments(patient, calendar_ui::now()));
+    let Some(Ok(coming)) = coming else {
+        return String::new();
+    };
+    let Some(next) = coming.first() else {
+        return String::new();
+    };
+    let day = long_day(next.data.day);
+    let start = openprax_domain::calendar::clock(next.data.time.start());
+    let mine = limited();
+    match coming.len() {
+        1 => {
+            let is = if mine {
+                "In Ihrem Kalender ist"
+            } else {
+                "Es ist"
+            };
+            format!("{is} noch ein Termin eingetragen, am {day} um {start} Uhr.")
+        }
+        n => {
+            let are = if mine {
+                "In Ihrem Kalender sind"
+            } else {
+                "Es sind"
+            };
+            format!("{are} noch {n} Termine eingetragen, der nächste am {day} um {start} Uhr.")
+        }
+    }
+}
+
+/// Whether this user sees only their own appointments (E-18).
+fn limited() -> bool {
+    let sight = with_session(|s, _| s.calendar_sight());
+    sight.is_some_and(|s| s.is_ok_and(|s| s != Sight::Everybody))
+}
+
+/// Said wherever the end of a treatment or a block is decided: the sentence
+/// about what is still booked must not be taken for all there is.
+fn coming_limit() -> &'static str {
+    if limited() {
+        "Termine bei anderen sehen Sie nicht. Sie werden hier auch nicht abgesagt."
+    } else {
+        ""
+    }
+}
+
+/// Cancels what is still ahead, if the user wants that. The error is a text.
+fn cancel_coming(ui: &AppWindow, patient: PatientId) -> Option<String> {
+    if !ui.global::<Records>().get_cancel_coming() {
+        return None;
+    }
+    let done = with_session(|s, _| s.cancel_coming_appointments(patient, calendar_ui::now()))?;
+    calendar_paper_ui::keep_up_to_date(ui);
+    let e = done.err()?;
+    Some(format!("Die Termine wurden nicht abgesagt: {e}"))
+}
+
+/// After the end of the treatment or a block has changed.
+fn changed(ui: &AppWindow, error: Option<String>) {
+    clear(ui);
+    refresh(ui);
+    refresh_due(ui);
+    card_appointments_ui::refresh(ui);
+    ui.global::<Records>()
+        .set_error(error.unwrap_or_default().into());
+}
+
 /// What the Inhaber confirms before a record is deleted for good.
 fn delete_text(person: &str, invoices: usize) -> String {
     let billing = match invoices {
@@ -205,6 +279,11 @@ pub fn refresh(ui: &AppWindow) {
             r.set_extended(info.extension.is_some());
             let deletable = can_delete && info.state(day).may_delete();
             r.set_deletable(deletable);
+            r.set_coming(coming(patient).into());
+            r.set_coming_limit(coming_limit().into());
+            let kept = with_session(|s, _| s.appointments_keep_record(patient, day));
+            let kept = kept.filter(|_| deletable).and_then(|k| k.ok().flatten());
+            r.set_delete_hindered(kept.unwrap_or_default().into());
             r.set_can_print(can_print);
             let p = ui.global::<crate::Patients>();
             // Asked only when it can be needed.
@@ -241,6 +320,10 @@ pub fn clear(ui: &AppWindow) {
     r.set_extend_date("".into());
     r.set_extend_reason("".into());
     r.set_deletable(false);
+    r.set_delete_hindered("".into());
+    r.set_coming("".into());
+    r.set_coming_limit("".into());
+    r.set_cancel_coming(false);
     r.set_delete_confirm(false);
     r.set_delete_text("".into());
     r.set_can_print(false);
@@ -283,9 +366,8 @@ fn set_end(ui: &AppWindow, end: Option<jiff::civil::Date>) {
     let r = ui.global::<Records>();
     match result {
         Some(Ok(_)) => {
-            clear(ui);
-            refresh(ui);
-            refresh_due(ui);
+            let error = end.and_then(|_| cancel_coming(ui, patient));
+            changed(ui, error);
         }
         Some(Err(e)) => r.set_error(e.to_string().into()),
         None => {}
@@ -391,8 +473,15 @@ fn block(ui: &AppWindow, blocked: bool) {
     let result = with_session(|s, _| s.set_blocked(patient, blocked, &reason));
     match result {
         Some(Ok(())) => {
-            clear(ui);
-            refresh(ui);
+            let error = blocked.then(|| cancel_coming(ui, patient)).flatten();
+            // Blocked or not: the kept calendar file names or no longer names
+            // the person (REQ-CAL-10), whether or not appointments were cancelled.
+            let kept = calendar_paper_ui::keep_up_to_date_after_person(ui);
+            let error = match (error, kept) {
+                (Some(a), Some(b)) => Some(format!("{a} {b}")),
+                (a, b) => a.or(b),
+            };
+            changed(ui, error);
             crate::consents_ui::refresh(ui);
         }
         Some(Err(e)) => r.set_error(e.to_string().into()),
@@ -415,15 +504,22 @@ fn delete(ui: &AppWindow) {
     match result {
         Some(Ok(report)) => {
             patients_ui::forget_card(ui);
+            // The appointments of the record went with it.
+            let kept = calendar_paper_ui::keep_up_to_date_after_person(ui);
             clear(ui);
             crate::consents_ui::clear(ui);
             load_review(ui);
             refresh_due(ui);
             r.set_page_message(
                 format!(
-                    "Akte Nr. {} gelöscht ({} Einträge, {} Anhänge).",
-                    report.patient_no, report.entries, report.attachments
+                    "Akte Nr. {} gelöscht ({} Einträge, {} Anhänge). {}",
+                    report.patient_no,
+                    report.entries,
+                    report.attachments,
+                    kept.unwrap_or_default()
                 )
+                .trim_end()
+                .to_owned()
                 .into(),
             );
         }

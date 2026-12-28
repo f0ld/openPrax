@@ -13,10 +13,10 @@ use slint::{ComponentHandle, Model};
 
 use crate::{
     AccessLog, AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Records,
-    Snippets, Svc, Users,
+    Snippets, Svc, Users, demo_calendar,
 };
 
-fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
+pub fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let Ok(buf) = ui.window().take_snapshot() else {
         eprintln!("demo: snapshot {name} failed");
         return;
@@ -34,11 +34,21 @@ fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
 
 /// Font scale for the rest of the walk-through: `OPENPRAX_DEMO_FONT_SCALE`
 /// (1.0–2.0) checks every screen at large text sizes (P3-09).
-fn font_scale() -> f32 {
+pub fn font_scale() -> f32 {
     std::env::var("OPENPRAX_DEMO_FONT_SCALE")
         .ok()
         .and_then(|v| v.parse::<f32>().ok())
         .map_or(1.0, |f| f.clamp(1.0, 2.0))
+}
+
+/// The first step of the calendar; its script is in a file of its own.
+const CALENDAR: u32 = 1000;
+/// The step at which the pages of phase 6 begin.
+const RX: u32 = 160;
+
+/// `OPENPRAX_DEMO_PART=calendar`: only the calendar.
+fn only_calendar() -> bool {
+    std::env::var("OPENPRAX_DEMO_PART").is_ok_and(|part| part == "calendar")
 }
 
 #[allow(clippy::too_many_lines)] // a linear script of UI steps
@@ -66,6 +76,10 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
             let ui = weak.unwrap();
             if ui.get_busy() {
                 return;
+            }
+            // `OPENPRAX_DEMO_FROM=rx`: only what phase 6 needs, then its pages.
+            if step.get() == 22 && std::env::var_os("OPENPRAX_DEMO_FROM").is_some() {
+                step.set(RX);
             }
             let s = step.get();
             step.set(s + 1);
@@ -103,6 +117,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     snapshot(&ui, &dir, "06-notfallschluessel");
                     ui.invoke_setup_next();
                 }
+                7 if only_calendar() => step.set(CALENDAR),
                 7 => {
                     snapshot(&ui, &dir, "07-start");
                     ui.invoke_backup_now();
@@ -574,6 +589,8 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         .find(|&i| u.get_rows().row_data(i).is_some_and(|r| r.login == "tom"));
                     println!("demo: user created={}", tom.is_some());
                     if let Some(i) = tom.and_then(|i| i32::try_from(i).ok()) {
+                        u.invoke_set_role(i, u.get_inhaber());
+                        snapshot(&ui, &dir, "53b-inhaber-passwort");
                         u.invoke_set_role(i, 2); // Empfang
                         u.set_confirm_deactivate(i);
                     }
@@ -642,6 +659,9 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     b.set_bank("Musterbank".into());
                     b.set_default_closing("Vielen Dank für Ihr Vertrauen.\nErika Musterfrau".into());
                     b.set_reminder_fee("1,10".into());
+                    b.invoke_save_settings();
+                    snapshot(&ui, &dir, "61b-bankverbindung-passwort");
+                    b.set_bank_password("ein-langes-passwort".into());
                     b.invoke_save_settings();
                 }
                 118 => {
@@ -813,7 +833,10 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     crate::billing_ui::with_session(|s, _| {
                         let mut settings = s.billing_settings().unwrap();
                         settings.iban = "GB82 WEST 1234 5698 7654 32".into();
-                        s.set_billing_settings(&settings).unwrap();
+                        s.with_password("ein-langes-passwort", |s| {
+                            s.set_billing_settings(&settings)
+                        })
+                        .unwrap();
                     });
                     ui.global::<Svc>().invoke_write_invoice();
                 }
@@ -847,8 +870,15 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     folder_of_records(&ui, &dir);
                 }
                 // The files are read one per tick.
-                158 => {
-                    snapshot(&ui, &dir, "93-karteikarten-ordner");
+                158 => snapshot(&ui, &dir, "93-karteikarten-ordner"),
+                // Phases 6 and 5 have files of their own.
+                RX..CALENDAR => {
+                    if !crate::demo_rx::step(&ui, &dir, s - RX) {
+                        step.set(CALENDAR);
+                    }
+                }
+                CALENDAR.. if demo_calendar::step(&ui, &dir, s - CALENDAR) => {}
+                CALENDAR.. => {
                     println!(
                         "demo: resident {} MB",
                         crate::memory_mb("VmRSS")
@@ -925,7 +955,7 @@ fn bank_statement() -> String {
     )
 }
 
-fn open_mueller(ui: &AppWindow) {
+pub fn open_mueller(ui: &AppWindow) {
     ui.invoke_show_patients();
     let p = ui.global::<Patients>();
     p.set_query("müller".into());

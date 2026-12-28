@@ -103,6 +103,7 @@ fn run(ui: &AppWindow, i: i32) {
             Action::Fulltext => ui.set_page("fulltext".into()),
             Action::Diagnosis => {
                 ui.global::<Svc>().invoke_cancel();
+                ui.global::<crate::Used>().invoke_put_away();
                 ui.global::<Dx>().set_open(true);
             }
             Action::RecordServices => ui.global::<Svc>().invoke_start(),
@@ -110,6 +111,26 @@ fn run(ui: &AppWindow, i: i32) {
             Action::OpenInvoices => ui.global::<Billing>().invoke_load("open".into()),
             Action::Unbilled => ui.global::<Billing>().invoke_load("unbilled".into()),
             Action::PriceList => ui.global::<Billing>().invoke_load("prices".into()),
+            Action::Calendar => ui.global::<crate::Calendar>().invoke_load(),
+            Action::NewAppointment => ui.global::<crate::Calendar>().invoke_new_appointment(),
+            Action::NewSeries => {
+                ui.global::<crate::Calendar>().invoke_new_appointment();
+                crate::appointment_series_ui::open_series(ui);
+            }
+            Action::FreeTime => {
+                ui.global::<crate::Calendar>().invoke_new_appointment();
+                crate::appointment_series_ui::open_free(ui);
+            }
+            Action::FollowUp => ui.global::<crate::FollowUp>().invoke_load(),
+            Action::CalendarSetup => ui.global::<crate::CalendarSetup>().invoke_load(),
+            Action::WritePrescription => ui.global::<crate::Rx>().invoke_start(),
+            Action::ApplyProduct => ui.global::<crate::Used>().invoke_start("apply".into()),
+            Action::Products => ui.global::<crate::Products>().invoke_load(),
+            Action::FindBatch => {
+                let p = ui.global::<crate::Products>();
+                p.invoke_load();
+                p.invoke_show("batch".into());
+            }
             Action::RetentionReview => ui.global::<Records>().invoke_load_review(),
             Action::Import => ui.global::<crate::Import>().invoke_open_page(),
             Action::Documents => ui.global::<crate::Documents>().invoke_load(),

@@ -7,9 +7,14 @@ use rusqlite::{OptionalExtension, Row, params};
 
 use crate::audit::{self, Op};
 use crate::keyslots::{KeySlot, SlotKind};
-use crate::{Store, StoreError, now};
+use crate::retention::today;
+use crate::{Store, StoreError, details, now};
 
 pub const MIN_PASSWORD_LEN: usize = 10;
+/// It has to fit on a sheet and an invoice.
+const MAX_NAME_LEN: usize = 200;
+/// Key of the former names in `practice_detail`, followed by the account.
+const FORMER_NAMES: &str = "former_names:";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct User {
@@ -176,6 +181,50 @@ impl Store {
         })
     }
 
+    /// Corrects the name of an account. Entries show the name of today, so the
+    /// former ones are kept beside it, with the day of the change.
+    pub fn rename_user(
+        &mut self,
+        actor: UserId,
+        user: UserId,
+        name: &str,
+    ) -> Result<(), StoreError> {
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        if name.is_empty() {
+            return Err(StoreError::Invalid("Bitte den Namen angeben.".into()));
+        }
+        if name.chars().count() > MAX_NAME_LEN || name.chars().any(char::is_control) {
+            return Err(StoreError::Invalid(format!(
+                "Der Name darf höchstens {MAX_NAME_LEN} Zeichen lang sein."
+            )));
+        }
+        let u = self
+            .user(user)?
+            .ok_or_else(|| StoreError::UnknownUser(user.to_string()))?;
+        if u.display_name == name {
+            return Ok(());
+        }
+        let key = format!("{FORMER_NAMES}{user}");
+        let day = today().strftime("%d.%m.%Y");
+        let mut former = self.details(&[&key])?;
+        former.retain(|names| !names.is_empty());
+        former.push(format!("{} (bis {day})", u.display_name));
+        let former = former.join("\n");
+        self.write(Some(actor), |tx| {
+            tx.execute(
+                "UPDATE user SET display_name = ?1 WHERE id = ?2",
+                params![name, user.to_string()],
+            )?;
+            audit::record_row(tx, Some(actor), "user", &user.to_string(), Op::Update)?;
+            details::put(tx, actor, &key, &former)
+        })
+    }
+
+    /// Names the account had before, one per line, the oldest first.
+    pub fn former_names(&self, user: UserId) -> Result<String, StoreError> {
+        Ok(self.details(&[&format!("{FORMER_NAMES}{user}")])?.remove(0))
+    }
+
     /// Whether `user` is the only active Inhaber.
     fn is_last_owner(&self, user: UserId) -> Result<bool, StoreError> {
         let others: i64 = self.conn().query_row(
@@ -240,6 +289,18 @@ impl Store {
             None => slots.remove_user(&user.to_string()),
         }
         self.save_key_slots(&slots)
+    }
+}
+
+impl Store {
+    /// Whether this is the password of the account, for asking again before
+    /// something important. Takes as long as signing in.
+    pub fn is_password_of(&self, login: &str, password: &str) -> Result<bool, StoreError> {
+        match self.key_slots()?.unlock_user(login, password) {
+            Ok(_) => Ok(true),
+            Err(StoreError::Crypto(_)) => Ok(false),
+            Err(e) => Err(e),
+        }
     }
 }
 

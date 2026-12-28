@@ -444,9 +444,16 @@ impl Session {
         Ok(BillingSettings::from_values(self.store.details(&KEYS)?))
     }
 
+    /// Other bank details only [with the password](Self::with_password), the
+    /// first ones too (threat T30).
     pub fn set_billing_settings(&mut self, settings: &BillingSettings) -> Result<(), AppError> {
         self.require(Permission::ManagePractice)?;
-        let values = settings.checked()?.values();
+        let settings = settings.checked()?;
+        let old = self.billing_settings()?;
+        if (&old.iban, &old.bic, &old.bank) != (&settings.iban, &settings.bic, &settings.bank) {
+            self.require_password()?;
+        }
+        let values = settings.values();
         let pairs: Vec<(&str, &str)> = KEYS
             .into_iter()
             .zip(values.iter().map(String::as_str))
@@ -642,7 +649,9 @@ impl Session {
         patient: PatientId,
         day: Date,
     ) -> Result<Vec<PerformedData>, AppError> {
-        let recorded = self.performed_services(patient)?;
+        // A sale has a batch, which nobody can repeat without looking.
+        let mut recorded = self.performed_services(patient)?;
+        recorded.retain(|p| p.sold_batch.is_none());
         let Some(visit) = recorded
             .iter()
             .map(|p| p.data.day)
@@ -1559,6 +1568,14 @@ pub(crate) mod tests {
         }
     }
 
+    const OWNER_PASSWORD: &str = "ein-langes-passwort";
+
+    /// With the password, as other bank details need it (T30).
+    fn save_confirmed(s: &mut Session, settings: &BillingSettings) {
+        s.with_password(OWNER_PASSWORD, |s| s.set_billing_settings(settings))
+            .unwrap();
+    }
+
     pub(crate) fn setup() -> (TempDir, DataDir, Session, PatientId) {
         let tmp = TempDir::new().unwrap();
         let dir = DataDir::new(tmp.path().join("p"));
@@ -1566,7 +1583,7 @@ pub(crate) mod tests {
             practice: practice(),
             owner_login: "erika".into(),
             owner_name: "Erika".into(),
-            owner_password: "ein-langes-passwort".into(),
+            owner_password: OWNER_PASSWORD.into(),
         };
         let (mut s, _) = setup_practice(&dir, &req, KDF).unwrap();
         let mut data = MasterData::new("Müller", "Anna", jiff::civil::date(1980, 3, 12));
@@ -1575,12 +1592,12 @@ pub(crate) mod tests {
         data.city = "Musterstadt".into();
         data.insurance_kind = InsuranceKind::Privat;
         let patient = s.create_patient(&data).unwrap().id;
-        s.set_billing_settings(&BillingSettings {
+        let settings = BillingSettings {
             iban: IBAN.into(),
             profession: "Heilpraktikerin".into(),
             ..Default::default()
-        })
-        .unwrap();
+        };
+        save_confirmed(&mut s, &settings);
         (tmp, dir, s, patient)
     }
 
@@ -1622,7 +1639,7 @@ pub(crate) mod tests {
             reminder_fee: Cents(120),
             ..settings.clone()
         };
-        s.set_billing_settings(&changed).unwrap();
+        save_confirmed(&mut s, &changed);
         let again = s.billing_settings().unwrap();
         assert_eq!(again.intro, "", "left empty on purpose");
         assert_eq!(again.bic, "COBADEFFXXX");
@@ -1656,6 +1673,54 @@ pub(crate) mod tests {
         assert_eq!(s.billing_settings().unwrap(), again, "nothing half saved");
     }
 
+    #[test]
+    fn e14_other_bank_details_need_the_password() {
+        let (_tmp, _dir, mut s, _) = setup();
+        let settings = s.billing_settings().unwrap();
+        // Everything else is saved as before, and the same IBAN is the same
+        // however it is typed.
+        s.set_billing_settings(&BillingSettings {
+            intro: "Guten Tag".into(),
+            iban: IBAN.replace(' ', "").to_lowercase(),
+            ..settings.clone()
+        })
+        .unwrap();
+        let settings = BillingSettings {
+            intro: "Guten Tag".into(),
+            ..settings
+        };
+        assert_eq!(s.billing_settings().unwrap(), settings);
+
+        let other = |iban: &str, bic: &str, bank: &str| BillingSettings {
+            iban: iban.into(),
+            bic: bic.into(),
+            bank: bank.into(),
+            intro: "Anders".into(),
+            ..settings.clone()
+        };
+        let account = "GB82 WEST 1234 5698 7654 32";
+        for changed in [
+            other(account, "", ""),
+            other("", "", ""),
+            other(IBAN, "COBADEFFXXX", ""),
+            other(IBAN, "", "Andere Bank"),
+        ] {
+            let refused = s.set_billing_settings(&changed);
+            assert!(matches!(refused, Err(AppError::PasswordNeeded)));
+            let wrong = s.with_password("falsches-passwort", |s| s.set_billing_settings(&changed));
+            assert!(matches!(wrong, Err(AppError::WrongPassword)));
+            assert_eq!(s.billing_settings().unwrap(), settings, "nothing is saved");
+        }
+        save_confirmed(&mut s, &other("", "", ""));
+        let first = s.set_billing_settings(&other(account, "", ""));
+        assert!(
+            matches!(first, Err(AppError::PasswordNeeded)),
+            "also the first"
+        );
+        save_confirmed(&mut s, &other(account, "", ""));
+        assert_eq!(s.billing_settings().unwrap().iban, account);
+    }
+
     /// Threat model T30: a bank account changed behind the practice's back
     /// shows on the next document, not when the money is missing.
     #[test]
@@ -1668,7 +1733,7 @@ pub(crate) mod tests {
 
         let mut settings = s.billing_settings().unwrap();
         settings.iban = "GB82 WEST 1234 5698 7654 32".into();
-        s.set_billing_settings(&settings).unwrap();
+        save_confirmed(&mut s, &settings);
         let text = warning(&mut s);
         assert!(text.contains("jetzt GB82 WEST"), "{text}");
         assert!(text.contains("vorher DE89 3704"), "{text}");
@@ -1801,7 +1866,7 @@ pub(crate) mod tests {
             ..practice()
         })
         .unwrap();
-        s.set_billing_settings(&BillingSettings::default()).unwrap();
+        save_confirmed(&mut s, &BillingSettings::default());
         let data = MasterData::new("Neu", "Anna", jiff::civil::date(1980, 3, 12));
         s.update_patient(patient, &data, "Heirat").unwrap();
         s.cancel_invoice(&i.id, true).unwrap();
@@ -2026,7 +2091,7 @@ pub(crate) mod tests {
             .create_patient(&MasterData::new("Klein", "Kim", birth))
             .unwrap()
             .id;
-        s.set_billing_settings(&BillingSettings::default()).unwrap();
+        save_confirmed(&mut s, &BillingSettings::default());
         let hints = s.invoice_proposal(child).unwrap().hints.join(" ");
         for word in ["minderjährig", "Anschrift", "IBAN"] {
             assert!(hints.contains(word), "{word}: {hints}");

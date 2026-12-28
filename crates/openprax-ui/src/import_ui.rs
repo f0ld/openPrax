@@ -305,7 +305,7 @@ fn select_table(ui: &AppWindow, index: usize) {
 }
 
 /// The start of a value on one line.
-fn sample(value: &str) -> SharedString {
+pub fn sample(value: &str) -> SharedString {
     let words: Vec<&str> = value.split_whitespace().take(20).collect();
     words.join(" ").chars().take(80).collect::<String>().into()
 }

@@ -12,7 +12,8 @@ full use without a mouse (spec 4, UX principle "keyboard-driven").
 - Lists with many rows also work with arrow keys and Enter (patient list,
   command palette).
 - Shortcuts: Ctrl+K (command palette: every page and action), F1 (overview),
-  Ctrl+N, Ctrl+Shift+F, Ctrl+D, Ctrl+Enter, Ctrl+L, Esc.
+  Ctrl+N, Ctrl+Shift+F, Ctrl+D, Ctrl+R (prescription), Ctrl+M (applied
+  product), Ctrl+Enter, Ctrl+L, Esc.
 - The focus starts where the user types next: the shortcut scope of the
   window on entering the main screen (so shortcuts work without a click),
   the password on the unlock screen, „Nachname“ in the new-patient form, the
@@ -50,7 +51,9 @@ the `.slint` sources:
 `crates/openprax-ui/src/e2e.rs` (P3-11) drives the real window on Slint's
 testing backend through the workflows of spec 7.2 the way a screen reader
 does: inputs and buttons are found by their accessible label, text is
-typed key by key, and shortcuts are real key events. A missing label or a
+typed key by key, and shortcuts are real key events. `e2e_rx.rs` does the
+same for prescriptions and products; writing and repeating a sheet use the
+keyboard only. A missing label or a
 lost keyboard focus fails the test.
 
 ## Font size

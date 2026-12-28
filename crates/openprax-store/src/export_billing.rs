@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::StoreError;
 use crate::attachments::ContentHash;
 use crate::export::rows;
+use crate::export_prescriptions::{self as prescriptions, ExportSoldProduct};
 use crate::invoices::hash_at;
 
 #[derive(Debug, Clone, Serialize)]
@@ -17,6 +18,9 @@ pub struct ExportService {
     pub id: String,
     pub created_at: String,
     pub author: String,
+    /// Set if it was no treatment but a sale.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product: Option<ExportSoldProduct>,
     pub versions: Vec<ExportServiceVersion>,
 }
 
@@ -141,11 +145,13 @@ pub(crate) fn services(conn: &Connection, id: &str) -> Result<Vec<ExportService>
                 id: r.get(0)?,
                 created_at: r.get(1)?,
                 author: r.get(2)?,
+                product: None,
                 versions: Vec::new(),
             })
         },
     )?;
     for s in &mut out {
+        s.product = prescriptions::sold_product(conn, &s.id)?;
         s.versions = rows(
             conn,
             "SELECT v.version, v.valid_from, u.display_name, v.day, v.number, v.title, \
@@ -372,6 +378,7 @@ pub(crate) fn drafts(conn: &Connection, id: &str) -> Result<Vec<ExportDraft>, St
             })
         },
     )?);
+    out.extend(prescriptions::drafts(conn, id)?);
     Ok(out)
 }
 
@@ -384,6 +391,7 @@ mod tests {
     /// Tables whose rows about a patient are in the export.
     const EXPORTED: &[&str] = &[
         "access_log",
+        "appointment_version",
         "attachment",
         "blob", // the files themselves
         "consent",
@@ -401,8 +409,13 @@ mod tests {
         "patient",
         "patient_version",
         "payment",
+        "performed_product",
         "performed_service",
         "performed_service_version",
+        "prescription",
+        "prescription_draft",
+        "prescription_item",
+        "prescription_withdrawal",
         "retention",
         "retention_extension",
     ];
@@ -410,9 +423,14 @@ mod tests {
     /// Tables that say nothing about a patient, or only repeat what is
     /// exported anyway.
     const NOT_EXPORTED: &[&str] = &[
-        "audit_event",  // hashes and IDs of the rows above
-        "deletion_log", // only records that are gone
-        "entry_fts",    // search index of the entries
+        "absence",             // of employees, without a reason
+        "appointment_contact", // nobody with a record; has a sheet of its own
+        "appointment_type",    // its name is in each appointment
+        "appointment_type_service",
+        "audit_event",       // hashes and IDs of the rows above
+        "calendar_resource", // names are in each appointment
+        "deletion_log",      // only records that are gone
+        "entry_fts",         // search index of the entries
         "fee_item",
         "icd_code",
         "invoice_series",
@@ -420,6 +438,8 @@ mod tests {
         "patient_name_token", // search index of the names
         "practice",
         "practice_detail",
+        "product", // the practice's own list; what a sheet took from it is on the sheet
+        "product_version",
         "purge_guard", // only while deleting
         "retention_rule",
         "service",
@@ -427,6 +447,8 @@ mod tests {
         "snippet",
         "treatment_case", // not used by any version so far
         "user",
+        "work_schedule",
+        "work_slot",
     ];
 
     /// The answer to a request under Art. 15 is complete: a new table must be

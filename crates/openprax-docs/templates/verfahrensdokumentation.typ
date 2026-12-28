@@ -1,4 +1,4 @@
-// Verfahrensdokumentation for documentation and billing (P3-24, P4-18; GoBD,
+// Verfahrensdokumentation for documentation and billing (P3-24, P4-18, P6-17; GoBD,
 // REQ-KASSE-3).
 #show: internal.with("Verfahrensdokumentation")
 #let choice(label) = box[#box(square(size: 0.7em, stroke: 0.6pt)) #label #h(0.8em)]
@@ -13,10 +13,11 @@ Sie jede Fassung so lange auf wie die Unterlagen, die mit dem Verfahren entstand
   [Erlaubnis nach dem Heilpraktikergesetz], [erteilt von: #gap(p.permit_authority)],
   [Steuernummer], gap(p.tax_number),
   [Programm], [openPrax #d.version, freie Software (GPL-3.0-or-later)],
-  [Gegenstand], [Verwaltung der Patientenstammdaten, Behandlungsdokumentation nach § 630f BGB, Leistungen, Rechnungen, unbare Zahlungen und Mahnungen],
-  [Nicht enthalten], [Kasse, Ausgaben und Buchführung. Diese führt die Praxis mit: #gap("")],
+  [Gegenstand], [Verwaltung der Patientenstammdaten, Behandlungsdokumentation nach § 630f BGB, Privatrezepte und Empfehlungen auf Papier, Leistungen, verkaufte Produkte, Rechnungen, unbare Zahlungen und Mahnungen],
+  [Nicht enthalten], [Kasse, Ausgaben, Warenbestand und Buchführung. Diese führt die Praxis mit: #gap("")],
   [Kassenbuch], [Bareinnahmen hält die Praxis täglich fest in: #gap("")],
   [Umsatzsteuer], [Heilbehandlungen steuerfrei nach § 4 Nr. 14 Buchst. a UStG. Andere Leistungen: \ #choice[keine] #choice[steuerpflichtig] #choice[Kleinunternehmer (§ 19 UStG)]],
+  [Verkauf von Produkten], [#choice[nein] #choice[ja, als Gewerbe angemeldet am: #gap("", width: 3cm)] \ Ein Verkauf ist keine Heilbehandlung und immer steuerpflichtig, außer für Kleinunternehmer.],
 )
 
 #block(breakable: false)[
@@ -39,8 +40,8 @@ Zahlungsweg noch Zahlungstag.
   ..d.users.map(u => (u.name, u.role, if u.active [aktiv] else [deaktiviert])).flatten(),
 )
 Inhaber: alle Rechte, auch Benutzer, Rechnungsangaben, Sperren und Löschen. Therapeut: Karteikarten
-lesen und schreiben, Leistungen erfassen. Empfang: Stammdaten. Abrechnung: Stammdaten, Leistungen,
-Rechnungen, Zahlungen und Mahnungen; keine Karteikarten, aber die Diagnosen auf Rechnungen.
+lesen und schreiben, Rezepte ausstellen, Produktliste pflegen, Leistungen erfassen. Empfang: Stammdaten. Abrechnung: Stammdaten, Leistungen,
+Verkaufspreise, Rechnungen, Zahlungen und Mahnungen; keine Karteikarten und keine Rezepte, aber die Diagnosen auf Rechnungen.
 
 = 2 Anwenderdokumentation
 #rows(
@@ -54,6 +55,12 @@ Rechnungen, Zahlungen und Mahnungen; keine Karteikarten, aber die Diagnosen auf 
   [Auskunft und Ausdruck], [„Datenauskunft“ und „Karteikarte als PDF“; jeder Export wird protokolliert.],
   [Kosten vorher mitteilen], [„Kosteninformation“ auf der Karteikarte erzeugt ein PDF mit geplanten Leistungen und Preisen (§ 630c Abs. 3 BGB). Es bleibt bei der Akte; die Aushändigung wird mit Datum vermerkt.],
   [Leistungen erfassen], [Mit Behandlungstag, Ziffer, Text, Anzahl und Preis aus der Preisliste der Praxis. Änderungen legen eine neue Fassung an und sind nur möglich, solange die Leistung auf keiner gültigen Rechnung steht.],
+  [Produktliste], [Die Praxis legt selbst an, was sie aufschreibt, empfiehlt oder verkauft: Name, Form, Packung, Hersteller, PZN, Abgabe und üblicher Einnahmetext. openPrax liefert keine Arzneimitteldaten. Jede Änderung legt eine neue Fassung an. Die Liste gehört zu keiner Akte und wird mit keiner gelöscht; Namen von Patientinnen und Patienten gehören nicht hinein.],
+  [Rezept oder Empfehlung], [Entwurf aus der Produktliste oder als freier Text, Vorschau ansehen, „Ausstellen“, ausdrucken und von Hand unterschreiben. Es trägt immer das Datum dieses Tages. Danach ist das Blatt unveränderlich; sein Inhalt steht als Eintrag auf der Karteikarte. Verschreibungspflichtige Mittel nimmt openPrax auf kein Privatrezept. Ob etwas zu dieser Person passt, prüft openPrax nicht.],
+  [Rezept zurückziehen], [Vermerk mit Grund, Tag und Person. Das Blatt bleibt gespeichert. Das Papier holt die Praxis zurück oder lässt es vernichten.],
+  [Mittel anwenden], [Als Eintrag der Art „Medikation“ mit Menge und Chargenbezeichnung.],
+  [Produkte verkaufen], [Nur, wenn die Praxisleitung den Verkauf einschaltet. Preis und Umsatzsteuer kommen aus der Produktliste; der Verkauf steht mit Tag, Anzahl und Charge bei den Leistungen und kommt auf die Rechnung. Für apothekenpflichtige und verschreibungspflichtige Mittel nimmt openPrax keinen Preis an.],
+  [Rückruf einer Charge], [„Charge suchen“ nennt, bei wem sie angewendet oder an wen sie verkauft wurde. Die Suche wird protokolliert.],
   [Rechnung ausstellen], [Entwurf prüfen, dann „Jetzt ausstellen“. Erst dabei vergibt openPrax die nächste Nummer. Danach ist die Rechnung unveränderlich.],
   [Rechnung berichtigen], [Nur durch „Stornieren“: Eine Stornorechnung mit eigener Nummer nennt die ursprüngliche und hebt sie auf. Dann folgt eine neue Rechnung.],
   [Zahlungen], [Von Hand oder aus dem Kontoauszug (CAMT-Datei der Bank). Vorschläge prüft die Praxis, bevor gebucht wird. Jede Bankbuchung lässt sich nur einmal übernehmen. Eine Zahlung wird nicht gelöscht, sondern durch eine Gegenbuchung zurückgenommen.],
@@ -75,7 +82,7 @@ gehört der gleich bezeichnete Stand des Quelltexts.
   [Datenverzeichnis], gap(d.data_dir),
 )
 == Unveränderbarkeit und Nachvollziehbarkeit
-- Einträge, Fassungen, Diagnosen, Anhänge, Rechnungen, Zahlungen, Vermerke und Mahnungen lassen sich nur hinzufügen. Regeln in der Datenbank weisen Ändern und Löschen ab; einzige Ausnahme ist die protokollierte Löschung nach Fristablauf.
+- Einträge, Fassungen, Diagnosen, Anhänge, Rezepte, Produkte, Rechnungen, Zahlungen, Vermerke und Mahnungen lassen sich nur hinzufügen. Regeln in der Datenbank weisen Ändern und Löschen ab; einzige Ausnahme ist die protokollierte Löschung nach Fristablauf.
 - Jede Änderung erzeugt einen Protokolleintrag mit laufender Nummer, Zeit, Person, Datensatz und Prüfwert des Inhalts. Jeder Eintrag enthält den Prüfwert seines Vorgängers (SHA-256-Kette).
 - Eine Prüfung vergleicht Protokoll und Daten. Veränderte, entfernte oder untergeschobene Datensätze und Lücken in der Kette werden gemeldet.
 - Der jüngste Prüfwert steht in jeder Sicherung und auf jeder gedruckten Karteikarte; ältere Sicherungen werden bei jeder neuen damit verglichen.
@@ -85,6 +92,11 @@ gehört der gleich bezeichnete Stand des Quelltexts.
 - *Inhalt:* Gespeichert werden die Positionen, alle gedruckten Angaben und das PDF mit seinem Prüfwert. Ein erneuter Ausdruck zeigt dieses PDF. Spätere Änderungen an Stammdaten, Preisen oder Briefkopf wirken nicht zurück.
 - *Umsatzsteuer:* je Position festgelegt und je Steuersatz aus der Summe herausgerechnet. Steuersatz und Kleinunternehmerregelung richten sich nach dem Tag der Leistung.
 - *Kontoauszüge:* openPrax liest die Datei, speichert aber nur gebuchte Zahlungen (Tag, Betrag, Name und Verwendungszweck). Die Datei selbst bewahrt die Praxis auf: #gap("", width: 5cm)
+== Rezepte und Empfehlungen
+Gespeichert werden die Mittel, wie sie auf dem Blatt stehen, alle gedruckten Angaben und das PDF mit
+seinem Prüfwert, in einem Schritt mit dem Eintrag auf der Karteikarte und dem Protokoll. Ein erneuter
+Ausdruck zeigt dieses PDF und wird im Zugriffsprotokoll vermerkt. Spätere Änderungen an Stammdaten,
+Produktliste oder Berufsbezeichnung wirken nicht zurück.
 == Zeitangaben
 Zeitpunkte stammen von der Uhr des Praxisrechners und werden in Weltzeit (UTC) gespeichert.
 == Lesbarkeit und Auswertung
@@ -98,7 +110,7 @@ der Leistungen und Namen nur nach Auswahl. Auf Rechnungs-PDF stehen Diagnosen; v
 prüft die Praxis, ob sie zu schwärzen sind.
 == Aufbewahrung
 Rechnungen und Zahlungen: acht Jahre ab Ende des Kalenderjahres (§ 147 Abs. 3 AO, § 14b UStG);
-Behandlungsunterlagen: zehn Jahre nach Abschluss der Behandlung (§ 630f Abs. 3 BGB). openPrax löscht
+Behandlungsunterlagen, auch Rezepte und Empfehlungen: zehn Jahre nach Abschluss der Behandlung (§ 630f Abs. 3 BGB). openPrax löscht
 Rechnungen nur zusammen mit der Akte und frühestens, wenn beide Fristen abgelaufen sind. Vorher weist
 openPrax darauf hin, dass die Steuer für diese Jahre nicht mehr änderbar sein darf (§ 147 Abs. 3 AO);
 das prüft die Praxis.
@@ -134,6 +146,7 @@ Meldungen geprüft.
   [Wiederherstellung testen], [alle 90 Tage], [],
   [Zugriffsprotokoll stichprobenweise ansehen], [vierteljährlich], [],
   [Benutzer und Rollen prüfen], [bei jedem Personalwechsel], [],
+  [Produktliste mit den Packungen vergleichen], [jährlich und bei neuen Packungen], [],
   [Aufbewahrungsfristen prüfen], [jährlich], [],
   [Diese Dokumentation prüfen], [jährlich und bei jeder Änderung], [],
 )

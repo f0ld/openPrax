@@ -15,7 +15,7 @@ use openprax_store::StoreError;
 use openprax_store::job::CheckJob;
 use slint::{CloseRequestResponse, ComponentHandle};
 
-use crate::{App, AppWindow, Phase, Updates, local_time, with_app, wizard};
+use crate::{App, AppWindow, Phase, Updates, clean_up_ui, local_time, with_app, wizard};
 
 /// After a failed or unnecessary automatic backup, the next try.
 const RETRY: Duration = Duration::from_mins(15);
@@ -288,8 +288,12 @@ fn show_check(ui: &AppWindow, result: Result<CheckReport, StoreError>) {
         }
         Err(e) => vec![e.to_string()],
     };
+    let healthy = problems.is_empty();
     with_app(|app| app.jobs.checked(problems));
     refresh(ui);
+    if healthy {
+        clean_up_ui::run(ui);
+    }
 }
 
 fn findings(problems: &[String]) -> String {
@@ -366,6 +370,9 @@ fn backup_done(ui: &AppWindow, reason: Reason, report: Option<&BackupReport>) {
             jobs.paused_on = None;
         }
     });
+    if report.is_some() && reason != Reason::Closing {
+        clean_up_ui::run(ui);
+    }
     match (reason, notice) {
         (Reason::Manual, _) => crate::show_message(
             ui,
@@ -514,9 +521,15 @@ pub fn make_way_for_deletion(ui: &AppWindow) -> bool {
 
 // --- Closing ---
 
+/// As if somebody had put off the backups for today.
+#[cfg(test)]
+pub(crate) fn without_backup_today(yes: bool) {
+    with_app(|app| app.jobs.paused_on = yes.then(|| Zoned::now().date()));
+}
+
 /// Closing makes a backup first. A locked practice closes at once: without
 /// the key there is no backup, and the daily one catches up.
-fn close_requested(ui: &AppWindow) -> CloseRequestResponse {
+pub(crate) fn close_requested(ui: &AppWindow) -> CloseRequestResponse {
     if ui.global::<Updates>().get_loading() || !closes_with_backup(ui) {
         crate::install_ui::give_up(ui);
     }
@@ -524,8 +537,17 @@ fn close_requested(ui: &AppWindow) -> CloseRequestResponse {
         close_after_backup(ui);
         CloseRequestResponse::KeepWindowShown
     } else {
+        keep_what_was_typed(ui);
         CloseRequestResponse::HideWindow
     }
+}
+
+/// Nothing typed is lost, whether a backup follows or not.
+fn keep_what_was_typed(ui: &AppWindow) {
+    crate::product_use_ui::put_away(ui);
+    crate::patients_ui::flush_draft(ui);
+    crate::billing_ui::flush(ui);
+    crate::rx_ui::flush(ui);
 }
 
 pub fn closes_with_backup(ui: &AppWindow) -> bool {
@@ -539,7 +561,7 @@ pub fn closes_with_backup(ui: &AppWindow) -> bool {
 
 /// Closes as soon as a backup holds everything.
 pub fn close_after_backup(ui: &AppWindow) {
-    crate::patients_ui::flush_draft(ui);
+    keep_what_was_typed(ui);
     with_app(|app| {
         app.jobs.closing = true;
         if let Some(r) = &app.jobs.running

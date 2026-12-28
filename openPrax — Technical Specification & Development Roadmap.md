@@ -115,7 +115,7 @@ Software qualifies as a medical device only through a diagnostic or therapeutic 
 
 - **REQ-CAT-1** ICD-10-GM comes from BfArM free of charge, but downloading it creates a usage contract ([BfArM](https://www.bfarm.de/EN/Code-systems/Classifications/ICD/ICD-10-GM/_node.html)). Until redistribution is cleared, the app imports the user's own BfArM download on first run.
 - **REQ-CAT-2** The GebüH is published by the German Heilpraktiker associations and no licence is stated, so openPrax does not ship it; a practice can import its own list (*Legal review* L-14). What ships instead is the list of the federal Beihilfe ([Anlage 2 BBhV](https://www.gesetze-im-internet.de/bbhv/anlage_2.html)): numbers, texts and maximum amounts are part of a regulation and free of copyright (§ 5 Abs. 1 UrhG). It must never be called GebüH: numbers and amounts differ in places.
-- **REQ-CAT-3** Heilpraktiker may not prescribe prescription-only medicines. The prescription module warns when an item is flagged *verschreibungspflichtig*.
+- **REQ-CAT-3** Heilpraktiker may not prescribe prescription-only medicines (§ 48 AMG). An item the practice has flagged *verschreibungspflichtig* is refused on a „Privatrezept“; on an „Empfehlung“ it is printed with a fixed sentence that a doctor has to prescribe it (REQ-RX-4, assumption A-45).
 
 ## 4. Non-functional requirements
 
@@ -276,7 +276,7 @@ The MVP (v0.1) lets one Heilpraktiker run all patient documentation in openPrax,
 
 **Closing treatment.** „Behandlung abschließen“ sets the Behandlungsende and shows the retention date. Reopening is allowed and logged.
 
-**Patient access request.** Export → Art. 15 produces a ZIP with a readable PDF, a JSON file following the published schema, and all attachments, and writes an access-log entry. *Accept:* JSON validates against `schema/patient-export-v2.json`.
+**Patient access request.** Export → Art. 15 produces a ZIP with a readable PDF, a JSON file following the published schema, and all attachments, and writes an access-log entry. *Accept:* JSON validates against `schema/patient-export-v3.json`.
 
 **Search everything.** Ctrl+Shift+F searches all entries (FTS5, German stemming via unicode61 + custom umlaut folding). Results open the card at the matching entry.
 
@@ -334,15 +334,19 @@ Details, tickets and decisions: [`docs/spec/phase-5-calendar.md`](docs/spec/phas
 - Appointment opens the patient card; a completed appointment proposes services for billing.
 - Times are wall-clock times of the practice, overlaps only cause a warning, and every change is a new version.
 - Past appointments are not part of the treatment record. They are deleted automatically, by default after 3 months.
-- iCalendar export (read-only file) with times and „Belegt“ only, no names. Reminders by email or SMS only with recorded consent (Phase 5b).
+- iCalendar export (read-only file) with times and „Belegt“ only; the Inhaber can switch on the name of the person (owner's decision of 2026-12-27, off by default, see phase 5 spec REQ-CAL-14). Reminders by email or SMS only with recorded consent (Phase 5b).
 
 ### 8.3 Prescriptions and products (Phase 6)
 
 Details, tickets and decisions: [`docs/spec/phase-6-prescriptions.md`](docs/spec/phase-6-prescriptions.md).
 
-- Privatrezept and recommendation printouts from a user-maintained product list (name, PZN, manufacturer, form, dosage text written by the practitioner).
-- Warning on items flagged as prescription-only (REQ-CAT-3). No dosage calculation (REQ-MDR-2).
-- Optional sale of products with 7% / 19% VAT lines on invoices.
+- **Products:** a list kept by the practice (name, PZN, maker, form, package, „Abgabe“, intake text), versioned. The app ships none and guesses nothing.
+- **Sheets:** „Privatrezept“ for the pharmacy and „Empfehlung“ for the patient, on A6, A5 or A4, from the list, as free text or as a Rezeptur. The preview is the later PDF; an issued sheet never changes, printing again opens the stored file. *Accept:* a sheet in under 30 seconds, an earlier one repeated in under 10 seconds without the mouse.
+- **The one rule** concerns the product alone: prescription-only items (REQ-CAT-3). No doses, interactions or proposals (REQ-MDR-2, [ADR-013](docs/adr/0013-prescriptions.md)).
+- **On the card** every sheet writes an entry of kind `Medikation`. It can be withdrawn with a reason and stays readable.
+- **Applied products** can be noted with their batch number and found by it.
+- **Selling products** is off by default: 7 % or 19 % VAT, only what may be sold outside pharmacies.
+- **Rights:** Inhaber and Therapeut issue and see sheets. Abrechnung sees only what was sold.
 
 ### 8.4 Accounting and statistics (Phase 7)
 

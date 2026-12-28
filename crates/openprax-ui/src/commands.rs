@@ -16,6 +16,16 @@ pub enum Action {
     OpenInvoices,
     Unbilled,
     PriceList,
+    Calendar,
+    NewAppointment,
+    NewSeries,
+    FreeTime,
+    FollowUp,
+    CalendarSetup,
+    WritePrescription,
+    ApplyProduct,
+    Products,
+    FindBatch,
     RetentionReview,
     AccessLog,
     Documents,
@@ -41,7 +51,7 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 18] = [
+    pub const ALL: [Action; 28] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
@@ -51,6 +61,16 @@ impl Action {
         Action::OpenInvoices,
         Action::Unbilled,
         Action::PriceList,
+        Action::Calendar,
+        Action::NewAppointment,
+        Action::NewSeries,
+        Action::FreeTime,
+        Action::FollowUp,
+        Action::CalendarSetup,
+        Action::WritePrescription,
+        Action::ApplyProduct,
+        Action::Products,
+        Action::FindBatch,
         Action::RetentionReview,
         Action::AccessLog,
         Action::Documents,
@@ -74,6 +94,16 @@ impl Action {
             Action::OpenInvoices => "Offene Rechnungen",
             Action::Unbilled => "Nicht abgerechnete Leistungen",
             Action::PriceList => "Preisliste",
+            Action::Calendar => "Kalender",
+            Action::NewAppointment => "Neuer Termin",
+            Action::NewSeries => "Terminserie anlegen",
+            Action::FreeTime => "Freie Zeit suchen",
+            Action::FollowUp => "Termine nachbereiten",
+            Action::CalendarSetup => "Kalender einrichten",
+            Action::WritePrescription => "Rezept schreiben",
+            Action::ApplyProduct => "Mittel angewendet",
+            Action::Products => "Produkte",
+            Action::FindBatch => "Charge suchen",
             Action::RetentionReview => "Aufbewahrung prüfen",
             Action::AccessLog => "Zugriffsprotokoll",
             Action::Documents => "Datenschutz-Unterlagen",
@@ -100,6 +130,18 @@ impl Action {
             Action::OpenInvoices => "zahlung mahnung erinnerung überfällig storno",
             Action::Unbilled => "abrechnung rechnung offen",
             Action::PriceList => "gebührenverzeichnis gebüh beihilfe honorar",
+            Action::Calendar => "termine woche tag heute",
+            Action::NewAppointment => "vereinbaren buchen kalender",
+            Action::NewSeries => "wiederholen serie regelmäßig wöchentlich vorschau",
+            Action::FreeTime => "nächster freier termin lücke suchen frei",
+            Action::FollowUp => "offen erledigt nicht erschienen versäumt abgesagt forderung",
+            Action::CalendarSetup => {
+                "behandler räume arbeitszeiten urlaub abwesenheit terminarten feiertage bundesland"
+            }
+            Action::WritePrescription => "privatrezept empfehlung verordnung mittel",
+            Action::ApplyProduct => "injektion infusion charge medikation präparat",
+            Action::Products => "mittel präparate pzn arzneimittel",
+            Action::FindBatch => "rückruf chargennummer",
             Action::RetentionReview => "fristen löschen löschbar akten gesperrt",
             Action::AccessLog => "wer geöffnet protokoll zugriffe datenschutz",
             Action::Documents => {
@@ -121,11 +163,21 @@ impl Action {
             Action::Fulltext => "Strg+Umschalt+F",
             Action::Diagnosis => "Strg+D",
             Action::RecordServices => "Strg+G",
+            Action::Calendar => "Strg+T",
+            Action::NewAppointment => "Strg+Umschalt+T",
+            Action::WritePrescription => "Strg+R",
+            Action::ApplyProduct => "Strg+M",
             Action::Patients
             | Action::WriteInvoice
             | Action::OpenInvoices
             | Action::Unbilled
             | Action::PriceList
+            | Action::FollowUp
+            | Action::NewSeries
+            | Action::FreeTime
+            | Action::CalendarSetup
+            | Action::FindBatch
+            | Action::Products
             | Action::RetentionReview
             | Action::AccessLog
             | Action::Import
@@ -141,16 +193,28 @@ impl Action {
     fn available(self, ctx: Context) -> bool {
         match self {
             Action::NewPatient => ctx.can(Permission::WriteMasterData),
-            Action::Fulltext => ctx.can(Permission::ReadClinical),
+            Action::Fulltext | Action::FindBatch => ctx.can(Permission::ReadClinical),
             Action::Diagnosis => ctx.card_open && ctx.can(Permission::WriteClinical),
             Action::RecordServices => ctx.card_open && ctx.can(Permission::RecordServices),
             Action::WriteInvoice => ctx.card_open && ctx.can(Permission::Billing),
             Action::OpenInvoices | Action::Unbilled | Action::PriceList => {
                 ctx.can(Permission::Billing)
             }
+            Action::Calendar | Action::FollowUp => ctx.can(Permission::ReadCalendar),
+            Action::NewAppointment | Action::NewSeries | Action::FreeTime => {
+                ctx.can(Permission::WriteAppointments)
+            }
+            Action::WritePrescription | Action::ApplyProduct => {
+                ctx.card_open && ctx.can(Permission::WriteClinical)
+            }
+            Action::Products => {
+                ctx.can(Permission::ReadClinical) || ctx.can(Permission::RecordServices)
+            }
             Action::RetentionReview => ctx.can(Permission::DeleteRecords),
             Action::AccessLog => ctx.can(Permission::ViewAccessLog),
-            Action::Import | Action::Documents => ctx.can(Permission::ManagePractice),
+            Action::CalendarSetup | Action::Import | Action::Documents => {
+                ctx.can(Permission::ManagePractice)
+            }
             Action::Backup | Action::RestoreTest => ctx.can(Permission::RunBackup),
             Action::Patients => ctx.can(Permission::ReadMasterData),
             Action::Settings | Action::Shortcuts | Action::Lock => true,
@@ -198,16 +262,38 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     (
         "Strg+Enter",
-        "Karteikarte: Eintrag, Korrektur, Diagnosen oder Leistungen speichern",
+        "Karteikarte: Eintrag, Korrektur, Diagnosen oder Leistungen speichern; Rezept ausstellen",
     ),
     ("Strg+D", "Karteikarte: Diagnose erfassen"),
     ("Strg+G", "Karteikarte: Leistungen erfassen"),
+    ("Strg+M", "Karteikarte: angewendetes Mittel eintragen"),
+    ("Strg+R", "Karteikarte: Rezept oder Empfehlung schreiben"),
     (
         "A: B: D: T: M: N:",
         "Schnelleintrag: Anamnese, Befund, Diagnose, Therapie, Medikation, Notiz",
     ),
     ("#kürzel + Leertaste", "Textbaustein einsetzen"),
-    ("Esc", "Schließen bzw. zurück zur Liste"),
+    ("Strg+T", "Kalender; ein zweites Mal: heute"),
+    ("Strg+Umschalt+T", "Neuer Termin"),
+    (
+        "Pfeiltasten, Bild ↑ / ↓, Pos1",
+        "Kalender: Zeit und Tag wählen, eine Woche weiter, heute",
+    ),
+    (
+        "Enter",
+        "Kalender: Karteikarte öffnen, bei freier Zeit einen Termin eintragen",
+    ),
+    (
+        "Einfg oder +",
+        "Kalender: Termin eintragen, auch wo schon einer ist",
+    ),
+    ("T W M L", "Kalender: Tag, Woche, Monat, Liste"),
+    (
+        "A E V Entf",
+        "Kalender: angekommen, erledigt, verschieben, absagen",
+    ),
+    ("N", "Kalender: Namen verbergen oder zeigen"),
+    ("Esc", "Schließen bzw. zurück"),
 ];
 
 #[cfg(test)]
@@ -220,7 +306,10 @@ mod tests {
             role: Role::Inhaber,
             card_open: false,
         };
-        assert_eq!(matching("neu", ctx), vec![Action::NewPatient]);
+        assert_eq!(
+            matching("neu", ctx),
+            vec![Action::NewPatient, Action::NewAppointment]
+        );
         assert_eq!(
             matching("SICHER", ctx),
             vec![Action::Backup, Action::RestoreTest]

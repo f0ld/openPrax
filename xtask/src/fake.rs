@@ -328,6 +328,65 @@ pub struct Entry {
     pub icd_code: Option<&'static str>,
 }
 
+/// What an appointment is for.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Who {
+    /// A patient of `patients.jsonl`.
+    Patient { patient_no: u32 },
+    /// Somebody without a record.
+    Contact { name: String, phone: String },
+    /// A blocked time („Sperrzeit“); the title is what it is for.
+    Blocked,
+}
+
+/// One appointment of the reference practice (spec phase 5, section 7).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Appointment {
+    pub day: Date,
+    /// Minutes after midnight, wall-clock time of the practice.
+    pub start: u16,
+    pub minutes: u16,
+    /// 0 to 2.
+    pub practitioner: u8,
+    /// 0 or 1; none for the third practitioner and for a series.
+    pub room: Option<u8>,
+    pub who: Who,
+    pub title: &'static str,
+    pub state: &'static str,
+    /// The same number for the dates that were booked together.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series: Option<u32>,
+}
+
+/// Working days of the reference practice: three practitioners with twenty
+/// half-hours each from 08:00, two rooms (the third practitioner has none).
+const PRACTITIONERS: u8 = 3;
+const SLOTS: u16 = 20;
+const FIRST_SLOT: u16 = 480;
+/// Series begin at 18:00, after the last of the twenty.
+const SERIES_START: u16 = 1080;
+
+const BLOCKED_TITLES: &[&str] = &["Fortbildung", "Pause", "Hausbesuche", "Verwaltung"];
+const KINDS: &[&str] = &["Erstgespräch", "Folgetermin", "Akupunktur", "Beratung"];
+
+fn working_days(from: Date, n: usize, backwards: bool) -> Vec<Date> {
+    let step = if backwards { -1.day() } else { 1.day() };
+    let mut out = Vec::with_capacity(n);
+    let mut day = from;
+    while out.len() < n {
+        if !matches!(
+            day.weekday(),
+            jiff::civil::Weekday::Saturday | jiff::civil::Weekday::Sunday
+        ) {
+            out.push(day);
+        }
+        day = day.checked_add(step).expect("date in range");
+    }
+    out.sort();
+    out
+}
+
 #[derive(Debug)]
 pub struct Generator {
     rng: Rng,
@@ -351,6 +410,106 @@ impl Generator {
 
     pub fn patients(&mut self, n: u32) -> Vec<Patient> {
         (1..=n).map(|no| self.patient(no)).collect()
+    }
+
+    /// The appointments of the reference practice: `kept` working days before
+    /// today and `ahead` from today on, each with three practitioners and
+    /// twenty half-hours each. Of these, some are blocked times, some for
+    /// somebody without a record; the past ones are done, unfinished, missed or
+    /// cancelled. 40 series of 26 weekly dates come after the working hours.
+    pub fn appointments(
+        &mut self,
+        patients: &[Patient],
+        kept: usize,
+        ahead: usize,
+    ) -> Vec<Appointment> {
+        let past = working_days(self.today - 1.day(), kept, true);
+        let future = working_days(self.today, ahead, false);
+        let mut out = Vec::new();
+        for (days, upcoming) in [(&past, false), (&future, true)] {
+            for &day in days {
+                for practitioner in 0..PRACTITIONERS {
+                    for slot in 0..SLOTS {
+                        let a = self.plain(patients, day, practitioner, slot, upcoming);
+                        out.push(a);
+                    }
+                }
+            }
+        }
+        for series in 1..=40u32 {
+            let first = self.today.checked_sub(90.days()).expect("date in range");
+            let monday = first - i64::from(first.weekday().to_monday_zero_offset()).days();
+            let start = monday + i64::from(series % 5).days();
+            // Weekday, practitioner and half-hour never repeat between series.
+            let practitioner = u8::try_from(series / 5 % 3).expect("fits");
+            let begin = SERIES_START + 30 * u16::try_from(series / 15).expect("fits");
+            let patient_no =
+                patients[usize::try_from(series * 7).expect("fits") % patients.len()].patient_no;
+            for week in 0..26i64 {
+                out.push(Appointment {
+                    day: start + (week * 7).days(),
+                    start: begin,
+                    minutes: 30,
+                    practitioner,
+                    room: None,
+                    who: Who::Patient { patient_no },
+                    title: "Behandlungsreihe",
+                    state: if start + (week * 7).days() < self.today {
+                        "done"
+                    } else {
+                        "planned"
+                    },
+                    series: Some(series),
+                });
+            }
+        }
+        out
+    }
+
+    fn plain(
+        &mut self,
+        patients: &[Patient],
+        day: Date,
+        practitioner: u8,
+        slot: u16,
+        upcoming: bool,
+    ) -> Appointment {
+        let r = &mut self.rng;
+        let (who, title) = if r.chance(3) {
+            (Who::Blocked, *r.pick(BLOCKED_TITLES))
+        } else if r.chance(8) {
+            let name = format!("{} {}", r.pick(SURNAMES), r.pick(GIVEN_F));
+            let phone = format!("0171 555{:04}", r.below(10_000));
+            (Who::Contact { name, phone }, *r.pick(KINDS))
+        } else {
+            let patient = &patients[usize::try_from(r.below(patients.len() as u64)).expect("fits")];
+            (
+                Who::Patient {
+                    patient_no: patient.patient_no,
+                },
+                *r.pick(KINDS),
+            )
+        };
+        let roll = r.below(100);
+        let state = match (&who, upcoming, roll) {
+            (Who::Blocked, _, _) | (_, true, 0..=94) | (_, false, 55..=69) => "planned",
+            (_, true, _) | (_, false, 83..=92) => "cancelled_patient",
+            (_, false, 0..=54) => "done",
+            (_, false, 70..=74) => "arrived",
+            (_, false, 75..=82) => "missed",
+            _ => "cancelled_practice",
+        };
+        Appointment {
+            day,
+            start: FIRST_SLOT + 30 * slot,
+            minutes: 30,
+            practitioner,
+            room: (practitioner < 2).then_some(practitioner),
+            who,
+            title,
+            state,
+            series: None,
+        }
     }
 
     fn patient(&mut self, patient_no: u32) -> Patient {
@@ -578,5 +737,94 @@ mod tests {
             es.iter()
                 .all(|e| e.created_at < Timestamp::from_second(2_000_000_000).unwrap())
         );
+    }
+
+    #[test]
+    fn the_reference_calendar_has_the_size_and_the_mix_of_the_spec() {
+        let mut g = Generator::new(5);
+        let ps = g.patients(500);
+        let all = g.appointments(&ps, 250, 84);
+        let mut again = Generator::new(5);
+        let ps = again.patients(500);
+        assert_eq!(
+            all,
+            again.appointments(&ps, 250, 84),
+            "same seed, same data"
+        );
+        let plain = all.iter().filter(|a| a.series.is_none()).count();
+        assert_eq!(plain, (250 + 84) * 60);
+        let series = all.iter().filter(|a| a.series.is_some()).count();
+        assert_eq!(series, 40 * 26);
+        let today = date(2026, 11, 1);
+        let ahead = all
+            .iter()
+            .filter(|a| a.day >= today && a.series.is_none())
+            .count();
+        assert!((5_000..5_100).contains(&ahead), "{ahead} ahead");
+        let count = |f: &dyn Fn(&Appointment) -> bool| all.iter().filter(|a| f(a)).count();
+        assert!(count(&|a| a.who == Who::Blocked) > 300);
+        assert!(count(&|a| matches!(a.who, Who::Contact { .. })) > 1_000);
+        for state in [
+            "done",
+            "planned",
+            "arrived",
+            "missed",
+            "cancelled_patient",
+            "cancelled_practice",
+        ] {
+            assert!(count(&|a| a.state == state) > 100, "{state}");
+        }
+        // A blocked time is never „done“; nothing ahead has happened.
+        assert!(
+            all.iter()
+                .filter(|a| a.who == Who::Blocked)
+                .all(|a| a.state == "planned")
+        );
+        assert!(
+            all.iter()
+                .filter(|a| a.day >= today && a.series.is_none())
+                .all(|a| matches!(a.state, "planned" | "cancelled_patient"))
+        );
+    }
+
+    #[test]
+    fn nobody_is_in_two_places_at_once_and_a_series_is_weekly() {
+        let mut g = Generator::new(9);
+        let ps = g.patients(200);
+        let all = g.appointments(&ps, 20, 10);
+        let mut seen = std::collections::HashSet::new();
+        for a in &all {
+            assert!(seen.insert((a.day, a.start, a.practitioner)), "{a:?}");
+            assert!(a.start + a.minutes <= 24 * 60);
+            assert!(!matches!(
+                a.day.weekday(),
+                jiff::civil::Weekday::Saturday | jiff::civil::Weekday::Sunday
+            ));
+        }
+        for n in 1..=40 {
+            let days: Vec<_> = all
+                .iter()
+                .filter(|a| a.series == Some(n))
+                .map(|a| a.day)
+                .collect();
+            assert_eq!(days.len(), 26);
+            assert!(days.windows(2).all(|w| w[1] == w[0] + 7.days()), "{n}");
+        }
+    }
+
+    #[test]
+    fn names_of_people_without_a_record_come_from_the_lists() {
+        let mut g = Generator::new(2);
+        let ps = g.patients(50);
+        for a in g.appointments(&ps, 5, 5) {
+            if let Who::Contact { name, phone } = a.who {
+                let (surname, given) = name.rsplit_once(' ').unwrap();
+                assert!(
+                    SURNAMES.contains(&surname) && GIVEN_F.contains(&given),
+                    "{name}"
+                );
+                assert!(phone.starts_with("0171 555"));
+            }
+        }
     }
 }

@@ -11,8 +11,29 @@ Thank you for helping. Code, issues and docs are in English; UI text is German.
   (20,000 patients, 400,000 entries, seed 42) to `dev-data/`.
 - **No decision support.** Features that compute or suggest diagnoses, doses,
   interactions or therapies are out of scope (REQ-MDR-2). Propose an ADR first.
+  For everything around prescriptions the line is drawn below.
 - **No `unsafe`** in openPrax crates (`unsafe_code = "forbid"`). The only
   exception is the OS sleep hook in `openprax-ui/src/power.rs` (ADR-005).
+
+## Prescriptions: what openPrax may and may not do
+
+Software that matches patient data with medicines is a medical device (CJEU
+C-329/16, ADR-013). openPrax stays on the left side:
+
+| Allowed | Not allowed |
+| --- | --- |
+| Hint because the **product** is flagged prescription-only by the user | Hint because of age, pregnancy, allergy, diagnosis or another product |
+| Copy the practice's own intake text | Compute, scale, convert or check a dose, also „mg pro kg“ |
+| Show the patient's existing „Warnhinweise“ unchanged, as on every page of the card | Compare a warning with an item, highlight a match, block because of it |
+| Sort by name, by where the typed words stand in it, or by last use for this patient | Rank or propose products for a diagnosis or symptom |
+| List who got a batch | „Reicht bis …“, reminders to stop or renew, duplicates of an active substance |
+| Mark on repeating that the **product data** changed | Mark that the text is unusual for this patient |
+
+`openprax_domain::prescription::hints` takes the kind of sheet and its items,
+nothing else; `req_rx_5_…` tests hold this. Any step to the right column needs
+an ADR and a legal review. The same goes for product data: openPrax ships no
+list of medicines, and nothing may be added from a licensed one (section 3.5
+of `docs/spec/phase-6-prescriptions.md`).
 
 ## Workflow
 

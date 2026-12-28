@@ -51,12 +51,29 @@ pub fn action_label(action: &str) -> String {
                 detail.unwrap_or_default()
             );
         }
+        "sheet_open" => "Rezept oder Empfehlung geöffnet",
+        "batch_search" => {
+            return format!(
+                "Charge gesucht, gefundene Personen: {}",
+                detail.unwrap_or_default()
+            );
+        }
+        "product_import" => {
+            return format!("Produktliste importiert: {}", detail.unwrap_or_default());
+        }
         "ledger_export" => {
             return format!("Buchungsdaten exportiert: {}", detail.unwrap_or_default());
         }
         "csv_import" => {
             return format!("Patienten importiert: {}", detail.unwrap_or_default());
         }
+        "day_list" => return format!("Tagesliste gedruckt: {}", detail.unwrap_or_default()),
+        "calendar_file" => "Kalenderdatei gespeichert (nur Zeiten)",
+        "calendar_file_names" => "Kalenderdatei gespeichert (mit Namen)",
+        "calendar_file_kept_names" => {
+            "Kalenderdatei, die aktuell gehalten wird, enthält jetzt Namen"
+        }
+        "contact_sheet" => "Datenauskunft für eine Person ohne Akte erstellt",
         "retention_review" => "Aufbewahrungsfristen geprüft",
         VIEW_ACTION => "Zugriffsprotokoll angesehen",
         _ => return action.to_owned(),
@@ -78,6 +95,18 @@ mod tests {
         assert_eq!(
             action_label("attachment_export: 0192-abc"),
             "Anhang exportiert"
+        );
+        assert_eq!(
+            action_label("sheet_open: 0192-abc"),
+            "Rezept oder Empfehlung geöffnet"
+        );
+        assert_eq!(
+            action_label("batch_search: 3"),
+            "Charge gesucht, gefundene Personen: 3"
+        );
+        assert_eq!(
+            action_label("day_list: 15.06.2027"),
+            "Tagesliste gedruckt: 15.06.2027"
         );
         assert_eq!(action_label("etwas_neues"), "etwas_neues");
     }

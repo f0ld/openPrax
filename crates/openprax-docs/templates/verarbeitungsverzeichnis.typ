@@ -25,11 +25,11 @@ Aufsichtsbehörde auf Anfrage vorgelegt.
 
 #activity(
   [A 1 Patientenverwaltung und Behandlungsdokumentation],
-  [Zweck], [Behandlung, Erfüllung des Behandlungsvertrags, gesetzliche Dokumentation (§ 630f BGB)],
+  [Zweck], [Behandlung, Erfüllung des Behandlungsvertrags, gesetzliche Dokumentation (§ 630f BGB), Benachrichtigung bei Rückrufen von Arzneimitteln],
   [Rechtsgrundlage], [Art. 6 Abs. 1 lit. b und c, Art. 9 Abs. 2 lit. h DSGVO mit § 22 Abs. 1 Nr. 1 lit. b BDSG; für einzelne Vorgänge Einwilligung (Art. 9 Abs. 2 lit. a)],
   [Betroffene], [Patientinnen und Patienten; genannte Angehörige, Mitbehandelnde und abweichende Rechnungsempfänger],
-  [Daten], [Name, Geburtsdatum, Geschlecht, Anschrift, Telefon, E-Mail, Versicherung, Warnhinweise; Anamnese, Befunde, Diagnosen (ICD-10-GM), Therapie, Verlauf, Aufklärung, Dokumente und Bilder; Einwilligungen; Herkunft übernommener Altdaten],
-  [Empfänger], if lines(d.recipients).len() == 0 { gaps(2) } else { list(..lines(d.recipients)) },
+  [Daten], [Name, Geburtsdatum, Geschlecht, Anschrift, Telefon, E-Mail, Versicherung, Warnhinweise; Anamnese, Befunde, Diagnosen (ICD-10-GM), Therapie, Verlauf, Aufklärung, Rezepte und Empfehlungen, angewendete Mittel mit Charge, Dokumente und Bilder; Einwilligungen; Herkunft übernommener Altdaten],
+  [Empfänger], [#if lines(d.recipients).len() == 0 { gaps(2) } else { list(..lines(d.recipients)) } Rezepte und Empfehlungen erhält nur die Patientin oder der Patient, auf Papier; Apotheken bekommen sie von dort.],
   [Drittland], none-abroad,
   [Löschung], [zehn Jahre nach Behandlungsende bzw. letzter Dokumentation (§ 630f Abs. 3 BGB), im Einzelfall länger mit festgehaltenem Grund. openPrax führt die Fristen und erinnert einmal im Jahr; gelöscht wird nach Bestätigung durch die Praxisleitung. Übrig bleiben Patientennummer, Löschdatum und Name der löschenden Person.],
   [Schutz], toms,
@@ -59,10 +59,10 @@ Aufsichtsbehörde auf Anfrage vorgelegt.
 #activity(
   [A 4 Benutzerkonten, Änderungs- und Zugriffsprotokoll],
   note: [Betrifft auch Mitarbeitende. Informieren Sie sie darüber (Art. 13 DSGVO).],
-  [Zweck], [Zugriffsschutz, Nachweis wer was wann dokumentiert, geöffnet oder exportiert hat],
+  [Zweck], [Zugriffsschutz, Nachweis wer was wann dokumentiert, geöffnet, gedruckt oder exportiert hat],
   [Rechtsgrundlage], [Art. 6 Abs. 1 lit. c mit Art. 32 DSGVO und § 630f Abs. 1 BGB; bei Beschäftigten außerdem Art. 6 Abs. 1 lit. b und f DSGVO],
   [Betroffene], [Praxisleitung und Mitarbeitende; Patientinnen und Patienten],
-  [Daten], [Name, Anmeldename, Rolle, Zeitpunkt und Art des Zugriffs, betroffene Akte],
+  [Daten], [Name, frühere Namen, Berufsbezeichnung, Anmeldename, Rolle, Zeitpunkt und Art des Zugriffs, betroffene Akte],
   [Empfänger], [keine; Einsicht nur durch die Praxisleitung],
   [Drittland], none-abroad,
   [Löschung], [Das Änderungsprotokoll ist Teil der Dokumentation und wird nicht gelöscht; es enthält Prüfwerte statt Inhalten. Das Zugriffsprotokoll löscht openPrax bisher nicht, auch nicht zusammen mit der Akte. Beabsichtigte Frist: #gap("", width: 5cm)],
@@ -74,11 +74,36 @@ Aufsichtsbehörde auf Anfrage vorgelegt.
   [Zweck], [Information über die Kosten, Rechnungen, Zuordnung von Zahlungen, Mahnungen, steuerliche Aufzeichnungen],
   [Rechtsgrundlage], [Art. 6 Abs. 1 lit. b und c DSGVO (Behandlungsvertrag; § 630c Abs. 3 BGB, § 147 AO, § 14b UStG); Gesundheitsdaten auf Rechnungen: Art. 9 Abs. 2 lit. h, bei offenen Forderungen lit. f DSGVO],
   [Betroffene], [Patientinnen und Patienten, abweichende Rechnungsempfänger, Personen, die für andere zahlen],
-  [Daten], [Name und Anschrift, Leistungen mit Datum und Preis, Diagnosen auf der Rechnung, Rechnungsnummer, Zahlungen mit Tag, Betrag, Name und Verwendungszweck, Mahnungen. Aus eingelesenen Kontoauszügen wird nur gespeichert, was einer Rechnung zugeordnet wurde.],
+  [Daten], [Name und Anschrift, Leistungen und gekaufte Produkte mit Datum, Preis und Charge, Diagnosen auf der Rechnung, Rechnungsnummer, Zahlungen mit Tag, Betrag, Name und Verwendungszweck, Mahnungen. Aus eingelesenen Kontoauszügen wird nur gespeichert, was einer Rechnung zugeordnet wurde.],
   [Empfänger], [Rechnungsempfänger; Steuerberatung (Beträge und Rechnungsnummern, Namen nach Auswahl, keine Diagnosen); Finanzverwaltung bei einer Prüfung. Weitere: #gap("", width: 5cm)],
   [Drittland], none-abroad,
   [Löschung], [Rechnungen und Zahlungen: acht Jahre ab Ende des Kalenderjahres (§ 147 Abs. 3 AO). openPrax löscht sie zusammen mit der Akte (A 1), wenn beide Fristen abgelaufen sind. Exportierte Dateien löscht die Praxis selbst; heruntergeladene Kontoauszüge bewahrt sie wie andere Buchungsbelege auf.],
   [Schutz], toms,
+)
+
+#activity(
+  [A 6 Terminkalender],
+  note: [Termine sind keine Behandlungsdokumentation. Was für die Behandlung wichtig ist, gehört in die Karteikarte.],
+  [Zweck], [Vergabe und Verwaltung von Terminen, Planung der Behandlungszeiten, Nachweis versäumter oder zu spät abgesagter Termine],
+  [Rechtsgrundlage], [Art. 6 Abs. 1 lit. b DSGVO; Termine bei einer Heilpraktikerin oder einem Heilpraktiker verraten Gesundheitsdaten: Art. 9 Abs. 2 lit. h DSGVO mit § 22 Abs. 1 Nr. 1 lit. b BDSG. Eine Einwilligung ist dafür nicht nötig. Erinnerungen verschickt openPrax nicht.],
+  [Betroffene], [Patientinnen und Patienten; Personen ohne Karteikarte, die nur einen Termin haben (Name, Telefon); Behandelnde, deren Name als Kalender erscheint],
+  [Daten], [Tag, Uhrzeit, Dauer, Art des Termins, behandelnde Person, Raum, Zustand (geplant, angekommen, erledigt, nicht erschienen, abgesagt), kurze Notiz der Praxis (höchstens 200 Zeichen), Sperrzeiten der Praxis; frühere Fassungen eines Termins],
+  [Empfänger], [keine. Die Tagesliste und der Terminzettel für die Patientin oder den Patienten sind Ausdrucke; was damit geschieht, entscheidet die Praxis. Eine Kalenderdatei (siehe A 7) enthält ohne eine Einstellung nur Zeiten.],
+  [Drittland], none-abroad,
+  [Löschung], [openPrax löscht Termine selbst, #period nach dem Tag des Termins (einstellbar von einem bis zwölf Monaten; Voreinstellung drei Monate). Dasselbe gilt für Personen ohne Karteikarte. Ein Termin, der für einen Anspruch aufbewahrt wird, kann länger bleiben, höchstens bis der Anspruch verjährt ist. In Sicherungen bleiben gelöschte Termine bis zu etwa zwölf Monate enthalten (A 3).],
+  [Schutz], [#toms. Rollen: Abrechnung sieht den Kalender nicht, #if d.therapists_own_only [Empfang sieht die Termine aller, Therapeuten nur die im eigenen Kalender.] else [Empfang und Therapeuten sehen die Termine aller.] Im Zugriffsprotokoll stehen der Ausdruck einer Tagesliste, das Speichern der Kalenderdatei, die Auskunft für eine Person ohne Karteikarte und das Öffnen einer Karteikarte; das Ansehen des Kalenders selbst steht dort nicht. Mit „Namen verbergen“ zeigt der Bildschirm keine Namen, zum Beispiel wenn Wartende mitlesen können.],
+)
+#activity(
+  [A 7 Kalenderdatei für Handy oder Kalenderprogramm],
+  note: [Nur, wenn die Praxis sie benutzt. Die Datei ist nicht verschlüsselt.],
+  [Zweck], [Termine auch außerhalb des Rechners sehen, zum Beispiel auf einem Handy],
+  [Rechtsgrundlage], [Art. 6 Abs. 1 lit. b DSGVO, für Namen zusätzlich Art. 9 Abs. 2 lit. h DSGVO. Ob das genügt, wenn die Datei auf einem Handy oder in einer Cloud liegt, ist von der Datenschutzbeauftragten oder einem Anwalt zu klären.],
+  [Betroffene], [Patientinnen und Patienten und Personen ohne Karteikarte, aber nur mit Namen, wenn die Praxis das eingeschaltet hat. Behandelnde bekommen nur ihre eigene Datei, die Praxisleitung die aller],
+  [Daten], [Standard: nur Beginn und Ende und das Wort „Belegt“. Nur wenn die Inhaberin oder der Inhaber es eingeschaltet hat (Einstellung „Namen in der Kalenderdatei“): der Name der Person. Nie Patientennummer, Art, Notiz, Telefon, Geburtsdatum oder Zustand; gesperrte Akten und Sperrzeiten bleiben „Belegt“. Namen sind Gesundheitsdaten.],
+  [Empfänger], [Wer die Datei oder das Handy öffnen kann; Anbieter der Cloud, wenn das Handy sie dorthin kopiert (Vertrag nach Art. 28 DSGVO nötig, Drittland möglich): #gap("", width: 5cm)],
+  [Drittland], gap(""),
+  [Löschung], [Eine gespeicherte Datei ändert sich nicht von selbst; wählt die Praxis „Nach jeder Änderung aktualisieren“, schreibt openPrax sie nach jeder Änderung neu. Schaltet die Praxis die Namen aus, schreibt openPrax diese Datei sofort ohne Namen neu, sobald ihr Ort erreichbar ist; Kopien auf Handys und in Clouds kann openPrax nicht zurückholen. Eingeschaltet am: #gap("", width: 3cm) Nach dem Ausschalten Kopien gelöscht am: #gap("", width: 3cm)],
+  [Schutz], [openPrax verlangt vor dem Einschalten der Namen eine Bestätigung und nennt die Gefahren. Mit dem Ort der Datei zusammen: #gap("", width: 6cm)],
 )
 
 #pagebreak(weak: true)
@@ -100,7 +125,7 @@ Diese Verarbeitungen kennt openPrax nicht. Bitte ergänzen oder streichen Sie si
   [B 2 Termine, Telefon, E-Mail],
   [Zweck], [Terminvergabe und Kommunikation],
   [Rechtsgrundlage], [Art. 6 Abs. 1 lit. b DSGVO; Erinnerungen und E-Mails mit Gesundheitsbezug nur mit Einwilligung],
-  [Betroffene, Daten], [Name, Kontaktdaten, Termin, Anliegen],
+  [Betroffene, Daten], [Name, Kontaktdaten, Termin, Anliegen; die Termine in openPrax stehen in A 6],
   [Programm, Anbieter], gap(""),
   [Auftragsverarbeitung], [Vertrag nach Art. 28 DSGVO geschlossen am: #gap("", width: 4cm)],
   [Drittland], gap(""),

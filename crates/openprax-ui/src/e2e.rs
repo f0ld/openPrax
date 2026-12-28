@@ -34,7 +34,9 @@ use crate::{
     Records, Session, Svc, Updates, with_app,
 };
 
-const PASSWORD: &str = "ein-langes-passwort";
+mod calendar;
+
+pub(crate) const PASSWORD: &str = "ein-langes-passwort";
 /// Longest wait for a background task or a timer.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -42,12 +44,12 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The first element labelled `label` that is not plain text: a caption
 /// next to a field carries the same label as the field.
-fn find(ui: &AppWindow, label: &str) -> Option<ElementHandle> {
+pub(crate) fn find(ui: &AppWindow, label: &str) -> Option<ElementHandle> {
     ElementHandle::find_by_accessible_label(ui, label)
         .find(|e| e.accessible_role() != Some(AccessibleRole::Text))
 }
 
-fn el(ui: &AppWindow, label: &str) -> ElementHandle {
+pub(crate) fn el(ui: &AppWindow, label: &str) -> ElementHandle {
     find(ui, label).unwrap_or_else(|| {
         panic!(
             "nothing labelled „{label}“ ({}/{}, error „{}“)",
@@ -59,7 +61,7 @@ fn el(ui: &AppWindow, label: &str) -> ElementHandle {
 }
 
 /// The first element whose label contains `part` (list rows).
-fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
+pub(crate) fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
     let p = part.to_owned();
     ElementQuery::from_root(ui)
         .match_descendants()
@@ -69,7 +71,7 @@ fn el_containing(ui: &AppWindow, part: &str) -> ElementHandle {
 }
 
 /// Sets a text field's content the way a screen reader does.
-fn fill(ui: &AppWindow, label: &str, text: &str) {
+pub(crate) fn fill(ui: &AppWindow, label: &str, text: &str) {
     // „Volltextsuche“ is also the name of a navigation button.
     let field = ElementHandle::find_by_accessible_label(ui, label)
         .find(|e| e.accessible_role() == Some(AccessibleRole::TextInput))
@@ -83,7 +85,7 @@ fn fill(ui: &AppWindow, label: &str, text: &str) {
 }
 
 /// Activates a button or list row (Enter, Space or the screen reader).
-fn press(ui: &AppWindow, label: &str) {
+pub(crate) fn press(ui: &AppWindow, label: &str) {
     let e = el(ui, label);
     assert_ne!(e.accessible_enabled(), Some(false), "„{label}“ is disabled");
     e.invoke_accessible_default_action();
@@ -104,26 +106,30 @@ fn click(ui: &AppWindow, label: &str) {
     }
 }
 
+/// The name of the element with the focus. The text of a field is some levels
+/// below the element that has the name.
+fn focused(ui: &AppWindow) -> Option<SharedString> {
+    let window = i_slint_core::window::WindowInner::from_pub(ui.window());
+    let item = window.focus_item.borrow().upgrade();
+    std::iter::successors(item, |i| {
+        i.parent_item(i_slint_core::item_tree::ParentItemTraversalMode::StopAtPopups)
+    })
+    .take(12)
+    .find_map(|i| i.accessible_string_property(AccessibleStringProperty::Label))
+}
+
 /// Presses Tab until the element with this label has the focus.
-fn tab_to(ui: &AppWindow, label: &str) {
-    let focused = || {
-        let window = i_slint_core::window::WindowInner::from_pub(ui.window());
-        let item = window.focus_item.borrow().upgrade();
-        item.and_then(|i| {
-            std::iter::successors(Some(i), |i| {
-                i.parent_item(i_slint_core::item_tree::ParentItemTraversalMode::StopAtPopups)
-            })
-            .take(3)
-            .find_map(|i| i.accessible_string_property(AccessibleStringProperty::Label))
-        })
-    };
+pub(crate) fn tab_to(ui: &AppWindow, label: &str) {
     for _ in 0..100 {
-        if focused().is_some_and(|l| l == label) {
+        if focused(ui).is_some_and(|l| l == label) {
             return;
         }
         shortcut(ui, &[], Key::Tab);
     }
-    panic!("„{label}“ is not reachable with Tab, last: {:?}", focused());
+    panic!(
+        "„{label}“ is not reachable with Tab, last: {:?}",
+        focused(ui)
+    );
 }
 
 fn key_event(ui: &AppWindow, text: SharedString, pressed: bool) {
@@ -135,10 +141,11 @@ fn key_event(ui: &AppWindow, text: SharedString, pressed: bool) {
     // As the window's event hook does in the real app.
     crate::keep_focus(ui);
     ui.window().dispatch_event(event);
+    crate::scroll::to_focus(ui);
 }
 
 /// A key with modifiers held, e.g. `shortcut(ui, &[Key::Control], "n")`.
-fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
+pub(crate) fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
     let key = key.into();
     for m in modifiers {
         key_event(ui, (*m).into(), true);
@@ -151,7 +158,7 @@ fn shortcut(ui: &AppWindow, modifiers: &[Key], key: impl Into<SharedString>) {
 }
 
 /// Types into the focused field, one key at a time; `\n` is Enter.
-fn type_text(ui: &AppWindow, text: &str) {
+pub(crate) fn type_text(ui: &AppWindow, text: &str) {
     for c in text.chars() {
         let key: SharedString = if c == '\n' {
             Key::Return.into()
@@ -163,7 +170,7 @@ fn type_text(ui: &AppWindow, text: &str) {
 }
 
 /// Resolves after `d`, letting the event loop run meanwhile.
-struct Sleep {
+pub(crate) struct Sleep {
     done: Rc<Cell<bool>>,
     waker: Rc<RefCell<Option<Waker>>>,
     _timer: slint::Timer,
@@ -181,7 +188,7 @@ impl Future for Sleep {
     }
 }
 
-fn sleep(d: Duration) -> Sleep {
+pub(crate) fn sleep(d: Duration) -> Sleep {
     let done = Rc::new(Cell::new(false));
     let waker: Rc<RefCell<Option<Waker>>> = Rc::default();
     let timer = slint::Timer::default();
@@ -200,7 +207,7 @@ fn sleep(d: Duration) -> Sleep {
 }
 
 /// Waits until `cond` holds (background work, timers).
-async fn until(what: &str, cond: impl Fn() -> bool) {
+pub(crate) async fn until(what: &str, cond: impl Fn() -> bool) {
     let start = Instant::now();
     while !cond() {
         assert!(start.elapsed() < TIMEOUT, "timed out waiting for {what}");
@@ -208,14 +215,14 @@ async fn until(what: &str, cond: impl Fn() -> bool) {
     }
 }
 
-fn session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
+pub(crate) fn session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
     with_app(|app| match &mut app.phase {
         Phase::Unlocked(s) => f(s),
         _ => panic!("not unlocked"),
     })
 }
 
-fn entries(ui: &AppWindow) -> Vec<crate::EntryRow> {
+pub(crate) fn entries(ui: &AppWindow) -> Vec<crate::EntryRow> {
     ui.global::<Patients>().get_entries().iter().collect()
 }
 
@@ -258,6 +265,7 @@ fn workflows_of_spec_7_2() {
         correcting_an_entry(&ui);
         diagnosis_with_icd(&ui);
         price_list(&ui);
+        bank_details(&ui).await;
         recording_services(&ui);
         cost_information(&ui);
         writing_an_invoice(&ui).await;
@@ -270,8 +278,12 @@ fn workflows_of_spec_7_2() {
         new_version(&ui, &dir);
         search_everything(&ui).await;
         import_from_access(&ui);
+        calendar::all(&ui).await;
+        the_bar_stays_in_the_window(&ui).await;
         import_from_soliprax(&ui, &dir);
         records_from_soliprax(&ui, &dir).await;
+        crate::e2e_rx::workflows(&ui, &dir).await;
+        access_of_an_inhaber(&ui).await;
         automatic_backup(&ui, &dir).await;
         let last_backup = closing_with_a_backup(&ui, &dir).await;
         finished.set(Some(last_backup));
@@ -285,6 +297,124 @@ fn workflows_of_spec_7_2() {
     // The new one has taken the place of the one from before.
     let last = written(&tmp.path().join("usb"));
     assert!(last > before, "no backup before the update");
+}
+
+/// The bar at the bottom holds the warnings, so it must be in the window at
+/// every text size and in the smallest window the program allows, however much
+/// the pages want; the navigation scrolls for it and stays usable with Tab.
+async fn the_bar_stays_in_the_window(ui: &AppWindow) {
+    let paper = ui.global::<crate::CalendarPaper>();
+    let clean = ui.global::<crate::CleanUp>();
+    let size = ui.window().size();
+    clean.set_text("Bitte das Datum prüfen".into());
+    let names = (ui.get_practice_name(), ui.get_user_name());
+    ui.set_practice_name("Naturheilpraxis am Lindenplatz".into());
+    ui.set_user_name("Dr. Katharina Müller-Lüdenscheidt".into());
+    let patient = session(|s| s.search_patients("", 1).unwrap().hits[0].id);
+    for (width, height) in [(1100.0, 720.0), (760.0, 520.0)] {
+        for scale in [1.0, 1.5, 2.0] {
+            ui.window().set_size(slint::LogicalSize::new(width, height));
+            ui.set_font_scale(scale);
+            for page in ["start", "card", "calendar"] {
+                match page {
+                    // The navigation may have scrolled „Start“ away.
+                    "start" => ui.set_page("start".into()),
+                    "card" => crate::patients_ui::open_patient(ui, patient),
+                    _ => shortcut(ui, &[Key::Control], "t"),
+                }
+                sleep(Duration::from_millis(30)).await;
+                assert_eq!(ui.get_page(), page);
+                // After the page: opening the calendar writes the kept file.
+                paper.set_kept_failure_short(
+                    "Kalenderdatei nicht aktualisiert, sie enthält noch alte Namen. Siehe Kalender."
+                        .into(),
+                );
+                sleep(Duration::from_millis(30)).await;
+                let at = |label: &str| {
+                    let e = el_containing(ui, label);
+                    let (p, s) = (e.absolute_position(), e.size());
+                    (p.x, p.y, p.x + s.width, p.y + s.height)
+                };
+                let what = format!("{width}x{height} at {scale} on {page}");
+                let (left, _, right, _) = at("Sperren (Strg+L)");
+                assert!(
+                    left > 0.0 && right <= width + 0.5,
+                    "{what}: „Sperren“ is at {left} to {right}"
+                );
+                let (_, top, _, bottom) = at("Statusleiste");
+                assert!(bottom <= height + 0.5, "{what}: the bar ends at {bottom}");
+                assert!(
+                    bottom - top <= height * 0.34,
+                    "{what}: the bar takes {}",
+                    bottom - top
+                );
+                for part in [
+                    "Kalenderdatei nicht aktualisiert",
+                    "prüfen, siehe Startseite",
+                ] {
+                    let (left, above, right, below) = at(part);
+                    assert!(
+                        left >= 0.0
+                            && above >= top
+                            && right <= width + 0.5
+                            && below <= height + 0.5,
+                        "{what}: „{part}“ is at {left},{above} to {right},{below}"
+                    );
+                }
+            }
+            // The tightest cases.
+            if scale > 1.5 || (scale <= 1.0 && width < 800.0) {
+                navigation_is_reachable(ui, height, &format!("{width}x{height} at {scale}")).await;
+            }
+        }
+    }
+    paper.set_kept_failure_short("".into());
+    clean.set_text("".into());
+    ui.set_practice_name(names.0);
+    ui.set_user_name(names.1);
+    ui.set_font_scale(1.0);
+    ui.window().set_size(size);
+    ui.set_page("start".into());
+    sleep(Duration::from_millis(30)).await;
+}
+
+/// Every item gets the focus with Tab and is then in view, above the bar.
+async fn navigation_is_reachable(ui: &AppWindow, height: f32, what: &str) {
+    ui.set_page("start".into());
+    sleep(Duration::from_millis(30)).await;
+    let bar = el(ui, "Statusleiste").absolute_position().y;
+    assert!(bar < height, "{what}");
+    let mut left = vec![
+        "Start",
+        "Kalender",
+        "Patienten",
+        "Volltextsuche",
+        "Rechnungen",
+        "Produkte",
+        "Aufbewahrung",
+        "Zugriffsprotokoll",
+        "Benutzer",
+        "Datenschutz",
+        "Einstellungen",
+    ];
+    for _ in 0..200 {
+        let now = focused(ui);
+        if let Some(i) = left.iter().position(|l| now.as_deref() == Some(*l)) {
+            let item = left.remove(i);
+            let e = el(ui, item);
+            let top = e.absolute_position().y;
+            let bottom = top + e.size().height;
+            assert!(
+                top >= 0.0 && bottom <= bar + 0.5,
+                "{what}: „{item}“ is at {top} to {bottom}, the bar at {bar}"
+            );
+        }
+        if left.is_empty() {
+            return;
+        }
+        shortcut(ui, &[], Key::Tab);
+    }
+    panic!("{what}: not reached with Tab: {left:?}");
 }
 
 /// First run: practice, account, storage locations, recovery key.
@@ -324,7 +454,7 @@ async fn setup_wizard(ui: &AppWindow, dir: &Path) {
 
 /// Ctrl+L locks; the login is remembered, so the password field has the
 /// cursor and Enter unlocks.
-async fn lock_and_unlock(ui: &AppWindow) {
+pub(crate) async fn lock_and_unlock(ui: &AppWindow) {
     shortcut(ui, &[Key::Control], "l");
     assert_eq!(ui.get_screen(), "unlock");
     type_text(ui, PASSWORD);
@@ -545,7 +675,12 @@ fn price_list(ui: &AppWindow) {
     let titles: Vec<String> = b.get_prices().iter().map(|p| p.title.into()).collect();
     assert_eq!(titles.len(), 3);
     assert!(titles.contains(&"Blutegel, 4 Stück".to_owned()));
+}
 
+/// The bank details are only saved with the password (threat T30, E-14).
+async fn bank_details(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    let iban = || session(|s| s.billing_settings().unwrap().iban);
     press(ui, "Angaben");
     assert_eq!(b.get_tab(), "settings");
     fill(
@@ -557,9 +692,129 @@ fn price_list(ui: &AppWindow) {
     fill(ui, "IBAN", "DE89 3704 0044 0532 0130 01");
     press(ui, "Rechnungsangaben speichern");
     assert!(b.get_settings_error(), "a wrong IBAN is refused");
+    assert!(find(ui, "Ihr Passwort").is_none(), "one thing at a time");
     fill(ui, "IBAN", "DE89 3704 0044 0532 0130 00");
     press(ui, "Rechnungsangaben speichern");
+    assert_eq!(b.get_settings_status(), "", "asked, not told off");
+    assert_eq!(iban(), "");
+    el(ui, "Ihr Passwort"); // looking makes the new field
+    sleep(Duration::from_millis(30)).await;
+    assert_eq!(focused(ui).as_deref(), Some("Ihr Passwort"));
+
+    // Without one, and with a wrong one.
+    shortcut(ui, &[], Key::Return);
+    assert!(b.get_settings_status().contains("mit Ihrem eigenen"));
+    type_text(ui, "falsches-passwort");
+    shortcut(ui, &[], Key::Return);
+    until("the wrong password", || !ui.get_busy()).await;
+    assert!(b.get_settings_status().contains("Passwort ist falsch"));
+    assert_eq!(b.get_bank_password(), "");
+    assert_eq!(iban(), "");
+    assert!(b.get_iban().starts_with("DE89"), "what was typed stays");
+
+    fill(ui, "Ihr Passwort", PASSWORD);
+    press(ui, "Rechnungsangaben speichern");
+    until("saving", || !ui.get_busy()).await;
     assert!(!b.get_settings_error(), "{}", b.get_settings_status());
+    assert_eq!(iban(), "DE89 3704 0044 0532 0130 00");
+    assert!(find(ui, "Ihr Passwort").is_none());
+
+    // The next change asks again, everything else does not.
+    fill(ui, "Berufsbezeichnung", "Heilpraktikerin");
+    press(ui, "Rechnungsangaben speichern");
+    assert_eq!(b.get_settings_status(), "Gespeichert.");
+    fill(ui, "BIC (optional)", "COBADEFFXXX");
+    press(ui, "Rechnungsangaben speichern");
+    fill(ui, "Ihr Passwort", "halb getippt");
+    press(ui, "Preisliste");
+    press(ui, "Angaben");
+    assert!(find(ui, "Ihr Passwort").is_none(), "gone with the change");
+    assert_eq!((b.get_bic(), b.get_bank_password()), Default::default());
+}
+
+/// Whoever is Inhaber can change the bank details, so an unlocked screen is not
+/// enough to become one or to take over such an account (T30).
+async fn access_of_an_inhaber(ui: &AppWindow) {
+    const OWN: &str = "Ihr eigenes, jetziges Passwort";
+    let u = ui.global::<crate::Users>();
+    let has = |login: &str, role: openprax_domain::Role| {
+        session(|s| s.users().unwrap())
+            .iter()
+            .any(|u| u.login == login && u.role == role)
+    };
+    let inhaber = u.get_inhaber();
+    press(ui, "Benutzer");
+    let form = |own: Option<&str>| {
+        fill(ui, "Name *", "Ida Zweite");
+        fill(ui, "Anmeldename *", "ida");
+        u.set_new_role(inhaber);
+        fill(ui, "Passwort * (mindestens 10 Zeichen)", "idas-passwort");
+        fill(ui, "Passwort wiederholen *", "idas-passwort");
+        if let Some(own) = own {
+            fill(ui, OWN, own);
+        }
+        press(ui, "Benutzer anlegen");
+    };
+    for (own, error) in [(None, "mit Ihrem eigenen"), (Some("falsch"), "falsch")] {
+        form(own);
+        until("creating", || !ui.get_busy()).await;
+        assert!(u.get_status_is_error() && u.get_status().contains(error));
+        assert!(!has("ida", openprax_domain::Role::Inhaber));
+    }
+    form(Some(PASSWORD));
+    until("creating", || !ui.get_busy()).await;
+    assert!(!u.get_status_is_error(), "{}", u.get_status());
+    assert!(has("ida", openprax_domain::Role::Inhaber));
+
+    // Down again without, up only with the password.
+    let row = |login: &str| {
+        let at = u.get_rows().iter().position(|r| r.login == login).unwrap();
+        i32::try_from(at).unwrap()
+    };
+    u.invoke_set_role(row("ida"), 1);
+    assert!(!has("ida", openprax_domain::Role::Inhaber));
+    u.invoke_set_role(row("ida"), inhaber);
+    assert!(!has("ida", openprax_domain::Role::Inhaber), "asks first");
+    el(ui, OWN); // looking makes the new field
+    sleep(Duration::from_millis(30)).await;
+    assert_eq!(focused(ui).as_deref(), Some(OWN));
+    type_text(ui, PASSWORD);
+    shortcut(ui, &[], Key::Return);
+    until("the role", || !ui.get_busy()).await;
+    assert!(
+        has("ida", openprax_domain::Role::Inhaber),
+        "{}",
+        u.get_status()
+    );
+
+    // The own password, and back.
+    let me = ui.get_user_name();
+    for (old, new, works) in [
+        ("falsch-falsch", "ganz-neues-passwort", false),
+        (PASSWORD, "ganz-neues-passwort", true),
+        ("ganz-neues-passwort", PASSWORD, true),
+    ] {
+        press(ui, "Passwort ändern …");
+        el(ui, OWN);
+        sleep(Duration::from_millis(30)).await;
+        assert_eq!(focused(ui).as_deref(), Some(OWN));
+        type_text(ui, old);
+        fill(
+            ui,
+            &format!("Neues Passwort für {me} (mindestens 10 Zeichen)"),
+            new,
+        );
+        fill(ui, "Neues Passwort wiederholen", new);
+        press(ui, "Neues Passwort speichern");
+        until("the password", || !ui.get_busy()).await;
+        assert_eq!(!u.get_status_is_error(), works, "{}", u.get_status());
+        assert_eq!(u.get_own_password(), "", "never left in the form");
+    }
+    session(|s| {
+        let ida = s.users().unwrap().into_iter().find(|u| u.login == "ida");
+        s.deactivate_user(ida.unwrap().id).unwrap();
+    });
+    press(ui, "Start");
 }
 
 /// Ctrl+G and three services without a mouse (P4-06), then a correction.
@@ -1175,7 +1430,7 @@ fn patient_access_request(ui: &AppWindow, dir: &Path, attachment: &Path) {
     );
     let json: serde_json::Value = serde_json::from_slice(&read("patient.json")).unwrap();
     let schema: serde_json::Value =
-        serde_json::from_str(include_str!("../../../schema/patient-export-v2.json")).unwrap();
+        serde_json::from_str(include_str!("../../../schema/patient-export-v3.json")).unwrap();
     let errors: Vec<String> = jsonschema::validator_for(&schema)
         .unwrap()
         .iter_errors(&json)

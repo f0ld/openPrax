@@ -1,0 +1,519 @@
+import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { ErrorText, Field, Hint, LongCheckBox, Pressable, ScopeChoice, Screen } from "widgets.slint";
+
+// Somebody the appointment can be for.
+export struct PersonHit {
+    name: string,
+    info: string,
+}
+
+// One date of a series in the preview.
+export struct SeriesRow {
+    // „Di., 29.06.2027, 10:00 Uhr“
+    text: string,
+    // What speaks against it, in words; or nothing
+    marks: string,
+    skipped: bool,
+}
+
+/// The form „Termin“ (P5-12); Rust reads and writes this.
+export global Booking {
+    in-out property <bool> open;
+    // An appointment that exists is being changed.
+    in-out property <bool> editing;
+    // Only the note can still change.
+    in-out property <bool> only-note;
+    in-out property <string> title;
+
+    in-out property <string> line;
+    in-out property <[string]> questions;
+    callback line-edited();
+    // A field below was changed by hand: "day", "start", "length", "type",
+    // "person" or "room"
+    callback field-edited(string);
+    // A field that is not part of the place in the calendar: the note, the
+    // interval and the count of a series, the part of the day.
+    callback other-edited();
+
+    // For whom: "search", "chosen", "contact" (no record) or "blocked"
+    in-out property <string> mode: "search";
+    in-out property <string> query;
+    in-out property <[PersonHit]> hits;
+    in-out property <int> hit; // the one Enter takes, -1: none
+    in-out property <int> more-hits; // patients that also fit
+    in-out property <int> query-request; // the search gets the focus
+    in-out property <int> focus-request; // the line, or the day of a change
+    in-out property <string> person;
+    in-out property <string> person-info;
+    in-out property <string> contact-name;
+    in-out property <string> contact-phone;
+    in-out property <string> blocked-title;
+    in-out property <bool> can-create;
+    callback query-edited();
+    callback move-hit(int);
+    callback pick(int);
+    callback other-person();
+    callback without-record();
+    callback new-patient();
+    callback set-blocked(bool);
+
+    in-out property <string> day;
+    in-out property <string> day-name; // „Montag, 28. Dezember 2026“
+    in-out property <string> start;
+    in-out property <string> length;
+    in-out property <string> end-text; // „bis 15:30“
+    in-out property <[string]> types;
+    in-out property <int> type-index;
+    in-out property <[string]> persons;
+    in-out property <int> person-index;
+    in-out property <[string]> rooms;
+    in-out property <int> room-index;
+    in-out property <string> note;
+
+    // Changing an appointment of a series (P5-14): how many „dieser und alle
+    // folgenden“ reaches, this one included. Not more than one: nothing to choose.
+    in-out property <int> scope-count;
+    in-out property <bool> scope-all;
+
+    // A series (P5-14): typed by the user, never filled in
+    in-out property <bool> series-on;
+    in-out property <string> series-every;
+    in-out property <string> series-times;
+    in-out property <[SeriesRow]> series-rows;
+    in-out property <int> series-row; // the chosen one
+    in-out property <string> series-day; // of the chosen one, to move it
+    in-out property <string> series-start;
+    in-out property <bool> series-skipped; // the chosen one
+    in-out property <string> series-summary;
+    in-out property <int> series-focus; // the chosen row gets the focus
+    callback series-toggled(bool);
+    callback series-preview();
+    callback series-pick(int);
+    callback series-step(int);
+    callback series-move();
+    callback series-skip();
+
+    // The next free time (P5-15), searched with length, practitioner and room
+    // from the fields above
+    in-out property <bool> free-on;
+    in-out property <int> free-part; // 0 whole day, 1 morning, 2 afternoon
+    in-out property <[string]> free-rows;
+    in-out property <string> free-note;
+    callback free-toggled(bool);
+    callback free-day(int, bool);
+    callback free-search();
+    callback free-pick(int);
+
+    in-out property <[string]> conflicts;
+    // The treatment has ended, and the user may take it up again.
+    in-out property <bool> can-reopen;
+    callback reopen();
+    in-out property <string> error;
+    in-out property <int> confirm-request; // the button gets the focus
+    callback save(bool); // true: in spite of the conflicts
+    callback cancel();
+}
+
+component Label inherits Text {
+    width: 5.5rem;
+    vertical-alignment: center;
+    accessible-role: none;
+}
+
+component Hits inherits VerticalLayout {
+    spacing: 2px;
+    for h[i] in Booking.hits: row := Pressable {
+        height: name.preferred-height + info.preferred-height + 8px;
+        // The arrows in the line choose; Tab goes on to the fields.
+        focus-on-tab-navigation: false;
+        accessible-role: list-item;
+        accessible-label: h.name + ", " + h.info;
+        accessible-item-selected: i == Booking.hit;
+        activated => { Booking.pick(i); }
+        Rectangle {
+            border-radius: 4px;
+            background: i == Booking.hit ? Palette.accent-background.with-alpha(0.18) : row.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+            border-width: i == Booking.hit ? 1px : 0px;
+            border-color: Palette.accent-background;
+        }
+        name := Text { x: 8px; y: 3px; width: parent.width - 16px; text: h.name; font-weight: 600; overflow: elide; accessible-role: none; }
+        info := Hint { x: 8px; y: 3px + name.preferred-height; width: parent.width - 16px; text: h.info; font-size: 0.85rem; wrap: no-wrap; overflow: elide; accessible-role: none; }
+    }
+}
+
+component PersonPart inherits VerticalLayout {
+    spacing: 6px;
+    if Booking.mode == "chosen": HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Text { text: Booking.person; font-weight: 700; font-size: 1.1rem; wrap: word-wrap; }
+            if Booking.person-info != "": Hint { text: Booking.person-info; }
+        }
+        if !Booking.editing: VerticalLayout {
+            alignment: start;
+            Button { text: "Andere"; accessible-label: "Andere Person"; clicked => { Booking.other-person(); } }
+        }
+    }
+    if Booking.mode == "search": VerticalLayout {
+        spacing: 6px;
+        property <int> request: Booking.query-request;
+        changed request => { search.focus(); }
+        Text { text: "Für wen?"; }
+        search := LineEdit {
+            text <=> Booking.query;
+            placeholder-text: "Name, Geburtsdatum oder Telefon";
+            accessible-label: "Für wen?";
+            edited => { Booking.query-edited(); }
+            key-pressed(event) => { return SearchKeys.handle(event); }
+            accepted => { Booking.save(false); }
+        }
+        Hits { }
+        if Booking.more-hits > 0: Hint { text: "Und " + Booking.more-hits + " weitere. Bitte mehr vom Namen oder das Geburtsdatum eingeben."; }
+        if Booking.query != "" && Booking.hits.length == 0: Hint { text: "Niemand gefunden."; }
+        // Not side by side: wrapped, they would cover what comes below.
+        if Booking.query != "": VerticalLayout {
+            spacing: 6px;
+            if Booking.can-create: Button { text: "Als neuen Patienten anlegen …"; clicked => { Booking.new-patient(); } }
+            Button { text: "Nur Name und Telefon"; clicked => { Booking.without-record(); } }
+        }
+    }
+    if Booking.mode == "contact": VerticalLayout {
+        spacing: 6px;
+        // Exactly two fields about somebody without a record (REQ-CAL-8).
+        name := Field { label: "Name"; text <=> Booking.contact-name; accepted => { Booking.save(false); } }
+        phone := Field { label: "Telefon"; text <=> Booking.contact-phone; accepted => { Booking.save(false); } }
+        init => {
+            if (Booking.contact-name == "") {
+                name.focus();
+            } else {
+                phone.focus();
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Doch in den Akten suchen"; clicked => { Booking.other-person(); } }
+        }
+    }
+    if Booking.mode == "blocked": Field { label: "Bezeichnung, zum Beispiel „Pause“"; text <=> Booking.blocked-title; accepted => { Booking.save(false); } }
+}
+
+/// Up and down choose a person while the cursor stays in the text.
+global SearchKeys {
+    public function handle(event: KeyEvent) -> EventResult {
+        if (Booking.mode == "search" && Booking.hits.length > 0 && event.text == Key.DownArrow) {
+            Booking.move-hit(1);
+            return accept;
+        }
+        if (Booking.mode == "search" && Booking.hits.length > 0 && event.text == Key.UpArrow) {
+            Booking.move-hit(-1);
+            return accept;
+        }
+        return reject;
+    }
+}
+
+component When inherits VerticalLayout {
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 8px;
+        Label { text: "Tag"; }
+        LineEdit { text <=> Booking.day; accessible-label: "Tag"; property <int> request: Booking.focus-request; changed request => { if (Booking.editing) { self.focus(); } } init => { if (Booking.editing) { self.focus(); } } edited => { Booking.field-edited("day"); } accepted => { Booking.save(false); } }
+    }
+    if Booking.day-name != "": HorizontalLayout {
+        spacing: 8px;
+        if !Screen.narrow: Label { text: ""; }
+        Text { text: Booking.day-name; font-weight: 600; wrap: word-wrap; accessible-live-region: polite; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Label { text: "Uhrzeit"; }
+        LineEdit { text <=> Booking.start; accessible-label: "Uhrzeit"; edited => { Booking.field-edited("start"); } accepted => { Booking.save(false); } }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Label { text: "Minuten"; }
+        LineEdit { width: 6rem; horizontal-stretch: 0; text <=> Booking.length; accessible-label: "Dauer in Minuten"; edited => { Booking.field-edited("length"); } accepted => { Booking.save(false); } }
+        Text { text: Booking.end-text; vertical-alignment: center; horizontal-stretch: 1; }
+    }
+}
+
+component Choices inherits VerticalLayout {
+    spacing: 6px;
+    if Booking.types.length > 1: HorizontalLayout {
+        spacing: 8px;
+        Label { text: "Art"; }
+        ComboBox { model: Booking.types; current-index <=> Booking.type-index; accessible-label: "Terminart"; selected => { Booking.field-edited("type"); } }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Label { text: "Bei"; }
+        ComboBox { model: Booking.persons; current-index <=> Booking.person-index; accessible-label: "Bei"; selected => { Booking.field-edited("person"); } }
+    }
+    if Booking.rooms.length > 1: HorizontalLayout {
+        spacing: 8px;
+        Label { text: "Raum"; }
+        ComboBox { model: Booking.rooms; current-index <=> Booking.room-index; accessible-label: "Raum"; selected => { Booking.field-edited("room"); } }
+    }
+}
+
+component SeriesRowView inherits Pressable {
+    in property <string> text;
+    in property <string> marks;
+    in property <bool> chosen;
+    // The text and the marks wrap; the row is as high as they are.
+    height: 6px + head.height + (root.marks == "" ? 0px : 2px + note.height) + 6px;
+    accessible-role: list-item;
+    accessible-label: root.text + (root.marks == "" ? "" : ". " + root.marks);
+    accessible-item-selected: root.chosen;
+    Rectangle {
+        border-radius: 4px;
+        background: root.chosen ? Palette.accent-background.with-alpha(0.18) : root.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+        border-width: root.chosen ? 1px : 0px;
+        border-color: Palette.accent-background;
+    }
+    head := Text { x: 8px; y: 6px; width: parent.width - 16px; text: root.text; font-weight: 600; wrap: word-wrap; accessible-role: none; }
+    note := Hint { visible: root.marks != ""; x: 8px; y: head.y + head.height + 2px; width: parent.width - 16px; height: root.marks == "" ? 0px : self.preferred-height; text: root.marks; font-size: 0.85rem; accessible-role: none; }
+}
+
+/// „Wiederholen“: interval and count are typed, the preview shows every date.
+component SeriesPart inherits VerticalLayout {
+    spacing: 6px;
+    LongCheckBox {
+        text: "Wiederholen";
+        checked <=> Booking.series-on;
+        toggled => { Booking.series-toggled(self.checked); }
+    }
+    if Booking.series-on: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Label { text: "Alle"; }
+            every := LineEdit {
+                width: 5rem;
+                horizontal-stretch: 0;
+                text <=> Booking.series-every;
+                accessible-label: "Abstand in Wochen";
+                edited => { Booking.other-edited(); }
+                accepted => { Booking.series-preview(); }
+                init => { self.focus(); }
+            }
+            Text { text: "Wochen"; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Label { text: "Insgesamt"; }
+            LineEdit {
+                width: 5rem;
+                horizontal-stretch: 0;
+                text <=> Booking.series-times;
+                accessible-label: "Anzahl der Termine, 2 bis 52";
+                edited => { Booking.other-edited(); }
+                accepted => { Booking.series-preview(); }
+            }
+            Text { text: "Termine"; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+        Hint { text: "Beides bitte selbst eingeben. Höchstens 52 Termine und höchstens 24 Monate im Voraus."; font-size: 0.85rem; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Vorschau"; clicked => { Booking.series-preview(); } }
+        }
+        if Booking.series-rows.length > 0: VerticalLayout {
+            spacing: 6px;
+            Text { text: Booking.series-summary; font-weight: 700; accessible-live-region: polite; wrap: word-wrap; }
+            Hint { text: "Pfeil nach oben und unten wählt einen Termin. Ihn können Sie überspringen oder auf einen anderen Tag oder eine andere Uhrzeit legen."; font-size: 0.85rem; }
+            FocusScope {
+                focus-on-tab-navigation: false;
+                height: dates.preferred-height;
+                key-pressed(event) => {
+                    if (event.text == Key.DownArrow) {
+                        Booking.series-step(1);
+                        return accept;
+                    }
+                    if (event.text == Key.UpArrow) {
+                        Booking.series-step(-1);
+                        return accept;
+                    }
+                    return reject;
+                }
+                dates := VerticalLayout {
+                    spacing: 2px;
+                    for r[i] in Booking.series-rows: SeriesRowView {
+                        text: r.text;
+                        marks: r.marks;
+                        chosen: i == Booking.series-row;
+                        // One stop for Tab; the arrows go through the dates.
+                        focus-on-tab-navigation: i == Booking.series-row;
+                        property <int> request: Booking.series-focus;
+                        changed request => { if (i == Booking.series-row) { self.focus(); } }
+                        activated => { Booking.series-pick(i); }
+                    }
+                }
+            }
+            Text { text: "Gewählter Termin"; font-weight: 600; }
+            HorizontalLayout {
+                spacing: 8px;
+                Label { text: "Tag"; }
+                LineEdit { text <=> Booking.series-day; accessible-label: "Tag des gewählten Termins"; accepted => { Booking.series-move(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Label { text: "Uhrzeit"; }
+                LineEdit { text <=> Booking.series-start; accessible-label: "Uhrzeit des gewählten Termins"; accepted => { Booking.series-move(); } }
+            }
+            // Not side by side: wrapped, they would cover what comes below.
+            VerticalLayout {
+                spacing: 6px;
+                alignment: start;
+                Button { text: "Auf diesen Tag und diese Uhrzeit legen"; clicked => { Booking.series-move(); } }
+                Button { text: Booking.series-skipped ? "Wieder aufnehmen" : "Überspringen"; clicked => { Booking.series-skip(); } }
+            }
+        }
+    }
+}
+
+/// „Freie Zeit suchen“: the next ten times for the length, practitioner and
+/// room above.
+component FreePart inherits VerticalLayout {
+    spacing: 6px;
+    LongCheckBox {
+        text: "Freie Zeit suchen";
+        checked <=> Booking.free-on;
+        toggled => { Booking.free-toggled(self.checked); }
+    }
+    if Booking.free-on: VerticalLayout {
+        spacing: 6px;
+        Hint { text: "Sucht die nächsten zehn freien Zeiten mit Minuten, Bei und Raum von oben."; font-size: 0.85rem; }
+        Text { text: "Wochentage (ohne Auswahl: jeder Tag)"; wrap: word-wrap; }
+        FlexboxLayout {
+            spacing: 6px;
+            for d[i] in ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]: CheckBox {
+                text: d;
+                accessible-label: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][i];
+                toggled => { Booking.free-day(i, self.checked); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Label { text: "Tageszeit"; }
+            ComboBox {
+                model: ["Ganztägig", "Vormittags", "Nachmittags"];
+                current-index <=> Booking.free-part;
+                accessible-label: "Tageszeit";
+                selected => { Booking.other-edited(); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Suchen"; clicked => { Booking.free-search(); } }
+        }
+        if Booking.free-note != "": Text { text: Booking.free-note; wrap: word-wrap; font-weight: 600; accessible-live-region: polite; }
+        for r[i] in Booking.free-rows: row := Pressable {
+            height: label.preferred-height + 10px;
+            accessible-role: list-item;
+            accessible-label: "Übernehmen: " + r;
+            activated => { Booking.free-pick(i); }
+            Rectangle {
+                border-radius: 4px;
+                background: row.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+                border-width: 1px;
+                border-color: Palette.border;
+            }
+            label := Text { x: 8px; y: 5px; width: parent.width - 16px; text: r + " übernehmen"; wrap: word-wrap; accessible-role: none; }
+        }
+    }
+}
+
+export component BookingPanel inherits FocusScope {
+    capture-key-pressed(event) => {
+        if (event.modifiers.control && event.text == Key.Return) {
+            Booking.save(false);
+            return accept;
+        }
+        return reject;
+    }
+    // Not captured: Esc closes an open choice first.
+    key-pressed(event) => {
+        if (event.text == Key.Escape) {
+            Booking.cancel();
+            return accept;
+        }
+        return reject;
+    }
+    VerticalLayout {
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 14px;
+                padding-right: 20px;
+                spacing: 10px;
+                alignment: start;
+                Text { text: Booking.title; font-weight: 700; font-size: 1.25rem; wrap: word-wrap; }
+                if !Booking.editing: VerticalLayout {
+                    spacing: 6px;
+                    line := LineEdit {
+                        text <=> Booking.line;
+                        placeholder-text: "mo 14:30 müller 60";
+                        accessible-label: "Termin in einer Zeile";
+                        init => { self.focus(); }
+                        property <int> request: Booking.focus-request;
+                        changed request => { self.focus(); }
+                        edited => { Booking.line-edited(); }
+                        key-pressed(event) => { return SearchKeys.handle(event); }
+                        accepted => { Booking.save(false); }
+                    }
+                    if Booking.line == "" && !Screen.narrow: Hint { text: "Tag, Uhrzeit, Name, Minuten und Art in beliebiger Reihenfolge. Enter speichert."; font-size: 0.85rem; }
+                    for q in Booking.questions: ErrorText { text: q; }
+                }
+                PersonPart { visible: !Booking.only-note || Booking.mode == "chosen"; }
+                if !Booking.editing: LongCheckBox {
+                    text: "Sperrzeit ohne Person";
+                    checked: Booking.mode == "blocked";
+                    toggled => { Booking.set-blocked(self.checked); }
+                }
+                if !Booking.only-note: When { }
+                if !Booking.only-note: Choices { }
+                if !Booking.only-note: FreePart { }
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: "Notiz"; }
+                    note := LineEdit {
+                        text <=> Booking.note;
+                        accessible-label: "Notiz";
+                        edited => { Booking.other-edited(); }
+                        accepted => { Booking.save(false); }
+                        init => { if (Booking.only-note) { self.focus(); } }
+                    }
+                    Hint { text: "Nur Organisatorisches, keine Gesundheitsangaben."; font-size: 0.85rem; }
+                }
+                if Booking.editing && Booking.scope-count > 1: ScopeChoice { count: Booking.scope-count; all <=> Booking.scope-all; }
+                if !Booking.editing: SeriesPart { }
+            }
+        }
+        // Always in view, whatever the form is scrolled to.
+        Rectangle { height: 1px; background: Palette.border; }
+        VerticalLayout {
+            padding: 12px;
+            padding-left: 14px;
+            spacing: 6px;
+            for c in Booking.conflicts: Text { text: "• " + c; wrap: word-wrap; font-weight: 600; }
+            if Booking.can-reopen: HorizontalLayout {
+                alignment: start;
+                Button { text: "Behandlung wieder aufnehmen"; clicked => { Booking.reopen(); } }
+            }
+            if Booking.error != "": ErrorText { text: Booking.error; accessible-live-region: polite; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Button { text: Screen.narrow ? "Abbrechen" : "Abbrechen (Esc)"; clicked => { Booking.cancel(); } }
+                confirm := Button {
+                    text: Booking.series-rows.length > 0 ? (Booking.conflicts.length > 0 ? "Serie trotzdem eintragen" : "Serie eintragen") : Booking.conflicts.length > 0 ? (Booking.editing ? "Trotzdem speichern" : "Trotzdem eintragen") : Booking.editing ? "Speichern" : "Eintragen";
+                    primary: true;
+                    clicked => { Booking.save(true); }
+                }
+            }
+        }
+    }
+    property <int> request: Booking.confirm-request;
+    changed request => { confirm.focus(); }
+}

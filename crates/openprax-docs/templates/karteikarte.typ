@@ -80,6 +80,15 @@
   )
 }
 
+#if d.sheets.len() > 0 [
+  == Rezepte und Empfehlungen (#d.sheets.len())
+  #overview(
+    (auto, auto, 1fr, auto),
+    ([Datum], [Art], [Mittel], [Stand]),
+    d.sheets.map(s => (s.day, s.kind, s.items, box(width: 4.5cm, s.state))),
+  )
+]
+
 #if d.services.len() > 0 [
   == Leistungen (#d.services.len())
   #overview(
