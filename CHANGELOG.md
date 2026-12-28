@@ -5,10 +5,6 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
-## [0.1.0-alpha.5] – 2026-12-28
-
-Vorabversion (nur Testdaten).
-
 ### Neu
 - **Buchhaltung, Vorschau** (Seitenleiste „Buchhaltung“, für Inhaber und
   Abrechnung). Noch niemand hat sie fachlich geprüft, sie ersetzt keine
@@ -19,11 +15,17 @@ Vorabversion (nur Testdaten).
     Rechnung gibt.
   - „Ausgabe buchen“ (Strg+Umschalt+E) neben dem Beleg: was fehlt, steht am
     Feld. Kategorie und privater Anteil werden wie beim letzten Mal
-    vorgeschlagen, eine E-Rechnung füllt das Formular aus, Eingaben bleiben
-    auch beim Sperren erhalten.
+    vorgeschlagen, eine E-Rechnung füllt das Formular bis auf den Zahltag
+    aus, Eingaben bleiben auch beim Sperren erhalten.
   - Journal mit Suche, „Sonstige Einnahme“, Zurücknehmen mit Grund und neu
     Erfassen mit den alten Werten.
   - „Anlagen“ und „Jahr“ folgen.
+
+## [0.1.0-alpha.5] – 2026-12-28
+
+Vorabversion (nur Testdaten).
+
+### Neu
 - **Kalender** (Seitenleiste „Kalender“, Strg+T):
   - Tag, Woche, Monat und Liste, für jede behandelnde Person und jeden Raum.
     Alles geht auch ohne Maus; F1 zeigt die Tasten.
