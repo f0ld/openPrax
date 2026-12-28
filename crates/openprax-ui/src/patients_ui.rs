@@ -5,16 +5,19 @@
 
 use std::rc::Rc;
 
-use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan};
 use openprax_app::{
     AppError, AppointmentView, Attachment, FulltextHit, PatientHit, PatientRecord, Session,
     TimelineEntry, entry_note, entry_time, preview, time_of,
 };
 use openprax_domain::Permission;
+use openprax_domain::calendar::{PracticeZone, clock};
+use openprax_domain::entry::EntryDraft;
 use openprax_domain::patient::{InsuranceKind, MasterData, Sex, born};
 use openprax_domain::search::parse_german_date;
+use openprax_domain::typed::{long_day, parse_past};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use openprax_domain::diff;
@@ -56,16 +59,31 @@ pub struct PatientScreens {
     scan_timer: slint::Timer,
     ft_hits: Vec<FulltextHit>,
     ft_timer: slint::Timer,
-    /// The appointment of an earlier day from which the card was opened:
-    /// entries get its time.
+    /// What is written now is about this time, not about today: that of the
+    /// appointment from which the card was opened, or a day the user entered.
     about: Option<Timestamp>,
+    /// The day in the field, if the user entered one.
+    about_day: Option<Date>,
+    /// The text of the field that `about` stands for. Another one has not been
+    /// understood, and nothing is saved with it.
+    about_text: String,
     /// The appointment from which the card was opened, if it is not ahead.
     opened_from: Option<AppointmentView>,
     /// The page to go back to; empty: the list.
     back_to: String,
-    /// Text of the last saved draft for the open card.
-    last_draft: String,
+    /// The last saved draft for the open card.
+    last_draft: EntryDraft,
     draft_timer: slint::Timer,
+}
+
+impl PatientScreens {
+    /// Entries are about today again.
+    fn forget_day(&mut self) {
+        self.about = None;
+        self.about_day = None;
+        self.about_text.clear();
+        self.opened_from = None;
+    }
 }
 
 fn with_session<R>(f: impl FnOnce(&mut Session, &mut PatientScreens) -> R) -> Option<R> {
@@ -111,6 +129,30 @@ fn entry_row(e: &TimelineEntry) -> EntryRow {
     }
 }
 
+/// The day that new entries are about.
+fn wire_day(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let w = ui.as_weak();
+    p.on_entry_today(move || entry_today(&w.unwrap()));
+    let w = ui.as_weak();
+    p.on_entry_day_edited(move |text| day_edited(&w.unwrap(), &text));
+    let w = ui.as_weak();
+    p.on_entry_day_done(move || {
+        check_day(&w.unwrap());
+    });
+    let w = ui.as_weak();
+    p.on_entry_yesterday(move || {
+        let ui = w.unwrap();
+        // The date instead of the word: a draft may be opened days later.
+        let Ok(zone) = practice_zone() else { return };
+        let today = zone.today(crate::calendar_ui::now());
+        let day = today.saturating_sub(1.days()).strftime("%d.%m.%Y");
+        let day = day.to_string();
+        ui.global::<Patients>().set_entry_day(day.as_str().into());
+        day_edited(&ui, &day);
+    });
+}
+
 /// Installs the models and callbacks.
 pub fn wire(ui: &AppWindow) {
     let (rows, entries) = with_app(|app| {
@@ -142,8 +184,7 @@ pub fn wire(ui: &AppWindow) {
     p.on_edit(move || edit(&w.unwrap()));
     let w = ui.as_weak();
     p.on_save_quick_entry(move || save_quick_entry(&w.unwrap()));
-    let w = ui.as_weak();
-    p.on_entry_today(move || entry_today(&w.unwrap()));
+    wire_day(ui);
     let w = ui.as_weak();
     p.on_load_older(move || load_older(&w.unwrap()));
     let w = ui.as_weak();
@@ -217,9 +258,8 @@ pub fn clear(ui: &AppWindow) {
         app.patients.hits.clear();
         app.patients.card = None;
         app.patients.entries.clear();
-        app.patients.last_draft.clear();
-        app.patients.about = None;
-        app.patients.opened_from = None;
+        app.patients.last_draft = EntryDraft::default();
+        app.patients.forget_day();
         app.patients.back_to.clear();
         app.patients.attachments.clear();
         app.patients.preview_id = None;
@@ -240,7 +280,7 @@ pub fn clear(ui: &AppWindow) {
     p.set_card_warnings("".into());
     p.set_card_master(ModelRc::default());
     p.set_quick_text("".into());
-    p.set_entry_about("".into());
+    show_day(ui, "", "");
     p.set_form(PatientForm::default());
     p.set_duplicates(ModelRc::default());
     p.set_form_error("".into());
@@ -354,9 +394,8 @@ pub fn forget_card(ui: &AppWindow) {
         app.patients.entries.clear();
         app.patients.entries_model.set_vec(Vec::new());
         app.patients.attachments.clear();
-        app.patients.last_draft.clear();
-        app.patients.about = None;
-        app.patients.opened_from = None;
+        app.patients.last_draft = EntryDraft::default();
+        app.patients.forget_day();
         app.patients.back_to.clear();
         app.patients.preview_id = None;
         app.patients.preview_pdf = None;
@@ -365,7 +404,7 @@ pub fn forget_card(ui: &AppWindow) {
     crate::card_appointments_ui::clear(ui);
     let p = ui.global::<Patients>();
     p.set_quick_text("".into());
-    p.set_entry_about("".into());
+    show_day(ui, "", "");
     p.set_card_name("".into());
     p.set_card_facts("".into());
     p.set_card_warnings("".into());
@@ -404,7 +443,7 @@ fn open_with(
         let draft = if s.user().role.allows(Permission::WriteClinical) {
             s.draft(id)?.unwrap_or_default()
         } else {
-            String::new()
+            EntryDraft::default()
         };
         // Everything is read: only now does the card change. If something
         // failed before, the old one stays as a whole.
@@ -418,8 +457,7 @@ fn open_with(
         let more = total > entries.len();
         screens.entries = entries;
         screens.card = Some(record.clone());
-        screens.about = None;
-        screens.opened_from = None;
+        screens.forget_day();
         screens.back_to.clear();
         screens.last_draft.clone_from(&draft);
         Ok::<_, AppError>((record, more, draft))
@@ -429,8 +467,11 @@ fn open_with(
         Some(Ok((record, more, draft))) => {
             show_card_header(ui, &record);
             p.set_more_entries(more);
-            p.set_quick_text(draft.into());
-            p.set_entry_about("".into());
+            p.set_quick_text(draft.text.into());
+            show_day(ui, "", "");
+            if let Some(at) = draft.at {
+                about_again(ui, at);
+            }
             p.set_back_to("Liste".into());
             cancel_edit(ui);
             close_preview(ui);
@@ -517,7 +558,7 @@ fn show_card_header(ui: &AppWindow, r: &PatientRecord) {
 fn save_quick_entry(ui: &AppWindow) {
     let p = ui.global::<Patients>();
     let text = p.get_quick_text();
-    if text.trim().is_empty() {
+    if text.trim().is_empty() || !check_day(ui) {
         return;
     }
     let result = with_session(|s, screens| {
@@ -530,8 +571,8 @@ fn save_quick_entry(ui: &AppWindow) {
             Some(at) => s.add_quick_entry_about(id, &text, at, crate::calendar_ui::now())?,
             None => s.add_quick_entry(id, &text)?,
         };
-        s.save_draft(id, "")?;
-        screens.last_draft.clear();
+        s.save_draft(id, &EntryDraft::default())?;
+        screens.last_draft = EntryDraft::default();
         Ok::<_, AppError>(e)
     });
     match result {
@@ -1236,16 +1277,29 @@ fn start_draft_timer(ui: &AppWindow) {
 /// Saves the quick-entry text as a draft if it changed. Called by the timer
 /// and before locking, so no input is lost.
 pub fn flush_draft(ui: &AppWindow) {
-    let text = ui.global::<Patients>().get_quick_text().to_string();
+    let p = ui.global::<Patients>();
+    let text = p.get_quick_text().to_string();
+    let day = p.get_entry_day();
     let _ = with_session(|s, screens| {
         let Some(id) = screens.card.as_ref().map(|c| c.id) else {
             return Ok(());
         };
-        if text == screens.last_draft || !s.user().role.allows(Permission::WriteClinical) {
+        let draft = EntryDraft {
+            text,
+            // While a day is being typed, the one before is better than none.
+            at: if screens.about_text == day.as_str() {
+                screens.about
+            } else {
+                screens.last_draft.at
+            },
+        };
+        // Without a text there is nothing to keep, whatever the day.
+        let same = draft.stored() == screens.last_draft.stored();
+        if same || !s.user().role.allows(Permission::WriteClinical) {
             return Ok(());
         }
-        s.save_draft(id, &text)?;
-        screens.last_draft = text;
+        s.save_draft(id, &draft)?;
+        screens.last_draft = draft;
         Ok::<_, AppError>(())
     });
 }
@@ -1397,8 +1451,13 @@ pub fn open_for_appointment(
         ui.global::<Patients>().set_back_to(back.into());
     }
     if let Some((at, text)) = about.filter(|_| ui.get_can_write_clinical()) {
-        with_app(|app| app.patients.about = Some(at));
-        ui.global::<Patients>().set_entry_about(text.into());
+        let day = a.data.day.strftime("%d.%m.%Y").to_string();
+        with_app(|app| {
+            app.patients.about = Some(at);
+            app.patients.about_day = Some(a.data.day);
+            app.patients.about_text.clone_from(&day);
+        });
+        show_day(ui, &day, &text);
     }
     true
 }
@@ -1408,18 +1467,116 @@ pub fn entry_about() -> Option<Timestamp> {
     with_app(|app| app.patients.about)
 }
 
-/// The appointment that the open card is about, unless it is still ahead.
+/// The appointment that the open card is about, unless it is still ahead or the
+/// user is writing about another day.
 pub fn opened_from() -> Option<AppointmentView> {
-    with_app(|app| app.patients.opened_from.clone())
+    with_app(|app| {
+        let day = app.patients.about_day;
+        let a = app.patients.opened_from.clone();
+        a.filter(|a| day.is_none_or(|d| d == a.data.day))
+    })
+}
+
+/// The field with the day, and what it was understood as.
+fn show_day(ui: &AppWindow, text: &str, about: &str) {
+    let p = ui.global::<Patients>();
+    p.set_entry_day(text.into());
+    p.set_entry_about(about.into());
+    p.set_entry_day_error("".into());
+}
+
+/// The day in words, with the time if it is known.
+fn day_label(day: Date, time: Option<u16>) -> String {
+    let time = time.map(|t| format!(", {} Uhr", clock(t)));
+    format!("{}{}", long_day(day), time.unwrap_or_default())
+}
+
+/// A day of which no time is known counts at noon.
+const NOON: u16 = 12 * 60;
+
+fn practice_zone() -> Result<PracticeZone, String> {
+    crate::calendar_ui::attempt(|s, _| Ok(s.calendar_settings()?.zone))
+}
+
+/// A draft that was about another day goes on with it.
+fn about_again(ui: &AppWindow, at: Timestamp) {
+    let Ok(zone) = practice_zone() else { return };
+    let (day, minute) = zone.wall_clock(at);
+    let time = Some(minute).filter(|m| *m != NOON);
+    let clock = time.map(|t| format!(" {}", clock(t))).unwrap_or_default();
+    let text = format!("{}{clock}", day.strftime("%d.%m.%Y"));
+    with_app(|app| {
+        app.patients.about = Some(at);
+        app.patients.about_day = Some(day);
+        app.patients.about_text.clone_from(&text);
+    });
+    show_day(ui, &text, &day_label(day, time));
+}
+
+/// What the text of the field means: the time that entries get, `None` for now,
+/// and the day.
+fn read_day(text: &str) -> Result<(Option<Timestamp>, Date, Option<u16>), String> {
+    let zone = practice_zone()?;
+    let now = crate::calendar_ui::now();
+    let today = zone.today(now);
+    if text.trim().is_empty() {
+        return Ok((None, today, None));
+    }
+    let (day, time) = parse_past(text, today)?;
+    let at = (day < today || time.is_some()).then(|| zone.instant(day, time.unwrap_or(NOON)));
+    if at.is_some_and(|at| at > now) {
+        return Err("Diese Uhrzeit liegt in der Zukunft.".into());
+    }
+    Ok((at, day, time))
+}
+
+/// Typing in the field. What cannot be read yet is only an error once the user
+/// goes on, see [`check_day`].
+fn day_edited(ui: &AppWindow, text: &str) {
+    let p = ui.global::<Patients>();
+    p.set_entry_day_error("".into());
+    let found = read_day(text).ok();
+    let label = match found {
+        Some((Some(_), day, time)) => day_label(day, time),
+        _ => String::new(),
+    };
+    with_app(|app| {
+        let screens = &mut app.patients;
+        screens.about = found.and_then(|(at, ..)| at);
+        screens.about_day = found.map(|(_, day, _)| day);
+        if found.is_some() {
+            text.clone_into(&mut screens.about_text);
+        }
+    });
+    p.set_entry_about(label.into());
+}
+
+/// Whether the day in the field is one. Otherwise says why not, and nothing may
+/// be saved: it would silently be about today.
+pub fn check_day(ui: &AppWindow) -> bool {
+    let p = ui.global::<Patients>();
+    let text = p.get_entry_day();
+    if with_app(|app| app.patients.about_text == text.as_str()) {
+        return true;
+    }
+    match read_day(&text) {
+        Ok(_) => {
+            day_edited(ui, &text);
+            true
+        }
+        Err(e) => {
+            p.set_entry_day_error(e.into());
+            false
+        }
+    }
 }
 
 /// Entries are about today again, and so are services.
 fn entry_today(ui: &AppWindow) {
     with_app(|app| {
-        app.patients.about = None;
-        app.patients.opened_from = None;
+        app.patients.forget_day();
     });
-    ui.global::<Patients>().set_entry_about("".into());
+    show_day(ui, "", "");
 }
 
 /// Adds to what is being written on the open card, for the user to go on with.

@@ -7,7 +7,7 @@ use jiff::{SignedDuration, Timestamp, Zoned};
 use openprax_crypto::{KdfParams, MasterKey, RecoveryKey};
 use openprax_domain::consent::ConsentKind;
 use openprax_domain::diagnosis::Diagnosis;
-use openprax_domain::entry::{EntryKind, parse_quick_entry};
+use openprax_domain::entry::{EntryDraft, EntryKind, parse_quick_entry};
 use openprax_domain::patient::MasterData;
 use openprax_domain::search::PatientQuery;
 use openprax_domain::snippet;
@@ -588,17 +588,18 @@ impl Session {
     }
 
     /// Autosaves the unsaved entry text for a patient (P2-09). Empty text removes it.
-    pub fn save_draft(&mut self, patient: PatientId, text: &str) -> Result<(), AppError> {
+    pub fn save_draft(&mut self, patient: PatientId, draft: &EntryDraft) -> Result<(), AppError> {
         self.require(Permission::WriteClinical)?;
         self.check_not_blocked(patient)?;
         let me = self.me();
-        Ok(self.store.save_draft(me, patient, text)?)
+        Ok(self.store.save_draft(me, patient, &draft.stored())?)
     }
 
     /// The current user's draft for a patient.
-    pub fn draft(&self, patient: PatientId) -> Result<Option<String>, AppError> {
+    pub fn draft(&self, patient: PatientId) -> Result<Option<EntryDraft>, AppError> {
         self.require(Permission::WriteClinical)?;
-        Ok(self.store.draft(self.me(), patient)?)
+        let stored = self.store.draft(self.me(), patient)?;
+        Ok(stored.as_deref().map(EntryDraft::from_stored))
     }
 
     // --- Textbausteine (P2-11) ---

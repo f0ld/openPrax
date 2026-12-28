@@ -53,6 +53,8 @@ pub async fn all(ui: &AppWindow) {
     today_on_the_start_page(ui, people).await;
     on_the_card(ui, people[2]).await;
     about_an_earlier_day(ui, people[2]);
+    written_down_days_later(ui).await;
+    the_day_fits_a_small_window(ui).await;
     done_leads_to_the_services(ui, people[2]).await;
     what_is_left_of_earlier_days(ui, people[2]).await;
     before_the_treatment_ends(ui, people).await;
@@ -1335,6 +1337,146 @@ fn about_an_earlier_day(ui: &AppWindow, clara: PatientId) {
     assert_ne!(p.get_entry_about(), "");
     patients_ui::open_patient(ui, clara);
     assert_eq!(p.get_entry_about(), "");
+}
+
+/// Notes of Friday, typed in on Tuesday: the day goes to the entry, the
+/// diagnosis, the service and so the invoice, and survives locking.
+async fn written_down_days_later(ui: &AppWindow) {
+    const DAY_FIELD: &str = "Behandlungstag des Eintrags";
+    let p = ui.global::<Patients>();
+    let v = ui.global::<Svc>();
+    // Nothing can be recorded ahead of the real clock. A Tuesday, too.
+    clock("2026-05-05T08:20:00Z");
+    let data = MasterData::new("Winter", "Karla", date(1970, 1, 2));
+    let karla = session(|s| s.create_patient(&data).unwrap().id);
+    let other = MasterData::new("Winter", "Olaf", date(1971, 1, 2));
+    let olaf = session(|s| s.create_patient(&other).unwrap().id);
+    let day_of = |body: &str| {
+        let entries = session(|s| s.timeline(karla, 50, None).unwrap());
+        let e = entries.into_iter().find(|e| e.body == body);
+        e.unwrap_or_else(|| panic!("no entry „{body}“")).created_at
+    };
+    let save = || press(ui, "Speichern\n(Strg+Enter)");
+
+    patients_ui::open_patient(ui, karla);
+    assert_eq!(
+        (p.get_entry_day(), p.get_entry_about()),
+        ("".into(), "".into())
+    );
+    press(ui, "Gestern");
+    assert_eq!(p.get_entry_day(), "04.05.2026");
+    assert_eq!(p.get_entry_about(), "Montag, 4. Mai 2026");
+    fill(ui, "Neuer Eintrag", "Befund: verspannt");
+    save();
+    assert_eq!(day_of("verspannt"), "2026-05-04T10:00:00Z");
+    assert_eq!(entries(ui).last().unwrap().kind, "Befund");
+
+    // Any other day, with the time if it is known.
+    fill(ui, DAY_FIELD, "Freitag 14:30");
+    assert_eq!(p.get_entry_about(), "Freitag, 1. Mai 2026, 14:30 Uhr");
+    fill(ui, "Neuer Eintrag", "Therapie: Quaddeln");
+    // Locked while writing: neither the text nor the day is lost.
+    lock_and_unlock(ui).await;
+    assert_eq!(p.get_entry_day(), "");
+    patients_ui::open_patient(ui, olaf);
+    assert_eq!(
+        (p.get_entry_day(), p.get_quick_text()),
+        ("".into(), "".into())
+    );
+    patients_ui::open_patient(ui, karla);
+    assert_eq!(p.get_quick_text(), "Therapie: Quaddeln");
+    assert_eq!(p.get_entry_day(), "01.05.2026 14:30");
+    assert_eq!(p.get_entry_about(), "Freitag, 1. Mai 2026, 14:30 Uhr");
+    save();
+    assert_eq!(p.get_card_error(), "");
+    assert_eq!(day_of("Quaddeln"), "2026-05-01T12:30:00Z");
+    assert_eq!(entries(ui)[0].body, "Quaddeln", "before that of Monday");
+
+    // What cannot be read, or is still ahead, never becomes today.
+    for wrong in ["31.4.", "6.5.2026", "heute 23:00", "Frei"] {
+        fill(ui, "Neuer Eintrag", "N: nicht gespeichert");
+        fill(ui, DAY_FIELD, wrong);
+        assert_eq!(
+            (p.get_entry_about(), p.get_entry_day_error()),
+            ("".into(), "".into())
+        );
+        save();
+        assert_ne!(p.get_entry_day_error(), "", "{wrong}");
+        assert_eq!(p.get_quick_text(), "N: nicht gespeichert");
+        shortcut(ui, &[Key::Control], "g");
+        assert!(!v.get_open(), "{wrong}");
+    }
+    let all = session(|s| s.entry_count(karla).unwrap());
+    assert_eq!(all, 2);
+
+    // The service, and with it the invoice.
+    fill(ui, "Neuer Eintrag", "");
+    fill(ui, DAY_FIELD, "Fr 1.5.");
+    shortcut(ui, &[Key::Control], "g");
+    assert_eq!(v.get_day(), "01.05.2026");
+    let number = session(|s| s.services(false).unwrap().remove(0).data.number);
+    fill(ui, "Leistung suchen", &number);
+    v.invoke_add(0);
+    press(ui, "Speichern (Strg+Enter)");
+    assert_eq!(v.get_error(), "");
+    let day = date(2026, 5, 1);
+    let recorded = session(|s| s.performed_services(karla).unwrap());
+    assert_eq!(recorded[0].data.day, day);
+    let proposal = session(|s| s.invoice_proposal(karla).unwrap());
+    let days: Vec<_> = proposal.services.iter().map(|p| p.data.day).collect();
+    assert_eq!((days, proposal.draft.services.len()), (vec![day], 1));
+
+    // „heute“ and an empty field are the same as before.
+    for today in ["heute", ""] {
+        fill(ui, DAY_FIELD, today);
+        assert_eq!(p.get_entry_about(), "");
+        assert!(patients_ui::check_day(ui));
+        assert_eq!(patients_ui::entry_about(), None);
+    }
+    clock("2027-05-04T08:20:00Z");
+}
+
+/// The day, the entry and its button stay in view in the smallest window at
+/// the largest text.
+async fn the_day_fits_a_small_window(ui: &AppWindow) {
+    let size = ui.window().size();
+    for (width, height, scale) in [(760.0, 520.0, 1.0), (1100.0, 720.0, 2.0)] {
+        ui.window().set_size(slint::LogicalSize::new(width, height));
+        ui.set_font_scale(scale);
+        sleep(Duration::from_millis(50)).await;
+        for (day, button) in [
+            ("", "Gestern"),
+            ("Donnerstag 14:30", "Heute"),
+            ("Dienstag", "Heute"),
+        ] {
+            fill(ui, "Behandlungstag des Eintrags", day);
+            patients_ui::check_day(ui);
+            sleep(Duration::from_millis(30)).await;
+            let day_shown = ui.global::<Patients>().get_entry_about();
+            let error = ui.global::<Patients>().get_entry_day_error();
+            for label in [
+                "Behandlungstag des Eintrags",
+                button,
+                day_shown.as_str(),
+                error.as_str(),
+                "Neuer Eintrag",
+                "Speichern\n(Strg+Enter)",
+            ] {
+                if label.is_empty() {
+                    continue;
+                }
+                let e = find(ui, label).unwrap_or_else(|| el_containing(ui, label));
+                let (at, size) = (e.absolute_position(), e.size());
+                assert!(
+                    at.x >= 0.0 && at.x + size.width <= width && at.y + size.height <= height,
+                    "„{label}“ at {at:?}, {size:?} in {width} × {height}, {scale}"
+                );
+            }
+        }
+        press(ui, "Heute");
+    }
+    ui.set_font_scale(1.0);
+    ui.window().set_size(size);
 }
 
 /// „Erledigt“ goes on to the card with the services of the type. They are

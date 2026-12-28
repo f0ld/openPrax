@@ -26,11 +26,13 @@ fn date(d: Date) -> String {
     d.strftime("%d.%m.%Y").to_string()
 }
 
-/// When an entry was documented, as shown. An imported one from a file that
-/// knows only days stands at noon and is shown without a time.
+/// When an entry was documented, as shown. One of which only the day is known
+/// stands at noon and is shown without a time: imported, or written on a later
+/// day than the one it is about.
 #[must_use]
 pub fn entry_time(e: &TimelineEntry) -> String {
-    if e.imported_from.is_some() {
+    const DAY: &str = "%F";
+    if e.imported_from.is_some() || local(&e.recorded_at, DAY) != local(&e.created_at, DAY) {
         time_of(&e.created_at)
     } else {
         local(&e.created_at, "%d.%m.%Y %H:%M")
@@ -537,7 +539,11 @@ mod tests {
             .unwrap();
         let draft = s.invoice_proposal(patient).unwrap().draft;
         s.save_invoice_draft(patient, &draft).unwrap();
-        s.save_draft(patient, "B: noch nicht").unwrap();
+        let draft = openprax_domain::entry::EntryDraft {
+            text: "B: noch nicht".into(),
+            at: None,
+        };
+        s.save_draft(patient, &draft).unwrap();
 
         let numbers = [
             first.number,

@@ -382,6 +382,10 @@ fn start(ui: &AppWindow, planning: bool, day: Option<Date>) {
     if v.get_open() && !v.get_editing() && v.get_planning() == planning {
         return;
     }
+    // A day that cannot be read must not become an invoice about today.
+    if !planning && day.is_none() && !patients_ui::check_day(ui) {
+        return;
+    }
     let Some(patient) = patients_ui::current_patient() else {
         return;
     };
