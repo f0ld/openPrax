@@ -9,6 +9,7 @@ use openprax_app::{
 use openprax_domain::PatientId;
 use openprax_domain::Role;
 use openprax_domain::calendar::{AppointmentState as State, TimeRange};
+use openprax_domain::entry::EntryKind;
 use openprax_domain::patient::MasterData;
 use openprax_domain::planning::{DayPart, FreeSearch};
 
@@ -54,6 +55,7 @@ pub async fn all(ui: &AppWindow) {
     on_the_card(ui, people[2]).await;
     about_an_earlier_day(ui, people[2]);
     written_down_days_later(ui).await;
+    the_kind_and_the_contract(ui).await;
     the_day_fits_a_small_window(ui).await;
     done_leads_to_the_services(ui, people[2]).await;
     what_is_left_of_earlier_days(ui, people[2]).await;
@@ -1434,6 +1436,66 @@ async fn written_down_days_later(ui: &AppWindow) {
         assert_eq!(patients_ui::entry_about(), None);
     }
     clock("2027-05-04T08:20:00Z");
+}
+
+/// The kind of an entry can be chosen from a list, which always says what the
+/// text begins with. The signed contract is one of the consents, and what is
+/// still missing is offered first.
+async fn the_kind_and_the_contract(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let c = ui.global::<Consents>();
+    let data = MasterData::new("Sommer", "Karla", date(1970, 1, 2));
+    let karla = session(|s| s.create_patient(&data).unwrap().id);
+    patients_ui::open_patient(ui, karla);
+    let index = |kind: EntryKind| {
+        let i = EntryKind::ALL.iter().position(|k| *k == kind).unwrap();
+        i32::try_from(i).unwrap()
+    };
+    let label = |i: i32| p.get_kind_labels().row_data(usize::try_from(i).unwrap());
+    fill(ui, "Neuer Eintrag", "s: schläft schlecht");
+    until("the kind of the text", || {
+        p.get_entry_kind() == index(EntryKind::Spontanbericht)
+    })
+    .await;
+    assert_eq!(label(p.get_entry_kind()).unwrap(), "Spontanbericht");
+    el(ui, "Art des Eintrags");
+    p.set_entry_kind(index(EntryKind::Ueberlegungen));
+    p.invoke_entry_kind_chosen();
+    assert_eq!(p.get_quick_text(), "Überlegungen: schläft schlecht");
+    focus_on(ui, "Neuer Eintrag").await;
+    press(ui, "Speichern\n(Strg+Enter)");
+    let last = entries(ui).pop().unwrap();
+    assert_eq!(
+        (last.kind, last.body),
+        ("Überlegungen".into(), "schläft schlecht".into())
+    );
+    until("nothing typed", || {
+        p.get_entry_kind() == index(EntryKind::Verlauf)
+    })
+    .await;
+
+    let chosen = || {
+        c.get_kind_labels()
+            .row_data(usize::try_from(c.get_new_kind()).unwrap())
+    };
+    press(ui, "Heute ausgehändigt");
+    press(ui, "Einwilligung erfassen");
+    assert_eq!(chosen().unwrap(), "Behandlungsvertrag unterschrieben");
+    press(ui, "Speichern");
+    assert_eq!(c.get_error(), "");
+    let row = c
+        .get_rows()
+        .iter()
+        .find(|r| r.label.contains("vertrag"))
+        .unwrap();
+    assert!(
+        row.active && row.info.starts_with("unterschrieben am"),
+        "{}",
+        row.info
+    );
+    press(ui, "Einwilligung erfassen");
+    assert_eq!(chosen().unwrap(), "Kosteninformation erhalten");
+    press(ui, "Abbrechen");
 }
 
 /// The day, the entry and its button stay in view in the smallest window at

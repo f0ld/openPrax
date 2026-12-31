@@ -14,7 +14,7 @@ use openprax_app::{
 };
 use openprax_domain::Permission;
 use openprax_domain::calendar::{PracticeZone, clock};
-use openprax_domain::entry::EntryDraft;
+use openprax_domain::entry::{EntryDraft, EntryKind, parse_quick_entry};
 use openprax_domain::patient::{InsuranceKind, MasterData, Sex, born};
 use openprax_domain::search::parse_german_date;
 use openprax_domain::typed::{long_day, parse_past};
@@ -154,6 +154,44 @@ fn wire_day(ui: &AppWindow) {
 }
 
 /// Installs the models and callbacks.
+/// The list with the kinds says what the text begins with, and choosing one
+/// writes it there. So there is one place that counts: the text.
+fn wire_kind(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let labels: Vec<SharedString> = EntryKind::ALL.iter().map(|k| k.label().into()).collect();
+    p.set_kind_labels(ModelRc::new(VecModel::from(labels)));
+    let w = ui.as_weak();
+    p.on_quick_changed(move || {
+        let ui = w.unwrap();
+        let p = ui.global::<Patients>();
+        let (kind, _) = parse_quick_entry(&p.get_quick_text());
+        let i = EntryKind::ALL.iter().position(|k| *k == kind);
+        p.set_entry_kind(i.and_then(|i| i32::try_from(i).ok()).unwrap_or(0));
+    });
+    let w = ui.as_weak();
+    p.on_entry_kind_chosen(move || {
+        let ui = w.unwrap();
+        let p = ui.global::<Patients>();
+        let kind = usize::try_from(p.get_entry_kind())
+            .ok()
+            .and_then(|i| EntryKind::ALL.get(i));
+        if let Some(kind) = kind {
+            p.set_quick_text(with_kind(&p.get_quick_text(), *kind).into());
+        }
+        p.set_entry_focus_request(p.get_entry_focus_request().wrapping_add(1));
+    });
+}
+
+/// The same entry as another kind.
+fn with_kind(text: &str, kind: EntryKind) -> String {
+    let (_, body) = parse_quick_entry(text);
+    if kind == EntryKind::default() && parse_quick_entry(&body).0 == kind {
+        body // needs no name
+    } else {
+        format!("{}: {body}", kind.label())
+    }
+}
+
 pub fn wire(ui: &AppWindow) {
     let (rows, entries) = with_app(|app| {
         (
@@ -185,6 +223,7 @@ pub fn wire(ui: &AppWindow) {
     let w = ui.as_weak();
     p.on_save_quick_entry(move || save_quick_entry(&w.unwrap()));
     wire_day(ui);
+    wire_kind(ui);
     let w = ui.as_weak();
     p.on_load_older(move || load_older(&w.unwrap()));
     let w = ui.as_weak();
@@ -1672,6 +1711,26 @@ pub fn append_entry(ui: &AppWindow, entry: TimelineEntry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_kind_keeps_the_text() {
+        let as_kind = |text, kind| with_kind(text, kind);
+        assert_eq!(as_kind("", EntryKind::Befund), "Befund: ");
+        assert_eq!(
+            as_kind("B: weich", EntryKind::Ueberlegungen),
+            "Überlegungen: weich"
+        );
+        assert_eq!(as_kind("Befund: weich", EntryKind::Verlauf), "weich");
+        assert_eq!(
+            as_kind("Befund: N: x", EntryKind::Verlauf),
+            "Verlauf: N: x",
+            "without its name it would be a note"
+        );
+        for kind in EntryKind::ALL {
+            let text = with_kind("T: Puls: 72\nweiter", kind);
+            assert_eq!(parse_quick_entry(&text), (kind, "Puls: 72\nweiter".into()));
+        }
+    }
 
     #[test]
     fn form_conversion() {
