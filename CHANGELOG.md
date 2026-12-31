@@ -19,7 +19,16 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     auch beim Sperren erhalten.
   - Journal mit Suche, „Sonstige Einnahme“, Zurücknehmen mit Grund und neu
     Erfassen mit den alten Werten.
-  - „Anlagen“ und „Jahr“ folgen.
+  - „Anlagen“ (nur Inhaber): Liste mit Kosten und Wert am Jahresende,
+    Abschreibung Jahr für Jahr, Zahlungen und Verlauf; Anlage aus der Zeit vor
+    openPrax mit ihrem Buchwert erfassen, ändern, als verkauft, ausgemustert
+    oder privat übernommen kennzeichnen, Sonderabschreibung, als Irrtum
+    kennzeichnen.
+  - „Jahr“ (nur Inhaber): Fragen zum Jahr ohne Vorauswahl, offene Punkte mit
+    dem Weg dorthin, die Zeilen der Anlage EÜR mit den Posten dahinter,
+    Pauschalen, private Nutzung und Monatssummen der Bareinnahmen,
+    Ausfüllhilfe als PDF drucken oder speichern (auch CSV), Festschreiben,
+    wieder öffnen mit Begründung, Jahr abschließen.
 - **Kalender** (Seitenleiste „Kalender“, Strg+T):
   - Tag, Woche, Monat und Liste, für jede behandelnde Person und jeden Raum.
     Alles geht auch ohne Maus; F1 zeigt die Tasten.

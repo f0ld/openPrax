@@ -29,6 +29,9 @@ export global Journal {
     in-out property <string> facts;
     in-out property <[string]> lines;
     in-out property <[string]> receipts;
+    // Assets bought or sold with it, only for the Inhaber.
+    in-out property <[string]> assets;
+    callback show-asset(int);
     in-out property <bool> can-undo;
     in-out property <bool> can-enter-again;
     in-out property <bool> undoing;
@@ -109,6 +112,10 @@ component BookingView inherits VerticalLayout {
     for label[i] in Journal.receipts: HorizontalLayout {
         alignment: start;
         Button { text: label; clicked => { Journal.show-receipt(i); } }
+    }
+    for label[i] in Journal.assets: HorizontalLayout {
+        alignment: start;
+        Button { text: label; clicked => { Journal.show-asset(i); } }
     }
     if Journal.can-undo && !Journal.undoing: HorizontalLayout {
         alignment: start;

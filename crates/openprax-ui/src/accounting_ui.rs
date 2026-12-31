@@ -1,5 +1,6 @@
 //! The page „Buchhaltung“ (P7-09): tabs, focus, keys, and what happens to it
-//! on lock. Its contents are in `receipts_ui`, `form_ui` and `journal_ui`.
+//! on lock. Its contents are in `receipts_ui`, `form_ui`, `journal_ui`,
+//! `assets_ui` and `year_ui`.
 //!
 //! Nothing of the page is kept while it is closed (memory budget), and no name
 //! of a file, payee or amount goes into a log.
@@ -13,8 +14,13 @@ use openprax_app::{BookingView, Receipt, Session};
 use openprax_domain::Permission;
 use slint::{ComponentHandle, ModelRc, SharedString};
 
+use crate::assets_ui::AssetsState;
 use crate::form_ui::{self, FormState};
-use crate::{AppWindow, Books, Journal, Phase, Receipts, journal_ui, receipts_ui, with_app};
+use crate::year_ui::YearState;
+use crate::{
+    AppWindow, Assets, Books, Journal, Phase, Receipts, Year, assets_ui, journal_ui, receipts_ui,
+    with_app, year_ui,
+};
 
 /// Until the element that takes the focus is there to be scrolled to.
 const SCROLL_DELAY: Duration = Duration::from_millis(30);
@@ -40,6 +46,9 @@ pub struct AccountingState {
     pub journal_years: Vec<i16>,
     pub shown: Vec<usize>,
     pub opened: Option<String>,
+    // Tabs „Anlagen“ and „Jahr“
+    pub assets: AssetsState,
+    pub year: YearState,
 }
 
 pub fn with_session<R>(f: impl FnOnce(&mut Session, &mut AccountingState) -> R) -> Option<R> {
@@ -72,6 +81,8 @@ pub fn wire(ui: &AppWindow) {
     receipts_ui::wire(ui);
     form_ui::wire(ui);
     journal_ui::wire(ui);
+    assets_ui::wire(ui);
+    year_ui::wire(ui);
 }
 
 pub fn on_unlocked(ui: &AppWindow, s: &Session, folder: Option<&std::path::Path>) {
@@ -127,6 +138,14 @@ pub fn load(ui: &AppWindow, tab: &str) {
             journal_ui::load(ui);
             focus(ui, "journal");
         }
+        "assets" => {
+            assets_ui::list(ui);
+            focus(ui, "assets");
+        }
+        "year" => {
+            year_ui::load(ui);
+            focus(ui, "year");
+        }
         _ => {}
     }
 }
@@ -161,6 +180,12 @@ fn back(ui: &AppWindow) -> bool {
             journal_ui::close(ui);
             focus(ui, "journal");
         }
+        "assets" if !ui.global::<Assets>().get_action().is_empty() => assets_ui::cancel(ui),
+        "assets" if ui.global::<Assets>().get_selected() => {
+            assets_ui::close(ui);
+            focus(ui, "assets");
+        }
+        "year" if !ui.global::<Year>().get_confirm().is_empty() => year_ui::cancel(ui),
         _ => return false,
     }
     true
@@ -170,7 +195,11 @@ fn submit(ui: &AppWindow) -> bool {
     if ui.get_page() != "accounting" {
         return false;
     }
-    if with_state(|a| a.form.is_some()) {
+    // Never anything that cannot be undone.
+    if ui.global::<Books>().get_tab() == "assets" && ui.global::<Assets>().get_action() == "form" {
+        ui.global::<Assets>().invoke_save();
+        true
+    } else if with_state(|a| a.form.is_some()) {
         form_ui::book(ui);
         true
     } else if ui.global::<Receipts>().get_own_open() {
@@ -186,6 +215,8 @@ fn leave(ui: &AppWindow) {
     form_ui::put_away(ui);
     receipts_ui::clear(ui);
     journal_ui::clear(ui);
+    assets_ui::clear(ui);
+    year_ui::clear(ui);
     with_state(|a| *a = AccountingState::default());
 }
 
@@ -206,6 +237,11 @@ pub fn clear(ui: &AppWindow) {
     receipts_ui::clear(ui);
     journal_ui::clear(ui);
     form_ui::clear(ui);
+    assets_ui::clear(ui);
+    year_ui::clear(ui);
+    let y = ui.global::<Year>();
+    y.set_year_index(0);
+    y.set_section("figures".into());
     with_state(|a| *a = AccountingState::default());
     let b = ui.global::<Books>();
     b.set_allowed(false);

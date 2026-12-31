@@ -1,6 +1,6 @@
-import { Button, CheckBox, ComboBox, Palette } from "std-widgets.slint";
+import { Button, CheckBox, Palette } from "std-widgets.slint";
 import { ErrorText, Hint, LongCheckBox } from "widgets.slint";
-import { Books, Input } from "accounting-common.slint";
+import { Books, Choice, Input } from "accounting-common.slint";
 
 /// One line of a booking while it is typed.
 export struct FormLine {
@@ -98,32 +98,6 @@ export global Form {
     callback book();
     callback close();
     callback discard();
-}
-
-component Choice inherits VerticalLayout {
-    in property <string> label;
-    in property <string> name: root.label;
-    in property <string> key;
-    in property <[string]> model;
-    in property <string> error;
-    in-out property <int> index;
-    callback selected();
-    spacing: 4px;
-    property <int> tick: Books.focus-tick;
-    changed tick => { if (root.key != "" && Books.focus == root.key) { box.focus(); } }
-    changed index => { box.current-index = root.index; }
-    changed model => { box.current-index = root.index; }
-    Text { height: self.preferred-height; text: root.label; wrap: word-wrap; accessible-role: none; }
-    box := ComboBox {
-        model: root.model;
-        // Not two-way: a list that is replaced, or a form that takes the
-        // place of another, would write its old choice into the new one.
-        current-index: root.index;
-        accessible-label: root.name;
-        selected => { root.index = self.current-index; root.selected(); }
-        init => { if (root.key != "" && Books.focus == root.key) { self.focus(); } }
-    }
-    if root.error != "": ErrorText { height: self.preferred-height; text: root.error; }
 }
 
 export component BookingForm inherits VerticalLayout {

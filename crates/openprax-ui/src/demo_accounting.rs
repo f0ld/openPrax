@@ -3,15 +3,19 @@
 
 use std::path::Path;
 
+use jiff::civil::date;
 use openprax_app::{OwnReceipt, today};
 use openprax_domain::Cents;
-use openprax_domain::accounting::VatRegime;
+use openprax_domain::accounting::{AssetKind, VatRegime};
+use openprax_domain::assets::AssetData;
+use openprax_domain::depreciation::{Method, Opening};
 use openprax_domain::tax_year::YearAnswers;
+use openprax_domain::year_items::{Basis, YearItemData};
 use slint::{ComponentHandle, Model};
 
 use crate::accounting_ui::{self, with_session};
 use crate::demo::{font_scale, snapshot};
-use crate::{AppWindow, Books, Form, FormLine, Journal, Receipts};
+use crate::{AppWindow, Assets, Books, Form, FormLine, Journal, Receipts, Year};
 
 fn line(ui: &AppWindow, i: usize, change: impl FnOnce(&mut FormLine)) {
     let f = ui.global::<Form>();
@@ -75,6 +79,39 @@ fn prepare() {
             reason: "Der Automat gibt keine Quittung.".into(),
         };
         if let Err(e) = s.create_own_receipt(&own) {
+            println!("demo: failed: {e}");
+        }
+    });
+}
+
+/// An asset from before, and some yearly figures.
+fn prepare_year() {
+    with_session(|s, _| {
+        let year = today().year();
+        let asset = AssetData {
+            name: "Behandlungsschrank".into(),
+            note: "Aus dem bisherigen Anlageverzeichnis".into(),
+            kind: AssetKind::Office,
+            electric: false,
+            acquired_on: date(2023, 3, 1),
+            cost: Cents(130_000),
+            net: Cents(109_244),
+            pieces: 1,
+            method: Method::Linear { months: 156 },
+            opening: Some(Opening {
+                year: year - 1,
+                value: Cents(100_000),
+                special: Cents::ZERO,
+            }),
+        };
+        if let Err(e) = s.add_asset(&asset) {
+            println!("demo: failed: {e}");
+        }
+        let trip = YearItemData {
+            basis: Basis::PrivateCar { kilometres: 240 },
+            note: "Hausbesuche".into(),
+        };
+        if let Err(e) = s.add_year_item(year, &trip) {
             println!("demo: failed: {e}");
         }
     });
@@ -183,15 +220,97 @@ pub fn step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
         40 => accounting_ui::focus(ui, "undo-reason"),
         41 => {
             shot("b17b-zuruecknehmen-anlage");
+            b.invoke_back();
+            prepare_year();
             b.invoke_load("assets".into());
         }
         42 => shot("b18-anlagen"),
-        43 => b.invoke_load("year".into()),
-        44 => shot("b19-jahr"),
-        45 => ui.set_page("settings".into()),
-        46 => accounting_ui::message(ui, "", false),
-        47 => shot("b20-einstellungen"),
-        48 => return false,
+        43 => ui.global::<Assets>().invoke_open(0),
+        44 => shot("b19-anlage-einzeln"),
+        45 => {
+            ui.global::<Assets>().invoke_start_dispose();
+            ui.global::<Assets>().invoke_dispose();
+        }
+        46 => shot("b20-abgang"),
+        47 => {
+            ui.global::<Assets>().invoke_cancel();
+            ui.global::<Assets>().invoke_start_special();
+        }
+        48 => shot("b21-sonderabschreibung"),
+        49 => {
+            ui.global::<Assets>().invoke_cancel();
+            ui.global::<Assets>().invoke_start_void();
+        }
+        50 => shot("b22-irrtum"),
+        51 => {
+            ui.global::<Assets>().invoke_start_add();
+            ui.global::<Assets>().invoke_save();
+        }
+        52 => shot("b23-anlage-was-fehlt"),
+        // The year before has no answers yet.
+        53 => {
+            b.invoke_load("year".into());
+            ui.global::<Year>().set_year_index(1);
+            ui.global::<Year>().invoke_year_chosen();
+        }
+        54 => shot("b24-jahr-offen"),
+        55 => {
+            ui.global::<Year>().set_year_index(0);
+            ui.global::<Year>().invoke_year_chosen();
+        }
+        56 => shot("b25-jahr"),
+        57 => {
+            let at = ui
+                .global::<Year>()
+                .get_lines()
+                .iter()
+                .position(|l| l.value != "offen");
+            ui.global::<Year>()
+                .invoke_toggle_line(at.and_then(|i| i32::try_from(i).ok()).unwrap_or(0));
+            accounting_ui::focus(ui, &format!("line-{}", ui.global::<Year>().get_opened()));
+        }
+        58 => shot("b26-zeile-offen"),
+        59 => ui.global::<Year>().invoke_show_section("answers".into()),
+        60 => shot("b27-angaben"),
+        61 => {
+            // With totals of months to take over, so their fields are there.
+            ui.global::<Year>().set_cash_answer(2);
+            ui.global::<Year>().invoke_save_answers();
+            ui.global::<Year>().invoke_show_section("items".into());
+            ui.global::<Year>().set_kind(3);
+            ui.global::<Year>().invoke_kind_chosen();
+            accounting_ui::focus(ui, "item-note");
+        }
+        62 => shot("b28-betraege"),
+        63 => accounting_ui::focus(ui, "cash-healing"),
+        64 => shot("b29-bargeld"),
+        65 => {
+            let y = ui.global::<Year>();
+            y.set_year_index(1);
+            y.invoke_year_chosen();
+            y.set_regime(2);
+            y.set_input_tax(2);
+            y.set_small_asset(1);
+            y.set_cash_answer(1);
+            y.invoke_save_answers();
+            y.invoke_show_section("close".into());
+        }
+        66 => shot("b30-drucken"),
+        67 => {
+            ui.global::<Year>()
+                .set_lock_until(format!("31.01.{}", today().year() - 1).into());
+            ui.global::<Year>().invoke_start_lock();
+        }
+        68 => shot("b31-festschreiben"),
+        69 => {
+            ui.global::<Year>().invoke_cancel();
+            ui.global::<Year>().invoke_start_close();
+        }
+        70 => shot("b32-abschliessen"),
+        71 => ui.set_page("settings".into()),
+        72 => accounting_ui::message(ui, "", false),
+        73 => shot("b33-einstellungen"),
+        74 => return false,
         _ => {}
     }
     true

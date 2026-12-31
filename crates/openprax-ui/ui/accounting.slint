@@ -40,7 +40,7 @@ export component AccountingPage inherits FocusScope {
         padding: Screen.narrow ? 8px : 16px;
         spacing: 8px;
         if !Screen.narrow: Heading { text: "Buchhaltung"; }
-        Hint {
+        if Books.tab != "year": Hint {
             height: self.preferred-height;
             text: "Vorschau: Diese Buchhaltung hat noch niemand fachlich geprüft, sie ersetzt keine Steuerberatung, und openPrax sendet nichts an das Finanzamt.";
             font-size: 0.9rem;
