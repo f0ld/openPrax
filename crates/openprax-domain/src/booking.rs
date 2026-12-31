@@ -648,9 +648,6 @@ impl BookingData {
         if self.day > today {
             return wrong("Das Zahlungsdatum liegt in der Zukunft.");
         }
-        if self.day.year() < FIRST_YEAR {
-            return wrong(format!("openPrax führt Bücher ab {FIRST_YEAR}."));
-        }
         if self.lines.is_empty() || self.lines.len() > MAX_LINES {
             return wrong(format!("Eine Buchung hat 1 bis {MAX_LINES} Zeilen."));
         }
@@ -916,6 +913,26 @@ mod tests {
             belongs_to: 2026,
         });
         refused(&b, &YearAnswers::default(), None, "wiederkehrende");
+    }
+
+    /// Paid in the last days before the first year, but counted in it.
+    #[test]
+    fn the_first_year_begins_with_the_ten_day_rule() {
+        let mut b = booking(vec![line("rent", 50_000)]);
+        b.day = date(FIRST_YEAR - 1, 12, 29);
+        refused(&b, &YearAnswers::default(), None, "ab 2025");
+        b.recurrence = Some(Recurrence {
+            due_on: date(FIRST_YEAR, 1, 1),
+            belongs_to: FIRST_YEAR,
+        });
+        let all = all();
+        let checked = b.check(
+            |key| all.iter().find(|c| c.key == key),
+            |_| Ok::<_, BookingError>(YearAnswers::default()),
+            false,
+            TODAY,
+        );
+        assert_eq!(checked.unwrap().tax_year(), FIRST_YEAR);
     }
 
     /// The answers asked for are those of the year it counts in.

@@ -17,7 +17,7 @@ use crate::assets::{StoredAsset, all_assets};
 use crate::audit::{self, Op};
 use crate::books::last_locked_year;
 use crate::purge::{purge_rows, remove_files, remove_unused_blobs};
-use crate::retention::rules;
+use crate::retention::{local_date, rules};
 use crate::services::{bad_column, invalid};
 use crate::{Store, StoreError, now};
 
@@ -77,11 +77,17 @@ fn until(rules: &[RetentionRule], last: Date) -> Result<Date, StoreError> {
     Ok(rule.retain_until(last))
 }
 
+/// Times are stored in UTC, but the period begins with the year on the clock of
+/// the practice: what was entered in New Year's night belongs to the new one.
+fn entered_on(at: &str) -> Result<Date, StoreError> {
+    local_date(at).ok_or_else(|| invalid(format!("Ungültiger Zeitpunkt: {at}")))
+}
+
 /// The last day on which something of a year was entered, or its end.
 fn last_entry(conn: &Connection, year: i16) -> Result<Date, StoreError> {
     let last: Option<String> = conn
         .prepare_cached(&format!(
-            "SELECT substr(max(at), 1, 10) FROM ( \
+            "SELECT max(at) FROM ( \
                SELECT created_at AS at FROM booking WHERE tax_year = ?1 \
                UNION ALL SELECT l.created_at FROM booking_receipt l \
                JOIN booking b ON b.id = l.booking_id WHERE b.tax_year = ?1 \
@@ -94,10 +100,7 @@ fn last_entry(conn: &Connection, year: i16) -> Result<Date, StoreError> {
         .query_row([year], |r| r.get(0))?;
     let end = date(year, 12, 31);
     match last {
-        Some(day) => {
-            let day: Date = day.parse().map_err(|e| bad_column(0, e))?;
-            Ok(day.max(end))
-        }
+        Some(at) => Ok(entered_on(&at)?.max(end)),
         None => Ok(end),
     }
 }
@@ -125,13 +128,13 @@ fn asset_until(
     };
     let entered: String = conn
         .prepare_cached(
-            "SELECT substr(max(at), 1, 10) FROM ( \
+            "SELECT max(at) FROM ( \
                SELECT valid_from AS at FROM asset_version WHERE asset_id = ?1 \
                UNION ALL SELECT created_at FROM asset_extra WHERE asset_id = ?1 \
                UNION ALL SELECT created_at FROM asset_disposal WHERE asset_id = ?1)",
         )?
         .query_row([&asset.id], |r| r.get(0))?;
-    let entered: Date = entered.parse().map_err(|e| bad_column(0, e))?;
+    let entered = entered_on(&entered)?;
     Ok(Some(until(rules, entered.max(date(year, 12, 31)))?))
 }
 
@@ -398,5 +401,21 @@ impl Store {
                 })
             })?
             .collect::<Result<_, _>>()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::tz::TimeZone;
+
+    use super::*;
+
+    /// In Germany it is still the old year in UTC then.
+    #[test]
+    fn new_years_night_belongs_to_the_new_year() {
+        let night = date(2027, 1, 1).at(0, 30, 0, 0);
+        let at = night.to_zoned(TimeZone::system()).unwrap().timestamp();
+        assert_eq!(entered_on(&at.to_string()).unwrap(), date(2027, 1, 1));
+        assert!(entered_on("gestern").is_err());
     }
 }
