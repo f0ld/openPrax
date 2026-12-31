@@ -30,7 +30,9 @@ needs `unsafe`, which spec 9.3 and CONTRIBUTING rule out for our own code.
   waking. Safe code. If the connection to the bus is lost, it is made again
   (since 2026-12-27): before, the lock was gone until the next start, and
   nobody was told. Any program that may write to the bus could cause that
-  (RUSTSEC-2026-0724), so our own connection uses zbus 6.9 or later.
+  (RUSTSEC-2026-0724), so our own connection uses zbus 6.9 or later; since
+  2026-12-31 6.10 or later, because one message could use up the memory
+  (RUSTSEC-2026-0740). Slint's version 5 has both corrections since 5.19.2.
 - Windows: `PowerRegisterSuspendResumeNotification` (windows-sys); the
   callback asks the UI thread to lock and waits up to 4 s.
 - macOS: an observer on NSWorkspace's notification centre (objc2-app-kit),

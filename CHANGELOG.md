@@ -26,6 +26,13 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - **Behandlungsvertrag:** ein eigener Punkt unter „Einwilligungen“, mit dem Tag
   der Unterschrift. Vorgeschlagen wird, was noch fehlt.
 
+### Sicherheit
+- **Linux:** Ein anderes Programm auf demselben Rechner konnte openPrax mit
+  einer einzigen Nachricht den Arbeitsspeicher füllen lassen oder die Verbindung
+  kappen, über die der Ruhezustand angekündigt wird (Sicherheitslücken
+  RUSTSEC-2026-0740 und -0741 in den Bibliotheken zbus und zvariant).
+  Patientendaten waren dadurch nicht lesbar.
+
 ## [0.1.0-alpha.6] – 2026-12-28
 
 Vorabversion (nur Testdaten). Aus den ersten Rückmeldungen.
