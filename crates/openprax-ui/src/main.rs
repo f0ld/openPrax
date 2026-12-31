@@ -30,6 +30,8 @@ mod demo;
 #[cfg(feature = "demo")]
 mod demo_calendar;
 #[cfg(feature = "demo")]
+mod demo_patients;
+#[cfg(feature = "demo")]
 mod demo_rx;
 mod documents_ui;
 mod dx_ui;

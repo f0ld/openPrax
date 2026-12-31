@@ -10,8 +10,9 @@ use std::sync::{Arc, Mutex};
 use openprax_app::product_csv::guess_columns;
 use openprax_app::{
     AppointmentData, AppointmentRef, BillingSettings, CalendarLink, ContactData, DataDir,
-    DayListOptions, LedgerExport, NewAttendee, PerformedData, PracticeDetails, PracticeInfo,
-    ResourceData, ResourceKind, Sale, Session, SetupRequest, setup_practice, today,
+    DayListOptions, LedgerExport, ListOrder, NewAttendee, PatientList, PerformedData,
+    PracticeDetails, PracticeInfo, ResourceData, ResourceKind, Sale, Session, SetupRequest,
+    StatusFilter, setup_practice, today,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::billing::VatKind;
@@ -54,6 +55,17 @@ fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
     s.add_attachment(patient, "Kernspin.txt", b"Befund")
         .unwrap();
     s.fulltext_search("migräne", 10).unwrap();
+    s.set_deceased(patient, true).unwrap();
+    let deceased = PatientList {
+        status: StatusFilter::Deceased,
+        order: ListOrder::Name,
+        today: today(),
+    };
+    assert_eq!(
+        s.list_patients("patientin", &deceased, 10).unwrap().total,
+        1
+    );
+    s.set_deceased(patient, false).unwrap();
     s.record_services(
         patient,
         &[PerformedData {

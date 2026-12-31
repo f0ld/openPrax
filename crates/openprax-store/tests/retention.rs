@@ -7,6 +7,7 @@ use openprax_domain::entry::EntryKind;
 use openprax_domain::patient::MasterData;
 use openprax_domain::retention::RetentionState;
 use openprax_store::audit::Problem;
+use openprax_store::patients::PatientList;
 use openprax_store::retention::today;
 use openprax_store::{DataDir, PracticeInfo, Store};
 use tempfile::TempDir;
@@ -549,7 +550,12 @@ fn req_ds_4_deletion_leaves_only_a_tombstone() {
     assert!(fx.store.timeline(gone, 10, None).unwrap().is_empty());
     assert!(
         fx.store
-            .search_patients(&PatientQuery::parse("quirin"), 10, true)
+            .search_patients(
+                &PatientQuery::parse("quirin"),
+                &PatientList::everybody(),
+                10,
+                true
+            )
             .unwrap()
             .hits
             .iter()

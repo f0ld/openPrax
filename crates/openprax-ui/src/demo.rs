@@ -67,6 +67,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
         ui.window().set_size(slint::LogicalSize::new(w, h));
     }
     let step = Rc::new(Cell::new(0u32));
+    let patients = Cell::new(0);
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     timer.start(
@@ -889,7 +890,9 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         step.set(CALENDAR);
                     }
                 }
-                CALENDAR.. if demo_calendar::step(&ui, &dir, s - CALENDAR) => {}
+                CALENDAR.. if patients.get() == 0 && demo_calendar::step(&ui, &dir, s - CALENDAR) => {}
+                // The patient list comes last: it adds many patients.
+                CALENDAR.. if crate::demo_patients::step(&ui, &dir, patients.replace(patients.get() + 1)) => {}
                 CALENDAR.. => {
                     println!(
                         "demo: resident {} MB",
