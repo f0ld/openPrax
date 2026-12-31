@@ -23,6 +23,11 @@ export struct ChoiceRow {
     chosen: bool,
 }
 
+export struct FeeListRow {
+    name: string,
+    info: string,
+}
+
 export struct PriceRow {
     number: string,
     title: string,
@@ -221,9 +226,25 @@ export global Billing {
     in-out property <[PriceRow]> list-rows;
     callback list-search();
     callback list-take(int);
+    // The imported lists, and what is being done with one of them.
+    in-out property <[FeeListRow]> own-lists;
+    in-out property <int> list-edit: -1;
+    in-out property <string> list-action; // "rename", "replace" or "delete"
+    in-out property <string> list-new-name;
+    in-out property <string> list-path;
+    in-out property <string> list-error;
+    callback list-edit-start(int, string);
+    callback list-rename();
+    callback list-replace();
+    callback list-delete();
+    in-out property <string> import-name;
     in-out property <string> import-path;
     in-out property <string> import-status;
+    // The list that already has the name typed.
+    in-out property <string> import-conflict;
+    callback import-chosen();
     callback import-list();
+    callback import-replace();
     callback print-prices();
 
     // Settings
@@ -607,6 +628,104 @@ component PriceForm inherits GroupBox {
     }
 }
 
+/// One imported list with what can be done with it.
+component OwnList inherits VerticalLayout {
+    in property <int> index;
+    in property <FeeListRow> list;
+    property <bool> editing: Billing.list-edit == root.index;
+    spacing: 4px;
+    Text { text: root.list.name; font-weight: 700; wrap: word-wrap; }
+    Hint { text: root.list.info; font-size: 0.85rem; }
+    if !root.editing: FlexboxLayout {
+        spacing: 8px;
+        Button { text: "Umbenennen"; accessible-label: "Umbenennen: " + root.list.name; clicked => { Billing.list-edit-start(root.index, "rename"); } }
+        Button { text: "Neu einlesen …"; accessible-label: "Neu einlesen: " + root.list.name; clicked => { Billing.list-edit-start(root.index, "replace"); } }
+        Button { text: "Löschen …"; accessible-label: "Löschen: " + root.list.name; clicked => { Billing.list-edit-start(root.index, "delete"); } }
+    }
+    if root.editing && Billing.list-action == "rename": VerticalLayout {
+        spacing: 4px;
+        LineEdit {
+            text <=> Billing.list-new-name;
+            accessible-label: "Neuer Name";
+            init => { self.focus(); }
+            accepted => { Billing.list-rename(); }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button { text: "Abbrechen"; clicked => { Billing.list-edit = -1; } }
+            Button { text: "Umbenennen"; primary: true; clicked => { Billing.list-rename(); } }
+        }
+    }
+    if root.editing && Billing.list-action == "replace": VerticalLayout {
+        spacing: 4px;
+        Hint { text: "Der Inhalt wird durch die neue Datei ersetzt, der Name bleibt."; }
+        PathInput {
+            text <=> Billing.list-path;
+            dialog-title: "Neue Fassung wählen";
+            filter-name: "Tabelle (CSV)";
+            extensions: "csv,txt";
+            placeholder: "/pfad/zur/liste.csv";
+            label: "Neue CSV-Datei";
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button { text: "Abbrechen"; clicked => { Billing.list-edit = -1; } }
+            Button { text: "Ersetzen"; primary: true; clicked => { Billing.list-replace(); } }
+        }
+    }
+    if root.editing && Billing.list-action == "delete": VerticalLayout {
+        spacing: 4px;
+        Text { text: "„" + root.list.name + "“ wirklich löschen? Erfasste Leistungen, Rechnungen und Ihre Preisliste bleiben, wie sie sind."; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button { text: "Zurück"; clicked => { Billing.list-edit = -1; } }
+            Button { text: "Verzeichnis löschen"; clicked => { Billing.list-delete(); } }
+        }
+    }
+    if root.editing && Billing.list-error != "": ErrorText { text: Billing.list-error; }
+}
+
+component OwnLists inherits GroupBox {
+    title: "Eigene Gebührenverzeichnisse";
+    VerticalLayout {
+        spacing: 12px;
+        Hint { text: "Sie können beliebig viele Verzeichnisse einlesen, zum Beispiel eines je Versicherung und eines mit eigenen Ziffern. Beim Erfassen wählen Sie, aus welchem die Preise kommen. Das GebüH darf openPrax nicht mitliefern; haben Sie es als Tabelle, können Sie es als CSV-Datei einlesen. Gebraucht werden die Spalten Ziffer, Leistung und Betrag bis; möglich sind auch Betrag von, Gruppe und Hinweis. Die Ziffer darf leer bleiben."; }
+        for l[i] in Billing.own-lists: OwnList { index: i; list: l; }
+        VerticalLayout {
+            spacing: 8px;
+            Text { text: "Neues Verzeichnis einlesen"; font-weight: 700; }
+            Field { label: "Name des Verzeichnisses"; text <=> Billing.import-name; }
+            HorizontalLayout {
+                spacing: 8px;
+                PathInput {
+                    text <=> Billing.import-path;
+                    dialog-title: "Gebührenverzeichnis wählen";
+                    filter-name: "Tabelle (CSV)";
+                    extensions: "csv,txt";
+                    placeholder: "/pfad/zur/liste.csv";
+                    label: "CSV-Datei";
+                    accepted => { Billing.import-chosen(); }
+                }
+                Button { text: "Einlesen"; horizontal-stretch: 0; clicked => { Billing.import-list(); } }
+            }
+            if Billing.import-conflict != "": VerticalLayout {
+                spacing: 4px;
+                Text { text: "Ein Verzeichnis „" + Billing.import-conflict + "“ gibt es schon. Soll diese Datei seinen Inhalt ersetzen? Sonst geben Sie einen anderen Namen ein."; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button { text: "Vorhandenes ersetzen"; clicked => { Billing.import-replace(); } }
+                    Button { text: "Nicht ersetzen"; clicked => { Billing.import-conflict = ""; } }
+                }
+            }
+            if Billing.import-status != "": Text { text: Billing.import-status; wrap: word-wrap; }
+        }
+    }
+}
+
 component PriceList inherits ScrollView {
     VerticalLayout {
         padding-right: 18px;
@@ -635,7 +754,7 @@ component PriceList inherits ScrollView {
             price-text := HorizontalLayout {
                 padding: 5px;
                 spacing: 10px;
-                Text { text: p.number; width: Screen.narrow ? 2.5rem : 4rem; font-weight: 700; }
+                Text { text: p.number; min-width: Screen.narrow ? 2.5rem : 4rem; font-weight: 700; }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     Text { text: p.title; wrap: word-wrap; color: p.active ? Palette.foreground : Palette.foreground.with-alpha(0.7); }
@@ -679,7 +798,7 @@ component PriceList inherits ScrollView {
                             padding: 5px;
                             padding-right: 18px;
                             spacing: 10px;
-                            Text { text: f.number; width: Screen.narrow ? 2.5rem : 4rem; font-weight: 700; }
+                            Text { text: f.number; min-width: Screen.narrow ? 2.5rem : 4rem; font-weight: 700; }
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 Text { text: f.title; wrap: word-wrap; }
@@ -691,27 +810,7 @@ component PriceList inherits ScrollView {
                 }
             }
         }
-        GroupBox {
-            title: "Eigenes Gebührenverzeichnis";
-            VerticalLayout {
-                spacing: 8px;
-                Hint { text: "Das GebüH darf openPrax nicht mitliefern. Haben Sie es als Tabelle, können Sie es hier als CSV-Datei einlesen. Gebraucht werden die Spalten Ziffer, Leistung und Betrag bis; möglich sind auch Betrag von, Gruppe und Hinweis. Die Liste ersetzt die vorige und dient nur zum Vergleich."; }
-                HorizontalLayout {
-                    spacing: 8px;
-                    PathInput {
-                        text <=> Billing.import-path;
-                        dialog-title: "Gebührenverzeichnis wählen";
-                        filter-name: "Tabelle (CSV)";
-                        extensions: "csv,txt";
-                        placeholder: "/pfad/zur/liste.csv";
-                        label: "CSV-Datei";
-                        accepted => { Billing.import-list(); }
-                    }
-                    Button { text: "Einlesen"; horizontal-stretch: 0; clicked => { Billing.import-list(); } }
-                }
-                if Billing.import-status != "": Text { text: Billing.import-status; wrap: word-wrap; }
-            }
-        }
+        OwnLists { }
     }
 }
 

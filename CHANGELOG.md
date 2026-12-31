@@ -5,6 +5,16 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Mehrere Gebührenverzeichnisse mit Namen:** Unter „Rechnungen“,
+  „Preisliste“ lassen sich beliebig viele Listen als CSV-Datei einlesen, zum
+  Beispiel eine je Versicherung und eine mit eigenen Ziffern, umbenennen,
+  neu einlesen und löschen. Ihr bisheriges Verzeichnis heißt jetzt „Eigenes
+  Verzeichnis“.
+- **Preise beim Erfassen wählen:** Neben der Suche steht „Preise aus“:
+  Preisliste, Beihilfe des Bundes oder eines Ihrer Verzeichnisse. Bei einer
+  neuen Karteikarte steht wieder „Preisliste“.
+
 ## [0.1.0-alpha.6] – 2026-12-28
 
 Vorabversion (nur Testdaten). Aus den ersten Rückmeldungen.
