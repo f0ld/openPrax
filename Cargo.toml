@@ -36,7 +36,7 @@ typst = "0.15.1"
 comemo = "0.5"
 csv = "1.4"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-jsonschema = { version = "0.60", default-features = false }
+jsonschema = { version = "0.67", default-features = false }
 typst-pdf = "0.15.1"
 typst-layout = "0.15.1"
 typst-assets = "0.15.1"
