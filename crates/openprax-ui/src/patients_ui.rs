@@ -9,12 +9,13 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 use openprax_app::{
-    AppError, AppointmentView, Attachment, FulltextHit, PatientHit, PatientRecord, Session,
-    TimelineEntry, entry_note, entry_time, preview, time_of,
+    AppError, AppointmentView, Attachment, FulltextHit, ListOrder, PatientHit, PatientList,
+    PatientRecord, PatientStatus, Session, StatusFilter, TimelineEntry, entry_note, entry_time,
+    preview, time_of,
 };
 use openprax_domain::Permission;
 use openprax_domain::calendar::{PracticeZone, clock};
-use openprax_domain::entry::EntryDraft;
+use openprax_domain::entry::{EntryDraft, EntryKind, parse_quick_entry};
 use openprax_domain::patient::{InsuranceKind, MasterData, Sex, born};
 use openprax_domain::search::parse_german_date;
 use openprax_domain::typed::{long_day, parse_past};
@@ -29,7 +30,7 @@ use crate::{
 
 /// Entries loaded per page of the timeline.
 const PAGE: usize = 50;
-/// Rows shown in the patient list.
+/// Rows the patient list shows at first, and more on request.
 const LIST_LIMIT: usize = 200;
 
 const SEXES: [Sex; 5] = [
@@ -108,12 +109,32 @@ fn german_date(d: jiff::civil::Date) -> String {
     d.strftime("%d.%m.%Y").to_string()
 }
 
-fn row(h: &PatientHit) -> PatientRow {
+/// The day here, which „inaktiv“ is measured from.
+pub fn today() -> Date {
+    crate::calendar_ui::now()
+        .to_zoned(TimeZone::system())
+        .date()
+}
+
+/// „geb. 12.03.1980 · inaktiv“: the word follows the birth date.
+pub fn with_status(born: String, status: Option<PatientStatus>) -> String {
+    match status.and_then(PatientStatus::note) {
+        Some(word) => format!("{born} · {word}"),
+        None => born,
+    }
+}
+
+pub fn born_and_status(h: &PatientHit, today: Date) -> String {
+    with_status(born(h.birth_date), Some(h.status(today)))
+}
+
+fn row(h: &PatientHit, today: Date) -> PatientRow {
     PatientRow {
         id: h.id.to_string().into(),
         no: h.patient_no.to_string().into(),
         name: h.display_name.clone().into(),
         birth: born(h.birth_date).into(),
+        status: h.status(today).note().unwrap_or_default().into(),
         city: h.city.clone().into(),
     }
 }
@@ -154,6 +175,68 @@ fn wire_day(ui: &AppWindow) {
 }
 
 /// Installs the models and callbacks.
+/// The list with the kinds says what the text begins with, and choosing one
+/// writes it there. So there is one place that counts: the text.
+fn wire_kind(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let labels: Vec<SharedString> = EntryKind::ALL.iter().map(|k| k.label().into()).collect();
+    p.set_kind_labels(ModelRc::new(VecModel::from(labels)));
+    let w = ui.as_weak();
+    p.on_quick_changed(move || {
+        let ui = w.unwrap();
+        let p = ui.global::<Patients>();
+        let (kind, _) = parse_quick_entry(&p.get_quick_text());
+        let i = EntryKind::ALL.iter().position(|k| *k == kind);
+        p.set_entry_kind(i.and_then(|i| i32::try_from(i).ok()).unwrap_or(0));
+    });
+    let w = ui.as_weak();
+    p.on_entry_kind_chosen(move || {
+        let ui = w.unwrap();
+        let p = ui.global::<Patients>();
+        let kind = usize::try_from(p.get_entry_kind())
+            .ok()
+            .and_then(|i| EntryKind::ALL.get(i));
+        if let Some(kind) = kind {
+            p.set_quick_text(with_kind(&p.get_quick_text(), *kind).into());
+        }
+        p.set_entry_focus_request(p.get_entry_focus_request().wrapping_add(1));
+    });
+}
+
+/// The same entry as another kind.
+fn with_kind(text: &str, kind: EntryKind) -> String {
+    let (_, body) = parse_quick_entry(text);
+    if kind == EntryKind::default() && parse_quick_entry(&body).0 == kind {
+        body // needs no name
+    } else {
+        format!("{}: {body}", kind.label())
+    }
+}
+
+/// The list: search, status, order and more rows.
+fn wire_list(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let w = ui.as_weak();
+    p.on_search(move |q| search(&w.unwrap(), &q));
+    let w = ui.as_weak();
+    p.on_filter_changed(move || {
+        let ui = w.unwrap();
+        search(&ui, &ui.global::<Patients>().get_query());
+    });
+    let w = ui.as_weak();
+    p.on_show_more(move || {
+        let ui = w.unwrap();
+        reload(&ui, LIST_LIMIT);
+        // The button goes with the last rows; the focus must not.
+        let p = ui.global::<Patients>();
+        if !p.get_more() {
+            p.set_search_focus_request(p.get_search_focus_request().wrapping_add(1));
+        }
+    });
+    let w = ui.as_weak();
+    p.on_refresh_status(move || show_status(&w.unwrap()));
+}
+
 pub fn wire(ui: &AppWindow) {
     let (rows, entries) = with_app(|app| {
         (
@@ -165,8 +248,7 @@ pub fn wire(ui: &AppWindow) {
     p.set_rows(ModelRc::from(rows));
     p.set_entries(ModelRc::from(entries));
 
-    let w = ui.as_weak();
-    p.on_search(move |q| search(&w.unwrap(), &q));
+    wire_list(ui);
     let w = ui.as_weak();
     p.on_open(move |i| open_index(&w.unwrap(), i));
     let w = ui.as_weak();
@@ -185,6 +267,7 @@ pub fn wire(ui: &AppWindow) {
     let w = ui.as_weak();
     p.on_save_quick_entry(move || save_quick_entry(&w.unwrap()));
     wire_day(ui);
+    wire_kind(ui);
     let w = ui.as_weak();
     p.on_load_older(move || load_older(&w.unwrap()));
     let w = ui.as_weak();
@@ -275,6 +358,12 @@ pub fn clear(ui: &AppWindow) {
     let p = ui.global::<Patients>();
     p.set_query("".into());
     p.set_status("".into());
+    p.set_status_filter(0);
+    p.set_order(0);
+    p.set_more(false);
+    p.set_selected(0);
+    p.set_card_status("".into());
+    p.set_coming_note("".into());
     p.set_card_name("".into());
     p.set_card_facts("".into());
     p.set_card_warnings("".into());
@@ -324,35 +413,113 @@ fn go_back(ui: &AppWindow) {
 fn show_list(ui: &AppWindow) {
     crate::product_use_ui::put_away(ui);
     flush_draft(ui);
-    let q = ui.global::<Patients>().get_query();
     ui.set_page("patients".into());
-    search(ui, &q);
+    reload(ui, 0);
 }
 
+/// A new search: from the top, with the first rows.
 fn search(ui: &AppWindow, q: &str) {
-    let result = with_session(|s, screens| {
-        let r = s.search_patients(q, LIST_LIMIT)?;
-        screens
-            .rows_model
-            .set_vec(r.hits.iter().map(row).collect::<Vec<_>>());
-        screens.hits = r.hits;
-        Ok::<_, AppError>(r.total)
-    });
     let p = ui.global::<Patients>();
     p.set_selected(0);
+    fill_list(ui, q, LIST_LIMIT);
+}
+
+/// The same list again, with `more` further rows. The selected patient stays
+/// selected.
+fn reload(ui: &AppWindow, more: usize) {
+    let p = ui.global::<Patients>();
+    let selected = usize::try_from(p.get_selected()).unwrap_or(0);
+    let (shown, id) = with_app(|app| {
+        let hits = &app.patients.hits;
+        (hits.len(), hits.get(selected).map(|h| h.id))
+    });
+    let q = p.get_query();
+    fill_list(ui, &q, shown.max(LIST_LIMIT) + more);
+    let found = with_app(|app| {
+        let mut hits = app.patients.hits.iter();
+        id.and_then(|id| hits.position(|h| h.id == id))
+    });
+    p.set_selected(found.and_then(|i| i32::try_from(i).ok()).unwrap_or(0));
+}
+
+fn chosen_list(p: &Patients) -> PatientList {
+    PatientList {
+        status: match p.get_status_filter() {
+            1 => StatusFilter::Active,
+            2 => StatusFilter::Inactive,
+            3 => StatusFilter::Deceased,
+            _ => StatusFilter::All,
+        },
+        order: if p.get_order() == 1 {
+            ListOrder::Name
+        } else {
+            ListOrder::LastContact
+        },
+        today: today(),
+    }
+}
+
+fn fill_list(ui: &AppWindow, q: &str, limit: usize) {
+    let p = ui.global::<Patients>();
+    let list = chosen_list(&p);
+    let result = with_session(|s, screens| {
+        let r = s.list_patients(q, &list, limit)?;
+        let rows: Vec<_> = r.hits.iter().map(|h| row(h, list.today)).collect();
+        show_rows(&screens.rows_model, rows);
+        let shown = r.hits.len();
+        screens.hits = r.hits;
+        Ok::<_, AppError>((shown, r.total))
+    });
     match result {
-        Some(Ok(total)) => p.set_status(
-            if q.trim().is_empty() {
-                format!("Zuletzt behandelt · {total} Patienten insgesamt")
-            } else if total > LIST_LIMIT {
-                format!("{total} Treffer, die ersten {LIST_LIMIT} werden angezeigt – bitte genauer suchen")
-            } else {
-                format!("{total} Treffer")
-            }
-            .into(),
-        ),
+        Some(Ok((shown, total))) => {
+            p.set_more(shown < total);
+            p.set_status(list_status(q, list, shown, total).into());
+        }
         Some(Err(e)) => p.set_status(e.to_string().into()),
         None => {}
+    }
+}
+
+/// Rows that only follow those shown are added, so that the list stays where
+/// it is scrolled to.
+fn show_rows(model: &VecModel<PatientRow>, rows: Vec<PatientRow>) {
+    let kept = model.row_count();
+    let only_more =
+        kept > 0 && kept <= rows.len() && model.iter().zip(&rows).all(|(old, new)| old == *new);
+    if only_more {
+        model.extend(rows.into_iter().skip(kept));
+    } else {
+        model.set_vec(rows);
+    }
+}
+
+/// What the list shows, in words.
+fn list_status(q: &str, list: PatientList, shown: usize, total: usize) -> String {
+    let kind = match list.status {
+        StatusFilter::All => "",
+        StatusFilter::Active => " · nur aktive",
+        StatusFilter::Inactive => " · nur inaktive",
+        StatusFilter::Deceased => " · nur verstorbene",
+    };
+    let part = if shown < total {
+        format!(" · {shown} angezeigt")
+    } else {
+        String::new()
+    };
+    let patients = if total == 1 { "Patient" } else { "Patienten" };
+    if q.trim().is_empty() {
+        let order = match list.order {
+            ListOrder::LastContact => "Zuletzt behandelt",
+            ListOrder::Name => "Alphabetisch",
+        };
+        let all = if list.status == StatusFilter::All {
+            " insgesamt"
+        } else {
+            ""
+        };
+        format!("{order}{kind} · {total} {patients}{all}{part}")
+    } else {
+        format!("{total} Treffer{kind}, nach Namen sortiert{part}")
     }
 }
 
@@ -406,6 +573,7 @@ pub fn forget_card(ui: &AppWindow) {
     p.set_quick_text("".into());
     show_day(ui, "", "");
     p.set_card_name("".into());
+    p.set_card_status("".into());
     p.set_card_facts("".into());
     p.set_card_warnings("".into());
     p.set_card_master(ModelRc::default());
@@ -553,6 +721,25 @@ fn show_card_header(ui: &AppWindow, r: &PatientRecord) {
     p.set_card_facts(facts.join(" · ").into());
     p.set_card_warnings(d.warnings.clone().into());
     p.set_card_master(ModelRc::new(VecModel::from(master)));
+    show_status(ui);
+}
+
+/// „Inaktiv, zuletzt da am 03.11.2024“ below the name; nothing for somebody
+/// active.
+fn show_status(ui: &AppWindow) {
+    let today = today();
+    let found = with_session(|s, screens| {
+        let card = screens.card.as_ref()?;
+        s.patient_status(card.id, today).ok()
+    })
+    .flatten();
+    let text = match found {
+        Some((status, last)) if status != PatientStatus::Aktiv => {
+            format!("{}, zuletzt da am {}", status.label(), german_date(last))
+        }
+        _ => String::new(),
+    };
+    ui.global::<Patients>().set_card_status(text.into());
 }
 
 fn save_quick_entry(ui: &AppWindow) {
@@ -610,6 +797,8 @@ fn place_entry(ui: &AppWindow, entry: TimelineEntry) {
     match placed {
         Some(Ok((i, last))) => {
             let row = i32::try_from(i).unwrap_or(-1);
+            // A new entry makes somebody active again.
+            show_status(ui);
             p.set_highlight_entry(if last { -1 } else { row });
             p.set_scroll_request(p.get_scroll_request() + 1);
         }
@@ -691,10 +880,28 @@ fn edit(ui: &AppWindow) {
         warnings: d.warnings.clone().into(),
         notes: d.notes.clone().into(),
         reason: SharedString::default(),
+        deceased: with_session(|s, _| s.is_deceased(r.id).unwrap_or(false)).unwrap_or(false),
     });
+    p.set_coming_note(coming_note(r.id).into());
     p.set_form_error("".into());
     p.set_duplicates(ModelRc::default());
     ui.set_page("patient-form".into());
+}
+
+/// How many appointments are still ahead, for whoever marks somebody as
+/// deceased. openPrax cancels none by itself.
+fn coming_note(id: openprax_domain::PatientId) -> String {
+    let now = crate::calendar_ui::now();
+    let coming = with_session(|s, _| s.coming_appointments(id, now).map(|a| a.len()).ok());
+    let text = match coming.flatten() {
+        None | Some(0) => return String::new(),
+        Some(1) => "ist noch 1 Termin".to_owned(),
+        Some(n) => format!("sind noch {n} Termine"),
+    };
+    format!(
+        "Für diese Person {text} eingetragen. openPrax sagt nichts von selbst ab; \
+         bitte bei Bedarf im Kalender absagen."
+    )
 }
 
 enum Outcome {
@@ -754,6 +961,9 @@ fn save_form(ui: &AppWindow, force: bool) {
                 .map(|c| c.id)
                 .ok_or(AppError::NotFound)?;
             s.update_patient(id, &data, &form.reason)?;
+            if s.is_deceased(id)? != form.deceased {
+                s.set_deceased(id, form.deceased)?;
+            }
             return Ok(Outcome::Saved(id));
         }
         if !force {
@@ -1672,6 +1882,26 @@ pub fn append_entry(ui: &AppWindow, entry: TimelineEntry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_kind_keeps_the_text() {
+        let as_kind = |text, kind| with_kind(text, kind);
+        assert_eq!(as_kind("", EntryKind::Befund), "Befund: ");
+        assert_eq!(
+            as_kind("B: weich", EntryKind::Ueberlegungen),
+            "Überlegungen: weich"
+        );
+        assert_eq!(as_kind("Befund: weich", EntryKind::Verlauf), "weich");
+        assert_eq!(
+            as_kind("Befund: N: x", EntryKind::Verlauf),
+            "Verlauf: N: x",
+            "without its name it would be a note"
+        );
+        for kind in EntryKind::ALL {
+            let text = with_kind("T: Puls: 72\nweiter", kind);
+            assert_eq!(parse_quick_entry(&text), (kind, "Puls: 72\nweiter".into()));
+        }
+    }
 
     #[test]
     fn form_conversion() {

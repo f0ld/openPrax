@@ -65,6 +65,27 @@ Datei noch alte Namen enthält, ohne Namen zu nennen. (A-70)
 
 > Annahme: Ja, so soll es sein.
 
+**1.6** Die Inhaberin oder der Inhaber kann den Kalender mit einem Anbieter
+verbinden (iCloud, Nextcloud, GMX und andere). openPrax trägt die Termine dort
+ein, damit sie auf dem Handy erscheinen. Ohne weitere Wahl sind das nur Zeiten
+mit dem Wort „Belegt“. Geht das ohne Vertrag mit dem Anbieter? (A-93, L-45)
+
+> Annahme: Ja. Wer den Kalender sieht, erfährt nur, wann die behandelnde
+> Person beschäftigt ist.
+
+**1.7** Auf Wunsch überträgt openPrax auch die Namen, nach einem Hinweis auf
+den Vertrag nach Art. 28 DSGVO, den Eintrag in der Patienteninformation und
+Anbieter außerhalb der EU. Prüfen kann das Programm das nicht. Genügt der
+Hinweis, oder sollte es Namen beim Anbieter gar nicht geben? (A-93, L-45)
+
+> Annahme: Der Hinweis genügt, die Entscheidung liegt bei der Praxis.
+
+**1.8** Jedes angemeldete Konto hält den Kalender beim Anbieter aktuell, auch
+Abrechnung, die ihn selbst nicht sieht. Vergangene, abgesagte und gelöschte
+Termine verschwinden dort bei der nächsten Übertragung. (A-94, A-95)
+
+> Annahme: Beides ist richtig so.
+
 ## 2. Kalender
 
 **2.1** Voreingestellt sehen und ändern Therapeutinnen und Therapeuten und der

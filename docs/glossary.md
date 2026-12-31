@@ -12,6 +12,9 @@ identifiers, issues and docs use the English one.
 | Abrechnung | `Role::Abrechnung` | Billing staff |
 | Patient/in | `patient` | Stable identity; master data in `patient_version` |
 | Stammdaten | master data, `patient_version` | Versioned, append-only |
+| Status (Aktiv, Inaktiv, Verstorben) | `PatientStatus` | Organisational only; „Inaktiv“ is computed on reading, never stored |
+| Letzter Kontakt | `last_contact` | Last entry or service that was not withdrawn, else the day the record was created |
+| Verstorben | `patient_deceased` | Set and taken back by hand; changes no retention period |
 | Karteikarte | `PatientRecord` | UI term for the record |
 | Behandlungsakte | treatment record, `RecordClass::TreatmentRecord` | Legal term since 6 Feb 2026 (§ 630f BGB) |
 | Eintrag | `Entry` / `entry` | One documented item on the Karteikarte |
@@ -55,6 +58,7 @@ identifiers, issues and docs use the English one.
 | Person ohne Akte | contact, `Contact` | Name and phone only; becomes a patient later or goes with the last appointment |
 | Namen verbergen | hide names | Screen only; the calendar file is set separately |
 | Kalenderdatei | calendar file, `.ics` | Times and „Belegt“; names only if the Inhaber switches them on (E-19, A-31) |
+| Kalender auf dem Handy | calendar at a provider, `CalendarLink` | CalDAV, one way; times only unless names are chosen (REQ-CAL-19) |
 | Tagesliste | day list | Printout of a day; only what is needed |
 | Terminzettel | appointment slip | For the patient to take along |
 | Rezept (Blatt) | sheet, `Sheet`; tables `prescription…` | Phase 6: a Privatrezept or an Empfehlung |

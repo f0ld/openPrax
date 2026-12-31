@@ -324,7 +324,7 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
 }
 
 /// The published schema of `patient.json`, also put into every export.
-pub const EXPORT_SCHEMA: &str = include_str!("../../../schema/patient-export-v3.json");
+pub const EXPORT_SCHEMA: &str = include_str!("../../../schema/patient-export-v4.json");
 
 const README: &str = "Datenauskunft aus openPrax (Art. 15 DSGVO)
 
@@ -342,7 +342,7 @@ gespeichert sind:
   (Änderungen werden in openPrax nie überschrieben, sondern als neue Fassung
   gespeichert), der Zahlungen, der noch nicht gelöschten Termine und
   unfertiger Entwürfe. Unter \"access\" steht, wann die Akte geöffnet oder
-  exportiert wurde. Der Aufbau ist in schema/patient-export-v3.json
+  exportiert wurde. Der Aufbau ist in schema/patient-export-v4.json
   beschrieben (JSON Schema).
 
 Nicht jede Datei kommt immer vor: Ohne Rechnungen fehlt zum Beispiel der
@@ -433,7 +433,7 @@ pub(crate) fn write_zip(
     z.write_all(pdf)?;
     z.start_file("patient.json", opts)?;
     z.write_all(&serde_json::to_vec_pretty(export).map_err(std::io::Error::other)?)?;
-    z.start_file("schema/patient-export-v3.json", opts)?;
+    z.start_file("schema/patient-export-v4.json", opts)?;
     z.write_all(EXPORT_SCHEMA.as_bytes())?;
     for (path, data) in files {
         z.start_file(path.as_str(), opts)?;

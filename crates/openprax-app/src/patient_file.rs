@@ -200,8 +200,12 @@ fn from_disclosure(d: Disclosure, sha256: String) -> PatientFile {
 fn kind_of(heading: &str) -> EntryKind {
     let key = search_key(heading);
     let is = |parts: &[&str]| parts.iter().any(|p| key.contains(p));
-    if is(&["anamnese", "bericht"]) {
+    if is(&["spontanbericht"]) {
+        EntryKind::Spontanbericht
+    } else if is(&["anamnese", "bericht"]) {
         EntryKind::Anamnese
+    } else if is(&["uberlegung"]) {
+        EntryKind::Ueberlegungen
     } else if is(&["befund", "untersuchung", "labor"]) {
         EntryKind::Befund
     } else if is(&["diagnose"]) {

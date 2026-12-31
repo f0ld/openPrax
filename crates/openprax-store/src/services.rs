@@ -7,18 +7,15 @@
 //! been cancelled, it cannot be changed.
 
 use jiff::civil::Date;
-use openprax_domain::billing::{
-    FeeItem, InvoiceNumber, MAX_FEE, MAX_QUANTITY, VatKind, number_key,
-};
+use openprax_domain::billing::{InvoiceNumber, MAX_FEE, MAX_QUANTITY, VatKind, number_key};
 use openprax_domain::{Cents, PatientId, UserId};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
-use sha2::{Digest, Sha256};
 
 use crate::audit::{self, Op};
 use crate::retention::{refresh, today};
 use crate::{Store, StoreError, now};
 
-const MAX_NUMBER_LEN: usize = 12;
+pub(crate) const MAX_NUMBER_LEN: usize = 12;
 pub(crate) const MAX_TITLE_LEN: usize = 500;
 
 /// One item of the price list.
@@ -395,52 +392,6 @@ impl Store {
             Ok(())
         })?;
         Ok(self.service(&id)?.expect("just saved"))
-    }
-
-    // --- Imported fee list -------------------------------------------------
-
-    /// Replaces the imported fee list (REQ-CAT-2).
-    pub fn import_fee_list(&mut self, actor: UserId, items: &[FeeItem]) -> Result<(), StoreError> {
-        self.write(Some(actor), |tx| {
-            tx.execute("DELETE FROM fee_item", [])?;
-            let mut hash = Sha256::new();
-            let mut stmt = tx.prepare(
-                "INSERT INTO fee_item (position, number, heading, text, note, min_fee, max_fee) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            )?;
-            for (i, item) in items.iter().enumerate() {
-                stmt.execute(params![
-                    i64::try_from(i).expect("short list"),
-                    item.number,
-                    item.heading,
-                    item.text,
-                    item.note,
-                    item.min.map(|c| c.0),
-                    item.max.map(|c| c.0)
-                ])?;
-                hash.update(format!("{item:?}\n"));
-            }
-            audit::record_system(tx, Some(actor), "fee_list_import", "", &hash.finalize())?;
-            Ok(())
-        })
-    }
-
-    pub fn fee_list(&self) -> Result<Vec<FeeItem>, StoreError> {
-        let mut stmt = self.conn().prepare_cached(
-            "SELECT number, heading, text, note, min_fee, max_fee FROM fee_item ORDER BY position",
-        )?;
-        Ok(stmt
-            .query_map([], |r| {
-                Ok(FeeItem {
-                    number: r.get(0)?,
-                    heading: r.get(1)?,
-                    text: r.get(2)?,
-                    note: r.get(3)?,
-                    min: r.get::<_, Option<i64>>(4)?.map(Cents),
-                    max: r.get::<_, Option<i64>>(5)?.map(Cents),
-                })
-            })?
-            .collect::<Result<_, _>>()?)
     }
 
     // --- Performed services ------------------------------------------------

@@ -9,6 +9,7 @@ use openprax_domain::consent::ConsentKind;
 use openprax_domain::diagnosis::Diagnosis;
 use openprax_domain::entry::{EntryDraft, EntryKind, parse_quick_entry};
 use openprax_domain::patient::MasterData;
+use openprax_domain::patient::PatientStatus;
 use openprax_domain::search::PatientQuery;
 use openprax_domain::snippet;
 use openprax_domain::{EntryId, PatientId};
@@ -23,7 +24,7 @@ use openprax_store::icd::IcdHit;
 use openprax_store::invoices::InvoiceFilter;
 use openprax_store::job::{Cancel, CheckJob, CheckReport};
 use openprax_store::patient_files::Attachment;
-use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
+use openprax_store::patients::{PatientHit, PatientList, PatientRecord, SearchResult};
 use openprax_store::purge::{DeletionLogEntry, PurgeReport};
 use openprax_store::retention::{BlockedItem, RetentionInfo, ReviewItem};
 use openprax_store::snippets::Snippet;
@@ -396,10 +397,47 @@ impl Session {
 
     /// Searches patients by the text typed into the search field.
     pub fn search_patients(&self, query: &str, limit: usize) -> Result<SearchResult, AppError> {
+        self.list_patients(query, &PatientList::everybody(), limit)
+    }
+
+    /// The same, narrowed to a status and in a chosen order.
+    pub fn list_patients(
+        &self,
+        query: &str,
+        list: &PatientList,
+        limit: usize,
+    ) -> Result<SearchResult, AppError> {
         self.require(Permission::ReadMasterData)?;
         Ok(self
             .store
-            .search_patients(&PatientQuery::parse(query), limit, false)?)
+            .search_patients(&PatientQuery::parse(query), list, limit, false)?)
+    }
+
+    /// The status of a patient, and the day of the last contact.
+    pub fn patient_status(
+        &self,
+        id: PatientId,
+        today: Date,
+    ) -> Result<(PatientStatus, Date), AppError> {
+        self.require(Permission::ReadMasterData)?;
+        self.store
+            .patient_status(id, today)?
+            .ok_or(AppError::NotFound)
+    }
+
+    /// Whether somebody has marked the patient as deceased.
+    pub fn is_deceased(&self, id: PatientId) -> Result<bool, AppError> {
+        self.require(Permission::ReadMasterData)?;
+        Ok(self.store.is_deceased(id)?)
+    }
+
+    /// Marks a patient as deceased, or takes the mark back. It changes nothing
+    /// else: the record is kept as long as before (A-91).
+    pub fn set_deceased(&mut self, id: PatientId, dead: bool) -> Result<(), AppError> {
+        self.require(Permission::WriteMasterData)?;
+        self.check_not_blocked(id)?;
+        let me = self.me();
+        Ok(self.store.set_deceased(me, id, dead)?)
     }
 
     /// The master data of patients found by a search.
@@ -1337,6 +1375,35 @@ mod tests {
     }
 
     #[test]
+    fn every_role_may_mark_somebody_as_deceased_but_not_a_blocked_record() {
+        let (_t, dir, mut s) = setup();
+        let data = MasterData::new("Probe", "Toni", jiff::civil::date(1970, 1, 2));
+        let p = s.create_patient(&data).unwrap().id;
+        let today = jiff::Zoned::now().date();
+        for (n, role) in Role::ALL.into_iter().enumerate() {
+            s.with_password(OWNER_PASSWORD, |s| {
+                s.create_user(&format!("rolle{n}"), "R", role, "noch-ein-passwort")
+            })
+            .unwrap();
+        }
+        let _ = s.lock();
+        for (n, role) in Role::ALL.into_iter().enumerate() {
+            let login = format!("rolle{n}");
+            let mut s = Session::unlock_with_kdf(&dir, &login, "noch-ein-passwort", KDF).unwrap();
+            let allowed = role.allows(Permission::WriteMasterData);
+            assert_eq!(s.set_deceased(p, true).is_ok(), allowed, "{role:?}");
+            let (status, _) = s.patient_status(p, today).unwrap();
+            assert_eq!(status == PatientStatus::Verstorben, allowed);
+            s.set_deceased(p, false).unwrap();
+            let _ = s.lock();
+        }
+        let mut s = Session::unlock_with_kdf(&dir, "erika", OWNER_PASSWORD, KDF).unwrap();
+        s.set_blocked(p, true, "Frist").unwrap();
+        assert!(s.set_deceased(p, true).is_err());
+        assert!(!s.is_deceased(p).unwrap());
+    }
+
+    #[test]
     fn lock_and_unlock() {
         let (_t, dir, s) = setup();
         let dir2 = s.lock();
@@ -2175,7 +2242,7 @@ mod tests {
                 "anhaenge/01-befund_.txt",
                 "karteikarte.pdf",
                 "patient.json",
-                "schema/patient-export-v3.json"
+                "schema/patient-export-v4.json"
             ]
         );
         let mut read = |n: &str| {

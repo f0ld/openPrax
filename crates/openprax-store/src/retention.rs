@@ -238,13 +238,14 @@ pub(crate) fn add_missing_rules(tx: &Transaction<'_>) -> Result<(), StoreError> 
     Ok(())
 }
 
-/// Recomputes `retain_until` for a closed record after a change. Does
-/// nothing while the treatment is ongoing.
+/// Everything that follows from the content of a record, after a change of it:
+/// `retain_until` for a closed one, and the last contact in the list.
 pub(crate) fn refresh(
     tx: &Transaction<'_>,
     actor: Option<UserId>,
     id: PatientId,
 ) -> Result<(), StoreError> {
+    crate::patients::refresh_last_contact(tx, id)?;
     let row: Option<(Option<String>, Option<String>)> = tx
         .query_row(
             "SELECT treatment_end, retain_until FROM retention WHERE patient_id = ?1 AND deleted_at IS NULL",

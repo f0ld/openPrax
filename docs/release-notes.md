@@ -5,7 +5,32 @@ Nutzung geschieht auf eigene Gefahr. Wer trotzdem eigene Daten ausprobiert:
 das bisherige Programm unverändert weiterführen und openPrax nicht als einzige
 Akte verwenden.
 
-Neu in dieser Version:
+Neu in dieser Version, aus den Rückmeldungen der ersten Praxen:
+
+- **Mehrere Gebührenverzeichnisse:** Unter „Rechnungen“, „Preisliste“ lassen
+  sich mehrere Listen einlesen und benennen, zum Beispiel eine je Versicherung
+  und eine mit eigenen Ziffern. Beim Erfassen einer Leistung wählen Sie unter
+  „Preise aus“, welche gilt.
+- **Status der Patienten:** „Aktiv“, „Inaktiv“ (ein Jahr lang kein Eintrag und
+  keine Leistung, das rechnet openPrax selbst aus) und „Verstorben“ (setzen nur
+  Sie). Die Patientenliste lässt sich danach filtern und auch alphabetisch
+  ordnen; der Status steht auch in der Suche.
+- **Kalender auf dem Handy:** openPrax trägt die Termine auf Wunsch in einen
+  Kalender bei Ihrem Anbieter ein (iCloud, Nextcloud, GMX, WEB.DE, mailbox.org,
+  Posteo und andere mit CalDAV). Ohne Ihre ausdrückliche Wahl nur Zeiten und
+  „Belegt“, keine Namen. Nur in eine Richtung: Änderungen am Handy kommen nicht
+  zurück. Mit Google und Microsoft geht es nicht. Bisher nur mit einem
+  nachgebauten Server geprüft: Bitte berichten Sie, ob es bei Ihrem Anbieter
+  klappt.
+- **Neue Arten von Einträgen:** „Spontanbericht“ und „Überlegungen“. Alle
+  Arten, auch „Medikation“, stehen in einer Liste über dem neuen Eintrag.
+- **Behandlungsvertrag** als eigener Punkt unter „Einwilligungen“, mit dem Tag
+  der Unterschrift.
+
+Nach dem Aktualisieren lässt sich die Praxis mit älteren Versionen nicht mehr
+öffnen. openPrax sichert sie vorher.
+
+Seit den vorigen Versionen dabei:
 
 - **Später nachtragen:** Über dem neuen Eintrag steht der „Behandlungstag“.
   Er ist heute, bis Sie „Gestern“ drücken oder einen beliebigen früheren Tag
@@ -16,9 +41,6 @@ Neu in dieser Version:
   alle Arten.
 - **Fenster maximiert:** openPrax öffnet sich über den ganzen Bildschirm. Das
   lässt sich in den Einstellungen unter „Darstellung“ abschalten.
-
-Seit den vorigen Versionen dabei:
-
 - **Kalender:** Tag, Woche, Monat und Liste für jede behandelnde Person und
   jeden Raum, Termine mit einer Zeile eintragen („fr 9:30 müller
   folgetermin“), Serien, freie Zeiten suchen, Tagesliste und Terminzettel
