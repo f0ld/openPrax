@@ -500,7 +500,7 @@ fn migration_to_v17_keeps_everything_and_allows_the_new_kinds() {
         conn.pragma_update(None, "user_version", 16).unwrap();
         conn.execute_batch(
             "INSERT INTO user (id, login, display_name, role, active, created_at) \
-             VALUES ('u', 'erika', 'Erika', 'inhaber', 1, '2026-12-01T10:00:00Z'); \
+             VALUES ('u', 'erika', 'Erika', 'Inhaber', 1, '2026-12-01T10:00:00Z'); \
              INSERT INTO patient VALUES ('a', 1, '2026-12-28T10:00:00Z'), ('b', 2, '2026-12-28T10:00:00Z'), \
                ('c', 3, '2026-12-28T10:00:00Z'); \
              INSERT INTO patient_current SELECT id, patient_no, 'x', 'y', '', '', 'X, Y', '', \
