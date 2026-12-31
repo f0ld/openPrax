@@ -1,6 +1,5 @@
 //! Command palette and shortcut overview wiring (P2-17).
 
-use openprax_domain::patient::born;
 use openprax_domain::{PatientId, Permission};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -66,10 +65,16 @@ fn search(ui: &AppWindow, q: &str) {
             && role.allows(Permission::ReadMasterData)
             && let Ok(r) = s.search_patients(q, PATIENT_LIMIT)
         {
+            let today = patients_ui::today();
             for h in r.hits {
                 rows.push(CommandRow {
                     title: h.display_name.clone().into(),
-                    hint: format!("Patient · {} · Nr. {}", born(h.birth_date), h.patient_no).into(),
+                    hint: format!(
+                        "Patient · {} · Nr. {}",
+                        patients_ui::born_and_status(&h, today),
+                        h.patient_no
+                    )
+                    .into(),
                     shortcut: "".into(),
                 });
                 items.push(Item::Patient(h.id));

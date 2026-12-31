@@ -133,6 +133,19 @@
   Clouds lassen sich nicht zurückholen. Ist der Ort der Datei (Stick) dann
   nicht erreichbar, enthält sie noch Namen; openPrax warnt und ersetzt sie
   sobald der Ort wieder da ist.
+- **Kalender auf dem Handy: noch nicht mit echten Konten erprobt.** Getestet
+  ist die Verbindung mit einem nachgestellten Anbieter. Klappt sie bei Ihrem
+  nicht, sagt openPrax warum und verbindet nichts; bitte melden Sie das.
+  - Nur in eine Richtung. Ein am Handy gelöschter Eintrag kommt wieder; ein dort
+    geänderter bleibt geändert, bis sich der Termin in openPrax ändert.
+  - Das Handy ist so aktuell wie die letzte Übertragung: Ist openPrax gesperrt
+    oder der Rechner aus, zeigt es den alten Stand, auch alte Namen.
+  - Verbinden Sie nur auf einem Rechner: Läuft dieselbe Praxis noch einmal,
+    etwa aus einer Sicherung zum Ausprobieren, nehmen beide einander die
+    Einträge weg. Trennen Sie dort den Kalender nicht, das würde sie ebenfalls
+    löschen, sondern lassen Sie diesen Rechner offline.
+  - Nicht mit Google, Outlook.com und Microsoft 365, und nicht in der
+    Flatpak-Fassung.
 - **Keine Erinnerungen.** openPrax verschickt nichts an Patienten.
 - **Kein Ausfallhonorar.** Versäumte Termine werden nur aufgelistet, es entsteht
   keine Rechnung (wartet auf eine Steuerberatung, P5-21).

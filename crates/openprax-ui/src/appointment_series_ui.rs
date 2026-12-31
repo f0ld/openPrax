@@ -260,6 +260,7 @@ fn preview(ui: &AppWindow) {
                 .iter()
                 .position(|l| l.refused.is_some() || !l.hints.conflicts.is_empty())
                 .unwrap_or(0);
+            let deceased = lines.iter().any(|l| l.hints.deceased);
             let from = signature(ui, &who, &first);
             let lines = lines
                 .into_iter()
@@ -277,7 +278,9 @@ fn preview(ui: &AppWindow) {
                     asked: None,
                 });
             });
-            b.set_conflicts(ModelRc::default());
+            // It holds for every date, so it is said once, below the list.
+            let hint = deceased.then(|| calendar_ui::DECEASED_HINT.into());
+            b.set_conflicts(model(hint.into_iter().collect()));
             show(ui);
             focus_chosen_later(ui);
         }

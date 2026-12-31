@@ -82,6 +82,9 @@ pub fn action_label(action: &str) -> String {
         "calendar_file_kept_names" => {
             "Kalenderdatei, die aktuell gehalten wird, enthält jetzt Namen"
         }
+        "calendar_link" => "Kalender mit einem Anbieter verbunden (nur Zeiten)",
+        "calendar_link_names" => "Kalender mit einem Anbieter verbunden (mit Namen)",
+        "calendar_link_end" => "Verbindung des Kalenders mit einem Anbieter getrennt",
         "contact_sheet" => "Datenauskunft für eine Person ohne Akte erstellt",
         "retention_review" => "Aufbewahrungsfristen geprüft",
         VIEW_ACTION => "Zugriffsprotokoll angesehen",

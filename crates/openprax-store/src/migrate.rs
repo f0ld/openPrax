@@ -25,7 +25,9 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/v014_audit_salt.sql"),
     include_str!("migrations/v015_calendar.sql"),
     include_str!("migrations/v016_prescriptions.sql"),
-    include_str!("migrations/v017_accounting.sql"),
+    include_str!("migrations/v017_feedback.sql"),
+    include_str!("migrations/v018_patient_fee_list.sql"),
+    include_str!("migrations/v019_accounting.sql"),
 ];
 
 /// The schema version this build creates and understands.
@@ -91,15 +93,15 @@ mod tests {
         .unwrap()
     }
 
-    /// Accounting came with v17. Invoices and payments from before stay as
+    /// Accounting came with v19. Invoices and payments from before stay as
     /// they are, and so does what the audit log says about them.
     #[test]
     fn accounting_leaves_earlier_tables_alone() {
         let mut conn = Connection::open_in_memory().unwrap();
-        for sql in &MIGRATIONS[..16] {
+        for sql in &MIGRATIONS[..18] {
             conn.execute_batch(sql).unwrap();
         }
-        conn.pragma_update(None, "user_version", 16).unwrap();
+        conn.pragma_update(None, "user_version", 18).unwrap();
         // Single rows without what they refer to are enough here.
         conn.pragma_update(None, "foreign_keys", false).unwrap();
         conn.execute_batch(
@@ -117,7 +119,7 @@ mod tests {
             text(&conn, "invoice", "i1"),
             text(&conn, "payment", "z1"),
         );
-        assert_eq!(migrate(&mut conn, |_, _| Ok(())).unwrap(), 16);
+        assert_eq!(migrate(&mut conn, |_, _| Ok(())).unwrap(), 18);
 
         let after = tables(&conn);
         for table in &before.0 {

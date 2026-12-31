@@ -260,6 +260,36 @@ pub(crate) fn remove_files(store: &Store, files: Vec<String>) -> Result<(), Stor
     Ok(())
 }
 
+/// The versions of the master data, and of whether the patient has died.
+fn remove_versions(tx: &Transaction<'_>, actor: UserId, id: PatientId) -> Result<(), StoreError> {
+    let deceased = ids(
+        tx,
+        "SELECT patient_id || ':' || version FROM patient_deceased WHERE patient_id = ?1",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "patient_deceased",
+        &deceased,
+        "DELETE FROM patient_deceased \
+             WHERE patient_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    )?;
+    let pversions = ids(
+        tx,
+        "SELECT patient_id || ':' || version FROM patient_version WHERE patient_id = ?1",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "patient_version",
+        &pversions,
+        "DELETE FROM patient_version \
+             WHERE patient_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    )
+}
+
 /// Removes every row with content about the patient, in foreign-key order.
 /// Returns the number of entries and attachments and the blob files that no
 /// other attachment uses.
@@ -270,6 +300,10 @@ fn remove_content(
 ) -> Result<(usize, usize, Vec<String>), StoreError> {
     crate::appointments::purge_of_patient(tx, actor, id)?;
     tx.execute("DELETE FROM draft WHERE patient_id = ?1", [id.to_string()])?;
+    tx.execute(
+        "DELETE FROM patient_fee_list WHERE patient_id = ?1",
+        [id.to_string()],
+    )?;
     let consents = ids(tx, "SELECT id FROM consent WHERE patient_id = ?1", id)?;
     purge_rows(
         tx,
@@ -346,19 +380,7 @@ fn remove_content(
         &cases,
         "DELETE FROM treatment_case WHERE id = ?1",
     )?;
-    let pversions = ids(
-        tx,
-        "SELECT patient_id || ':' || version FROM patient_version WHERE patient_id = ?1",
-        id,
-    )?;
-    purge_rows(
-        tx,
-        actor,
-        "patient_version",
-        &pversions,
-        "DELETE FROM patient_version \
-             WHERE patient_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
-    )?;
+    remove_versions(tx, actor, id)?;
     tx.execute(
         "DELETE FROM patient_name_token WHERE patient_id = ?1",
         [id.to_string()],

@@ -9,9 +9,10 @@ use std::sync::{Arc, Mutex};
 
 use openprax_app::product_csv::guess_columns;
 use openprax_app::{
-    Added, AppointmentData, AppointmentRef, BillingSettings, BookedAsset, ContactData, DataDir,
-    DayListOptions, LedgerExport, NewAttendee, NewBooking, PerformedData, PracticeDetails,
-    PracticeInfo, ResourceData, ResourceKind, Sale, Session, SetupRequest, setup_practice, today,
+    Added, AppointmentData, AppointmentRef, BillingSettings, BookedAsset, CalendarLink,
+    ContactData, DataDir, DayListOptions, LedgerExport, ListOrder, NewAttendee, NewBooking,
+    PatientList, PerformedData, PracticeDetails, PracticeInfo, ResourceData, ResourceKind, Sale,
+    Session, SetupRequest, StatusFilter, setup_practice, today,
 };
 use openprax_catalogs::euer;
 use openprax_crypto::KdfParams;
@@ -60,6 +61,17 @@ fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
     s.add_attachment(patient, "Kernspin.txt", b"Befund")
         .unwrap();
     s.fulltext_search("migräne", 10).unwrap();
+    s.set_deceased(patient, true).unwrap();
+    let deceased = PatientList {
+        status: StatusFilter::Deceased,
+        order: ListOrder::Name,
+        today: today(),
+    };
+    assert_eq!(
+        s.list_patients("patientin", &deceased, 10).unwrap().total,
+        1
+    );
+    s.set_deceased(patient, false).unwrap();
     s.record_services(
         patient,
         &[PerformedData {
@@ -148,6 +160,17 @@ fn plan(s: &mut Session) {
     s.calendar_file(&person, now).unwrap();
     s.write_kept_file(&person, now, false, &mut |_| Ok(()), &mut |_| Ok(()))
         .unwrap();
+    let link = CalendarLink {
+        resource: person.clone(),
+        url: "https://cloud.example.org/dav/".into(),
+        title: "Praxis Agathe".into(),
+        username: "agathe@example.org".into(),
+        password: "passwort-des-anbieters".to_owned().into(),
+        with_names: true,
+    };
+    s.connect_calendar(&link).unwrap();
+    s.calendar_syncs(now).unwrap();
+    s.disconnect_calendar(&person).unwrap();
     s.set_appointment_state(
         std::slice::from_ref(&first),
         AppointmentState::CancelledByPatient,
@@ -355,6 +378,8 @@ fn no_personal_data_in_logs() {
         "Behandlerin Berta",
         "Anruferin",
         "Agathe",
+        "agathe@",
+        "passwort-des-anbieters",
         "0761 99887",
         "Hintereingang",
         // Accounting

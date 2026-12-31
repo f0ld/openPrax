@@ -363,6 +363,22 @@ const SNAPSHOTS: &[(&str, &str, Mutability, &str)] = &[
         "SELECT json_array(performed_id, product_id, product_version, batch, created_at, author_id) \
          FROM performed_product WHERE performed_id = ?1",
     ),
+    (
+        "patient_deceased",
+        "patient_id || ':' || version",
+        Mutability::AppendOnly,
+        "SELECT json_array(patient_id, version, deceased, valid_from, author_id) \
+         FROM patient_deceased \
+         WHERE patient_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    ),
+    // Without the password: nobody should have to hash it to check the log.
+    (
+        "calendar_link",
+        "resource_id",
+        Mutability::Mutable,
+        "SELECT json_array(resource_id, url, title, username, with_names, updated_at, author_id) \
+         FROM calendar_link WHERE resource_id = ?1",
+    ),
     // --- Accounting (P7-06) ---
     (
         "receipt",

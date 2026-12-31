@@ -1,6 +1,6 @@
 //! Complete export of one patient's record (P2-22, P4-19, Art. 15/20 DSGVO).
 //!
-//! The structure is `schema/patient-export-v3.json`. It holds every stored
+//! The structure is `schema/patient-export-v5.json`. It holds every stored
 //! version, not only the current one: all master-data versions, every entry
 //! version with its diagnoses, consents, attachment metadata, the retention
 //! state, services, invoices, prescriptions, accesses, appointments and drafts.
@@ -22,7 +22,7 @@ use crate::{Store, StoreError};
 
 /// Identifies the format in the exported JSON.
 pub const FORMAT: &str = "openprax-patient-export";
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 5;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PatientExport {
@@ -60,9 +60,22 @@ pub struct ExportPatient {
     pub id: String,
     pub patient_no: u32,
     pub created_at: String,
+    /// The list of fees that is proposed; missing if it is the price list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fee_list: Option<String>,
+    /// Notes that the patient has died or that this was a mistake, oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub deceased: Vec<ExportDeceased>,
     /// The patient's records in other programs that were taken over.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub imported: Vec<ExportOrigin>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExportDeceased {
+    pub deceased: bool,
+    pub valid_from: String,
+    pub author: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -340,6 +353,45 @@ fn retention(conn: &Connection, id: &str) -> Result<ExportRetention, StoreError>
     Ok(retention)
 }
 
+/// The patient without the master data: number, marks and where the record
+/// came from.
+fn patient_head(conn: &Connection, id: &str) -> Result<ExportPatient, StoreError> {
+    let mut patient = conn.query_row(
+        "SELECT id, patient_no, created_at FROM patient WHERE id = ?1",
+        [id],
+        |r| {
+            Ok(ExportPatient {
+                id: r.get(0)?,
+                patient_no: r.get(1)?,
+                created_at: r.get(2)?,
+                fee_list: None,
+                deceased: Vec::new(),
+                imported: Vec::new(),
+            })
+        },
+    )?;
+    patient.fee_list = crate::fee_lists::proposed_name(conn, id)?;
+    patient.deceased = rows(
+        conn,
+        "SELECT d.deceased, d.valid_from, coalesce(u.display_name, d.author_id) \
+         FROM patient_deceased d LEFT JOIN user u ON u.id = d.author_id \
+         WHERE d.patient_id = ?1 ORDER BY d.version",
+        [id],
+        |r| {
+            Ok(ExportDeceased {
+                deceased: r.get(0)?,
+                valid_from: r.get(1)?,
+                author: r.get(2)?,
+            })
+        },
+    )?;
+    patient.imported = origins(conn, id, "patient")?
+        .into_iter()
+        .map(|(_, o)| o)
+        .collect();
+    Ok(patient)
+}
+
 impl Store {
     /// Everything stored about a patient. `None` if there is no such
     /// patient (or the record was deleted).
@@ -354,22 +406,7 @@ impl Store {
         if master_data.is_empty() {
             return Ok(None);
         }
-        let mut patient = conn.query_row(
-            "SELECT id, patient_no, created_at FROM patient WHERE id = ?1",
-            [&id],
-            |r| {
-                Ok(ExportPatient {
-                    id: r.get(0)?,
-                    patient_no: r.get(1)?,
-                    created_at: r.get(2)?,
-                    imported: Vec::new(),
-                })
-            },
-        )?;
-        patient.imported = origins(conn, &id, "patient")?
-            .into_iter()
-            .map(|(_, o)| o)
-            .collect();
+        let patient = patient_head(conn, &id)?;
         let consents = rows(
             conn,
             "SELECT id, kind, granted_at, revoked_at, document_id FROM consent \

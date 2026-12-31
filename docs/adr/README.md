@@ -17,3 +17,4 @@
 | [0013](0013-prescriptions.md) | Prescriptions without a medical device | Accepted; owner's decisions open |
 | [0014](0014-accounting.md) | Accounting for the Einnahmenüberschussrechnung | Accepted; owner's decisions open |
 | [0015](0015-one-click-update.md) | Installing a new version with one click | Accepted; active since 0.1.0-alpha.3 |
+| [0016](0016-calendar-at-a-provider.md) | The calendar on the phone, one way, over CalDAV | Accepted; not tried with a real provider |

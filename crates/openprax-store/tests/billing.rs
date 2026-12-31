@@ -11,6 +11,7 @@ use openprax_domain::billing::{
 use openprax_domain::patient::MasterData;
 use openprax_domain::retention::RetentionState;
 use openprax_domain::{Cents, PatientId, Role, UserId};
+use openprax_store::fee_lists::FeeList;
 use openprax_store::invoices::{
     BankBooking, Closing, Invoice, InvoiceFilter, InvoiceKind, InvoiceLine, NewInvoice, NewPayment,
     NewReminder, Rendered, Unbilled,
@@ -1047,23 +1048,179 @@ fn price_list_keeps_earlier_versions() {
     fx.assert_chain();
 }
 
-#[test]
-fn a_fee_list_is_replaced_as_a_whole() {
-    let mut fx = setup();
-    let item = |n: &str| FeeItem {
-        number: n.into(),
+fn fee_item(number: &str, max: Option<i64>) -> FeeItem {
+    FeeItem {
+        number: number.into(),
         heading: String::new(),
-        text: "Text".into(),
+        text: format!("Text {number}"),
         note: String::new(),
         min: Some(Cents(100)),
-        max: None,
+        max: max.map(Cents),
+    }
+}
+
+#[test]
+fn fee_lists_have_names_and_are_replaced_as_a_whole() {
+    let mut fx = setup();
+    let item = |n: &str| fee_item(n, None);
+    let user = fx.user;
+    let zeta = fx
+        .store
+        .add_fee_list(user, "  Zeta Kasse ", &[item("2"), item("1")])
+        .unwrap();
+    let aemter = fx
+        .store
+        .add_fee_list(user, "Ämter", &[item("E1"), item("AKU-30")])
+        .unwrap();
+    let names = |fx: &Fx| -> Vec<String> {
+        let lists = fx.store.fee_lists().unwrap();
+        lists.into_iter().map(|l| l.name).collect()
+    };
+    assert_eq!(names(&fx), ["Ämter", "Zeta Kasse"]);
+    // In the order of the file.
+    assert_eq!(
+        fx.store.fee_list_items(&zeta).unwrap(),
+        [item("2"), item("1")]
+    );
+
+    // No two names that look the same, and none that is taken otherwise.
+    for name in [
+        "zeta  kasse",
+        "ZETA KASSE",
+        "",
+        "  ",
+        "Preisliste",
+        "Beihilfe des Bundes",
+        "a\tb",
+        &"x".repeat(81),
+    ] {
+        assert!(
+            fx.store.add_fee_list(user, name, &[item("3")]).is_err(),
+            "{name:?}"
+        );
+    }
+    assert!(
+        fx.store
+            .rename_fee_list(user, &aemter, "Zeta kasse")
+            .is_err()
+    );
+    assert_eq!(fx.store.fee_lists().unwrap().len(), 2);
+    assert_eq!(
+        fx.store.fee_list_named("ZETA   KASSE").unwrap().unwrap().id,
+        zeta
+    );
+
+    fx.store.rename_fee_list(user, &zeta, "zeta kasse").unwrap();
+    fx.store
+        .rename_fee_list(user, &aemter, &"y".repeat(80))
+        .unwrap();
+    assert_eq!(names(&fx), [&*"y".repeat(80), "zeta kasse"]);
+
+    let before = fx.store.fee_lists().unwrap()[1].imported_at.clone();
+    fx.store
+        .replace_fee_list(user, &zeta, &[item("3")])
+        .unwrap();
+    assert_eq!(fx.store.fee_list_items(&zeta).unwrap(), [item("3")]);
+    let after = &fx.store.fee_lists().unwrap()[1];
+    assert_eq!((after.items, after.name.as_str()), (1, "zeta kasse"));
+    assert!(after.imported_at >= before);
+    assert_eq!(
+        fx.store.fee_list_items(&aemter).unwrap().len(),
+        2,
+        "untouched"
+    );
+
+    fx.store.delete_fee_list(user, &zeta).unwrap();
+    assert_eq!(fx.store.fee_lists().unwrap().len(), 1);
+    assert!(fx.store.fee_list_items(&zeta).is_err());
+    assert!(
+        fx.store
+            .replace_fee_list(user, &zeta, &[item("3")])
+            .is_err()
+    );
+    assert!(fx.store.delete_fee_list(user, &zeta).is_err());
+    fx.assert_chain();
+}
+
+#[test]
+fn the_list_of_a_patient_is_proposed_until_it_is_deleted() {
+    let mut fx = setup();
+    let user = fx.user;
+    let other = fx
+        .store
+        .create_patient(user, &MasterData::new("Andere", "Toni", date(1970, 1, 2)))
+        .unwrap()
+        .id;
+    let mut add = |name: &str| {
+        let id = fx.store.add_fee_list(user, name, &[fee_item("1", None)]);
+        FeeList::Imported(id.unwrap())
+    };
+    let (north, south) = (add("Kasse Nord"), add("Kasse Süd"));
+    let name = |fx: &Fx, id| {
+        let export = fx.store.patient_export(id, "Erika").unwrap().unwrap();
+        export.patient.fee_list
+    };
+    assert_eq!(fx.store.proposed_fee_list(fx.patient).unwrap(), None);
+    assert_eq!(name(&fx, fx.patient), None);
+    for (list, called) in [
+        (Some(&north), Some("Kasse Nord")),
+        (Some(&FeeList::Beihilfe), Some("Beihilfe des Bundes")),
+        (None, None),
+        (Some(&south), Some("Kasse Süd")),
+    ] {
+        fx.store.remember_fee_list(fx.patient, list).unwrap();
+        let found = fx.store.proposed_fee_list(fx.patient).unwrap();
+        assert_eq!(found.as_ref(), list);
+        assert_eq!(name(&fx, fx.patient).as_deref(), called);
+    }
+    assert_eq!(fx.store.proposed_fee_list(other).unwrap(), None);
+    fx.store.remember_fee_list(other, Some(&north)).unwrap();
+
+    // Read in anew or renamed it is still the same list.
+    let FeeList::Imported(id) = &south else {
+        unreachable!()
     };
     fx.store
-        .import_fee_list(fx.user, &[item("1"), item("2")])
+        .replace_fee_list(user, id, &[fee_item("2", None)])
         .unwrap();
-    fx.store.import_fee_list(fx.user, &[item("3")]).unwrap();
-    assert_eq!(fx.store.fee_list().unwrap(), [item("3")]);
+    fx.store.rename_fee_list(user, id, "Kasse West").unwrap();
+    assert_eq!(name(&fx, fx.patient).as_deref(), Some("Kasse West"));
+
+    // Deleted, it is the price list again, for its patients only.
+    fx.store.delete_fee_list(user, id).unwrap();
+    assert_eq!(fx.store.proposed_fee_list(fx.patient).unwrap(), None);
+    assert_eq!(fx.store.proposed_fee_list(other).unwrap(), Some(north));
+    // Deleted at another computer in the meantime: no error, nothing kept.
+    fx.store.remember_fee_list(other, Some(&south)).unwrap();
+    assert_eq!(fx.store.proposed_fee_list(other).unwrap(), None);
     fx.assert_chain();
+}
+
+#[test]
+fn the_highest_amount_of_a_number_is_told_per_list() {
+    let mut fx = setup();
+    let user = fx.user;
+    let mut none = fee_item("4", None);
+    none.min = None;
+    for (name, items) in [
+        (
+            "B",
+            vec![fee_item("4", Some(900)), fee_item("4", Some(1500))],
+        ),
+        ("A", vec![fee_item("4", None)]),
+        ("C", vec![fee_item("5", Some(700))]),
+        ("D", vec![none]),
+    ] {
+        fx.store.add_fee_list(user, name, &items).unwrap();
+    }
+    let found: Vec<(String, i64)> = fx
+        .store
+        .fee_list_maxima("4")
+        .unwrap()
+        .into_iter()
+        .map(|m| (m.name, m.max.0))
+        .collect();
+    assert_eq!(found, [("A".into(), 100), ("B".into(), 1500)]);
 }
 
 /// REQ-GOBD-3: a record waits for the last of its documents.

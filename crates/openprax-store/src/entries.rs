@@ -121,10 +121,6 @@ pub(crate) fn insert_entry(
     }
     audit::record_row(tx, Some(actor), "entry", &id.to_string(), Op::Insert)?;
     insert_version(tx, actor, id, 1, body, "", diagnoses)?;
-    tx.execute(
-        "UPDATE patient_current SET last_contact = max(last_contact, ?1) WHERE patient_id = ?2",
-        params![created_at, patient.to_string()],
-    )?;
     Ok(id)
 }
 

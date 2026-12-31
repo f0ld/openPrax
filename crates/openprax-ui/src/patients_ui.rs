@@ -5,16 +5,20 @@
 
 use std::rc::Rc;
 
-use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan};
 use openprax_app::{
-    AppError, AppointmentView, Attachment, FulltextHit, PatientHit, PatientRecord, Session,
-    TimelineEntry, entry_note, entry_time, preview, time_of,
+    AppError, AppointmentView, Attachment, FulltextHit, ListOrder, PatientHit, PatientList,
+    PatientRecord, PatientStatus, Session, StatusFilter, TimelineEntry, entry_note, entry_time,
+    preview, time_of,
 };
 use openprax_domain::Permission;
+use openprax_domain::calendar::{PracticeZone, clock};
+use openprax_domain::entry::{EntryDraft, EntryKind, parse_quick_entry};
 use openprax_domain::patient::{InsuranceKind, MasterData, Sex, born};
 use openprax_domain::search::parse_german_date;
+use openprax_domain::typed::{long_day, parse_past};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use openprax_domain::diff;
@@ -26,7 +30,7 @@ use crate::{
 
 /// Entries loaded per page of the timeline.
 const PAGE: usize = 50;
-/// Rows shown in the patient list.
+/// Rows the patient list shows at first, and more on request.
 const LIST_LIMIT: usize = 200;
 
 const SEXES: [Sex; 5] = [
@@ -56,16 +60,31 @@ pub struct PatientScreens {
     scan_timer: slint::Timer,
     ft_hits: Vec<FulltextHit>,
     ft_timer: slint::Timer,
-    /// The appointment of an earlier day from which the card was opened:
-    /// entries get its time.
+    /// What is written now is about this time, not about today: that of the
+    /// appointment from which the card was opened, or a day the user entered.
     about: Option<Timestamp>,
+    /// The day in the field, if the user entered one.
+    about_day: Option<Date>,
+    /// The text of the field that `about` stands for. Another one has not been
+    /// understood, and nothing is saved with it.
+    about_text: String,
     /// The appointment from which the card was opened, if it is not ahead.
     opened_from: Option<AppointmentView>,
     /// The page to go back to; empty: the list.
     back_to: String,
-    /// Text of the last saved draft for the open card.
-    last_draft: String,
+    /// The last saved draft for the open card.
+    last_draft: EntryDraft,
     draft_timer: slint::Timer,
+}
+
+impl PatientScreens {
+    /// Entries are about today again.
+    fn forget_day(&mut self) {
+        self.about = None;
+        self.about_day = None;
+        self.about_text.clear();
+        self.opened_from = None;
+    }
 }
 
 fn with_session<R>(f: impl FnOnce(&mut Session, &mut PatientScreens) -> R) -> Option<R> {
@@ -90,12 +109,32 @@ fn german_date(d: jiff::civil::Date) -> String {
     d.strftime("%d.%m.%Y").to_string()
 }
 
-fn row(h: &PatientHit) -> PatientRow {
+/// The day here, which „inaktiv“ is measured from.
+pub fn today() -> Date {
+    crate::calendar_ui::now()
+        .to_zoned(TimeZone::system())
+        .date()
+}
+
+/// „geb. 12.03.1980 · inaktiv“: the word follows the birth date.
+pub fn with_status(born: String, status: Option<PatientStatus>) -> String {
+    match status.and_then(PatientStatus::note) {
+        Some(word) => format!("{born} · {word}"),
+        None => born,
+    }
+}
+
+pub fn born_and_status(h: &PatientHit, today: Date) -> String {
+    with_status(born(h.birth_date), Some(h.status(today)))
+}
+
+fn row(h: &PatientHit, today: Date) -> PatientRow {
     PatientRow {
         id: h.id.to_string().into(),
         no: h.patient_no.to_string().into(),
         name: h.display_name.clone().into(),
         birth: born(h.birth_date).into(),
+        status: h.status(today).note().unwrap_or_default().into(),
         city: h.city.clone().into(),
     }
 }
@@ -111,7 +150,93 @@ fn entry_row(e: &TimelineEntry) -> EntryRow {
     }
 }
 
+/// The day that new entries are about.
+fn wire_day(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let w = ui.as_weak();
+    p.on_entry_today(move || entry_today(&w.unwrap()));
+    let w = ui.as_weak();
+    p.on_entry_day_edited(move |text| day_edited(&w.unwrap(), &text));
+    let w = ui.as_weak();
+    p.on_entry_day_done(move || {
+        check_day(&w.unwrap());
+    });
+    let w = ui.as_weak();
+    p.on_entry_yesterday(move || {
+        let ui = w.unwrap();
+        // The date instead of the word: a draft may be opened days later.
+        let Ok(zone) = practice_zone() else { return };
+        let today = zone.today(crate::calendar_ui::now());
+        let day = today.saturating_sub(1.days()).strftime("%d.%m.%Y");
+        let day = day.to_string();
+        ui.global::<Patients>().set_entry_day(day.as_str().into());
+        day_edited(&ui, &day);
+    });
+}
+
 /// Installs the models and callbacks.
+/// The list with the kinds says what the text begins with, and choosing one
+/// writes it there. So there is one place that counts: the text.
+fn wire_kind(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let labels: Vec<SharedString> = EntryKind::ALL.iter().map(|k| k.label().into()).collect();
+    p.set_kind_labels(ModelRc::new(VecModel::from(labels)));
+    let w = ui.as_weak();
+    p.on_quick_changed(move || {
+        let ui = w.unwrap();
+        let p = ui.global::<Patients>();
+        let (kind, _) = parse_quick_entry(&p.get_quick_text());
+        let i = EntryKind::ALL.iter().position(|k| *k == kind);
+        p.set_entry_kind(i.and_then(|i| i32::try_from(i).ok()).unwrap_or(0));
+    });
+    let w = ui.as_weak();
+    p.on_entry_kind_chosen(move || {
+        let ui = w.unwrap();
+        let p = ui.global::<Patients>();
+        let kind = usize::try_from(p.get_entry_kind())
+            .ok()
+            .and_then(|i| EntryKind::ALL.get(i));
+        if let Some(kind) = kind {
+            p.set_quick_text(with_kind(&p.get_quick_text(), *kind).into());
+        }
+        p.set_entry_focus_request(p.get_entry_focus_request().wrapping_add(1));
+    });
+}
+
+/// The same entry as another kind.
+fn with_kind(text: &str, kind: EntryKind) -> String {
+    let (_, body) = parse_quick_entry(text);
+    if kind == EntryKind::default() && parse_quick_entry(&body).0 == kind {
+        body // needs no name
+    } else {
+        format!("{}: {body}", kind.label())
+    }
+}
+
+/// The list: search, status, order and more rows.
+fn wire_list(ui: &AppWindow) {
+    let p = ui.global::<Patients>();
+    let w = ui.as_weak();
+    p.on_search(move |q| search(&w.unwrap(), &q));
+    let w = ui.as_weak();
+    p.on_filter_changed(move || {
+        let ui = w.unwrap();
+        search(&ui, &ui.global::<Patients>().get_query());
+    });
+    let w = ui.as_weak();
+    p.on_show_more(move || {
+        let ui = w.unwrap();
+        reload(&ui, LIST_LIMIT);
+        // The button goes with the last rows; the focus must not.
+        let p = ui.global::<Patients>();
+        if !p.get_more() {
+            p.set_search_focus_request(p.get_search_focus_request().wrapping_add(1));
+        }
+    });
+    let w = ui.as_weak();
+    p.on_refresh_status(move || show_status(&w.unwrap()));
+}
+
 pub fn wire(ui: &AppWindow) {
     let (rows, entries) = with_app(|app| {
         (
@@ -123,8 +248,7 @@ pub fn wire(ui: &AppWindow) {
     p.set_rows(ModelRc::from(rows));
     p.set_entries(ModelRc::from(entries));
 
-    let w = ui.as_weak();
-    p.on_search(move |q| search(&w.unwrap(), &q));
+    wire_list(ui);
     let w = ui.as_weak();
     p.on_open(move |i| open_index(&w.unwrap(), i));
     let w = ui.as_weak();
@@ -142,8 +266,8 @@ pub fn wire(ui: &AppWindow) {
     p.on_edit(move || edit(&w.unwrap()));
     let w = ui.as_weak();
     p.on_save_quick_entry(move || save_quick_entry(&w.unwrap()));
-    let w = ui.as_weak();
-    p.on_entry_today(move || entry_today(&w.unwrap()));
+    wire_day(ui);
+    wire_kind(ui);
     let w = ui.as_weak();
     p.on_load_older(move || load_older(&w.unwrap()));
     let w = ui.as_weak();
@@ -217,9 +341,8 @@ pub fn clear(ui: &AppWindow) {
         app.patients.hits.clear();
         app.patients.card = None;
         app.patients.entries.clear();
-        app.patients.last_draft.clear();
-        app.patients.about = None;
-        app.patients.opened_from = None;
+        app.patients.last_draft = EntryDraft::default();
+        app.patients.forget_day();
         app.patients.back_to.clear();
         app.patients.attachments.clear();
         app.patients.preview_id = None;
@@ -235,12 +358,18 @@ pub fn clear(ui: &AppWindow) {
     let p = ui.global::<Patients>();
     p.set_query("".into());
     p.set_status("".into());
+    p.set_status_filter(0);
+    p.set_order(0);
+    p.set_more(false);
+    p.set_selected(0);
+    p.set_card_status("".into());
+    p.set_coming_note("".into());
     p.set_card_name("".into());
     p.set_card_facts("".into());
     p.set_card_warnings("".into());
     p.set_card_master(ModelRc::default());
     p.set_quick_text("".into());
-    p.set_entry_about("".into());
+    show_day(ui, "", "");
     p.set_form(PatientForm::default());
     p.set_duplicates(ModelRc::default());
     p.set_form_error("".into());
@@ -284,35 +413,113 @@ fn go_back(ui: &AppWindow) {
 fn show_list(ui: &AppWindow) {
     crate::product_use_ui::put_away(ui);
     flush_draft(ui);
-    let q = ui.global::<Patients>().get_query();
     ui.set_page("patients".into());
-    search(ui, &q);
+    reload(ui, 0);
 }
 
+/// A new search: from the top, with the first rows.
 fn search(ui: &AppWindow, q: &str) {
-    let result = with_session(|s, screens| {
-        let r = s.search_patients(q, LIST_LIMIT)?;
-        screens
-            .rows_model
-            .set_vec(r.hits.iter().map(row).collect::<Vec<_>>());
-        screens.hits = r.hits;
-        Ok::<_, AppError>(r.total)
-    });
     let p = ui.global::<Patients>();
     p.set_selected(0);
+    fill_list(ui, q, LIST_LIMIT);
+}
+
+/// The same list again, with `more` further rows. The selected patient stays
+/// selected.
+fn reload(ui: &AppWindow, more: usize) {
+    let p = ui.global::<Patients>();
+    let selected = usize::try_from(p.get_selected()).unwrap_or(0);
+    let (shown, id) = with_app(|app| {
+        let hits = &app.patients.hits;
+        (hits.len(), hits.get(selected).map(|h| h.id))
+    });
+    let q = p.get_query();
+    fill_list(ui, &q, shown.max(LIST_LIMIT) + more);
+    let found = with_app(|app| {
+        let mut hits = app.patients.hits.iter();
+        id.and_then(|id| hits.position(|h| h.id == id))
+    });
+    p.set_selected(found.and_then(|i| i32::try_from(i).ok()).unwrap_or(0));
+}
+
+fn chosen_list(p: &Patients) -> PatientList {
+    PatientList {
+        status: match p.get_status_filter() {
+            1 => StatusFilter::Active,
+            2 => StatusFilter::Inactive,
+            3 => StatusFilter::Deceased,
+            _ => StatusFilter::All,
+        },
+        order: if p.get_order() == 1 {
+            ListOrder::Name
+        } else {
+            ListOrder::LastContact
+        },
+        today: today(),
+    }
+}
+
+fn fill_list(ui: &AppWindow, q: &str, limit: usize) {
+    let p = ui.global::<Patients>();
+    let list = chosen_list(&p);
+    let result = with_session(|s, screens| {
+        let r = s.list_patients(q, &list, limit)?;
+        let rows: Vec<_> = r.hits.iter().map(|h| row(h, list.today)).collect();
+        show_rows(&screens.rows_model, rows);
+        let shown = r.hits.len();
+        screens.hits = r.hits;
+        Ok::<_, AppError>((shown, r.total))
+    });
     match result {
-        Some(Ok(total)) => p.set_status(
-            if q.trim().is_empty() {
-                format!("Zuletzt behandelt · {total} Patienten insgesamt")
-            } else if total > LIST_LIMIT {
-                format!("{total} Treffer, die ersten {LIST_LIMIT} werden angezeigt – bitte genauer suchen")
-            } else {
-                format!("{total} Treffer")
-            }
-            .into(),
-        ),
+        Some(Ok((shown, total))) => {
+            p.set_more(shown < total);
+            p.set_status(list_status(q, list, shown, total).into());
+        }
         Some(Err(e)) => p.set_status(e.to_string().into()),
         None => {}
+    }
+}
+
+/// Rows that only follow those shown are added, so that the list stays where
+/// it is scrolled to.
+fn show_rows(model: &VecModel<PatientRow>, rows: Vec<PatientRow>) {
+    let kept = model.row_count();
+    let only_more =
+        kept > 0 && kept <= rows.len() && model.iter().zip(&rows).all(|(old, new)| old == *new);
+    if only_more {
+        model.extend(rows.into_iter().skip(kept));
+    } else {
+        model.set_vec(rows);
+    }
+}
+
+/// What the list shows, in words.
+fn list_status(q: &str, list: PatientList, shown: usize, total: usize) -> String {
+    let kind = match list.status {
+        StatusFilter::All => "",
+        StatusFilter::Active => " · nur aktive",
+        StatusFilter::Inactive => " · nur inaktive",
+        StatusFilter::Deceased => " · nur verstorbene",
+    };
+    let part = if shown < total {
+        format!(" · {shown} angezeigt")
+    } else {
+        String::new()
+    };
+    let patients = if total == 1 { "Patient" } else { "Patienten" };
+    if q.trim().is_empty() {
+        let order = match list.order {
+            ListOrder::LastContact => "Zuletzt behandelt",
+            ListOrder::Name => "Alphabetisch",
+        };
+        let all = if list.status == StatusFilter::All {
+            " insgesamt"
+        } else {
+            ""
+        };
+        format!("{order}{kind} · {total} {patients}{all}{part}")
+    } else {
+        format!("{total} Treffer{kind}, nach Namen sortiert{part}")
     }
 }
 
@@ -354,9 +561,8 @@ pub fn forget_card(ui: &AppWindow) {
         app.patients.entries.clear();
         app.patients.entries_model.set_vec(Vec::new());
         app.patients.attachments.clear();
-        app.patients.last_draft.clear();
-        app.patients.about = None;
-        app.patients.opened_from = None;
+        app.patients.last_draft = EntryDraft::default();
+        app.patients.forget_day();
         app.patients.back_to.clear();
         app.patients.preview_id = None;
         app.patients.preview_pdf = None;
@@ -365,8 +571,9 @@ pub fn forget_card(ui: &AppWindow) {
     crate::card_appointments_ui::clear(ui);
     let p = ui.global::<Patients>();
     p.set_quick_text("".into());
-    p.set_entry_about("".into());
+    show_day(ui, "", "");
     p.set_card_name("".into());
+    p.set_card_status("".into());
     p.set_card_facts("".into());
     p.set_card_warnings("".into());
     p.set_card_master(ModelRc::default());
@@ -404,7 +611,7 @@ fn open_with(
         let draft = if s.user().role.allows(Permission::WriteClinical) {
             s.draft(id)?.unwrap_or_default()
         } else {
-            String::new()
+            EntryDraft::default()
         };
         // Everything is read: only now does the card change. If something
         // failed before, the old one stays as a whole.
@@ -418,8 +625,7 @@ fn open_with(
         let more = total > entries.len();
         screens.entries = entries;
         screens.card = Some(record.clone());
-        screens.about = None;
-        screens.opened_from = None;
+        screens.forget_day();
         screens.back_to.clear();
         screens.last_draft.clone_from(&draft);
         Ok::<_, AppError>((record, more, draft))
@@ -429,8 +635,11 @@ fn open_with(
         Some(Ok((record, more, draft))) => {
             show_card_header(ui, &record);
             p.set_more_entries(more);
-            p.set_quick_text(draft.into());
-            p.set_entry_about("".into());
+            p.set_quick_text(draft.text.into());
+            show_day(ui, "", "");
+            if let Some(at) = draft.at {
+                about_again(ui, at);
+            }
             p.set_back_to("Liste".into());
             cancel_edit(ui);
             close_preview(ui);
@@ -512,12 +721,31 @@ fn show_card_header(ui: &AppWindow, r: &PatientRecord) {
     p.set_card_facts(facts.join(" · ").into());
     p.set_card_warnings(d.warnings.clone().into());
     p.set_card_master(ModelRc::new(VecModel::from(master)));
+    show_status(ui);
+}
+
+/// „Inaktiv, zuletzt da am 03.11.2024“ below the name; nothing for somebody
+/// active.
+fn show_status(ui: &AppWindow) {
+    let today = today();
+    let found = with_session(|s, screens| {
+        let card = screens.card.as_ref()?;
+        s.patient_status(card.id, today).ok()
+    })
+    .flatten();
+    let text = match found {
+        Some((status, last)) if status != PatientStatus::Aktiv => {
+            format!("{}, zuletzt da am {}", status.label(), german_date(last))
+        }
+        _ => String::new(),
+    };
+    ui.global::<Patients>().set_card_status(text.into());
 }
 
 fn save_quick_entry(ui: &AppWindow) {
     let p = ui.global::<Patients>();
     let text = p.get_quick_text();
-    if text.trim().is_empty() {
+    if text.trim().is_empty() || !check_day(ui) {
         return;
     }
     let result = with_session(|s, screens| {
@@ -530,8 +758,8 @@ fn save_quick_entry(ui: &AppWindow) {
             Some(at) => s.add_quick_entry_about(id, &text, at, crate::calendar_ui::now())?,
             None => s.add_quick_entry(id, &text)?,
         };
-        s.save_draft(id, "")?;
-        screens.last_draft.clear();
+        s.save_draft(id, &EntryDraft::default())?;
+        screens.last_draft = EntryDraft::default();
         Ok::<_, AppError>(e)
     });
     match result {
@@ -569,6 +797,8 @@ fn place_entry(ui: &AppWindow, entry: TimelineEntry) {
     match placed {
         Some(Ok((i, last))) => {
             let row = i32::try_from(i).unwrap_or(-1);
+            // A new entry makes somebody active again.
+            show_status(ui);
             p.set_highlight_entry(if last { -1 } else { row });
             p.set_scroll_request(p.get_scroll_request() + 1);
         }
@@ -650,10 +880,28 @@ fn edit(ui: &AppWindow) {
         warnings: d.warnings.clone().into(),
         notes: d.notes.clone().into(),
         reason: SharedString::default(),
+        deceased: with_session(|s, _| s.is_deceased(r.id).unwrap_or(false)).unwrap_or(false),
     });
+    p.set_coming_note(coming_note(r.id).into());
     p.set_form_error("".into());
     p.set_duplicates(ModelRc::default());
     ui.set_page("patient-form".into());
+}
+
+/// How many appointments are still ahead, for whoever marks somebody as
+/// deceased. openPrax cancels none by itself.
+fn coming_note(id: openprax_domain::PatientId) -> String {
+    let now = crate::calendar_ui::now();
+    let coming = with_session(|s, _| s.coming_appointments(id, now).map(|a| a.len()).ok());
+    let text = match coming.flatten() {
+        None | Some(0) => return String::new(),
+        Some(1) => "ist noch 1 Termin".to_owned(),
+        Some(n) => format!("sind noch {n} Termine"),
+    };
+    format!(
+        "Für diese Person {text} eingetragen. openPrax sagt nichts von selbst ab; \
+         bitte bei Bedarf im Kalender absagen."
+    )
 }
 
 enum Outcome {
@@ -713,6 +961,9 @@ fn save_form(ui: &AppWindow, force: bool) {
                 .map(|c| c.id)
                 .ok_or(AppError::NotFound)?;
             s.update_patient(id, &data, &form.reason)?;
+            if s.is_deceased(id)? != form.deceased {
+                s.set_deceased(id, form.deceased)?;
+            }
             return Ok(Outcome::Saved(id));
         }
         if !force {
@@ -1245,16 +1496,29 @@ fn start_draft_timer(ui: &AppWindow) {
 /// Saves the quick-entry text as a draft if it changed. Called by the timer
 /// and before locking, so no input is lost.
 pub fn flush_draft(ui: &AppWindow) {
-    let text = ui.global::<Patients>().get_quick_text().to_string();
+    let p = ui.global::<Patients>();
+    let text = p.get_quick_text().to_string();
+    let day = p.get_entry_day();
     let _ = with_session(|s, screens| {
         let Some(id) = screens.card.as_ref().map(|c| c.id) else {
             return Ok(());
         };
-        if text == screens.last_draft || !s.user().role.allows(Permission::WriteClinical) {
+        let draft = EntryDraft {
+            text,
+            // While a day is being typed, the one before is better than none.
+            at: if screens.about_text == day.as_str() {
+                screens.about
+            } else {
+                screens.last_draft.at
+            },
+        };
+        // Without a text there is nothing to keep, whatever the day.
+        let same = draft.stored() == screens.last_draft.stored();
+        if same || !s.user().role.allows(Permission::WriteClinical) {
             return Ok(());
         }
-        s.save_draft(id, &text)?;
-        screens.last_draft = text;
+        s.save_draft(id, &draft)?;
+        screens.last_draft = draft;
         Ok::<_, AppError>(())
     });
 }
@@ -1406,8 +1670,13 @@ pub fn open_for_appointment(
         ui.global::<Patients>().set_back_to(back.into());
     }
     if let Some((at, text)) = about.filter(|_| ui.get_can_write_clinical()) {
-        with_app(|app| app.patients.about = Some(at));
-        ui.global::<Patients>().set_entry_about(text.into());
+        let day = a.data.day.strftime("%d.%m.%Y").to_string();
+        with_app(|app| {
+            app.patients.about = Some(at);
+            app.patients.about_day = Some(a.data.day);
+            app.patients.about_text.clone_from(&day);
+        });
+        show_day(ui, &day, &text);
     }
     true
 }
@@ -1417,18 +1686,116 @@ pub fn entry_about() -> Option<Timestamp> {
     with_app(|app| app.patients.about)
 }
 
-/// The appointment that the open card is about, unless it is still ahead.
+/// The appointment that the open card is about, unless it is still ahead or the
+/// user is writing about another day.
 pub fn opened_from() -> Option<AppointmentView> {
-    with_app(|app| app.patients.opened_from.clone())
+    with_app(|app| {
+        let day = app.patients.about_day;
+        let a = app.patients.opened_from.clone();
+        a.filter(|a| day.is_none_or(|d| d == a.data.day))
+    })
+}
+
+/// The field with the day, and what it was understood as.
+fn show_day(ui: &AppWindow, text: &str, about: &str) {
+    let p = ui.global::<Patients>();
+    p.set_entry_day(text.into());
+    p.set_entry_about(about.into());
+    p.set_entry_day_error("".into());
+}
+
+/// The day in words, with the time if it is known.
+fn day_label(day: Date, time: Option<u16>) -> String {
+    let time = time.map(|t| format!(", {} Uhr", clock(t)));
+    format!("{}{}", long_day(day), time.unwrap_or_default())
+}
+
+/// A day of which no time is known counts at noon.
+const NOON: u16 = 12 * 60;
+
+fn practice_zone() -> Result<PracticeZone, String> {
+    crate::calendar_ui::attempt(|s, _| Ok(s.calendar_settings()?.zone))
+}
+
+/// A draft that was about another day goes on with it.
+fn about_again(ui: &AppWindow, at: Timestamp) {
+    let Ok(zone) = practice_zone() else { return };
+    let (day, minute) = zone.wall_clock(at);
+    let time = Some(minute).filter(|m| *m != NOON);
+    let clock = time.map(|t| format!(" {}", clock(t))).unwrap_or_default();
+    let text = format!("{}{clock}", day.strftime("%d.%m.%Y"));
+    with_app(|app| {
+        app.patients.about = Some(at);
+        app.patients.about_day = Some(day);
+        app.patients.about_text.clone_from(&text);
+    });
+    show_day(ui, &text, &day_label(day, time));
+}
+
+/// What the text of the field means: the time that entries get, `None` for now,
+/// and the day.
+fn read_day(text: &str) -> Result<(Option<Timestamp>, Date, Option<u16>), String> {
+    let zone = practice_zone()?;
+    let now = crate::calendar_ui::now();
+    let today = zone.today(now);
+    if text.trim().is_empty() {
+        return Ok((None, today, None));
+    }
+    let (day, time) = parse_past(text, today)?;
+    let at = (day < today || time.is_some()).then(|| zone.instant(day, time.unwrap_or(NOON)));
+    if at.is_some_and(|at| at > now) {
+        return Err("Diese Uhrzeit liegt in der Zukunft.".into());
+    }
+    Ok((at, day, time))
+}
+
+/// Typing in the field. What cannot be read yet is only an error once the user
+/// goes on, see [`check_day`].
+fn day_edited(ui: &AppWindow, text: &str) {
+    let p = ui.global::<Patients>();
+    p.set_entry_day_error("".into());
+    let found = read_day(text).ok();
+    let label = match found {
+        Some((Some(_), day, time)) => day_label(day, time),
+        _ => String::new(),
+    };
+    with_app(|app| {
+        let screens = &mut app.patients;
+        screens.about = found.and_then(|(at, ..)| at);
+        screens.about_day = found.map(|(_, day, _)| day);
+        if found.is_some() {
+            text.clone_into(&mut screens.about_text);
+        }
+    });
+    p.set_entry_about(label.into());
+}
+
+/// Whether the day in the field is one. Otherwise says why not, and nothing may
+/// be saved: it would silently be about today.
+pub fn check_day(ui: &AppWindow) -> bool {
+    let p = ui.global::<Patients>();
+    let text = p.get_entry_day();
+    if with_app(|app| app.patients.about_text == text.as_str()) {
+        return true;
+    }
+    match read_day(&text) {
+        Ok(_) => {
+            day_edited(ui, &text);
+            true
+        }
+        Err(e) => {
+            p.set_entry_day_error(e.into());
+            false
+        }
+    }
 }
 
 /// Entries are about today again, and so are services.
 fn entry_today(ui: &AppWindow) {
     with_app(|app| {
-        app.patients.about = None;
-        app.patients.opened_from = None;
+        app.patients.forget_day();
     });
-    ui.global::<Patients>().set_entry_about("".into());
+    show_day(ui, "", "");
 }
 
 /// Adds to what is being written on the open card, for the user to go on with.
@@ -1524,6 +1891,26 @@ pub fn append_entry(ui: &AppWindow, entry: TimelineEntry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_kind_keeps_the_text() {
+        let as_kind = |text, kind| with_kind(text, kind);
+        assert_eq!(as_kind("", EntryKind::Befund), "Befund: ");
+        assert_eq!(
+            as_kind("B: weich", EntryKind::Ueberlegungen),
+            "Überlegungen: weich"
+        );
+        assert_eq!(as_kind("Befund: weich", EntryKind::Verlauf), "weich");
+        assert_eq!(
+            as_kind("Befund: N: x", EntryKind::Verlauf),
+            "Verlauf: N: x",
+            "without its name it would be a note"
+        );
+        for kind in EntryKind::ALL {
+            let text = with_kind("T: Puls: 72\nweiter", kind);
+            assert_eq!(parse_quick_entry(&text), (kind, "Puls: 72\nweiter".into()));
+        }
+    }
 
     #[test]
     fn form_conversion() {

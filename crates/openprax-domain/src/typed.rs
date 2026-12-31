@@ -230,7 +230,13 @@ pub(crate) fn fits_weekday(day: Date, weekday: Weekday) -> Result<Date, String> 
 /// A day in a field: „heute“, „mo“, „12.1.“, „Mo, 12.01.2027“, „12. Januar“,
 /// „120127“, „2027-01-12“.
 pub fn parse_day(text: &str, today: Date, towards: Towards) -> Result<Date, String> {
-    let not_a_day = || "Bitte ein Datum eingeben, zum Beispiel 12.1. oder „morgen“.".to_owned();
+    let not_a_day = || {
+        let example = match towards {
+            Towards::Future => "12.1. oder „morgen“",
+            Towards::Past => "23.12. oder „gestern“",
+        };
+        format!("Bitte ein Datum eingeben, zum Beispiel {example}.")
+    };
     let text = text.trim();
     if text.is_empty() {
         return Err(not_a_day());
@@ -272,6 +278,39 @@ pub fn parse_day(text: &str, today: Date, towards: Towards) -> Result<Date, Stri
     }
     let joined: String = text.split_whitespace().collect();
     dotted_day(&joined, today, towards).unwrap_or_else(|| Err(not_a_day()))
+}
+
+/// When something happened: a day up to today, and the time if it is known:
+/// „Freitag“, „23.12.“, „23.12.2026 14:30“, „gestern um 9 Uhr“.
+pub fn parse_past(text: &str, today: Date) -> Result<(Date, Option<u16>), String> {
+    let mut words: Vec<&str> = text.split_whitespace().collect();
+    let with_unit;
+    if let [.., hour, unit] = words[..]
+        && unit.eq_ignore_ascii_case("uhr")
+    {
+        with_unit = format!("{hour}uhr");
+        words.truncate(words.len() - 2);
+        words.push(&with_unit);
+    }
+    let time = match words[..] {
+        [_, .., last] => clear_time(last).transpose()?,
+        _ => None,
+    };
+    if time.is_some() {
+        words.pop();
+        if words.len() > 1 && words.last().is_some_and(|w| w.eq_ignore_ascii_case("um")) {
+            words.pop();
+        }
+    }
+    if time.is_some_and(|t| t >= DAY_MINUTES) {
+        return Err("Bitte eine Uhrzeit bis 23:59 eingeben.".into());
+    }
+    let day = words.join(" ");
+    let day = parse_day(day.trim_end_matches(','), today, Towards::Past)?;
+    if day > today {
+        return Err(format!("Der {} liegt in der Zukunft.", short(day)));
+    }
+    Ok((day, time))
 }
 
 /// „heute“, „morgen“, „übermorgen“, „gestern“, „vorgestern“.
@@ -540,6 +579,41 @@ mod tests {
         assert!(back("26.12.").is_err(), "last year's is far away");
     }
 
+    /// Documented later: the day before, after the weekend, any time.
+    #[test]
+    fn a_treatment_was_on_some_day_and_maybe_at_some_time() {
+        let past = |text| parse_past(text, TODAY);
+        for (text, day, time) in [
+            ("gestern", 23, None),
+            ("Vorgestern", 22, None),
+            ("so", 20, None),
+            ("Fr, 18.12.", 18, None),
+            ("23.12.2026 14:30", 23, Some(870)),
+            ("23.12., 14:30 Uhr", 23, Some(870)),
+            ("gestern um 9:15", 23, Some(555)),
+            ("gestern 09 uhr", 23, Some(540)),
+            ("18. Dezember 16h", 18, Some(960)),
+            ("heute", 24, None),
+        ] {
+            assert_eq!(past(text), Ok((date(2026, 12, day), time)), "{text}");
+        }
+        assert_eq!(past("24.12.2020"), Ok((date(2020, 12, 24), None)));
+        for (text, message) in [
+            ("morgen", "Der 25.12.2026 liegt in der Zukunft."),
+            ("1.1.2027", "Der 01.01.2027 liegt in der Zukunft."),
+            ("gestern 24:00", "bis 23:59"),
+            ("gestern 3 Uhr", "03:00 oder 15:00"),
+            ("14:30", "Datum"),
+            ("um 14:30", "Datum"),
+            ("", "„gestern“"),
+            ("31.11.", "gibt es nicht"),
+            ("Mo 23.12.", "Mittwoch"),
+        ] {
+            let e = past(text).unwrap_err();
+            assert!(e.contains(message), "{text}: {e}");
+        }
+    }
+
     #[test]
     fn times_as_people_write_them() {
         for (text, time) in [
@@ -645,6 +719,7 @@ mod tests {
             for t in [&text, &digits] {
                 let _ = ahead(t);
                 let _ = parse_day(t, TODAY, Towards::Past);
+                let _ = parse_past(t, TODAY);
                 let _ = parse_clock(t);
                 let _ = parse_length(t);
                 let _ = parse_hours(t);

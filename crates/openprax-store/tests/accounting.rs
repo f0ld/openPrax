@@ -1,4 +1,4 @@
-//! Schema v17 past the program (P7-06, ADR-014): what the database refuses by
+//! Schema v19 past the program (P7-06, ADR-014): what the database refuses by
 //! itself, and that invoices and payments are as before.
 
 use jiff::civil::date;

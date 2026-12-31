@@ -94,15 +94,15 @@ Aufsichtsbehörde auf Anfrage vorgelegt.
   [Schutz], [#toms. Rollen: Abrechnung sieht den Kalender nicht, #if d.therapists_own_only [Empfang sieht die Termine aller, Therapeuten nur die im eigenen Kalender.] else [Empfang und Therapeuten sehen die Termine aller.] Im Zugriffsprotokoll stehen der Ausdruck einer Tagesliste, das Speichern der Kalenderdatei, die Auskunft für eine Person ohne Karteikarte und das Öffnen einer Karteikarte; das Ansehen des Kalenders selbst steht dort nicht. Mit „Namen verbergen“ zeigt der Bildschirm keine Namen, zum Beispiel wenn Wartende mitlesen können.],
 )
 #activity(
-  [A 7 Kalenderdatei für Handy oder Kalenderprogramm],
-  note: [Nur, wenn die Praxis sie benutzt. Die Datei ist nicht verschlüsselt.],
+  [A 7 Kalenderdatei und Kalender auf dem Handy],
+  note: [Nur, wenn die Praxis eines davon benutzt. Die Datei ist nicht verschlüsselt. #if d.calendars.len() == 0 [Zurzeit ist kein Kalender verbunden.] else [Verbunden ist zurzeit der Kalender bei: #calendars(d.calendars).]],
   [Zweck], [Termine auch außerhalb des Rechners sehen, zum Beispiel auf einem Handy],
   [Rechtsgrundlage], [Art. 6 Abs. 1 lit. b DSGVO, für Namen zusätzlich Art. 9 Abs. 2 lit. h DSGVO. Ob das genügt, wenn die Datei auf einem Handy oder in einer Cloud liegt, ist von der Datenschutzbeauftragten oder einem Anwalt zu klären.],
   [Betroffene], [Patientinnen und Patienten und Personen ohne Karteikarte, aber nur mit Namen, wenn die Praxis das eingeschaltet hat. Behandelnde bekommen nur ihre eigene Datei, die Praxisleitung die aller],
-  [Daten], [Standard: nur Beginn und Ende und das Wort „Belegt“. Nur wenn die Inhaberin oder der Inhaber es eingeschaltet hat (Einstellung „Namen in der Kalenderdatei“): der Name der Person. Nie Patientennummer, Art, Notiz, Telefon, Geburtsdatum oder Zustand; gesperrte Akten und Sperrzeiten bleiben „Belegt“. Namen sind Gesundheitsdaten.],
-  [Empfänger], [Wer die Datei oder das Handy öffnen kann; Anbieter der Cloud, wenn das Handy sie dorthin kopiert (Vertrag nach Art. 28 DSGVO nötig, Drittland möglich): #gap("", width: 5cm)],
+  [Daten], [Standard: nur Beginn und Ende und das Wort „Belegt“. Nur wenn die Inhaberin oder der Inhaber es eingeschaltet hat (Einstellung „Namen in der Kalenderdatei“, beim verbundenen Kalender eine eigene Wahl): der Name der Person. Nie Patientennummer, Art, Notiz, Telefon, Geburtsdatum oder Zustand; gesperrte Akten und Sperrzeiten bleiben „Belegt“. Namen sind Gesundheitsdaten.],
+  [Empfänger], [Wer die Datei oder das Handy öffnen kann; der Anbieter eines verbundenen Kalenders; Anbieter der Cloud, wenn das Handy die Datei dorthin kopiert (bei Namen Vertrag nach Art. 28 DSGVO nötig, Drittland möglich): #gap("", width: 5cm)],
   [Drittland], gap(""),
-  [Löschung], [Eine gespeicherte Datei ändert sich nicht von selbst; wählt die Praxis „Nach jeder Änderung aktualisieren“, schreibt openPrax sie nach jeder Änderung neu. Schaltet die Praxis die Namen aus, schreibt openPrax diese Datei sofort ohne Namen neu, sobald ihr Ort erreichbar ist; Kopien auf Handys und in Clouds kann openPrax nicht zurückholen. Eingeschaltet am: #gap("", width: 3cm) Nach dem Ausschalten Kopien gelöscht am: #gap("", width: 3cm)],
+  [Löschung], [Aus einem verbundenen Kalender nimmt openPrax vergangene, abgesagte und gelöschte Termine wieder heraus, ebenso alle seine Einträge, wenn die Verbindung getrennt wird; Sicherungen des Anbieters erreicht es nicht. Eine gespeicherte Datei ändert sich nicht von selbst; wählt die Praxis „Nach jeder Änderung aktualisieren“, schreibt openPrax sie nach jeder Änderung neu. Schaltet die Praxis die Namen aus, schreibt openPrax diese Datei sofort ohne Namen neu, sobald ihr Ort erreichbar ist; Kopien auf Handys und in Clouds kann openPrax nicht zurückholen. Eingeschaltet am: #gap("", width: 3cm) Nach dem Ausschalten Kopien gelöscht am: #gap("", width: 3cm)],
   [Schutz], [openPrax verlangt vor dem Einschalten der Namen eine Bestätigung und nennt die Gefahren. Mit dem Ort der Datei zusammen: #gap("", width: 6cm)],
 )
 

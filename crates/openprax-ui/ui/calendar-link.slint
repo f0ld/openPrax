@@ -1,0 +1,146 @@
+import { Button, ComboBox, GroupBox } from "std-widgets.slint";
+import { ErrorText, Field, Hint, LongCheckBox } from "widgets.slint";
+
+export struct LinkRow {
+    title: string,
+    info: string,
+    failed: bool,
+}
+
+/// The calendar of a practitioner at a provider, for the phone (REQ-CAL-19).
+export global CalendarLinks {
+    in-out property <bool> available: true; // not in a Flatpak: no network
+    in-out property <[LinkRow]> rows;
+    in-out property <bool> can-add; // somebody has none yet
+    in-out property <bool> form;
+    in-out property <bool> was-open; // the button gets the focus back
+    in-out property <bool> busy;
+    in-out property <string> status;
+    in-out property <bool> error;
+    in-out property <string> failure-short; // for the bar on every page
+
+    in-out property <[string]> people;
+    in-out property <int> person;
+    in-out property <[string]> providers;
+    in-out property <int> provider;
+    in-out property <string> provider-hint;
+    in-out property <bool> asks-address;
+    in-out property <string> address;
+    in-out property <string> username;
+    in-out property <string> password;
+    // Found after signing in; empty: not yet
+    in-out property <[string]> calendars;
+    in-out property <int> calendar;
+    in-out property <bool> names;
+    in-out property <bool> names-read; // the warning was read
+
+    callback start();
+    callback provider-chosen();
+    callback search();
+    callback connect();
+    callback cancel();
+    callback sync-now();
+    callback disconnect(int);
+}
+
+component SignIn inherits VerticalLayout {
+    spacing: 8px;
+    if CalendarLinks.people.length > 1: VerticalLayout {
+        spacing: 4px;
+        Text { text: "Wessen Termine?"; }
+        ComboBox { model: CalendarLinks.people; current-index <=> CalendarLinks.person; accessible-label: "Wessen Termine sollen aufs Handy?"; }
+    }
+    Text { text: "Anbieter"; }
+    ComboBox {
+        model: CalendarLinks.providers;
+        current-index <=> CalendarLinks.provider;
+        accessible-label: "Anbieter des Kalenders";
+        init => { self.focus(); }
+        selected => { CalendarLinks.provider-chosen(); }
+    }
+    if CalendarLinks.provider-hint != "": Hint { text: CalendarLinks.provider-hint; }
+    if CalendarLinks.asks-address: Field {
+        label: "Adresse des Anbieters";
+        placeholder: "cloud.meine-praxis.de";
+        text <=> CalendarLinks.address;
+        enabled: !CalendarLinks.busy;
+        accepted => { CalendarLinks.search(); }
+    }
+    Field { label: "Benutzername beim Anbieter"; text <=> CalendarLinks.username; enabled: !CalendarLinks.busy; accepted => { CalendarLinks.search(); } }
+    Field { label: "Passwort beim Anbieter, am besten ein App-Passwort"; password: true; text <=> CalendarLinks.password; enabled: !CalendarLinks.busy; accepted => { CalendarLinks.search(); } }
+    Hint { text: "Das Passwort liegt nur in der verschlüsselten Datenbank dieser Praxis und geht nur an diesen Anbieter."; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button { text: "Kalender suchen"; primary: true; enabled: !CalendarLinks.busy; clicked => { CalendarLinks.search(); } }
+        Button { text: "Abbrechen"; accessible-label: "Verbinden abbrechen"; clicked => { CalendarLinks.cancel(); } }
+    }
+}
+
+component Choose inherits VerticalLayout {
+    spacing: 8px;
+    Text { text: "In welchen Kalender?"; }
+    ComboBox {
+        model: CalendarLinks.calendars;
+        current-index <=> CalendarLinks.calendar;
+        enabled: !CalendarLinks.busy;
+        accessible-label: "In welchen Kalender?";
+        init => { self.focus(); }
+    }
+    Hint { text: "Am besten ein eigener Kalender nur für die Praxis. Was sonst darin steht, liest und ändert openPrax nicht."; }
+    LongCheckBox { text: "Auch die Namen der Personen übertragen, nicht nur „Belegt“"; checked <=> CalendarLinks.names; }
+    // Each by itself: in a layout of their own they would get the height of one
+    // line each, and at large text cover what follows.
+    if CalendarLinks.names: ErrorText { text: "• Namen von Menschen mit einem Termin in einer Heilpraktikerpraxis sind Gesundheitsdaten. Der Anbieter kann sie lesen."; }
+    if CalendarLinks.names: ErrorText { text: "• Sie brauchen dafür in der Regel einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO). Kostenlose und private Konten bieten ihn meist nicht an."; }
+    if CalendarLinks.names: ErrorText { text: "• Der Anbieter gehört als Empfänger in Ihre Patienteninformation. Liegt er außerhalb der EU, stimmt deren Satz dazu nicht mehr."; }
+    if CalendarLinks.names: ErrorText { text: "• Wer das Handy entsperren kann, sieht die Namen."; }
+    if CalendarLinks.names: LongCheckBox { text: "Ich habe die Hinweise gelesen und möchte Namen übertragen."; checked <=> CalendarLinks.names-read; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button { text: "Verbinden"; primary: true; enabled: !CalendarLinks.busy; clicked => { CalendarLinks.connect(); } }
+        Button { text: "Abbrechen"; accessible-label: "Verbinden abbrechen"; clicked => { CalendarLinks.cancel(); } }
+    }
+}
+
+export component CalendarLinkBox inherits GroupBox {
+    title: "Kalender auf dem Handy";
+    VerticalLayout {
+        spacing: 8px;
+        Text { text: "openPrax kann die Termine in einen Kalender bei Ihrem Anbieter eintragen. Auf dem Handy erscheinen sie dann von selbst."; wrap: word-wrap; }
+        Hint { text: "Nur in eine Richtung: Was Sie am Handy eintragen oder ändern, kommt nicht in openPrax an. Übertragen wird, solange openPrax entsperrt ist."; }
+        if !CalendarLinks.available: Text { text: "In der Flatpak-Fassung hat openPrax keinen Zugang zum Internet. Bitte nutzen Sie die Kalenderdatei (Kalender → Drucken)."; wrap: word-wrap; }
+        // No text that wraps in a repeated layout: it gets a wrong height.
+        for r[i] in CalendarLinks.rows: Rectangle {
+            height: title.preferred-height + info.preferred-height + remove.preferred-height + 12px;
+            title := Text { x: 0px; y: 0px; width: parent.width; text: r.title; font-weight: 600; wrap: word-wrap; }
+            info := ErrorText {
+                x: 0px;
+                y: title.preferred-height + 2px;
+                width: parent.width;
+                text: r.info;
+                states [ fine when !r.failed: { color: title.color; } ]
+            }
+            remove := Button {
+                x: 0px;
+                y: title.preferred-height + info.preferred-height + 8px;
+                width: self.preferred-width;
+                height: self.preferred-height;
+                text: "Trennen";
+                accessible-label: "Trennen: " + r.title;
+                clicked => { CalendarLinks.disconnect(i); }
+            }
+        }
+        if CalendarLinks.form && CalendarLinks.calendars.length == 0: SignIn { }
+        if CalendarLinks.form && CalendarLinks.calendars.length > 0: Choose { }
+        if CalendarLinks.status != "" && CalendarLinks.error: ErrorText { text: CalendarLinks.status; accessible-live-region: polite; }
+        if CalendarLinks.status != "" && !CalendarLinks.error: Text { text: CalendarLinks.status; wrap: word-wrap; accessible-live-region: polite; }
+        if CalendarLinks.available && !CalendarLinks.form: HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            if CalendarLinks.can-add: Button { text: "Kalender verbinden"; init => { if (CalendarLinks.was-open) { self.focus(); } } clicked => { CalendarLinks.start(); } }
+            if CalendarLinks.rows.length > 0: Button { text: "Jetzt übertragen"; init => { if (CalendarLinks.was-open && !CalendarLinks.can-add) { self.focus(); } } enabled: !CalendarLinks.busy; clicked => { CalendarLinks.sync-now(); } }
+        }
+    }
+}

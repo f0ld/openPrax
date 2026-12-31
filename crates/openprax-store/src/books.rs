@@ -1,7 +1,7 @@
 //! What all parts of the accounting share (spec 8.4, ADR-014): locked periods
 //! and the answers about a year.
 //!
-//! The database refuses entries in a locked period by itself (v17). Here is
+//! The database refuses entries in a locked period by itself (v19). Here is
 //! the same check with a message for people.
 
 use jiff::civil::{Date, date};

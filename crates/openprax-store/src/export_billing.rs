@@ -407,6 +407,8 @@ mod tests {
         "invoice_draft",
         "invoice_line",
         "patient",
+        "patient_deceased",
+        "patient_fee_list",
         "patient_version",
         "payment",
         "performed_product",
@@ -427,7 +429,7 @@ mod tests {
         "appointment_contact", // nobody with a record; has a sheet of its own
         "appointment_type",    // its name is in each appointment
         "appointment_type_service",
-        "asset", // accounting (v17): what the practice spends, nothing about patients
+        "asset", // accounting (v19): what the practice spends, nothing about patients
         "asset_booking",
         "asset_disposal",
         "asset_extra",
@@ -439,10 +441,12 @@ mod tests {
         "booking_draft",
         "booking_line",
         "booking_receipt",
+        "calendar_link",     // where the practitioner's busy times go
         "calendar_resource", // names are in each appointment
         "deletion_log",      // only records that are gone
         "entry_fts",         // search index of the entries
-        "fee_item",
+        "fee_list",
+        "fee_list_item",
         "icd_code",
         "invoice_series",
         "patient_current",    // the newest patient_version

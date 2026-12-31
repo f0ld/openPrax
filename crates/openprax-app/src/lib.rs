@@ -11,8 +11,10 @@ mod bank_debits;
 mod bank_import;
 mod billing;
 mod bookkeeping;
+pub mod caldav;
 mod calendar;
 mod calendar_file;
+mod calendar_link;
 mod calendar_print;
 mod calendar_sight;
 pub mod camt;
@@ -50,14 +52,14 @@ pub use appointments::{
 pub use bank_debits::{BankDebit, BankDebits};
 pub use bank_import::{BankEntry, BankImport, Fit, Part};
 pub use billing::{
-    BillingSettings, FeeList, InvoiceDraft, InvoicePreview, InvoiceProposal, InvoiceView,
-    ReminderProposal,
+    BillingSettings, InvoiceDraft, InvoicePreview, InvoiceProposal, InvoiceView, ReminderProposal,
 };
 pub use bookkeeping::{
     DatevSettings, ExportSummary, INPUT_TAX, LedgerExport, OUTPUT_TAX, expense_accounts,
 };
 pub use calendar::{CalendarSettings, CleanUp, GRID_MINUTES, MonthDay, local_holidays};
 pub use calendar_file::{IcsFile, KeptWritten};
+pub use calendar_link::{LinkSync, LinkView, try_calendar};
 pub use calendar_print::DayListOptions;
 pub use calendar_sight::Sight;
 pub use documents::{NoticeStatus, Workstation};
@@ -77,6 +79,7 @@ pub use tax_year::{
     SheetLine, SheetRow, SheetValue, YearSheet,
 };
 
+pub use openprax_domain::patient::PatientStatus;
 pub use openprax_store::assets::{
     AssetLink, AssetPayment, AssetVersion, Disposal, Special, StoredAsset,
 };
@@ -87,9 +90,11 @@ pub use openprax_store::calendar::{
     AbsenceEntry, AppointmentType, AppointmentTypeData, COLOURS, Resource, ResourceData,
     ResourceKind, TypeService,
 };
+pub use openprax_store::calendar_link::CalendarLink;
 pub use openprax_store::consents::Consent;
 pub use openprax_store::details::PracticeDetails;
 pub use openprax_store::entries::{EntryVersion, TimelineEntry};
+pub use openprax_store::fee_lists::{FeeList, FeeListInfo, MAX_FEE_LIST_NAME_LEN};
 pub use openprax_store::fulltext::FulltextHit;
 pub use openprax_store::icd::IcdHit;
 pub use openprax_store::invoices::{
@@ -99,7 +104,9 @@ pub use openprax_store::invoices::{
 pub use openprax_store::job::{Cancel, CheckReport};
 pub use openprax_store::ledger::LatePayment;
 pub use openprax_store::patient_files::Attachment;
-pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
+pub use openprax_store::patients::{
+    ListOrder, PatientHit, PatientList, PatientRecord, SearchResult, StatusFilter,
+};
 pub use openprax_store::prescriptions::{Sheet, Withdrawal};
 pub use openprax_store::product_use::{BatchHit, BatchHits, BatchUse, Sale};
 pub use openprax_store::products::{Product, ProductVersion};

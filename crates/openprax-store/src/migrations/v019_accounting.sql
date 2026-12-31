@@ -1,4 +1,4 @@
--- Schema v17 (P7-06): accounting for the Einnahmenüberschussrechnung (spec 8.4,
+-- Schema v19 (P7-06): accounting for the Einnahmenüberschussrechnung (spec 8.4,
 -- ADR-014). Holds the tables of the whole phase, because a released migration
 -- does not change any more.
 --

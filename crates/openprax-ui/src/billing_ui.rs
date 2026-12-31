@@ -7,9 +7,10 @@ use std::time::Duration;
 
 use jiff::civil::Date;
 use openprax_app::{
-    AppError, BankImport, BillingSettings, Closing, FeeList, Fit, Invoice, InvoiceDraft,
-    InvoiceFilter, InvoiceKind, InvoicePreview, InvoiceView, NewPayment, Part, PerformedService,
-    PracticeInfo, Service, ServiceData, Session, Unbilled, preview, today,
+    AppError, BankImport, BillingSettings, Closing, FeeList, FeeListInfo, Fit, Invoice,
+    InvoiceDraft, InvoiceFilter, InvoiceKind, InvoicePreview, InvoiceView, MAX_FEE_LIST_NAME_LEN,
+    NewPayment, Part, PerformedService, PracticeInfo, Service, ServiceData, Session, Unbilled,
+    preview, today,
 };
 use openprax_domain::billing::{FeeItem, InvoiceState, PaymentWay, VatKind};
 use openprax_domain::patient::search_key;
@@ -17,10 +18,11 @@ use openprax_domain::search::parse_german_date;
 use openprax_domain::{Cents, PatientId, Permission};
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 
-use crate::services_ui::{german, rank};
+use crate::patients_ui::local_day;
+use crate::services_ui::{fee_range, german, rank};
 use crate::{
-    AppWindow, BankRow, Billing, ChoiceRow, InvoiceRow, PaymentRow, Phase, PriceRow, SumLine,
-    UnbilledRow, export_ui, patients_ui, with_app,
+    AppWindow, BankRow, Billing, ChoiceRow, FeeListRow, InvoiceRow, PaymentRow, Phase, PriceRow,
+    SumLine, UnbilledRow, export_ui, patients_ui, with_app,
 };
 
 /// Longest side of a page image in pixels.
@@ -67,6 +69,10 @@ pub struct BillingState {
     /// The service in the form; `None` is a new one.
     price_id: Option<String>,
     list: Vec<FeeItem>,
+    /// The imported lists, as offered after the Beihilfe.
+    lists: Vec<FeeListInfo>,
+    /// The list the form was filled from; its amounts are the ones to compare.
+    price_source: Option<FeeList>,
     /// The payment to undo, and where it can go instead.
     undo: Option<String>,
     move_to: Vec<String>,
@@ -182,6 +188,17 @@ pub fn wire(ui: &AppWindow) {
     on!(on_list_search, list_search);
     on!(on_list_take, list_take, i);
     on!(on_import_list, import_list);
+    on!(on_import_chosen, |ui: &AppWindow| propose_name(ui));
+    on!(on_import_replace, import_replace);
+    on!(
+        on_list_edit_start,
+        |ui: &AppWindow, i: i32, action: SharedString| list_edit(ui, i, &action),
+        i,
+        action
+    );
+    on!(on_list_rename, list_rename);
+    on!(on_list_replace, list_replace);
+    on!(on_list_delete, list_delete);
     on!(on_print_prices, print_prices);
 
     on!(on_save_settings, save_settings);
@@ -234,6 +251,12 @@ pub fn clear(ui: &AppWindow) {
         Billing::set_save_path,
         Billing::set_save_title,
         Billing::set_import_path,
+        Billing::set_import_name,
+        Billing::set_import_conflict,
+        Billing::set_list_new_name,
+        Billing::set_list_path,
+        Billing::set_list_error,
+        Billing::set_list_action,
         Billing::set_import_status,
         Billing::set_list_query,
         Billing::set_list_info,
@@ -276,6 +299,10 @@ pub fn clear(ui: &AppWindow) {
     b.set_move_targets(ModelRc::default());
     b.set_prices(ModelRc::default());
     b.set_list_rows(ModelRc::default());
+    b.set_list_names(ModelRc::default());
+    b.set_own_lists(ModelRc::default());
+    b.set_list_index(0);
+    b.set_list_edit(-1);
     b.set_page_image(slint::Image::default());
     b.set_pages(0);
 }
@@ -311,12 +338,10 @@ fn load(ui: &AppWindow, tab: &str) {
     }
     if tab == "prices" {
         b.set_price_open(false);
-        b.set_list_names(model(vec![
-            "Beihilfe des Bundes".into(),
-            "Eigenes Verzeichnis".into(),
-        ]));
-        b.set_list_index(b.get_list_index().max(0));
-        list_search(ui);
+        b.set_list_edit(-1);
+        b.set_import_conflict("".into());
+        b.set_import_status("".into());
+        show_lists(ui, chosen_list(ui));
     }
     refresh(ui);
     ui.set_page("billing".into());
@@ -1666,7 +1691,10 @@ fn show_prices(ui: &AppWindow) {
 fn price_form(ui: &AppWindow, id: Option<String>, d: &ServiceData) {
     let b = ui.global::<Billing>();
     b.set_price_new(id.is_none());
-    with_app(|app| app.billing.price_id = id);
+    with_app(|app| {
+        app.billing.price_id = id;
+        app.billing.price_source = None;
+    });
     b.set_price_number(d.number.clone().into());
     b.set_price_title(d.title.clone().into());
     b.set_price_fee(
@@ -1709,7 +1737,9 @@ fn price_hint(ui: &AppWindow) {
     let b = ui.global::<Billing>();
     let number = b.get_price_number().trim().to_owned();
     let hints = Cents::parse_german(&b.get_price_fee())
-        .and_then(|fee| with_session(|s, _| s.fee_hints(&number, fee)))
+        .and_then(|fee| {
+            with_session(|s, state| s.fee_hints(state.price_source.as_ref(), &number, fee))
+        })
         .and_then(Result::ok)
         .unwrap_or_default();
     b.set_price_hint(hints.join(" ").into());
@@ -1748,10 +1778,64 @@ fn price_save(ui: &AppWindow) {
 }
 
 fn chosen_list(ui: &AppWindow) -> FeeList {
-    if ui.global::<Billing>().get_list_index() == 1 {
-        FeeList::Own
+    let index = ui.global::<Billing>().get_list_index();
+    with_app(|app| {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| app.billing.lists.get(i.checked_sub(1)?))
+            .map_or(FeeList::Beihilfe, |l| FeeList::Imported(l.id.clone()))
+    })
+}
+
+/// Reads the imported lists anew and shows them; `choice` stays chosen if it is
+/// still there.
+fn show_lists(ui: &AppWindow, choice: FeeList) {
+    let b = ui.global::<Billing>();
+    let result = with_session(|s, state| {
+        state.lists = s.fee_lists()?;
+        Ok::<_, AppError>(state.lists.clone())
+    });
+    let lists = match result {
+        Some(Ok(lists)) => lists,
+        Some(Err(e)) => return message(ui, e.to_string(), true),
+        None => return,
+    };
+    let names = std::iter::once("Beihilfe des Bundes".into())
+        .chain(lists.iter().map(|l| l.name.clone().into()))
+        .collect::<Vec<SharedString>>();
+    b.set_list_names(model(names));
+    let index = match choice {
+        FeeList::Beihilfe => 0,
+        FeeList::Imported(id) => lists.iter().position(|l| l.id == id).map_or(0, |i| i + 1),
+    };
+    b.set_list_index(count(index));
+    b.set_own_lists(model(
+        lists
+            .iter()
+            .map(|l| FeeListRow {
+                name: l.name.clone().into(),
+                info: list_facts(l).into(),
+            })
+            .collect(),
+    ));
+    list_search(ui);
+}
+
+fn services_read(n: usize) -> String {
+    if n == 1 {
+        "1 Leistung".to_owned()
     } else {
-        FeeList::Beihilfe
+        format!("{n} Leistungen")
+    }
+}
+
+fn list_facts(l: &FeeListInfo) -> String {
+    let n = services_read(l.items);
+    // Not known for a list from before there were names.
+    if l.imported_at.is_empty() {
+        n
+    } else {
+        format!("{n} · eingelesen am {}", local_day(&l.imported_at))
     }
 }
 
@@ -1760,7 +1844,7 @@ fn list_search(ui: &AppWindow) {
     let list = chosen_list(ui);
     let query = b.get_list_query();
     let result = with_session(|s, state| {
-        let all = s.fee_list(list)?;
+        let all = s.fee_list(&list)?;
         let total = all.len();
         let mut hits: Vec<(u8, FeeItem)> = all
             .into_iter()
@@ -1776,15 +1860,14 @@ fn list_search(ui: &AppWindow) {
     match result {
         Some(Ok((total, hits))) => {
             b.set_list_info(
-                match (list, total) {
-                    (FeeList::Beihilfe, _) => format!(
+                match list {
+                    FeeList::Beihilfe => format!(
                         "Höchstbeträge der Beihilfe des Bundes, Stand {}. Das ist nicht das GebüH: \
                          Ziffern, Texte und Beträge weichen stellenweise ab. Der Preis lässt sich \
                          beim Übernehmen ändern.",
                         openprax_app::BEIHILFE_AS_OF
                     ),
-                    (FeeList::Own, 0) => "Noch kein eigenes Verzeichnis eingelesen.".to_owned(),
-                    (FeeList::Own, n) => format!("{n} Leistungen eingelesen."),
+                    FeeList::Imported(_) => format!("{} eingelesen.", services_read(total)),
                 }
                 .into(),
             );
@@ -1793,13 +1876,7 @@ fn list_search(ui: &AppWindow) {
                     .map(|i| PriceRow {
                         number: i.number.clone().into(),
                         title: i.title().into(),
-                        fee: match (i.min, i.max) {
-                            (Some(a), Some(b)) => format!("{} – {b}", a.plain()),
-                            (_, Some(b)) => b.to_string(),
-                            (Some(a), None) => format!("ab {a}"),
-                            _ => String::new(),
-                        }
-                        .into(),
+                        fee: fee_range(i).into(),
                         info: i.note.clone().into(),
                         active: true,
                     })
@@ -1813,6 +1890,7 @@ fn list_search(ui: &AppWindow) {
 
 /// Fills the form with an entry of the list; nothing is saved yet.
 fn list_take(ui: &AppWindow, i: i32) {
+    let source = chosen_list(ui);
     let item = with_app(|app| {
         let i = usize::try_from(i).ok()?;
         app.billing.list.get(i).cloned()
@@ -1829,30 +1907,152 @@ fn list_take(ui: &AppWindow, i: i32) {
                 active: true,
             },
         );
+        with_app(|app| app.billing.price_source = Some(source));
+        price_hint(ui);
     }
+}
+
+/// The bytes of a chosen file, or why there are none.
+fn read_file(path: &str) -> Result<Vec<u8>, String> {
+    if path.is_empty() {
+        return Err("Bitte eine Datei auswählen.".into());
+    }
+    std::fs::read(path).map_err(|e| format!("Datei nicht lesbar: {e}"))
+}
+
+/// Without a name, the file's is proposed.
+fn propose_name(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    b.set_import_conflict("".into());
+    b.set_import_status("".into());
+    if !b.get_import_name().trim().is_empty() {
+        return;
+    }
+    let stem = Path::new(b.get_import_path().trim())
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let name: String = stem.chars().take(MAX_FEE_LIST_NAME_LEN).collect();
+    b.set_import_name(name.trim().into());
 }
 
 fn import_list(ui: &AppWindow) {
     let b = ui.global::<Billing>();
-    let path = b.get_import_path().trim().to_owned();
-    if path.is_empty() {
-        return b.set_import_status("Bitte eine Datei auswählen.".into());
+    if b.get_import_name().trim().is_empty() {
+        propose_name(ui);
     }
-    let result = std::fs::read(&path)
-        .map_err(|e| format!("Datei nicht lesbar: {e}"))
-        .and_then(|bytes| {
-            with_session(|s, _| s.import_fee_list(&bytes))
-                .unwrap_or(Err(AppError::Locked))
-                .map_err(|e| e.to_string())
-        });
+    b.set_import_conflict("".into());
+    let name = b.get_import_name().trim().to_owned();
+    let result = read_file(b.get_import_path().trim()).and_then(|bytes| {
+        with_session(|s, _| {
+            if let Some(list) = s.fee_list_named(&name)? {
+                return Ok((Some(list.name), 0));
+            }
+            let n = s.import_fee_list(&name, &bytes)?;
+            Ok((None, n))
+        })
+        .unwrap_or(Err(AppError::Locked))
+        .map_err(|e: AppError| e.to_string())
+    });
     match result {
-        Ok(n) => {
-            b.set_import_status(format!("{n} Leistungen eingelesen.").into());
-            b.set_list_index(1);
-            list_search(ui);
+        Ok((Some(existing), _)) => {
+            b.set_import_status("".into());
+            b.set_import_conflict(existing.into());
         }
+        Ok((None, n)) => imported(ui, &name, n),
         Err(e) => b.set_import_status(e.into()),
     }
+}
+
+/// The content of the list that has this name already is replaced.
+fn import_replace(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    let name = b.get_import_conflict().to_string();
+    let result = read_file(b.get_import_path().trim()).and_then(|bytes| {
+        with_session(|s, _| {
+            let list = s.fee_list_named(&name)?;
+            // Deleted meanwhile: then it is a new one.
+            match list {
+                Some(list) => s.replace_fee_list(&list.id, &bytes),
+                None => s.import_fee_list(&name, &bytes),
+            }
+        })
+        .unwrap_or(Err(AppError::Locked))
+        .map_err(|e| e.to_string())
+    });
+    b.set_import_conflict("".into());
+    match result {
+        Ok(n) => imported(ui, &name, n),
+        Err(e) => b.set_import_status(e.into()),
+    }
+}
+
+fn imported(ui: &AppWindow, name: &str, n: usize) {
+    let b = ui.global::<Billing>();
+    b.set_import_status(format!("„{name}“: {} eingelesen.", services_read(n)).into());
+    b.set_import_name("".into());
+    b.set_import_path("".into());
+    b.set_list_edit(-1);
+    let id = with_session(|s, _| s.fee_list_named(name))
+        .and_then(Result::ok)
+        .flatten()
+        .map(|l| l.id);
+    show_lists(ui, id.map_or(FeeList::Beihilfe, FeeList::Imported));
+}
+
+fn list_edit(ui: &AppWindow, i: i32, action: &str) {
+    let b = ui.global::<Billing>();
+    let name = with_app(|app| {
+        let i = usize::try_from(i).ok()?;
+        app.billing.lists.get(i).map(|l| l.name.clone())
+    });
+    b.set_list_new_name(name.unwrap_or_default().into());
+    b.set_list_path("".into());
+    b.set_list_error("".into());
+    b.set_list_action(action.into());
+    b.set_list_edit(i);
+}
+
+/// Does something with the list being edited; on success the editor closes.
+fn change_list(
+    ui: &AppWindow,
+    f: impl FnOnce(&mut Session, &str) -> Result<(), String>,
+) -> Option<()> {
+    let b = ui.global::<Billing>();
+    let i = usize::try_from(b.get_list_edit()).ok()?;
+    let id = with_app(|app| app.billing.lists.get(i).map(|l| l.id.clone()))?;
+    let choice = chosen_list(ui);
+    match with_session(|s, _| f(s, &id))? {
+        Ok(()) => {
+            b.set_list_edit(-1);
+            b.set_import_status("".into());
+            b.set_import_conflict("".into());
+            show_lists(ui, choice);
+        }
+        Err(e) => b.set_list_error(e.into()),
+    }
+    Some(())
+}
+
+fn list_rename(ui: &AppWindow) {
+    let name = ui.global::<Billing>().get_list_new_name().to_string();
+    change_list(ui, |s, id| {
+        s.rename_fee_list(id, &name).map_err(|e| e.to_string())
+    });
+}
+
+fn list_replace(ui: &AppWindow) {
+    let path = ui.global::<Billing>().get_list_path().trim().to_owned();
+    change_list(ui, |s, id| {
+        let bytes = read_file(&path)?;
+        s.replace_fee_list(id, &bytes)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    });
+}
+
+fn list_delete(ui: &AppWindow) {
+    change_list(ui, |s, id| s.delete_fee_list(id).map_err(|e| e.to_string()));
 }
 
 // --- Settings ---------------------------------------------------------------

@@ -108,11 +108,22 @@ pub fn refresh(ui: &AppWindow) {
                 .iter()
                 .any(|c| c.kind == ConsentKind::Datenschutzhinweis && c.is_active());
         let printable = notice_due && matches!(s.notice_status()?, NoticeStatus::Approved(_));
-        Ok::<_, AppError>((rows, labels, can_edit, notice_due, printable))
+        // What is still missing is offered first: a new patient is handed the
+        // notice, signs the contract, and so on.
+        let next = ConsentKind::ALL.iter().position(|kind| {
+            !state
+                .consents
+                .iter()
+                .any(|c| c.kind == *kind && c.is_active())
+        });
+        Ok::<_, AppError>((rows, labels, can_edit, notice_due, printable, next))
     });
     let c = ui.global::<Consents>();
     match result {
-        Some(Ok((rows, labels, can_edit, notice_due, printable))) => {
+        Some(Ok((rows, labels, can_edit, notice_due, printable, next))) => {
+            if !c.get_adding() {
+                c.set_new_kind(next.and_then(|i| i32::try_from(i).ok()).unwrap_or(0));
+            }
             c.set_notice_due(notice_due);
             c.set_notice_printable(printable);
             c.set_rows(ModelRc::new(VecModel::from(rows)));

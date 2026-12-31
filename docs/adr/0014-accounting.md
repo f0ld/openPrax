@@ -99,7 +99,7 @@ marked „Vorschau“ until a tax adviser has checked the test cases.
 
 - The forms change every year. Without a table for a year openPrax shows only
   Kennzahlen and says so. Someone has to add the table each autumn.
-- The tables of migration v17 cover the whole phase. What a later ticket needs
+- The tables of migration v19 cover the whole phase. What a later ticket needs
   beyond them costs a migration.
 - A payment by a patient can no longer be added or reversed with a day in a
   locked period. The message says how to go on.

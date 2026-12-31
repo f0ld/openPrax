@@ -18,7 +18,9 @@ use crate::billing_ui::model;
 use crate::calendar_ui::{self, attempt, index, now, say};
 use crate::config::{CalendarFile, Config};
 use crate::services_ui::german;
-use crate::{App, AppWindow, Booking, Calendar, CalendarPaper, Phase, printing, with_app};
+use crate::{
+    App, AppWindow, Booking, Calendar, CalendarPaper, Phase, calendar_link_ui, printing, with_app,
+};
 
 pub fn wire(ui: &AppWindow) {
     let c = ui.global::<CalendarPaper>();
@@ -317,10 +319,11 @@ pub enum Kept {
     NotWritten { error: String, holds_names: bool },
 }
 
-/// Writes the file that is kept up to date again, whoever is signed in. What
-/// goes into the file is the business of the session, which does not give it
+/// Writes the file that is kept up to date again, whoever is signed in, and
+/// has the calendars at a provider brought up to date as well. What goes into the file is the business of the session, which does not give it
 /// to anybody else (Abrechnung may not see the calendar).
 pub fn write_kept() -> Kept {
+    calendar_link_ui::changed();
     with_app(|app| {
         let Some(file) = app.config.calendar_file.clone() else {
             return Kept::Nothing;

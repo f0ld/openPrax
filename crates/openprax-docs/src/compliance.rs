@@ -98,6 +98,15 @@ pub struct Account {
     pub active: bool,
 }
 
+/// A calendar at a provider that openPrax keeps up to date (REQ-CAL-19).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct CalendarAt {
+    /// The computer at the provider.
+    pub host: String,
+    /// Names go there, not only times.
+    pub names: bool,
+}
+
 /// Everything the templates can use. Texts are pre-formatted; empty means
 /// „not known, to be filled in“.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -133,6 +142,7 @@ pub struct ComplianceData {
     pub appointment_months: u8,
     /// Therapeuten see only the appointments in their own calendar (E-18).
     pub therapists_own_only: bool,
+    pub calendars: Vec<CalendarAt>,
     /// Date the practice approved the patient information; empty prints it
     /// as a draft.
     pub approved: String,
@@ -188,6 +198,7 @@ mod tests {
             date: "23.12.2026".into(),
             appointment_months: 3,
             therapists_own_only: false,
+            calendars: Vec::new(),
             approved: "23.12.2026".into(),
         }
     }
@@ -272,6 +283,48 @@ mod tests {
         let notice = ComplianceDoc::PatientNotice.source();
         assert!(notice.contains("Dazu kommen Termine, Rechnungen"));
         assert!(notice.contains("Termine löschen wir in der Regel #period"));
+    }
+
+    /// REQ-CAL-19: that nothing leaves the practice is said only while it is
+    /// true, and where it goes is named.
+    #[test]
+    fn req_cal_19_a_connected_calendar_is_in_the_documents() {
+        const NOTHING: &str = "überträgt keine Praxis- oder Patientendaten über das Internet";
+        let text = |doc, calendars: &[(&str, bool)]| {
+            let calendars = calendars.iter().map(|(host, names)| CalendarAt {
+                host: (*host).into(),
+                names: *names,
+            });
+            let data = ComplianceData {
+                calendars: calendars.collect(),
+                ..sample()
+            };
+            let pdf = pdf(doc, &data).unwrap();
+            let all: Vec<String> = crate::page_text::pages(&pdf)
+                .iter()
+                .map(crate::page_text::PageText::text)
+                .collect();
+            let all = all.join(" ");
+            all.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let times = [("cloud.example.org", false)];
+        let names = [("caldav.example.com", true), ("cloud.example.org", false)];
+        let measures = ComplianceDoc::Measures;
+        assert!(text(measures, &[]).contains(NOTHING));
+        let some = text(measures, &times);
+        assert!(!some.contains(NOTHING));
+        assert!(some.contains("cloud.example.org (nur Zeiten)"), "{some}");
+        assert!(text(measures, &names).contains("caldav.example.com (mit Namen)"));
+        let records = ComplianceDoc::ProcessingRecords;
+        assert!(text(records, &[]).contains("Zurzeit ist kein Kalender verbunden"));
+        assert!(text(records, &names).contains("caldav.example.com (mit Namen)"));
+        let impact = ComplianceDoc::ImpactAssessment;
+        let quiet = "es überträgt keine Patientendaten über das Internet";
+        assert!(
+            text(impact, &times).contains(quiet),
+            "times are no patient data"
+        );
+        assert!(!text(impact, &names).contains(quiet));
     }
 
     /// The patient notice stays one page, with the example answers and with

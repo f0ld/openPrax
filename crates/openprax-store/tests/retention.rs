@@ -7,6 +7,8 @@ use openprax_domain::entry::EntryKind;
 use openprax_domain::patient::MasterData;
 use openprax_domain::retention::RetentionState;
 use openprax_store::audit::Problem;
+use openprax_store::fee_lists::FeeList;
+use openprax_store::patients::PatientList;
 use openprax_store::retention::today;
 use openprax_store::{DataDir, PracticeInfo, Store};
 use tempfile::TempDir;
@@ -398,6 +400,10 @@ fn full_record(fx: &mut Fx, surname: &str) -> openprax_domain::PatientId {
     fx.store
         .save_draft(fx.user, p.id, &format!("Entwurf {surname}"))
         .unwrap();
+    fx.store.set_deceased(fx.user, p.id, true).unwrap();
+    fx.store
+        .remember_fee_list(p.id, Some(&FeeList::Beihilfe))
+        .unwrap();
     fx.store
         .set_treatment_end(fx.user, p.id, Some(today()))
         .unwrap();
@@ -543,10 +549,20 @@ fn req_ds_4_deletion_leaves_only_a_tombstone() {
     assert!(events >= 7, "{events}");
     assert_eq!(occurrences(&fx.store, NEEDLE), Vec::<String>::new());
     assert!(fx.store.patient(gone).unwrap().is_none());
+    assert!(!fx.store.is_deceased(gone).unwrap(), "that is gone, too");
+    assert!(fx.store.is_deceased(kept).unwrap());
+    for (id, list) in [(gone, None), (kept, Some(FeeList::Beihilfe))] {
+        assert_eq!(fx.store.proposed_fee_list(id).unwrap(), list);
+    }
     assert!(fx.store.timeline(gone, 10, None).unwrap().is_empty());
     assert!(
         fx.store
-            .search_patients(&PatientQuery::parse("quirin"), 10, true)
+            .search_patients(
+                &PatientQuery::parse("quirin"),
+                &PatientList::everybody(),
+                10,
+                true
+            )
             .unwrap()
             .hits
             .iter()

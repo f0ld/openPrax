@@ -15,6 +15,7 @@ pub mod book_purge;
 pub mod bookings;
 pub mod books;
 pub mod calendar;
+pub mod calendar_link;
 pub mod consents;
 mod datadir;
 pub mod details;
@@ -24,6 +25,7 @@ pub mod export;
 pub mod export_billing;
 pub mod export_calendar;
 pub mod export_prescriptions;
+pub mod fee_lists;
 pub mod fulltext;
 pub mod icd;
 pub mod import;
@@ -51,6 +53,8 @@ pub mod year_items;
 pub use datadir::DataDir;
 pub use error::StoreError;
 pub use migrate::SCHEMA_VERSION;
+/// Limits a fee list has to keep, so that its items can be recorded as services.
+pub const SERVICE_LIMITS: (usize, usize) = (services::MAX_NUMBER_LEN, services::MAX_TITLE_LEN);
 pub use store::{PracticeInfo, Store};
 
 /// Current UTC time as stored in the database.

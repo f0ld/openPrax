@@ -312,9 +312,9 @@ Yearly items without a payment (home office Kz 162/172 and 163, meals Kz 171, pr
 
 **Derived, never stored:** state of a receipt (Neu, Gebucht, Aussortiert), depreciation, book values, all totals, the content of an e-invoice (read again from the file).
 
-### 4.3 Schema v17
+### 4.3 Schema v19
 
-The schema is in `crates/openprax-store/src/migrations/v017_accounting.sql`, with the reasons next to the rules. It holds the tables of the whole phase, because a released migration does not change any more.
+The schema is in `crates/openprax-store/src/migrations/v019_accounting.sql`, with the reasons next to the rules. It holds the tables of the whole phase, because a released migration does not change any more.
 
 The database refuses by itself, whatever the program does:
 
@@ -533,7 +533,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 - [x] **P7-03** Depreciation as pure functions: linear, degressive with change, one year, electric car, Sammelposten, special depreciation, disposal.
 - [x] **P7-04** Year rules as pure functions: ten days, private share, entertainment, gifts, home office, kilometres, meals.
 - [x] **P7-05** Permissions `RecordExpenses`, `Accounting`, `Statistics`.
-- [x] **P7-06** Schema v17 with triggers, audit snapshots, `blob_use`, purge guard and lock on payments.
+- [x] **P7-06** Schema v19 with triggers, audit snapshots, `blob_use`, purge guard and lock on payments.
 
 **Receipts and bookings**
 
@@ -583,7 +583,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 | P7-03 | `openprax-domain/src/depreciation.rs` | – | same | – |
 | P7-04 | `openprax-domain/src/tax_year.rs` | – | same | – |
 | P7-05 | `openprax-domain/src/role.rs`, app tests | – | same | **role.rs** |
-| P7-06 | `openprax-store/src/migrations/v017_accounting.sql`, `migrate.rs`, `audit.rs`, `purge.rs` | P7-01 | P7-03, -04, -12, -14 | **migrations, audit, purge** |
+| P7-06 | `openprax-store/src/migrations/v019_accounting.sql`, `migrate.rs`, `audit.rs`, `purge.rs` | P7-01 | P7-03, -04, -12, -14 | **migrations, audit, purge** |
 | P7-07 | store `receipts.rs`, app `receipts.rs` | P7-05, -06 | P7-09, -12, -14, -16 | `lib.rs` of store and app |
 | P7-08 | store `bookings.rs`, app `accounting.rs`, `openprax-domain` | P7-02, -04, -06 | P7-07, -09, -16 | `lib.rs` of store and app |
 | P7-09 | `ui/accounting.slint`, `src/accounting.rs`, shell | P7-05 | P7-07, -08 | **main.rs, shell.slint, commands.rs** |

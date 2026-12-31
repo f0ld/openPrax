@@ -1,7 +1,7 @@
 //! Locking the books and closing a year (P7-21, REQ-ACC-18, REQ-ACC-19).
 //!
 //! A lock says until which day nothing changes any more. The database refuses
-//! entries before it by itself (v17). A closing freezes what openPrax has
+//! entries before it by itself (v19). A closing freezes what openPrax has
 //! computed for a year, so that a later version, or the deletion of a record,
 //! changes nothing about it.
 

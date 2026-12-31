@@ -247,6 +247,7 @@ impl Session {
             date: german(today),
             appointment_months: months,
             therapists_own_only: !self.calendar_values()?.therapists_see_all,
+            calendars: self.calendars_at_providers()?,
             approved,
         };
         Ok(compliance::pdf(doc, &data)?)

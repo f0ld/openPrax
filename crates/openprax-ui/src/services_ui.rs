@@ -4,10 +4,10 @@ use std::rc::Rc;
 
 use jiff::civil::Date;
 use openprax_app::{
-    AppError, AppointmentView, PerformedData, PerformedService, Service, ServiceProposal, Session,
-    today,
+    AppError, AppointmentView, FeeList, FeeListInfo, PerformedData, PerformedService, Service,
+    ServiceProposal, Session, today,
 };
-use openprax_domain::billing::VatKind;
+use openprax_domain::billing::{FeeItem, VatKind};
 use openprax_domain::consent::ConsentKind;
 use openprax_domain::patient::search_key;
 use openprax_domain::search::parse_german_date;
@@ -31,6 +31,8 @@ struct Item {
     quantity: String,
     fee: String,
     vat: VatKind,
+    /// The list of fees it was taken from, if any.
+    source: Option<FeeList>,
 }
 
 impl Item {
@@ -43,6 +45,34 @@ impl Item {
             quantity: d.quantity.to_string(),
             fee: d.fee.plain(),
             vat: d.vat,
+            source: None,
+        }
+    }
+
+    fn from_price_list(s: &Service) -> Self {
+        Self {
+            service_id: Some(s.id.clone()),
+            number: s.data.number.clone(),
+            title: s.data.title.clone(),
+            by_analogy: false,
+            quantity: "1".into(),
+            fee: s.data.fee.plain(),
+            vat: s.data.vat,
+            source: None,
+        }
+    }
+
+    /// Like a service taken over into the price list, but not stored there.
+    fn from_list(item: &FeeItem, list: &FeeList) -> Self {
+        Self {
+            service_id: None,
+            number: item.number.clone(),
+            title: item.title(),
+            by_analogy: false,
+            quantity: "1".into(),
+            fee: item.max.or(item.min).unwrap_or(Cents::ZERO).plain(),
+            vat: VatKind::Healing,
+            source: Some(list.clone()),
         }
     }
 
@@ -78,7 +108,15 @@ impl Item {
 #[derive(Default)]
 pub struct ServicesState {
     prices: Vec<Service>,
-    hits: Vec<Service>,
+    /// What each hit becomes when it is chosen.
+    hits: Vec<Item>,
+    /// The imported lists, as offered after the price list and the Beihilfe.
+    lists: Vec<FeeListInfo>,
+    /// Where the search looks; `None` is the price list.
+    source: Option<FeeList>,
+    list_items: Vec<FeeItem>,
+    /// The card `source` is for: a choice must not reach the next patient.
+    source_patient: Option<PatientId>,
     items: Vec<Item>,
     model: Rc<VecModel<ServiceItem>>,
     /// Everything recorded for the open card, newest first.
@@ -135,24 +173,15 @@ pub fn wire(ui: &AppWindow) {
             let hit = usize::try_from(i).ok()?;
             app.services.hits.get(hit).cloned()
         });
-        if let Some(s) = hit {
-            add(
-                &ui,
-                Item {
-                    service_id: Some(s.id),
-                    number: s.data.number,
-                    title: s.data.title,
-                    by_analogy: false,
-                    quantity: "1".into(),
-                    fee: s.data.fee.plain(),
-                    vat: s.data.vat,
-                },
-            );
+        if let Some(item) = hit {
+            add(&ui, item);
             let v = ui.global::<Svc>();
             v.set_query("".into());
             v.set_hits(ModelRc::default());
         }
     });
+    let w = ui.as_weak();
+    v.on_choose_source(move |i| choose_source(&w.unwrap(), i));
     let w = ui.as_weak();
     v.on_add_other(move || add_other(&w.unwrap()));
     let w = ui.as_weak();
@@ -244,6 +273,8 @@ pub fn clear(ui: &AppWindow) {
     v.set_show_all(false);
     v.set_rows(ModelRc::default());
     v.set_rows_info("".into());
+    v.set_sources(ModelRc::default());
+    v.set_source(0);
 }
 
 /// Loads the services of the open card.
@@ -270,10 +301,34 @@ pub fn refresh(ui: &AppWindow) {
 /// go first, so that none is left if loading fails.
 pub fn card_opened(ui: &AppWindow) {
     close(ui);
-    with_app(|app| app.services.recorded.clear());
+    let patient = patients_ui::current_patient();
+    with_app(|app| {
+        let state = &mut app.services;
+        state.recorded.clear();
+        if state.source_patient != patient {
+            state.source = None;
+            state.source_patient = None;
+        }
+    });
     show_recorded(ui);
     ui.global::<Svc>().set_show_all(false);
+    propose_source(patient);
     refresh(ui);
+}
+
+/// The list of fees used for this patient the last time. A choice made since on
+/// the same card stays.
+fn propose_source(patient: Option<PatientId>) {
+    let Some(patient) = patient else {
+        return;
+    };
+    with_session(|s, state| {
+        if state.source_patient != Some(patient) {
+            // Without a proposal it is the price list, as for everybody new.
+            state.source = s.proposed_fee_list(patient).unwrap_or_default();
+            state.source_patient = Some(patient);
+        }
+    });
 }
 
 fn show_recorded(ui: &AppWindow) {
@@ -382,6 +437,10 @@ fn start(ui: &AppWindow, planning: bool, day: Option<Date>) {
     if v.get_open() && !v.get_editing() && v.get_planning() == planning {
         return;
     }
+    // A day that cannot be read must not become an invoice about today.
+    if !planning && day.is_none() && !patients_ui::check_day(ui) {
+        return;
+    }
     let Some(patient) = patients_ui::current_patient() else {
         return;
     };
@@ -405,6 +464,7 @@ fn start(ui: &AppWindow, planning: bool, day: Option<Date>) {
         Ok::<_, AppError>((state.prices.is_empty(), last.len(), day, informed))
     });
     v.set_day(german(on).into());
+    show_sources(ui);
     with_app(|app| v.set_items(app.services.model.clone().into()));
     match result {
         Some(Ok((no_prices, count, day, informed))) => {
@@ -432,32 +492,113 @@ fn start(ui: &AppWindow, planning: bool, day: Option<Date>) {
     v.set_open(true);
 }
 
+/// Offers the price list, the Beihilfe and the imported lists, and reads the
+/// chosen one anew: it may have changed or gone since the panel was last open.
+fn show_sources(ui: &AppWindow) {
+    let v = ui.global::<Svc>();
+    let result = with_session(|s, state| {
+        state.lists = s.fee_lists()?;
+        if let Some(FeeList::Imported(id)) = &state.source
+            && !state.lists.iter().any(|l| l.id == *id)
+        {
+            state.source = None;
+        }
+        state.list_items = match &state.source {
+            Some(list) => s.fee_list(list)?,
+            None => Vec::new(),
+        };
+        let chosen = match &state.source {
+            None => 0,
+            Some(FeeList::Beihilfe) => 1,
+            Some(FeeList::Imported(id)) => state
+                .lists
+                .iter()
+                .position(|l| l.id == *id)
+                .map_or(0, |i| i + 2),
+        };
+        let names: Vec<SharedString> = ["Preisliste", "Beihilfe des Bundes"]
+            .into_iter()
+            .map(SharedString::from)
+            .chain(state.lists.iter().map(|l| l.name.clone().into()))
+            .collect();
+        Ok::<_, AppError>((names, chosen))
+    });
+    match result {
+        Some(Ok((names, chosen))) => {
+            v.set_sources(ModelRc::new(VecModel::from(names)));
+            v.set_source(i32::try_from(chosen).unwrap_or(0));
+        }
+        Some(Err(e)) => v.set_error(e.to_string().into()),
+        None => {}
+    }
+}
+
+fn choose_source(ui: &AppWindow, i: i32) {
+    with_app(|app| {
+        let state = &mut app.services;
+        state.source = match usize::try_from(i).unwrap_or(0) {
+            0 => None,
+            1 => Some(FeeList::Beihilfe),
+            i => state
+                .lists
+                .get(i - 2)
+                .map(|l| FeeList::Imported(l.id.clone())),
+        };
+    });
+    show_sources(ui);
+    let query = ui.global::<Svc>().get_query();
+    search(ui, &query);
+}
+
+/// „12,00 – 20,50 €“, or whatever the list says about the amount.
+pub(crate) fn fee_range(item: &FeeItem) -> String {
+    match (item.min, item.max) {
+        (Some(a), Some(b)) if a != b => format!("{} – {b}", a.plain()),
+        (_, Some(b)) => b.to_string(),
+        (Some(a), None) => format!("ab {a}"),
+        (None, None) => String::new(),
+    }
+}
+
+/// The best `HIT_LIMIT` of `all`, in their order among equals.
+fn best<T>(all: impl Iterator<Item = (u8, T)>) -> impl Iterator<Item = T> {
+    let mut hits: Vec<(u8, T)> = all.collect();
+    hits.sort_by_key(|(rank, _)| *rank); // stable: the order of the list
+    hits.into_iter().take(HIT_LIMIT).map(|(_, hit)| hit)
+}
+
 fn search(ui: &AppWindow, q: &str) {
     let rows: Vec<ServiceHit> = with_app(|app| {
         let state = &mut app.services;
-        state.hits = if q.trim().is_empty() {
+        let found: Vec<(Item, String)> = if q.trim().is_empty() {
             Vec::new()
-        } else {
-            let mut hits: Vec<(u8, &Service)> = state
-                .prices
-                .iter()
-                .filter_map(|s| Some((rank(q, &s.data.number, &s.data.title)?, s)))
-                .collect();
-            hits.sort_by_key(|(rank, _)| *rank); // stable: price-list order
-            hits.into_iter()
-                .take(HIT_LIMIT)
-                .map(|(_, s)| s.clone())
-                .collect()
-        };
-        state
-            .hits
-            .iter()
-            .map(|s| ServiceHit {
-                number: s.data.number.clone().into(),
-                title: s.data.title.clone().into(),
-                fee: s.data.fee.to_string().into(),
-            })
+        } else if let Some(list) = &state.source {
+            best(state.list_items.iter().filter_map(|i| {
+                let text = format!("{} {}", i.heading, i.text);
+                Some((rank(q, &i.number, &text)?, i))
+            }))
+            .map(|i| (Item::from_list(i, list), fee_range(i)))
             .collect()
+        } else {
+            best(
+                state
+                    .prices
+                    .iter()
+                    .filter_map(|s| Some((rank(q, &s.data.number, &s.data.title)?, s))),
+            )
+            .map(|s| (Item::from_price_list(s), s.data.fee.to_string()))
+            .collect()
+        };
+        let rows = found
+            .iter()
+            .map(|(item, fee)| ServiceHit {
+                number: item.number.clone().into(),
+                title: item.title.clone().into(),
+                fee: fee.into(),
+            })
+            .collect();
+        state.hits = found.into_iter().map(|(item, _)| item).collect();
+        rows
     });
     ui.global::<Svc>()
         .set_hits(ModelRc::new(VecModel::from(rows)));
@@ -483,7 +624,7 @@ fn hint(item: &Item) -> String {
     let Some(fee) = Cents::parse_german(&item.fee) else {
         return String::new();
     };
-    with_session(|s, _| s.fee_hints(&item.number, fee))
+    with_session(|s, _| s.fee_hints(item.source.as_ref(), &item.number, fee))
         .and_then(Result::ok)
         .unwrap_or_default()
         .join(" ")
@@ -520,6 +661,7 @@ fn add_other(ui: &AppWindow) {
             quantity: "1".into(),
             fee,
             vat: VatKind::Healing,
+            source: None,
         },
     );
     v.set_other_title("".into());
@@ -645,7 +787,7 @@ fn save(ui: &AppWindow, withdrawn: bool) {
                 .change_service(&p.id, data, false)
                 .map_err(|e| e.to_string()),
             (None, Some(_)) => s
-                .record_services(patient, &items)
+                .record_services_from(patient, &items, state.source.as_ref())
                 .map_err(|e| e.to_string()),
         }
     });
@@ -686,6 +828,7 @@ mod tests {
             quantity: quantity.into(),
             fee: fee.into(),
             vat: VatKind::Healing,
+            source: None,
         };
         let day = today();
         let d = item(" 2 ", "12,5").data(day).unwrap();
