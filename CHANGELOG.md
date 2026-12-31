@@ -5,8 +5,12 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+## [0.1.0-alpha.7] – 2026-12-31
+
+Vorabversion (nur Testdaten). Aus den Rückmeldungen der ersten Praxen.
+
 ### Neu
-- **Status, Filter und Reihenfolge in der Patientenliste:** Neben der Suche
+- **Status, Filter und Reihenfolge in der Patientenliste:** Unter der Suche
   stehen „Status“ (Alle, Aktiv, Inaktiv, Verstorben) und „Reihenfolge“ (Zuletzt
   behandelt oder Alphabetisch); „Weitere anzeigen“ führt die Liste fort.
   „Inaktiv“ ist, wer seit mehr als einem Jahr keinen Eintrag und keine Leistung
