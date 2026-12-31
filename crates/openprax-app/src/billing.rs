@@ -30,6 +30,7 @@ use openprax_store::retention::today;
 use openprax_store::services::{PerformedData, PerformedService, Service, ServiceData};
 use serde::{Deserialize, Serialize};
 
+use crate::FeeListInfo;
 use crate::fee_csv::parse_fee_list;
 use crate::{AppError, Session};
 
@@ -290,13 +291,18 @@ pub struct ReminderProposal {
 }
 
 /// Which list to look up fees in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FeeList {
     /// Maximum amounts of the federal Beihilfe, shipped.
     Beihilfe,
-    /// Imported by the practice.
-    Own,
+    /// One the practice has read in, by its id.
+    Imported(String),
 }
+
+/// More would not be a choice any more.
+pub const MAX_FEE_LISTS: usize = 50;
+/// Lists named in the hints of one fee; the rest is only counted.
+const HINTED_LISTS: usize = 3;
 
 pub(crate) fn recipient_lines(text: &str) -> Vec<String> {
     text.lines()
@@ -555,45 +561,105 @@ impl Session {
         Ok(self.store.save_service(me, id, data)?)
     }
 
-    pub fn fee_list(&self, list: FeeList) -> Result<Vec<FeeItem>, AppError> {
+    pub fn fee_list(&self, list: &FeeList) -> Result<Vec<FeeItem>, AppError> {
         self.require(Permission::RecordServices)?;
         Ok(match list {
             FeeList::Beihilfe => beihilfe::list(),
-            FeeList::Own => self.store.fee_list()?,
+            FeeList::Imported(id) => self.store.fee_list_items(id)?,
         })
     }
 
-    /// Replaces the practice's own list with a CSV file; returns its length.
-    pub fn import_fee_list(&mut self, file: &[u8]) -> Result<usize, AppError> {
+    /// The lists the practice has read in, ordered by name.
+    pub fn fee_lists(&self) -> Result<Vec<FeeListInfo>, AppError> {
+        self.require(Permission::RecordServices)?;
+        Ok(self.store.fee_lists()?)
+    }
+
+    /// The imported list that has this name, in whatever case.
+    pub fn fee_list_named(&self, name: &str) -> Result<Option<FeeListInfo>, AppError> {
+        self.require(Permission::RecordServices)?;
+        Ok(self.store.fee_list_named(name)?)
+    }
+
+    /// Reads a CSV file in as a new list with this name; returns its length.
+    pub fn import_fee_list(&mut self, name: &str, file: &[u8]) -> Result<usize, AppError> {
         self.require(Permission::Billing)?;
+        if self.store.fee_lists()?.len() >= MAX_FEE_LISTS {
+            return Err(invalid(format!(
+                "Es sind höchstens {MAX_FEE_LISTS} Verzeichnisse möglich. Bitte zuerst eines löschen."
+            )));
+        }
         let items = parse_fee_list(file).map_err(invalid)?;
         let me = self.me();
-        self.store.import_fee_list(me, &items)?;
+        self.store.add_fee_list(me, name, &items)?;
         Ok(items.len())
     }
 
+    /// Replaces the content of a list with a CSV file; returns its length.
+    pub fn replace_fee_list(&mut self, id: &str, file: &[u8]) -> Result<usize, AppError> {
+        self.require(Permission::Billing)?;
+        let items = parse_fee_list(file).map_err(invalid)?;
+        let me = self.me();
+        self.store.replace_fee_list(me, id, &items)?;
+        Ok(items.len())
+    }
+
+    pub fn rename_fee_list(&mut self, id: &str, name: &str) -> Result<(), AppError> {
+        self.require(Permission::Billing)?;
+        let me = self.me();
+        Ok(self.store.rename_fee_list(me, id, name)?)
+    }
+
+    pub fn delete_fee_list(&mut self, id: &str) -> Result<(), AppError> {
+        self.require(Permission::Billing)?;
+        let me = self.me();
+        Ok(self.store.delete_fee_list(me, id)?)
+    }
+
     /// Lists in which the highest amount for this number is below the fee
-    /// (REQ-INV-5). Not an error: the practice sets its own fees.
-    pub fn fee_hints(&self, number: &str, fee: Cents) -> Result<Vec<String>, AppError> {
-        let highest = |list: &[FeeItem]| {
-            list.iter()
-                .filter(|i| !number.is_empty() && i.number == number)
+    /// (REQ-INV-5). Not an error: the practice sets its own fees. A service
+    /// taken from a list (`source`) is only compared with that one: the other
+    /// lists are about other insurances.
+    pub fn fee_hints(
+        &self,
+        source: Option<&FeeList>,
+        number: &str,
+        fee: Cents,
+    ) -> Result<Vec<String>, AppError> {
+        self.require(Permission::RecordServices)?;
+        if number.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut over = Vec::new();
+        let wanted = |list: &FeeList| source.is_none_or(|s| s == list);
+        if wanted(&FeeList::Beihilfe) {
+            let max = beihilfe::list()
+                .into_iter()
+                .filter(|i| i.number == number)
                 .filter_map(|i| i.max.or(i.min))
-                .max()
-        };
-        Ok([
-            ("der Beihilfe des Bundes", FeeList::Beihilfe),
-            ("der eigenen Gebührenliste", FeeList::Own),
-        ]
-        .into_iter()
-        .map(|(name, list)| Ok((name, highest(&self.fee_list(list)?))))
-        .collect::<Result<Vec<_>, AppError>>()?
-        .into_iter()
-        .filter_map(|(name, max)| {
-            max.filter(|max| fee > *max)
-                .map(|max| format!("Über dem Höchstbetrag {name} ({max})."))
-        })
-        .collect())
+                .max();
+            if let Some(max) = max.filter(|max| fee > *max) {
+                over.push(format!(
+                    "Über dem Höchstbetrag der Beihilfe des Bundes ({max})."
+                ));
+            }
+        }
+        for list in self.store.fee_list_maxima(number)? {
+            if fee > list.max && wanted(&FeeList::Imported(list.id)) {
+                over.push(format!(
+                    "Über dem Höchstbetrag in „{}“ ({}).",
+                    list.name, list.max
+                ));
+            }
+        }
+        let more = over.len().saturating_sub(HINTED_LISTS);
+        over.truncate(HINTED_LISTS);
+        match more {
+            0 => {}
+            1 => over.push("Auch in einem weiteren Verzeichnis darüber.".into()),
+            n => over.push(format!("Auch in {n} weiteren Verzeichnissen darüber.")),
+        }
+        Ok(over)
     }
 
     // --- Services on the card ----------------------------------------------
@@ -2101,19 +2167,124 @@ pub(crate) mod tests {
         assert!(!is_minor(grown_up, today()));
     }
 
+    fn id_of(s: &Session, name: &str) -> String {
+        s.fee_list_named(name).unwrap().unwrap().id
+    }
+
     #[test]
     fn fees_above_the_maximum_get_a_hint_per_list() {
         let (_tmp, _dir, mut s, _) = setup();
         let csv = "Ziffer;Leistung;Betrag\n4;Beratung;20,00\n";
-        assert_eq!(s.import_fee_list(csv.as_bytes()).unwrap(), 1);
-        assert_eq!(s.fee_list(FeeList::Own).unwrap().len(), 1);
+        assert_eq!(s.import_fee_list("Kasse A", csv.as_bytes()).unwrap(), 1);
+        let a = FeeList::Imported(id_of(&s, "Kasse A"));
+        assert_eq!(s.fee_list(&a).unwrap().len(), 1);
         // Beihilfe: 18.50 €
-        assert_eq!(s.fee_hints("4", Cents(1850)).unwrap(), [""; 0]);
-        assert_eq!(s.fee_hints("4", Cents(1900)).unwrap().len(), 1);
-        assert_eq!(s.fee_hints("4", Cents(2001)).unwrap().len(), 2);
-        assert_eq!(s.fee_hints("", Cents(99_999)).unwrap(), [""; 0]);
-        assert!(s.import_fee_list(b"unsinn").is_err());
-        assert_eq!(s.fee_list(FeeList::Own).unwrap().len(), 1, "kept");
+        let hints = |s: &Session, source: Option<&FeeList>, fee: i64| {
+            s.fee_hints(source, "4", Cents(fee)).unwrap()
+        };
+        assert_eq!(hints(&s, None, 1850), [""; 0]);
+        assert_eq!(hints(&s, None, 1900).len(), 1);
+        assert_eq!(
+            hints(&s, None, 2001),
+            [
+                "Über dem Höchstbetrag der Beihilfe des Bundes (18,50 €).",
+                "Über dem Höchstbetrag in „Kasse A“ (20,00 €)."
+            ]
+        );
+        assert_eq!(s.fee_hints(None, "", Cents(99_999)).unwrap(), [""; 0]);
+
+        // Taken from a list: only that one counts.
+        assert_eq!(hints(&s, Some(&a), 1900), [""; 0]);
+        assert_eq!(
+            hints(&s, Some(&a), 2001),
+            ["Über dem Höchstbetrag in „Kasse A“ (20,00 €)."]
+        );
+        assert_eq!(
+            hints(&s, Some(&FeeList::Beihilfe), 2001),
+            ["Über dem Höchstbetrag der Beihilfe des Bundes (18,50 €)."]
+        );
+
+        // At most three are named.
+        for name in ["Kasse B", "Kasse C"] {
+            s.import_fee_list(name, csv.as_bytes()).unwrap();
+        }
+        let many = hints(&s, None, 2001);
+        assert_eq!(many.len(), 4, "{many:?}");
+        assert_eq!(many[3], "Auch in einem weiteren Verzeichnis darüber.");
+        s.import_fee_list("Kasse D", csv.as_bytes()).unwrap();
+        assert_eq!(
+            hints(&s, None, 2001)[3],
+            "Auch in 2 weiteren Verzeichnissen darüber."
+        );
+
+        assert!(s.import_fee_list("Kasse E", b"unsinn").is_err());
+        assert!(
+            s.replace_fee_list(&id_of(&s, "Kasse A"), b"unsinn")
+                .is_err()
+        );
+        assert_eq!(s.fee_list(&a).unwrap().len(), 1, "kept");
+    }
+
+    #[test]
+    fn lists_with_own_numbers_work() {
+        let (_tmp, _dir, mut s, _) = setup();
+        let csv = "Nr;Leistung;Preis\nE1;Eigene Beratung;30,00\nAKU-30;Akupunktur 30 Minuten;45,00\n\
+                   ;Fußreflexmassage;25,00\n";
+        assert_eq!(s.import_fee_list("Eigene", csv.as_bytes()).unwrap(), 3);
+        let list = FeeList::Imported(id_of(&s, "Eigene"));
+        let numbers: Vec<String> = s
+            .fee_list(&list)
+            .unwrap()
+            .into_iter()
+            .map(|i| i.number)
+            .collect();
+        assert_eq!(numbers, ["E1", "AKU-30", ""]);
+        assert_eq!(
+            s.fee_hints(Some(&list), "AKU-30", Cents(4501))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(s.fee_hints(None, "", Cents(99_999)).unwrap(), [""; 0]);
+        for wrong in [
+            "Nr;Leistung;Preis\nAKUPUNKTUR-30;Lang;1\n".to_owned(),
+            format!("Nr;Leistung;Preis\n1;{};1\n", "x".repeat(501)),
+        ] {
+            let e = s.import_fee_list("Falsch", wrong.as_bytes()).unwrap_err();
+            assert!(e.to_string().contains("Zeile 2"), "{e}");
+        }
+    }
+
+    #[test]
+    fn fee_lists_are_limited_in_number_and_only_billing_changes_them() {
+        let (_tmp, dir, mut s, _) = setup();
+        let csv = b"Nr;Leistung;Preis\nE1;A;1\n";
+        for i in 0..MAX_FEE_LISTS {
+            s.import_fee_list(&format!("Liste {i}"), csv).unwrap();
+        }
+        let e = s.import_fee_list("Eine mehr", csv).unwrap_err().to_string();
+        assert!(e.contains("höchstens 50"), "{e}");
+        let id = id_of(&s, "Liste 0");
+        s.replace_fee_list(&id, csv).unwrap();
+        s.create_user("tom", "Tom", Role::Therapeut, "noch-ein-passwort")
+            .unwrap();
+        s.create_user("eva", "Eva", Role::Empfang, "noch-ein-passwort")
+            .unwrap();
+        drop(s);
+        for (login, reads) in [("tom", true), ("eva", false)] {
+            let mut s = Session::unlock_with_kdf(&dir, login, "noch-ein-passwort", KDF).unwrap();
+            assert_eq!(s.fee_lists().is_ok(), reads, "{login}");
+            assert_eq!(
+                s.fee_list(&FeeList::Imported(id.clone())).is_ok(),
+                reads,
+                "{login}"
+            );
+            assert_eq!(s.fee_hints(None, "E1", Cents(1)).is_ok(), reads, "{login}");
+            assert!(s.import_fee_list("Neu", csv).is_err(), "{login}");
+            assert!(s.replace_fee_list(&id, csv).is_err(), "{login}");
+            assert!(s.rename_fee_list(&id, "Anders").is_err(), "{login}");
+            assert!(s.delete_fee_list(&id).is_err(), "{login}");
+        }
     }
 
     #[test]

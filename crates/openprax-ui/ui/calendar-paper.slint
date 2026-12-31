@@ -30,7 +30,7 @@ export global CalendarPaper {
 component FileForm inherits VerticalLayout {
     spacing: 8px;
     Text { text: "Kalenderdatei"; font-weight: 700; }
-    Hint { text: "Für das Handy oder ein anderes Kalenderprogramm. Die Datei ist nicht verschlüsselt."; }
+    Hint { text: "Für ein anderes Kalenderprogramm. Die Datei ist nicht verschlüsselt. Damit die Termine von selbst auf das Handy kommen: Einrichten → „Kalender auf dem Handy“."; }
     if !CalendarPaper.names: Hint { text: "Eine neue Datei enthält nur Zeiten, keine Namen."; }
     if CalendarPaper.names: ErrorText { text: "Eine neue Datei enthält die Namen der Personen mit Termin. Kopien auf Handys lassen sich nicht zurückholen."; }
     if CalendarPaper.kept-failure != "": ErrorText { text: CalendarPaper.kept-failure; }

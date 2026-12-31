@@ -462,3 +462,119 @@ fn migration_from_v1_takes_backup_first() {
             .starts_with("vor-migration-v1-")
     );
 }
+
+/// Schema v17 on a practice of the version before: the imported list gets a
+/// name, the last contact is what the record says, and the new kinds of entries
+/// are allowed while every other check stays.
+#[test]
+fn migration_to_v17_keeps_everything_and_allows_the_new_kinds() {
+    let tmp = TempDir::new().unwrap();
+    let dir = DataDir::new(tmp.path().join("alt"));
+    let key = MasterKey::generate();
+    practice_of_v16(&dir, &key);
+    let store = Store::open(&dir, &key).unwrap();
+    let conn = store.conn();
+    let texts = |sql: &str| -> Vec<String> {
+        let mut stmt = conn.prepare(sql).unwrap();
+        let rows = stmt.query_map([], |r| r.get(0)).unwrap();
+        rows.collect::<Result<_, _>>().unwrap()
+    };
+    assert_eq!(
+        texts("SELECT last_contact FROM patient_current ORDER BY patient_id"),
+        ["2024-03-01T10:00:00Z", "2025-07-01", "2026-12-28T10:00:00Z"]
+    );
+    assert_eq!(
+        texts(
+            "SELECT l.name || '|' || i.position || i.number || i.heading || i.text || i.note \
+             || coalesce(i.min_fee, '-') || coalesce(i.max_fee, '-') \
+             FROM fee_list_item i JOIN fee_list l ON l.id = i.list_id ORDER BY i.position"
+        ),
+        [
+            "Eigenes Verzeichnis|01HBeratungn100200",
+            "Eigenes Verzeichnis|12Kurz--"
+        ]
+    );
+    let add = |kind: &str| {
+        conn.execute(
+            "INSERT INTO entry VALUES (?1, 'a', NULL, ?1, '2026-12-31T10:00:00Z', 'u')",
+            [kind],
+        )
+    };
+    for kind in ["Spontanbericht", "Ueberlegungen", "Anamnese", "Brief"] {
+        add(kind).unwrap();
+    }
+    let refused = add("Sonstiges").unwrap_err().to_string();
+    assert!(refused.contains("CHECK"), "{refused}");
+    assert_eq!(store.integrity_check().unwrap(), Vec::<String>::new());
+    let of_entry = "SELECT name FROM sqlite_schema WHERE tbl_name = 'entry' AND type <> 'table' \
+                    AND sql IS NOT NULL ORDER BY name";
+    assert_eq!(
+        texts(of_entry),
+        ["entry_no_delete", "entry_no_update", "entry_patient"]
+    );
+    // Another connection reads the same.
+    drop(store);
+    let again = Store::open(&dir, &key).unwrap();
+    let sql: String = again
+        .conn()
+        .query_row(
+            "SELECT sql FROM sqlite_schema WHERE name = 'entry'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(
+        sql.contains("'Brief', 'Spontanbericht', 'Ueberlegungen'"),
+        "{sql}"
+    );
+}
+
+/// A practice as version 16 of the schema had it, with a little in it.
+fn practice_of_v16(dir: &DataDir, key: &MasterKey) {
+    const BEFORE: [&str; 16] = [
+        include_str!("../src/migrations/v001_core.sql"),
+        include_str!("../src/migrations/v002_blob.sql"),
+        include_str!("../src/migrations/v003_patient.sql"),
+        include_str!("../src/migrations/v004_draft.sql"),
+        include_str!("../src/migrations/v005_icd.sql"),
+        include_str!("../src/migrations/v006_fulltext.sql"),
+        include_str!("../src/migrations/v007_purge.sql"),
+        include_str!("../src/migrations/v008_access_index.sql"),
+        include_str!("../src/migrations/v009_import.sql"),
+        include_str!("../src/migrations/v010_retention_extension.sql"),
+        include_str!("../src/migrations/v011_practice_detail.sql"),
+        include_str!("../src/migrations/v012_billing.sql"),
+        include_str!("../src/migrations/v013_billing_indexes.sql"),
+        include_str!("../src/migrations/v014_audit_salt.sql"),
+        include_str!("../src/migrations/v015_calendar.sql"),
+        include_str!("../src/migrations/v016_prescriptions.sql"),
+    ];
+    fs::create_dir_all(dir.backups()).unwrap();
+    {
+        let conn = Connection::open(dir.database()).unwrap();
+        conn.pragma_update(None, "key", key.sqlcipher_key().as_str())
+            .unwrap();
+        for sql in BEFORE {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 16).unwrap();
+        conn.execute_batch(
+            "INSERT INTO user (id, login, display_name, role, active, created_at) \
+             VALUES ('u', 'erika', 'Erika', 'Inhaber', 1, '2026-12-01T10:00:00Z'); \
+             INSERT INTO patient VALUES ('a', 1, '2026-12-28T10:00:00Z'), ('b', 2, '2026-12-28T10:00:00Z'), \
+               ('c', 3, '2026-12-28T10:00:00Z'); \
+             INSERT INTO patient_current SELECT id, patient_no, 'x', 'y', '', '', 'X, Y', '', \
+               '2026-12-28T10:00:00Z', 'x', 0 FROM patient; \
+             INSERT INTO entry VALUES ('e1', 'a', NULL, 'Notiz', '2024-03-01T10:00:00Z', 'u'), \
+               ('e2', 'a', NULL, 'Brief', '2023-03-01T10:00:00Z', 'u'); \
+             INSERT INTO performed_service VALUES ('s1', 'b', '2026-12-28T10:00:00Z', 'u'), \
+               ('s2', 'b', '2026-12-28T10:00:00Z', 'u'); \
+             INSERT INTO performed_service_version VALUES \
+               ('s1', 1, '2025-08-01', NULL, '1', 'T', 0, 1, 100, 'healing', 0, '2026-12-28T10:00:00Z', 'u'), \
+               ('s1', 2, '2025-07-01', NULL, '1', 'T', 0, 1, 100, 'healing', 0, '2026-12-28T10:00:00Z', 'u'), \
+               ('s2', 1, '2025-09-01', NULL, '1', 'T', 0, 1, 100, 'healing', 1, '2026-12-28T10:00:00Z', 'u'); \
+             INSERT INTO fee_item VALUES (0, '1', 'H', 'Beratung', 'n', 100, 200), (1, '2', '', 'Kurz', '', NULL, NULL);",
+        )
+        .unwrap();
+    }
+}

@@ -27,6 +27,8 @@ slint.workspace = true
 i-slint-core.workspace = true
 image.workspace = true
 ureq.workspace = true
+base64.workspace = true
+zeroize.workspace = true
 semver.workspace = true
 rfd.workspace = true
 png = { version = "0.18", optional = true }

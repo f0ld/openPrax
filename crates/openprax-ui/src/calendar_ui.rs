@@ -1604,6 +1604,9 @@ pub fn hints(
     hints_for(who, std::slice::from_ref(data), moved)
 }
 
+/// Said before an appointment for somebody marked as deceased is saved.
+pub const DECEASED_HINT: &str = "Diese Person ist als verstorben markiert.";
+
 /// The same for several at once, such as a change to „dieser und alle
 /// folgenden“. With more than one every sentence says for which day it is.
 pub fn hints_for(
@@ -1619,11 +1622,14 @@ pub fn hints_for(
         let zone = s.calendar_settings()?.zone;
         let many = wanted.len() > 1;
         let mut ended = None;
+        let mut deceased = false;
         for (i, (data, found)) in wanted.iter().zip(found).enumerate() {
             let Hints {
                 conflicts,
                 treatment_ended,
+                deceased: dead,
             } = found;
+            deceased |= dead;
             let mut texts = Vec::new();
             if (data.day, data.time.end()) <= zone.wall_clock(now()) {
                 texts.push("Diese Zeit ist schon vorbei.".to_owned());
@@ -1636,6 +1642,10 @@ pub fn hints_for(
             out.texts.extend(texts.into_iter().map(prefix));
         }
         // Once, however many dates there are: it holds for all of them.
+        if deceased {
+            out.dates.insert(0, None);
+            out.texts.insert(0, DECEASED_HINT.to_owned());
+        }
         if let Some(day) = ended {
             out.treatment_ended = true;
             out.dates.insert(0, None);
@@ -1670,10 +1680,13 @@ fn assign_search(ui: &AppWindow) {
             return Ok(Vec::new());
         }
         let hits = s.search_patients(&query, ASSIGN_LIMIT)?.hits;
+        let today = patients_ui::today();
         state.hits = hits.iter().map(|h| h.id).collect();
         let row = |h: &openprax_app::PatientHit| -> SharedString {
+            let status = h.status(today).note();
+            let status = status.map_or_else(String::new, |w| format!(", {w}"));
             format!(
-                "{}, {}, Nr. {}",
+                "{}, {}{status}, Nr. {}",
                 h.display_name,
                 born(h.birth_date),
                 h.patient_no

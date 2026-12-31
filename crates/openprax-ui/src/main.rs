@@ -13,6 +13,7 @@ mod accesslog_ui;
 mod appointment_series_ui;
 mod appointment_ui;
 mod billing_ui;
+mod calendar_link_ui;
 mod calendar_page;
 mod calendar_paper_ui;
 mod calendar_setup_ui;
@@ -28,6 +29,8 @@ mod consents_ui;
 mod demo;
 #[cfg(feature = "demo")]
 mod demo_calendar;
+#[cfg(feature = "demo")]
+mod demo_patients;
 #[cfg(feature = "demo")]
 mod demo_rx;
 mod documents_ui;
@@ -91,16 +94,16 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AttachmentRow, BackupInfo, BankRow,
-    BatchRow, Billing, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointment,
-    CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands, ConsentRow, Consents, DocumentRow,
-    Documents, Dx, DxItem, EntryRow, Files, FollowGroup, FollowUp, FulltextRow, GridBlock,
-    GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import, ImportColumn,
-    ImportPreviewRow, ImportQuestion, InvoiceRow, ListRow, MonthCell, PatientForm, PatientRow,
-    Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow, Products, RecordEntryRow,
-    RecordFileRow, RecordFiles, Records, ReviewRow, Rx, RxHit, RxItem, Screen, SeriesRow,
-    ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow, Sheets, ShortcutRow, SnippetRow,
-    Snippets, StepRow, SumLine, Svc, SwitchRow, Today, UnbilledRow, Updates, UseHit, Used, UserRow,
-    Users,
+    BatchRow, Billing, Booking, Calendar, CalendarLinks, CalendarPaper, CalendarSetup,
+    CardAppointment, CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands, ConsentRow,
+    Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, FeeListRow, Files, FollowGroup,
+    FollowUp, FulltextRow, GridBlock, GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow,
+    IcdRow, Import, ImportColumn, ImportPreviewRow, ImportQuestion, InvoiceRow, LinkRow, ListRow,
+    MonthCell, PatientForm, PatientRow, Patients, PaymentRow, PersonHit, PriceRow, ProductColumn,
+    ProductRow, Products, RecordEntryRow, RecordFileRow, RecordFiles, Records, ReviewRow, Rx,
+    RxHit, RxItem, Screen, SeriesRow, ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow,
+    Sheets, ShortcutRow, SnippetRow, Snippets, StepRow, SumLine, Svc, SwitchRow, Today,
+    UnbilledRow, Updates, UseHit, Used, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -303,6 +306,7 @@ pub(crate) struct App {
     pub(crate) services: services_ui::ServicesState,
     pub(crate) billing: billing_ui::BillingState,
     pub(crate) calendar: calendar_ui::CalendarState,
+    pub(crate) calendar_links: calendar_link_ui::LinkState,
     pub(crate) products: products_ui::ProductsState,
     pub(crate) rx: rx_ui::RxState,
     pub(crate) sheets: sheets_ui::SheetsState,
@@ -373,6 +377,7 @@ fn start(
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_dark(config.dark);
     ui.set_font_scale(config.clamped_font_scale());
+    ui.set_start_maximized(config.maximized);
     ui.set_idle_minutes(i32::try_from(config.idle_minutes.clamp(1, 60)).unwrap_or(5));
     ui.set_data_dir(config.data_dir.to_string_lossy().into_owned().into());
     ui.set_backup_dir(config.backup_dir.to_string_lossy().into_owned().into());
@@ -412,6 +417,7 @@ fn start(
             services: services_ui::ServicesState::default(),
             billing: billing_ui::BillingState::default(),
             calendar: calendar_ui::CalendarState::default(),
+            calendar_links: calendar_link_ui::LinkState::default(),
             products: products_ui::ProductsState::default(),
             rx: rx_ui::RxState::default(),
             sheets: sheets_ui::SheetsState::default(),
@@ -504,6 +510,10 @@ fn main() -> Result<()> {
         EventResult::Propagate
     });
 
+    // The demo takes pictures at sizes of its own.
+    if cfg!(not(feature = "demo")) && ui.get_start_maximized() {
+        ui.window().set_maximized(true);
+    }
     #[cfg(feature = "demo")]
     let _demo = demo::start(&ui);
     if std::env::var_os("OPENPRAX_STARTUP_PROBE").is_some() {
@@ -579,6 +589,7 @@ fn start_idle_timer(ui: &AppWindow) -> slint::Timer {
         } else {
             jobs::tick(&ui);
             updates_ui::tick(&ui);
+            calendar_link_ui::tick(&ui);
         }
     });
     timer
@@ -818,6 +829,7 @@ fn enter_main(ui: &AppWindow) {
             updates_ui::on_unlocked(ui, s, app.config.update_check);
         }
     });
+    calendar_link_ui::on_unlocked(ui);
     snippets_ui::refresh(ui);
     ui.set_user_name(name.into());
     ui.set_user_role(role.into());
@@ -881,6 +893,7 @@ fn lock(ui: &AppWindow) {
         services_ui::clear(ui);
         billing_ui::clear(ui);
         calendar_ui::clear(ui);
+        calendar_link_ui::on_locked(ui);
         products_ui::clear(ui);
         rx_ui::clear(ui);
         product_use_ui::clear(ui);
@@ -977,10 +990,12 @@ fn on_test_restore(ui: &AppWindow) {
 fn on_settings_changed(ui: &AppWindow) {
     let dark = ui.get_dark();
     let scale = ui.get_font_scale().clamp(1.0, 2.0);
+    let maximized = ui.get_start_maximized();
     let minutes = u32::try_from(ui.get_idle_minutes().clamp(1, 60)).unwrap_or(5);
     with_app(|app| {
         app.config.dark = dark;
         app.config.font_scale = scale;
+        app.config.maximized = maximized;
         app.config.idle_minutes = minutes;
         let _ = app.config.save(&app.config_path);
         if let Phase::Unlocked(s) = &mut app.phase {

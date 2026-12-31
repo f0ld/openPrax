@@ -1,6 +1,6 @@
 //! Complete export of one patient's record (P2-22, P4-19, Art. 15/20 DSGVO).
 //!
-//! The structure is `schema/patient-export-v3.json`. It holds every stored
+//! The structure is `schema/patient-export-v4.json`. It holds every stored
 //! version, not only the current one: all master-data versions, every entry
 //! version with its diagnoses, consents, attachment metadata, the retention
 //! state, services, invoices, prescriptions, accesses, appointments and drafts.
@@ -22,7 +22,7 @@ use crate::{Store, StoreError};
 
 /// Identifies the format in the exported JSON.
 pub const FORMAT: &str = "openprax-patient-export";
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PatientExport {
@@ -60,9 +60,19 @@ pub struct ExportPatient {
     pub id: String,
     pub patient_no: u32,
     pub created_at: String,
+    /// Notes that the patient has died or that this was a mistake, oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub deceased: Vec<ExportDeceased>,
     /// The patient's records in other programs that were taken over.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub imported: Vec<ExportOrigin>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExportDeceased {
+    pub deceased: bool,
+    pub valid_from: String,
+    pub author: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -362,7 +372,22 @@ impl Store {
                     id: r.get(0)?,
                     patient_no: r.get(1)?,
                     created_at: r.get(2)?,
+                    deceased: Vec::new(),
                     imported: Vec::new(),
+                })
+            },
+        )?;
+        patient.deceased = rows(
+            conn,
+            "SELECT d.deceased, d.valid_from, coalesce(u.display_name, d.author_id) \
+             FROM patient_deceased d LEFT JOIN user u ON u.id = d.author_id \
+             WHERE d.patient_id = ?1 ORDER BY d.version",
+            [&id],
+            |r| {
+                Ok(ExportDeceased {
+                    deceased: r.get(0)?,
+                    valid_from: r.get(1)?,
+                    author: r.get(2)?,
                 })
             },
         )?;

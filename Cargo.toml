@@ -5,7 +5,7 @@ exclude = ["spikes", "fuzz"]
 # default-members
 
 [workspace.package]
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.7"
 edition = "2024"
 # The real minimum of our dependencies (Slint, Typst); cargo picks versions by it.
 rust-version = "1.92"
@@ -64,6 +64,10 @@ criterion = { version = "0.7", default-features = false }
 tempfile = "3"
 tar = "0.4"
 quick-xml = "0.42"
+# Addresses and the sign-in of a calendar at a provider (REQ-CAL-19); both are
+# in the tree already.
+url = "2.5"
+base64 = "0.23"
 # Reads Access databases of other practice programs (P3-20, ADR-007).
 jetdb = "0.4"
 # Reads Excel files, among them the export of SoliPrax (P3-20, ADR-007).
@@ -83,10 +87,10 @@ i-slint-backend-testing = "~1.18.1"
 i-slint-core = "~1.18.1"
 rpassword = "7"
 rfd = "0.18"
-# Lock before sleep (P3-10, ADR-005). zbus from 6.9: before, any program on the bus
-# could cut the connection off (RUSTSEC-2026-0724). Slint brings its own 5.x.
-zbus = { version = "6.9", default-features = false, features = ["default-rt", "proxy"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging"] }
+# Lock before sleep (P3-10, ADR-005). zbus from 6.10: before, any program on the bus
+# could cut the connection off or use up memory (RUSTSEC-2026-0724, -0740). Slint brings its own 5.x.
+zbus = { version = "6.10", default-features = false, features = ["default-rt", "proxy"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSNotification", "NSOperation", "NSString"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace"] }
 block2 = "0.6"

@@ -5,13 +5,15 @@
 //! derived search index over the newest versions, updated in the same
 //! transaction and rebuildable from the version table.
 
+use jiff::Timestamp;
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use openprax_domain::patient::{
-    InsuranceKind, MasterData, Sex, phone_digits, search_key, surname_sort_key,
+    InsuranceKind, MasterData, PatientStatus, Sex, phone_digits, search_key, surname_sort_key,
 };
 use openprax_domain::search::PatientQuery;
 use openprax_domain::{PatientId, UserId};
-use rusqlite::{OptionalExtension, Row, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::audit::{self, Op};
 use crate::{Store, StoreError, now};
@@ -36,7 +38,98 @@ pub struct PatientHit {
     pub display_name: String,
     pub birth_date: Option<Date>,
     pub city: String,
+    /// The time of the last entry, the day of the last service, or the time
+    /// the record was created.
     pub last_contact: String,
+    pub deceased: bool,
+}
+
+impl PatientHit {
+    #[must_use]
+    pub fn status(&self, today: Date) -> PatientStatus {
+        // Without a readable time nobody is called inactive.
+        let last = contact_day(&self.last_contact).unwrap_or(today);
+        PatientStatus::of(self.deceased, last, today)
+    }
+}
+
+/// The day here of a stored last contact, which is a day or a time.
+fn contact_day(at: &str) -> Option<Date> {
+    at.parse::<Timestamp>()
+        .map(|t| t.to_zoned(TimeZone::system()).date())
+        .ok()
+        .or_else(|| at.parse().ok())
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum StatusFilter {
+    #[default]
+    All,
+    Active,
+    Inactive,
+    Deceased,
+}
+
+/// The order of the list without a search text. Hits of a search are always in
+/// the order of the names.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ListOrder {
+    #[default]
+    LastContact,
+    Name,
+}
+
+/// Which patients to list, and in which order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PatientList {
+    pub status: StatusFilter,
+    pub order: ListOrder,
+    /// What „inaktiv“ is measured from.
+    pub today: Date,
+}
+
+impl PatientList {
+    /// All patients, the last contacted first.
+    #[must_use]
+    pub fn everybody() -> Self {
+        Self {
+            status: StatusFilter::All,
+            order: ListOrder::LastContact,
+            today: jiff::Zoned::now().date(),
+        }
+    }
+
+    /// The condition on `patient_current pc` for the status. `keep` is `+`
+    /// where the index on the last contact must not be chosen.
+    fn condition(self, keep: &str) -> String {
+        let compare = match self.status {
+            StatusFilter::All => return String::new(),
+            // The few who are marked are found through their own table.
+            StatusFilter::Deceased => {
+                return " AND pc.deceased = 1 AND pc.patient_id IN \
+                        (SELECT patient_id FROM patient_deceased)"
+                    .into();
+            }
+            StatusFilter::Active => ">=",
+            StatusFilter::Inactive => "<",
+        };
+        // Made from a date of our own, so it can stand in the statement.
+        let from = active_bound(self.today);
+        format!(" AND pc.deceased = 0 AND {keep}pc.last_contact {compare} '{from}'")
+    }
+}
+
+/// The stored form of the first moment that still counts as active: midnight
+/// here, as a time without the `Z`, so that the text comparison holds for days
+/// and times alike.
+fn active_bound(today: Date) -> String {
+    let day = PatientStatus::active_since(today);
+    let midnight = day.to_zoned(TimeZone::system()).map(|z| {
+        let t = z.timestamp().to_string();
+        t.trim_end_matches('Z').to_owned()
+    });
+    let day = day.to_string();
+    midnight.map_or_else(|_| day.clone(), |m| m.min(day.clone()))
 }
 
 /// Result of a search: the first `limit` hits and the total count.
@@ -109,7 +202,7 @@ fn record_from_row(r: &Row<'_>) -> rusqlite::Result<PatientRecord> {
 }
 
 const HIT_COLUMNS: &str = "pc.patient_id, pc.patient_no, pc.display_name, pc.birth_date, pc.city, \
-    pc.last_contact, pc.surname_key, pc.given_key, pc.phone_digits";
+    pc.last_contact, pc.surname_key, pc.given_key, pc.phone_digits, pc.deceased";
 
 /// A candidate row plus the keys needed for the exact match.
 struct Candidate {
@@ -129,6 +222,7 @@ fn candidate_from_row(r: &Row<'_>) -> rusqlite::Result<Candidate> {
             birth_date: parse_birth_date(&r.get::<_, String>(3)?)?,
             city: r.get(4)?,
             last_contact: r.get(5)?,
+            deceased: r.get(9)?,
         },
         surname_key: r.get(6)?,
         given_key: r.get(7)?,
@@ -173,6 +267,18 @@ fn insert_version(
     Ok(())
 }
 
+fn deceased(conn: &Connection, id: PatientId) -> Result<bool, StoreError> {
+    Ok(conn
+        .query_row(
+            "SELECT deceased FROM patient_deceased WHERE patient_id = ?1 \
+             ORDER BY version DESC LIMIT 1",
+            [id.to_string()],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(false))
+}
+
 /// Writes the search index rows for the current version of a patient.
 fn index_patient(
     tx: &Transaction<'_>,
@@ -204,11 +310,12 @@ fn index_patient(
     tx.execute(
         "INSERT OR REPLACE INTO patient_current \
          (patient_id, patient_no, surname_key, given_key, birth_date, phone_digits, display_name, city, \
-          last_contact, sort_key, hidden) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+          last_contact, sort_key, hidden, deceased) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             id.to_string(), patient_no, sk, gk, birth_text(d.birth_date), phone_digits(&d.phone),
-            d.display_name(), d.city, last_contact.unwrap_or_else(now), sort_key, hidden
+            d.display_name(), d.city, last_contact.unwrap_or_else(now), sort_key, hidden,
+            deceased(tx, id)?
         ],
     )?;
     tx.execute(
@@ -357,11 +464,13 @@ impl Store {
     }
 
     /// Searches patients (spec 7.1 screen 4). Blocked records (*Gesperrt*) are
-    /// left out unless `include_blocked`. Results are sorted by name; an empty
-    /// query lists the most recently contacted patients.
+    /// left out unless `include_blocked`. Hits of a search are sorted by name;
+    /// an empty query lists in the order of `list`. `total` counts all who
+    /// fit, also beyond `limit`.
     pub fn search_patients(
         &self,
         q: &PatientQuery,
+        list: &PatientList,
         limit: usize,
         include_blocked: bool,
     ) -> Result<SearchResult, StoreError> {
@@ -377,11 +486,13 @@ impl Store {
             }
             .is_empty();
         if q.is_empty() {
-            self.search_recent(limit, blocked)
+            self.search_list(*list, limit, blocked)
         } else if only_name {
-            self.search_name_prefix(&q.names[0], limit, include_blocked)
+            self.search_name_prefix(&q.names[0], *list, limit, include_blocked)
         } else {
-            self.search_general(q, limit, blocked)
+            // `+`: the criteria of the search choose the index.
+            let condition = format!("{blocked}{}", list.condition("+"));
+            self.search_general(q, limit, &condition)
         }
     }
 
@@ -396,18 +507,41 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 
-    /// Most recently contacted patients.
-    fn search_recent(&self, limit: usize, blocked: &str) -> Result<SearchResult, StoreError> {
+    /// Everybody of one status, without a search text.
+    fn search_list(
+        &self,
+        list: PatientList,
+        limit: usize,
+        blocked: &str,
+    ) -> Result<SearchResult, StoreError> {
         let lim = i64::try_from(limit).unwrap_or(i64::MAX);
+        let few = list.status == StatusFilter::Deceased;
+        // By name, or a few marked ones: the index on the last contact would
+        // only mean sorting afterwards.
+        let keep = if few || list.order == ListOrder::Name {
+            "+"
+        } else {
+            ""
+        };
+        let order = match list.order {
+            ListOrder::LastContact => format!("{keep}pc.last_contact DESC"),
+            ListOrder::Name if few => "+pc.sort_key".into(),
+            ListOrder::Name => "pc.sort_key".into(),
+        };
         let hits = self.fetch(
             &format!(
-                "SELECT {HIT_COLUMNS} FROM patient_current pc WHERE 1 = 1{blocked} \
-                 ORDER BY pc.last_contact DESC LIMIT ?1"
+                "SELECT {HIT_COLUMNS} FROM patient_current pc WHERE 1 = 1{blocked}{} \
+                 ORDER BY {order} LIMIT ?1",
+                list.condition(keep)
             ),
             &[&lim],
         )?;
+        // Counting reads the table: faster than looking up row after row.
         let total: i64 = self.conn().query_row(
-            &format!("SELECT count(*) FROM patient_current pc WHERE 1 = 1{blocked}"),
+            &format!(
+                "SELECT count(*) FROM patient_current pc WHERE 1 = 1{blocked}{}",
+                list.condition("+")
+            ),
             [],
             |r| r.get(0),
         )?;
@@ -419,10 +553,11 @@ impl Store {
 
     /// One name prefix, the most common case while typing. The token index
     /// answers it exactly, so SQL sorts and limits and only the final page is
-    /// joined with `patient_current`.
+    /// joined with `patient_current`; a status needs the join before.
     fn search_name_prefix(
         &self,
         term: &str,
+        list: PatientList,
         limit: usize,
         include_blocked: bool,
     ) -> Result<SearchResult, StoreError> {
@@ -432,9 +567,25 @@ impl Store {
         } else {
             " AND t.hidden = 0"
         };
+        let join = match list.status {
+            StatusFilter::All => "",
+            _ => " CROSS JOIN patient_current pc ON pc.patient_id = t.patient_id",
+        };
+        // Narrows before anything is looked up.
+        let marked = match list.status {
+            StatusFilter::Deceased => {
+                " AND t.patient_id IN (SELECT patient_id FROM patient_deceased)"
+            }
+            _ => "",
+        };
+        let condition = match list.status {
+            StatusFilter::Deceased => " AND pc.deceased = 1".into(),
+            _ => list.condition("+"),
+        };
         let mut stmt = self.conn().prepare_cached(&format!(
             "WITH top AS (SELECT t.patient_id, min(t.sort_key) AS sk, count(*) OVER () AS total \
-             FROM patient_name_token t WHERE t.token >= ?1 AND t.token < ?2{token_hidden} \
+             FROM patient_name_token t{join} \
+             WHERE t.token >= ?1 AND t.token < ?2{token_hidden}{marked}{condition} \
              GROUP BY t.patient_id ORDER BY sk LIMIT ?3) \
              SELECT {HIT_COLUMNS}, top.total FROM top JOIN patient_current pc ON pc.patient_id = top.patient_id \
              ORDER BY top.sk"
@@ -442,7 +593,7 @@ impl Store {
         let mut total = 0usize;
         let hits = stmt
             .query_map(params![term, prefix_end(term), lim], |r| {
-                total = usize::try_from(r.get::<_, i64>(9)?).unwrap_or(0);
+                total = usize::try_from(r.get::<_, i64>(10)?).unwrap_or(0);
                 candidate_from_row(r).map(|c| c.hit)
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -549,6 +700,71 @@ impl Store {
             .unwrap_or(false))
     }
 
+    /// The status of one patient, and the day of the last contact.
+    pub fn patient_status(
+        &self,
+        id: PatientId,
+        today: Date,
+    ) -> Result<Option<(PatientStatus, Date)>, StoreError> {
+        let found: Option<(bool, String)> = self
+            .conn()
+            .query_row(
+                "SELECT deceased, last_contact FROM patient_current WHERE patient_id = ?1",
+                [id.to_string()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        Ok(found.map(|(deceased, at)| {
+            let last = contact_day(&at).unwrap_or(today);
+            (PatientStatus::of(deceased, last, today), last)
+        }))
+    }
+
+    /// Whether the patient has died, as somebody has said.
+    pub fn is_deceased(&self, id: PatientId) -> Result<bool, StoreError> {
+        deceased(self.conn(), id)
+    }
+
+    /// Records that the patient has died, or that this was a mistake. Never
+    /// set by the program itself.
+    pub fn set_deceased(
+        &mut self,
+        actor: UserId,
+        id: PatientId,
+        dead: bool,
+    ) -> Result<(), StoreError> {
+        if self.patient(id)?.is_none() {
+            return Err(StoreError::Invalid("Patient nicht gefunden".into()));
+        }
+        self.write(Some(actor), |tx| {
+            if deceased(tx, id)? == dead {
+                return Ok(());
+            }
+            let version: i64 = tx.query_row(
+                "SELECT coalesce(max(version), 0) + 1 FROM patient_deceased WHERE patient_id = ?1",
+                [id.to_string()],
+                |r| r.get(0),
+            )?;
+            tx.execute(
+                "INSERT INTO patient_deceased (patient_id, version, deceased, valid_from, author_id) \
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![id.to_string(), version, dead, now(), actor.to_string()],
+            )?;
+            audit::record_row(
+                tx,
+                Some(actor),
+                "patient_deceased",
+                &format!("{id}:{version}"),
+                Op::Insert,
+            )?;
+            tx.execute(
+                "UPDATE patient_current SET deceased = ?1 WHERE patient_id = ?2",
+                params![dead, id.to_string()],
+            )?;
+            Ok(())
+        })
+    }
+
     /// Blocks (*Sperrung*, spec 6.3, REQ-DS-4) or unblocks a patient's record:
     /// hidden from normal lists, readable only by the Inhaber with a reason.
     pub fn set_blocked(
@@ -579,6 +795,26 @@ impl Store {
             refresh_hidden(tx, id)
         })
     }
+}
+
+/// Sets the day of the last entry or service in the search index, or the day
+/// the patient was created if there is neither. Appointments are left out: they
+/// are deleted soon (REQ-CAL-7) and must not leave a trace here.
+pub(crate) fn refresh_last_contact(tx: &Transaction<'_>, id: PatientId) -> Result<(), StoreError> {
+    tx.prepare_cached(
+        "UPDATE patient_current SET last_contact = coalesce( \
+           (SELECT max(at) FROM ( \
+              SELECT max(created_at) AS at FROM entry WHERE patient_id = ?1 \
+              UNION ALL \
+              SELECT max(v.day) FROM performed_service p \
+              JOIN performed_service_version v ON v.performed_id = p.id \
+              WHERE p.patient_id = ?1 AND v.withdrawn = 0 AND v.version = \
+                (SELECT max(version) FROM performed_service_version WHERE performed_id = p.id))), \
+           (SELECT created_at FROM patient WHERE id = ?1)) \
+         WHERE patient_id = ?1",
+    )?
+    .execute([id.to_string()])?;
+    Ok(())
 }
 
 /// Copies the retention state into the search index.

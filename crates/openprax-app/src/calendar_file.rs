@@ -132,6 +132,20 @@ impl Session {
 
     fn busy_times(&self, person: &str, now: Timestamp) -> Result<IcsFile, AppError> {
         let names = self.names_set()?;
+        Ok(IcsFile {
+            text: ics::write(&self.busy(person, names, now)?, now),
+            names,
+        })
+    }
+
+    /// When a practitioner is busy, today and later; also what a calendar at a
+    /// provider gets ([`crate::calendar_link`]).
+    pub(crate) fn busy(
+        &self,
+        person: &str,
+        names: bool,
+        now: Timestamp,
+    ) -> Result<Vec<Busy>, AppError> {
         let zone = self.calendar_values()?.zone;
         let today = zone.today(now);
         let last = today.saturating_add(MAX_MONTHS_AHEAD.months());
@@ -147,10 +161,7 @@ impl Session {
                 name: names.then(|| name(&a.attendee)).flatten(),
             })
             .collect();
-        Ok(IcsFile {
-            text: ics::write(&busy, now),
-            names,
-        })
+        Ok(busy)
     }
 }
 

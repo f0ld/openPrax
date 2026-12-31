@@ -1,10 +1,10 @@
 import { Button, LineEdit, ListView, ComboBox, TextEdit, ScrollView, Palette } from "std-widgets.slint";
 import { PathInput, PathKind } from "files.slint";
-import { Field, Heading, Hint, ErrorText, Pressable, Screen } from "widgets.slint";
+import { Field, Heading, Hint, ErrorText, Pressable, Screen, LongCheckBox } from "widgets.slint";
 import { Dx, DiagnosisPanel } from "diagnosis.slint";
 import { ConsentPanel } from "consents.slint";
 import { TreatmentPanel, PrintPanel, Records } from "records.slint";
-import { Svc, ServicesPanel, ServicesOverview } from "services.slint";
+import { Svc, ServiceRow, ServicesPanel, ServicesOverview } from "services.slint";
 import { Used, UsedPanel } from "productuse.slint";
 import { Sheets, SheetsOverview, SheetNotice } from "rx.slint";
 import { CardAppointments, AppointmentsPanel } from "card-appointments.slint";
@@ -14,6 +14,8 @@ export struct PatientRow {
     no: string,
     name: string,
     birth: string,
+    // "inaktiv", "verstorben" or nothing.
+    status: string,
     city: string,
 }
 
@@ -60,6 +62,7 @@ export struct PatientForm {
     warnings: string,
     notes: string,
     reason: string,
+    deceased: bool,
 }
 
 /// Shared state of the patient screens; Rust reads and writes it directly.
@@ -71,6 +74,14 @@ export global Patients {
     in-out property <string> status;
     callback search(string);
     callback open(int);
+    // Alle, Aktiv, Inaktiv, Verstorben; Zuletzt behandelt, Alphabetisch.
+    in-out property <int> status-filter;
+    in-out property <int> order;
+    callback filter-changed();
+    // There are more patients than the list shows.
+    in-out property <bool> more;
+    callback show-more();
+    in-out property <int> search-focus-request;
 
     // Form (new or edit)
     in-out property <bool> editing;
@@ -80,10 +91,15 @@ export global Patients {
     callback save-form(bool);
     callback cancel-form();
     callback edit();
+    // How many appointments are ahead of the patient in the form.
+    in-out property <string> coming-note;
 
     // Card (P2-06..P2-08)
     in-out property <string> card-name;
     in-out property <string> card-facts;
+    // "Inaktiv, zuletzt da am …", or nothing.
+    in-out property <string> card-status;
+    callback refresh-status();
     in-out property <string> card-warnings;
     in-out property <[string]> card-master;
     in-out property <[EntryRow]> entries;
@@ -94,9 +110,21 @@ export global Patients {
     in-out property <int> scroll-request;
     // „Termin am Montag, 3. Mai 2027“: what is written is about that day.
     in-out property <string> entry-about;
+    // The same day as typed; empty: today. An error once the user goes on.
+    in-out property <string> entry-day;
+    in-out property <string> entry-day-error;
     callback entry-today();
+    callback entry-yesterday();
+    callback entry-day-edited(string);
+    callback entry-day-done();
     callback save-quick-entry();
     callback quick-edited(string);
+    // The kind the text begins with („Befund: …“), as a list to choose from.
+    in-out property <[string]> kind-labels;
+    in-out property <int> entry-kind;
+    in-out property <int> entry-focus-request;
+    callback quick-changed();
+    callback entry-kind-chosen();
 
     // Attachments (P2-14)
     in-out property <[AttachmentRow]> attachments;
@@ -161,7 +189,13 @@ export component PatientsPage inherits FocusScope {
     callback new-patient();
 
     init => { search.focus(); }
+    property <int> focus-request: Patients.search-focus-request;
+    changed focus-request => { search.focus(); }
     capture-key-pressed(event) => {
+        // Elsewhere the keys belong to the box or button that has the focus.
+        if (!search.has-focus) {
+            return reject;
+        }
         if (event.text == Key.DownArrow) {
             Patients.selected = min(Patients.selected + 1, Patients.rows.length - 1);
             root.keep-visible();
@@ -205,14 +239,36 @@ export component PatientsPage inherits FocusScope {
                 clicked => { root.new-patient(); }
             }
         }
-        Hint { text: Patients.status; }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Text { text: "Status"; vertical-alignment: center; accessible-role: none; }
+            ComboBox {
+                model: ["Alle", "Aktiv", "Inaktiv", "Verstorben"];
+                current-index <=> Patients.status-filter;
+                accessible-label: "Status";
+                selected => { Patients.filter-changed(); }
+            }
+            Text { text: "Reihenfolge"; vertical-alignment: center; accessible-role: none; }
+            ComboBox {
+                // Hits of a search are always sorted by name.
+                enabled: Patients.query == "";
+                model: ["Zuletzt behandelt", "Alphabetisch"];
+                current-index <=> Patients.order;
+                accessible-label: "Reihenfolge";
+                selected => { Patients.filter-changed(); }
+            }
+        }
+        Hint { text: Patients.status; accessible-live-region: polite; }
         list := ListView {
+            // Back from a card: to the selected row, once the height is known.
+            changed visible-height => { root.keep-visible(); }
             for row[i] in Patients.rows: Rectangle {
                 height: 44px;
                 background: i == Patients.selected ? Palette.accent-background.with-alpha(0.18) : area.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
                 border-radius: 4px;
                 accessible-role: list-item;
-                accessible-label: row.name + ", " + row.birth;
+                accessible-label: row.name + ", " + row.birth + (row.status == "" ? "" : ", " + row.status);
                 accessible-action-default => { Patients.open(i); }
                 // keyboard: arrow keys select, Enter opens.
                 area := TouchArea {
@@ -225,9 +281,14 @@ export component PatientsPage inherits FocusScope {
                     Text { text: row.no; width: 4rem; color: Palette.foreground.with-alpha(0.6); vertical-alignment: center; }
                     Text { text: row.name; font-weight: 600; vertical-alignment: center; }
                     Text { text: row.birth; vertical-alignment: center; color: Palette.foreground.with-alpha(0.75); }
+                    if row.status != "": Text { text: row.status; vertical-alignment: center; font-italic: true; }
                     Text { text: row.city; vertical-alignment: center; color: Palette.foreground.with-alpha(0.75); horizontal-stretch: 1; }
                 }
             }
+        }
+        if Patients.more: HorizontalLayout {
+            alignment: start;
+            Button { text: "Weitere anzeigen"; clicked => { Patients.show-more(); } }
         }
     }
 }
@@ -281,6 +342,8 @@ export component PatientFormPage inherits ScrollView {
         }
         Field { label: "Warnhinweise (Allergien, Unverträglichkeiten)"; text <=> Patients.form.warnings; }
         Field { label: "Notizen"; text <=> Patients.form.notes; }
+        if Patients.editing: LongCheckBox { text: "Verstorben"; checked <=> Patients.form.deceased; }
+        if Patients.editing && Patients.form.deceased && Patients.coming-note != "": Text { text: Patients.coming-note; wrap: word-wrap; font-weight: 600; }
         if Patients.editing: Field { label: "Grund der Änderung (optional)"; text <=> Patients.form.reason; }
 
         if Patients.form-error != "": ErrorText { text: Patients.form-error; }
@@ -360,6 +423,20 @@ export global CardKeys {
     }
 }
 
+/// The day new entries get, in words, or why it is none.
+component EntryDay inherits VerticalLayout {
+    alignment: center;
+    if Patients.entry-day-error != "": ErrorText { text: Patients.entry-day-error; }
+    if Patients.entry-day-error == "": Text {
+        text: Patients.entry-about;
+        font-weight: 600;
+        // One line in a small window; the time is in the field, too.
+        wrap: Screen.narrow ? no-wrap : word-wrap;
+        overflow: Screen.narrow ? elide : clip;
+        accessible-live-region: polite;
+    }
+}
+
 export component CardPage inherits FocusScope {
     in property <bool> can-edit;
     in property <bool> can-correct;
@@ -371,9 +448,17 @@ export component CardPage inherits FocusScope {
         timeline.content-y = min(0px, timeline.visible-height - timeline.content-height);
     }
     changed scroll-request => { root.scroll-to-end(); }
+    // A service recorded or taken back changes the last contact.
+    property <bool> recording: Svc.open;
+    changed recording => { Patients.refresh-status(); }
+    property <[ServiceRow]> recorded: Svc.rows;
+    changed recorded => { Patients.refresh-status(); }
     property <int> scroll-top-request: Patients.scroll-top-request;
     changed scroll-top-request => { timeline.content-y = 0px; }
     property <int> scroll-request: Patients.scroll-request;
+    property <string> quick-text: Patients.quick-text;
+    changed quick-text => { Patients.quick-changed(); }
+    init => { Patients.quick-changed(); }
 
     VerticalLayout {
         // Header (spec 7.1 screen 5)
@@ -387,6 +472,7 @@ export component CardPage inherits FocusScope {
                     horizontal-stretch: 1;
                     Text { text: Patients.card-name; font-size: 1.3rem; font-weight: 700; }
                     Hint { text: Patients.card-facts; }
+                    if Patients.card-status != "": Text { text: Patients.card-status; font-weight: 600; wrap: word-wrap; }
                 }
             }
         }
@@ -496,7 +582,7 @@ export component CardPage inherits FocusScope {
                     property <bool> hidden: Screen.narrow && (Svc.open || Used.open != "");
                     max-height: self.hidden ? 0px : 100000px;
                     // A notice must not push the entry field out of a small window.
-                    min-height: self.hidden || (Screen.narrow && Sheets.notice != "") ? 0px : 3rem;
+                    min-height: self.hidden || (Screen.narrow && (Sheets.notice != "" || Patients.entry-day-error != "")) ? 0px : 3rem;
                     for e[i] in Patients.entries: entry := Pressable {
                         // Selecting an entry opens it for correction.
                         enabled: Patients.clinical-allowed && root.can-correct;
@@ -596,11 +682,38 @@ export component CardPage inherits FocusScope {
                     }
                     if Patients.export-status != "": Hint { text: Patients.export-status; }
                 }
-                if Patients.entry-about != "" && root.can-correct && !Patients.preview-open && !Svc.open && Used.open == "" && Patients.selected-entry < 0: HorizontalLayout {
-                    spacing: 8px;
+                // Documented later: the day the entry is about.
+                if Patients.clinical-allowed && root.can-correct && !Patients.preview-open && !Svc.open && Used.open == "" && Patients.selected-entry < 0: VerticalLayout {
+                    spacing: 4px;
                     vertical-stretch: 0;
-                    Text { text: Patients.entry-about + ": Neue Einträge bekommen dieses Datum."; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; accessible-live-region: polite; }
-                    Button { text: "Datum von heute"; horizontal-stretch: 0; clicked => { Patients.entry-today(); } }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        // On a small screen the letters have to do.
+                        if !Screen.narrow && !Dx.open: ComboBox {
+                            width: 9.5rem;
+                            horizontal-stretch: 0;
+                            model: Patients.kind-labels;
+                            current-index <=> Patients.entry-kind;
+                            accessible-label: "Art des Eintrags";
+                            selected => { Patients.entry-kind-chosen(); }
+                        }
+                        if !Screen.narrow: Text { text: "Behandlungstag"; vertical-alignment: center; horizontal-stretch: 0; }
+                        LineEdit {
+                            width: Screen.narrow ? 10rem : 12.5rem;
+                            horizontal-stretch: 0;
+                            text <=> Patients.entry-day;
+                            placeholder-text: Screen.narrow ? "Tag: heute" : "heute (oder Fr, 23.12.)";
+                            accessible-label: "Behandlungstag des Eintrags";
+                            edited(text) => { Patients.entry-day-edited(text); }
+                            accepted => { Patients.entry-day-done(); }
+                        }
+                        if !Screen.narrow && (Patients.entry-day-error != "" || Patients.entry-about != ""): EntryDay { horizontal-stretch: 1; }
+                        if Screen.narrow || (Patients.entry-day-error == "" && Patients.entry-about == ""): Rectangle { horizontal-stretch: 1; }
+                        if Patients.entry-day == "": Button { text: "Gestern"; horizontal-stretch: 0; clicked => { Patients.entry-yesterday(); } }
+                        if Patients.entry-day != "": Button { text: Screen.narrow ? "Heute" : "Datum von heute"; horizontal-stretch: 0; clicked => { Patients.entry-today(); } }
+                    }
+                    // Beside the field there is no room for it.
+                    if Screen.narrow && (Patients.entry-day-error != "" || Patients.entry-about != ""): EntryDay { }
                 }
                 if Dx.open && !Patients.preview-open: DiagnosisPanel { vertical-stretch: 0; }
                 if Svc.open && !Dx.open && !Patients.preview-open: ServicesPanel { vertical-stretch: 4; }
@@ -661,10 +774,15 @@ export component CardPage inherits FocusScope {
                 if Patients.clinical-allowed && root.can-correct && Patients.selected-entry < 0 && !Dx.open && !Svc.open && Used.open == "" && !(Screen.narrow && Patients.preview-open): HorizontalLayout {
                     spacing: 8px;
                     vertical-stretch: 0;
-                    TextEdit {
+                    property <int> focus-request: Patients.entry-focus-request;
+                    changed focus-request => {
+                        entry-text.focus();
+                        entry-text.set-selection-offsets(10000000, 10000000);
+                    }
+                    entry-text := TextEdit {
                         min-height: 5.5rem;
                         text <=> Patients.quick-text;
-                        placeholder-text: "Neuer Eintrag – A: Anamnese, B: Befund, D: Diagnose, T: Therapie; ohne Präfix: Verlauf. #kürzel für Textbausteine. Strg+Enter speichert.";
+                        placeholder-text: Screen.narrow ? "Neuer Eintrag („B: …“ für Befund)" : "Neuer Eintrag. Die Art oben wählen oder davor tippen („B: …“, „Befund: …“). #kürzel fügt Textbausteine ein.";
                         edited(text) => { Patients.quick-edited(text); }
                         accessible-label: "Neuer Eintrag";
                         // Open card: type right away, Ctrl+Enter saves (spec 7.2).

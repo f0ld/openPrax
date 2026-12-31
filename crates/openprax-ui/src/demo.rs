@@ -67,6 +67,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
         ui.window().set_size(slint::LogicalSize::new(w, h));
     }
     let step = Rc::new(Cell::new(0u32));
+    let patients = Cell::new(0);
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     timer.start(
@@ -640,6 +641,17 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         b.set_price_fee(fee.into());
                         b.invoke_price_save();
                     }
+                    for (name, rows) in [
+                        ("Kasse Nord", "1;Eingehende Untersuchung;12,30;20,50\n4;Beratung;;18,00\n"),
+                        ("Eigene Ziffern", "E1;Schröpfmassage;;28,00\nAKU-30;Akupunktur, 30 Minuten;;45,00\n"),
+                    ] {
+                        let file = dir.join(format!("{name}.csv"));
+                        let _ = std::fs::write(&file, format!("Ziffer;Leistung;Betrag von;Betrag bis\n{rows}"));
+                        b.set_import_name(name.into());
+                        b.set_import_path(file.to_string_lossy().into_owned().into());
+                        b.invoke_import_list();
+                    }
+                    b.set_list_index(0);
                     b.set_list_query("massage".into());
                     b.invoke_list_search();
                 }
@@ -678,6 +690,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     v.invoke_start();
                     v.invoke_search("1".into());
                     v.invoke_add(0);
+                    v.invoke_choose_source(2);
                     v.set_query("ak".into());
                     v.invoke_search("ak".into());
                 }
@@ -877,7 +890,9 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         step.set(CALENDAR);
                     }
                 }
-                CALENDAR.. if demo_calendar::step(&ui, &dir, s - CALENDAR) => {}
+                CALENDAR.. if patients.get() == 0 && demo_calendar::step(&ui, &dir, s - CALENDAR) => {}
+                // The patient list comes last: it adds many patients.
+                CALENDAR.. if crate::demo_patients::step(&ui, &dir, patients.replace(patients.get() + 1)) => {}
                 CALENDAR.. => {
                     println!(
                         "demo: resident {} MB",

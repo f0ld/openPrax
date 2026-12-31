@@ -8,8 +8,10 @@ mod appointments;
 mod bank_import;
 mod billing;
 mod bookkeeping;
+pub mod caldav;
 mod calendar;
 mod calendar_file;
+mod calendar_link;
 mod calendar_print;
 mod calendar_sight;
 pub mod camt;
@@ -46,6 +48,7 @@ pub use billing::{
 pub use bookkeeping::{DatevSettings, ExportSummary, LedgerExport};
 pub use calendar::{CalendarSettings, CleanUp, GRID_MINUTES, MonthDay, local_holidays};
 pub use calendar_file::{IcsFile, KeptWritten};
+pub use calendar_link::{LinkSync, LinkView, try_calendar};
 pub use calendar_print::DayListOptions;
 pub use calendar_sight::Sight;
 pub use documents::{NoticeStatus, Workstation};
@@ -61,14 +64,17 @@ pub use openprax_store::appointments::{
 pub use patient_file::{EntryState, FileCheck, FileEntry, Owners, PatientFile, read_patient_file};
 pub use series::{Scope, SeriesLine};
 
+pub use openprax_domain::patient::PatientStatus;
 pub use openprax_store::backup::{AnchorReport, BackupReport};
 pub use openprax_store::calendar::{
     AbsenceEntry, AppointmentType, AppointmentTypeData, COLOURS, Resource, ResourceData,
     ResourceKind, TypeService,
 };
+pub use openprax_store::calendar_link::CalendarLink;
 pub use openprax_store::consents::Consent;
 pub use openprax_store::details::PracticeDetails;
 pub use openprax_store::entries::{EntryVersion, TimelineEntry};
+pub use openprax_store::fee_lists::{FeeListInfo, MAX_FEE_LIST_NAME_LEN};
 pub use openprax_store::fulltext::FulltextHit;
 pub use openprax_store::icd::IcdHit;
 pub use openprax_store::invoices::{
@@ -78,7 +84,9 @@ pub use openprax_store::invoices::{
 pub use openprax_store::job::{Cancel, CheckReport};
 pub use openprax_store::ledger::LatePayment;
 pub use openprax_store::patient_files::Attachment;
-pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
+pub use openprax_store::patients::{
+    ListOrder, PatientHit, PatientList, PatientRecord, SearchResult, StatusFilter,
+};
 pub use openprax_store::prescriptions::{Sheet, Withdrawal};
 pub use openprax_store::product_use::{BatchHit, BatchHits, BatchUse, Sale};
 pub use openprax_store::products::{Product, ProductVersion};

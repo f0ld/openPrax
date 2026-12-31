@@ -23,6 +23,8 @@ pub struct Config {
     pub backup_dir: PathBuf,
     pub dark: bool,
     pub font_scale: f32,
+    /// The window fills the screen at the start.
+    pub maximized: bool,
     pub idle_minutes: u32,
     /// Set once the Inhaber has re-typed the recovery key (spec 7.1).
     pub recovery_confirmed: bool,
@@ -76,6 +78,7 @@ impl Default for Config {
             backup_dir: data.join("sicherungen"),
             dark: false,
             font_scale: 1.0,
+            maximized: true,
             idle_minutes: 5,
             recovery_confirmed: false,
             practice_name: String::new(),

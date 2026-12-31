@@ -27,6 +27,8 @@
 #let period = if d.appointment_months == 0 {
   text(fill: red, weight: "bold")[(bitte ergänzen)]
 } else if d.appointment_months == 1 [einen Monat] else [#d.appointment_months Monate]
+// Calendars at a provider (REQ-CAL-19), with what goes there.
+#let calendars(all) = all.map(c => c.host + if c.names { " (mit Namen)" } else { " (nur Zeiten)" }).join(", ")
 #let lines(value) = value.split("\n").map(l => l.trim()).filter(l => l != "")
 #let tick = box(width: 0.75em, height: 0.75em, stroke: 0.6pt, baseline: 0.05em)
 #let todo(..items) = grid(
