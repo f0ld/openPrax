@@ -64,6 +64,7 @@ pub use openprax_store::appointments::{
 pub use patient_file::{EntryState, FileCheck, FileEntry, Owners, PatientFile, read_patient_file};
 pub use series::{Scope, SeriesLine};
 
+pub use openprax_domain::patient::PatientStatus;
 pub use openprax_store::backup::{AnchorReport, BackupReport};
 pub use openprax_store::calendar::{
     AbsenceEntry, AppointmentType, AppointmentTypeData, COLOURS, Resource, ResourceData,
@@ -83,7 +84,9 @@ pub use openprax_store::invoices::{
 pub use openprax_store::job::{Cancel, CheckReport};
 pub use openprax_store::ledger::LatePayment;
 pub use openprax_store::patient_files::Attachment;
-pub use openprax_store::patients::{PatientHit, PatientRecord, SearchResult};
+pub use openprax_store::patients::{
+    ListOrder, PatientHit, PatientList, PatientRecord, SearchResult, StatusFilter,
+};
 pub use openprax_store::prescriptions::{Sheet, Withdrawal};
 pub use openprax_store::product_use::{BatchHit, BatchHits, BatchUse, Sale};
 pub use openprax_store::products::{Product, ProductVersion};

@@ -6,6 +6,15 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 ## [Unveröffentlicht]
 
 ### Neu
+- **Status, Filter und Reihenfolge in der Patientenliste:** Neben der Suche
+  stehen „Status“ (Alle, Aktiv, Inaktiv, Verstorben) und „Reihenfolge“ (Zuletzt
+  behandelt oder Alphabetisch); „Weitere anzeigen“ führt die Liste fort.
+  „Inaktiv“ ist, wer seit mehr als einem Jahr keinen Eintrag und keine Leistung
+  hat; kommende Termine zählen dabei nicht.
+- **Verstorben:** beim Bearbeiten der Stammdaten ankreuzen. Der Status steht in
+  der Liste, der Befehlspalette, bei der Terminwahl und auf der Karteikarte;
+  beim Eintragen eines Termins kommt ein Hinweis. Die Aufbewahrungsfrist ändert
+  sich dadurch nicht.
 - **Mehrere Gebührenverzeichnisse mit Namen:** Unter „Rechnungen“,
   „Preisliste“ lassen sich jetzt bis zu 50 Listen als CSV-Datei einlesen, zum
   Beispiel eine je Versicherung und eine mit eigenen Ziffern, umbenennen,

@@ -4,10 +4,11 @@ use jiff::civil::date;
 use openprax_crypto::{KdfParams, MasterKey};
 use openprax_domain::billing::VatKind;
 use openprax_domain::entry::EntryKind;
-use openprax_domain::patient::MasterData;
+use openprax_domain::patient::{MasterData, PatientStatus};
 use openprax_domain::search::PatientQuery;
 use openprax_domain::{Cents, PatientId, Role};
 use openprax_store::audit::Problem;
+use openprax_store::patients::{ListOrder, PatientList, StatusFilter};
 use openprax_store::services::PerformedData;
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
 use rusqlite::Connection;
@@ -47,7 +48,12 @@ fn md(surname: &str, given: &str, y: i16, m: i8, d: i8) -> MasterData {
 
 fn names(fx: &Fx, q: &str) -> Vec<String> {
     fx.store
-        .search_patients(&PatientQuery::parse(q), 50, false)
+        .search_patients(
+            &PatientQuery::parse(q),
+            &PatientList::everybody(),
+            50,
+            false,
+        )
         .unwrap()
         .hits
         .into_iter()
@@ -189,9 +195,14 @@ fn a_missing_birth_date_stays_missing_and_can_be_added() {
     assert_eq!(fx.store.patient(id).unwrap().unwrap().data.birth_date, None);
     // Found by name, listed without a date, and not under any date.
     let find = |s: &Store, q: &str| {
-        s.search_patients(&PatientQuery::parse(q), 10, false)
-            .unwrap()
-            .hits
+        s.search_patients(
+            &PatientQuery::parse(q),
+            &PatientList::everybody(),
+            10,
+            false,
+        )
+        .unwrap()
+        .hits
     };
     assert_eq!(find(&fx.store, "müller")[0].birth_date, None);
     assert_eq!(find(&fx.store, "")[0].birth_date, None);
@@ -253,7 +264,12 @@ fn search_by_all_criteria() {
     // Empty query: most recent first.
     let all = fx
         .store
-        .search_patients(&PatientQuery::default(), 2, false)
+        .search_patients(
+            &PatientQuery::default(),
+            &PatientList::everybody(),
+            2,
+            false,
+        )
         .unwrap();
     assert_eq!((all.hits.len(), all.total), (2, 3));
 }
@@ -275,12 +291,20 @@ fn req_ds_4_blocked_patients_are_hidden_from_normal_lists() {
     for q in ["müller", "müller anna", "12.03.1980", ""] {
         let q = PatientQuery::parse(q);
         assert_eq!(
-            fx.store.search_patients(&q, 10, false).unwrap().hits.len(),
+            fx.store
+                .search_patients(&q, &PatientList::everybody(), 10, false)
+                .unwrap()
+                .hits
+                .len(),
             0,
             "{q:?}"
         );
         assert_eq!(
-            fx.store.search_patients(&q, 10, true).unwrap().hits.len(),
+            fx.store
+                .search_patients(&q, &PatientList::everybody(), 10, true)
+                .unwrap()
+                .hits
+                .len(),
             1,
             "{q:?}"
         );
@@ -299,7 +323,12 @@ fn bulk_import_is_all_or_nothing() {
     assert!(fx.store.import_patients(fx.user, &bad).is_err());
     assert_eq!(
         fx.store
-            .search_patients(&PatientQuery::default(), 10, false)
+            .search_patients(
+                &PatientQuery::default(),
+                &PatientList::everybody(),
+                10,
+                false
+            )
             .unwrap()
             .total,
         2
@@ -421,4 +450,89 @@ fn whether_a_patient_has_died_is_kept_with_its_history() {
     }
     let nobody = PatientId::new();
     assert!(fx.store.set_deceased(fx.user, nobody, true).is_err());
+}
+
+/// Every status, on each of the three ways to search, in both orders.
+#[test]
+fn the_status_narrows_every_search_in_either_order() {
+    use ListOrder::{LastContact, Name};
+    use StatusFilter::{Active, All, Deceased, Inactive};
+    let mut fx = setup();
+    let today = date(2026, 6, 15);
+    let add = |fx: &mut Fx, surname: &str, at: &str| {
+        let id = fx
+            .store
+            .create_patient(fx.user, &md(surname, "Toni", 1970, 1, 2))
+            .unwrap()
+            .id;
+        let at = Some(at.parse().unwrap());
+        fx.store
+            .add_entry(fx.user, id, EntryKind::Verlauf, "da", at)
+            .unwrap();
+        id
+    };
+    // The same day a year ago still counts, the day before does not.
+    add(&mut fx, "Probe-Zeder", "2025-06-15T12:00:00Z");
+    let old = add(&mut fx, "Probe-Ahorn", "2025-06-14T12:00:00Z");
+    add(&mut fx, "Probe-Linde", "2026-06-01T12:00:00Z");
+    let dead = add(&mut fx, "Probe-Birke", "2026-05-01T12:00:00Z");
+    fx.store.set_deceased(fx.user, dead, true).unwrap();
+    let hidden = add(&mut fx, "Probe-Erle", "2020-01-01T12:00:00Z");
+    let hidden_dead = add(&mut fx, "Probe-Esche", "2020-01-02T12:00:00Z");
+    fx.store.set_deceased(fx.user, hidden_dead, true).unwrap();
+    for id in [hidden, hidden_dead] {
+        fx.store.set_blocked(fx.user, id, true, "Frist").unwrap();
+    }
+
+    let find = |fx: &Fx, q: &str, status, order, limit| {
+        let list = PatientList {
+            status,
+            order,
+            today,
+        };
+        let r = fx
+            .store
+            .search_patients(&PatientQuery::parse(q), &list, limit, false)
+            .unwrap();
+        let short = |h: &openprax_store::patients::PatientHit| {
+            h.display_name
+                .trim_start_matches("Probe-")
+                .trim_end_matches(", Toni")
+                .to_owned()
+        };
+        (r.hits.iter().map(short).collect::<Vec<_>>(), r.total)
+    };
+    for (status, by_name, by_contact) in [
+        (
+            All,
+            &["Ahorn", "Birke", "Linde", "Zeder"][..],
+            &["Linde", "Birke", "Zeder", "Ahorn"][..],
+        ),
+        (Active, &["Linde", "Zeder"], &["Linde", "Zeder"]),
+        (Inactive, &["Ahorn"], &["Ahorn"]),
+        (Deceased, &["Birke"], &["Birke"]),
+    ] {
+        let total = by_name.len();
+        for order in [Name, LastContact] {
+            let empty = if order == Name { by_name } else { by_contact };
+            assert_eq!(find(&fx, "", status, order, 10).0, empty, "{status:?}");
+            assert_eq!(
+                find(&fx, "", status, order, 1),
+                (vec![empty[0].into()], total)
+            );
+            // One name prefix, and the general search: by name.
+            for q in ["probe", "probe 1970", "02.01.1970", "1970"] {
+                assert_eq!(find(&fx, q, status, order, 10).0, by_name, "{status:?} {q}");
+                assert_eq!(find(&fx, q, status, order, 1).1, total, "{status:?} {q}");
+            }
+        }
+    }
+
+    // A new entry makes somebody active at once.
+    fx.store
+        .add_entry(fx.user, old, EntryKind::Verlauf, "wieder da", None)
+        .unwrap();
+    assert_eq!(find(&fx, "", Inactive, Name, 10).1, 0);
+    let status = fx.store.patient_status(old, today).unwrap().unwrap().0;
+    assert_eq!(status, PatientStatus::Aktiv);
 }

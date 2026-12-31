@@ -143,17 +143,17 @@ component Hits inherits VerticalLayout {
 
 component PersonPart inherits VerticalLayout {
     spacing: 6px;
-    if Booking.mode == "chosen": HorizontalLayout {
-        spacing: 8px;
-        VerticalLayout {
-            horizontal-stretch: 1;
-            Text { text: Booking.person; font-weight: 700; font-size: 1.1rem; wrap: word-wrap; }
-            if Booking.person-info != "": Hint { text: Booking.person-info; }
+    if Booking.mode == "chosen": VerticalLayout {
+        HorizontalLayout {
+            spacing: 8px;
+            Text { horizontal-stretch: 1; text: Booking.person; font-weight: 700; font-size: 1.1rem; wrap: word-wrap; vertical-alignment: center; }
+            if !Booking.editing: VerticalLayout {
+                alignment: start;
+                Button { text: "Andere"; accessible-label: "Andere Person"; clicked => { Booking.other-person(); } }
+            }
         }
-        if !Booking.editing: VerticalLayout {
-            alignment: start;
-            Button { text: "Andere"; accessible-label: "Andere Person"; clicked => { Booking.other-person(); } }
-        }
+        // As wide as the form: with „verstorben“ it would not fit next to the button.
+        if Booking.person-info != "": Hint { text: Booking.person-info; }
     }
     if Booking.mode == "search": VerticalLayout {
         spacing: 6px;
