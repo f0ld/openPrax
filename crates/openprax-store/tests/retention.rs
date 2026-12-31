@@ -398,6 +398,7 @@ fn full_record(fx: &mut Fx, surname: &str) -> openprax_domain::PatientId {
     fx.store
         .save_draft(fx.user, p.id, &format!("Entwurf {surname}"))
         .unwrap();
+    fx.store.set_deceased(fx.user, p.id, true).unwrap();
     fx.store
         .set_treatment_end(fx.user, p.id, Some(today()))
         .unwrap();
@@ -543,6 +544,8 @@ fn req_ds_4_deletion_leaves_only_a_tombstone() {
     assert!(events >= 7, "{events}");
     assert_eq!(occurrences(&fx.store, NEEDLE), Vec::<String>::new());
     assert!(fx.store.patient(gone).unwrap().is_none());
+    assert!(!fx.store.is_deceased(gone).unwrap(), "that is gone, too");
+    assert!(fx.store.is_deceased(kept).unwrap());
     assert!(fx.store.timeline(gone, 10, None).unwrap().is_empty());
     assert!(
         fx.store

@@ -36,7 +36,7 @@ The phase is done when a practice can book by phone in under 10 seconds, sees at
 | **REQ-CAL-12** | A practice list shows appointments that are over but still open, and finished ones without an entry or service on that day. | Test of each case; both lists name the day on which the appointments will be deleted. |
 | **REQ-CAL-13** | Day list as PDF: time, name, type, room; phone and birth date only on request. | The printout is logged; the temporary file is deleted on lock, as with all PDFs. |
 | **REQ-CAL-14** | The calendar file (.ics) contains only times and „Belegt“. No name, type, note, number or room. **Owner's decision E-19 of 2026-12-27:** the Inhaber can switch on, for the whole practice, that the name of the person stands in place of „Belegt“ (off by default; then the file is byte for byte what it was). Nothing else is added, ever: no type, title, note, phone number, birth date, room or state. A blocked or deleted record and a blocked time stay „Belegt“. The name is escaped and folded (RFC 5545). | A test exports appointments full of marker texts and finds none of them in the file, with the option off and on (except the name); the file passes a parser that is not ours; names that try to add a line or a property do not. |
-| **REQ-CAL-15** | The Art. 15 export contains all versions of the appointments that still exist. Persons without a record get the same on a sheet. | JSON validates against `schema/patient-export-v3.json`; the sheet contains every column stored about the person. |
+| **REQ-CAL-15** | The Art. 15 export contains all versions of the appointments that still exist. Persons without a record get the same on a sheet. | JSON validates against `schema/patient-export-v4.json`; the sheet contains every column stored about the person. |
 | **REQ-CAL-16** | All of this works with the keyboard, with a screen reader and at 200 % font size. State is never shown by colour alone. | `a11y_check` passes; e2e books, moves, cancels without a mouse, at 100 % and 200 %. |
 | **REQ-CAL-17** | openPrax sends nothing. Phase 5b may only be built with recorded, revocable consent per channel. | No crate with network access is added to `Cargo.lock`; the calendar code opens no connection. Checked at the gate. |
 | **REQ-CAL-18** | An „Ausfallhonorar“ is never created automatically, never printed with a diagnosis and never as a healing treatment. | Part of P5-21; until then no function writes such an invoice. |
@@ -290,7 +290,7 @@ Order = build order. Every ticket ends with tests and, if visible, a line in the
 | Code | Files |
 | --- | --- |
 | **M** | `openprax-store/src/migrations/`, `migrate.rs`, `SNAPSHOTS` in `audit.rs` |
-| **X** | `openprax-store/src/export.rs`, `openprax-app/src/export.rs`, `schema/patient-export-v3.json` |
+| **X** | `openprax-store/src/export.rs`, `openprax-app/src/export.rs`, `schema/patient-export-v4.json` |
 | **P** | `purge.rs`, `retention.rs` |
 | **R** | `openprax-domain/src/role.rs` |
 | **U** | `openprax-ui`: `main.rs`, `main.slint`, `shell.slint` |

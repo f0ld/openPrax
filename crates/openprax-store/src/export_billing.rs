@@ -407,6 +407,7 @@ mod tests {
         "invoice_draft",
         "invoice_line",
         "patient",
+        "patient_deceased",
         "patient_version",
         "payment",
         "performed_product",
@@ -428,10 +429,12 @@ mod tests {
         "appointment_type",    // its name is in each appointment
         "appointment_type_service",
         "audit_event",       // hashes and IDs of the rows above
+        "calendar_link",     // where the practitioner's busy times go
         "calendar_resource", // names are in each appointment
         "deletion_log",      // only records that are gone
         "entry_fts",         // search index of the entries
-        "fee_item",
+        "fee_list",
+        "fee_list_item",
         "icd_code",
         "invoice_series",
         "patient_current",    // the newest patient_version

@@ -2,10 +2,13 @@
 
 use jiff::civil::date;
 use openprax_crypto::{KdfParams, MasterKey};
-use openprax_domain::Role;
+use openprax_domain::billing::VatKind;
+use openprax_domain::entry::EntryKind;
 use openprax_domain::patient::MasterData;
 use openprax_domain::search::PatientQuery;
+use openprax_domain::{Cents, PatientId, Role};
 use openprax_store::audit::Problem;
+use openprax_store::services::PerformedData;
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -302,4 +305,120 @@ fn bulk_import_is_all_or_nothing() {
         2
     );
     assert!(fx.store.verify_chain(None).unwrap().is_ok());
+}
+
+fn contact(fx: &Fx, id: PatientId) -> String {
+    fx.store
+        .conn()
+        .query_row(
+            "SELECT last_contact FROM patient_current WHERE patient_id = ?1",
+            [id.to_string()],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+/// The last contact is what the record says, not when somebody typed it: a
+/// patient taken over from another program was not here on that day.
+#[test]
+fn the_last_contact_is_the_last_entry_or_service() {
+    let mut fx = setup();
+    let p = fx
+        .store
+        .create_patient(fx.user, &md("Müller", "Anna", 1980, 3, 12))
+        .unwrap()
+        .id;
+    let created = contact(&fx, p);
+    assert!(created.starts_with("20"), "without either: when created");
+
+    let old = "2024-05-03T10:00:00Z";
+    let at = |t: &str| Some(t.parse().unwrap());
+    fx.store
+        .add_entry(fx.user, p, EntryKind::Verlauf, "besser", at(old))
+        .unwrap();
+    assert_eq!(contact(&fx, p), old);
+    // An older one changes nothing.
+    fx.store
+        .add_entry(
+            fx.user,
+            p,
+            EntryKind::Verlauf,
+            "früher",
+            at("2023-01-01T10:00:00Z"),
+        )
+        .unwrap();
+    assert_eq!(contact(&fx, p), old);
+
+    let service = |day| PerformedData {
+        day,
+        service_id: None,
+        number: "1".into(),
+        title: "Beratung".into(),
+        by_analogy: false,
+        quantity: 1,
+        fee: Cents(2000),
+        vat: VatKind::Healing,
+    };
+    let first = service(date(2025, 2, 1));
+    let id = fx
+        .store
+        .record_services(fx.user, p, std::slice::from_ref(&first))
+        .unwrap()
+        .remove(0);
+    assert_eq!(contact(&fx, p), "2025-02-01");
+    fx.store
+        .change_performed_service(fx.user, &id, &service(date(2024, 12, 1)), false)
+        .unwrap();
+    assert_eq!(contact(&fx, p), "2024-12-01", "the day was wrong");
+    fx.store
+        .change_performed_service(fx.user, &id, &service(date(2024, 12, 1)), true)
+        .unwrap();
+    assert_eq!(contact(&fx, p), old, "taken back");
+
+    // Master data say nothing about a visit.
+    fx.store
+        .update_patient(fx.user, p, &md("Müller", "Anne", 1980, 3, 12), "")
+        .unwrap();
+    assert_eq!(contact(&fx, p), old);
+}
+
+#[test]
+fn whether_a_patient_has_died_is_kept_with_its_history() {
+    let mut fx = setup();
+    let p = fx
+        .store
+        .create_patient(fx.user, &md("Müller", "Anna", 1980, 3, 12))
+        .unwrap()
+        .id;
+    let listed = |fx: &Fx| -> bool {
+        fx.store
+            .conn()
+            .query_row("SELECT deceased FROM patient_current", [], |r| r.get(0))
+            .unwrap()
+    };
+    assert!(!fx.store.is_deceased(p).unwrap() && !listed(&fx));
+    fx.store.set_deceased(fx.user, p, true).unwrap();
+    fx.store.set_deceased(fx.user, p, true).unwrap(); // nothing new
+    assert!(fx.store.is_deceased(p).unwrap() && listed(&fx));
+    // Other changes keep it.
+    fx.store
+        .update_patient(fx.user, p, &md("Müller", "Anne", 1980, 3, 12), "")
+        .unwrap();
+    assert!(listed(&fx));
+    fx.store.set_deceased(fx.user, p, false).unwrap(); // by mistake
+    assert!(!fx.store.is_deceased(p).unwrap() && !listed(&fx));
+
+    let export = fx.store.patient_export(p, "Erika").unwrap().unwrap();
+    let states: Vec<bool> = export.patient.deceased.iter().map(|d| d.deceased).collect();
+    assert_eq!(states, [true, false]);
+    assert!(fx.store.verify_chain(None).unwrap().is_ok());
+    for sql in [
+        "UPDATE patient_deceased SET deceased = 1",
+        "DELETE FROM patient_deceased",
+    ] {
+        let e = fx.store.conn().execute(sql, []).unwrap_err();
+        assert!(e.to_string().contains("append-only"), "{e}");
+    }
+    let nobody = PatientId::new();
+    assert!(fx.store.set_deceased(fx.user, nobody, true).is_err());
 }

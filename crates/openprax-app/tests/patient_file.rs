@@ -80,7 +80,7 @@ fn the_timeline_keeps_dates_categories_and_order() {
         [
             ("07.03.2025", EntryKind::Befund, "Zunge blass, siehe Skizze"),
             ("07.03.2025", EntryKind::Verlauf, "Rückfrage"),
-            ("20.11.2026", EntryKind::Anamnese, "Spontanbericht"),
+            ("20.11.2026", EntryKind::Spontanbericht, "Spontanbericht"),
             ("20.11.2026", EntryKind::Therapie, "Therapieplan"),
         ]
     );

@@ -11,7 +11,7 @@ use openprax_domain::patient::{
 };
 use openprax_domain::search::PatientQuery;
 use openprax_domain::{PatientId, UserId};
-use rusqlite::{OptionalExtension, Row, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::audit::{self, Op};
 use crate::{Store, StoreError, now};
@@ -173,6 +173,18 @@ fn insert_version(
     Ok(())
 }
 
+fn deceased(conn: &Connection, id: PatientId) -> Result<bool, StoreError> {
+    Ok(conn
+        .query_row(
+            "SELECT deceased FROM patient_deceased WHERE patient_id = ?1 \
+             ORDER BY version DESC LIMIT 1",
+            [id.to_string()],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(false))
+}
+
 /// Writes the search index rows for the current version of a patient.
 fn index_patient(
     tx: &Transaction<'_>,
@@ -204,11 +216,12 @@ fn index_patient(
     tx.execute(
         "INSERT OR REPLACE INTO patient_current \
          (patient_id, patient_no, surname_key, given_key, birth_date, phone_digits, display_name, city, \
-          last_contact, sort_key, hidden) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+          last_contact, sort_key, hidden, deceased) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             id.to_string(), patient_no, sk, gk, birth_text(d.birth_date), phone_digits(&d.phone),
-            d.display_name(), d.city, last_contact.unwrap_or_else(now), sort_key, hidden
+            d.display_name(), d.city, last_contact.unwrap_or_else(now), sort_key, hidden,
+            deceased(tx, id)?
         ],
     )?;
     tx.execute(
@@ -549,6 +562,51 @@ impl Store {
             .unwrap_or(false))
     }
 
+    /// Whether the patient has died, as somebody has said.
+    pub fn is_deceased(&self, id: PatientId) -> Result<bool, StoreError> {
+        deceased(self.conn(), id)
+    }
+
+    /// Records that the patient has died, or that this was a mistake. Never
+    /// set by the program itself.
+    pub fn set_deceased(
+        &mut self,
+        actor: UserId,
+        id: PatientId,
+        dead: bool,
+    ) -> Result<(), StoreError> {
+        if self.patient(id)?.is_none() {
+            return Err(StoreError::Invalid("Patient nicht gefunden".into()));
+        }
+        self.write(Some(actor), |tx| {
+            if deceased(tx, id)? == dead {
+                return Ok(());
+            }
+            let version: i64 = tx.query_row(
+                "SELECT coalesce(max(version), 0) + 1 FROM patient_deceased WHERE patient_id = ?1",
+                [id.to_string()],
+                |r| r.get(0),
+            )?;
+            tx.execute(
+                "INSERT INTO patient_deceased (patient_id, version, deceased, valid_from, author_id) \
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![id.to_string(), version, dead, now(), actor.to_string()],
+            )?;
+            audit::record_row(
+                tx,
+                Some(actor),
+                "patient_deceased",
+                &format!("{id}:{version}"),
+                Op::Insert,
+            )?;
+            tx.execute(
+                "UPDATE patient_current SET deceased = ?1 WHERE patient_id = ?2",
+                params![dead, id.to_string()],
+            )?;
+            Ok(())
+        })
+    }
+
     /// Blocks (*Sperrung*, spec 6.3, REQ-DS-4) or unblocks a patient's record:
     /// hidden from normal lists, readable only by the Inhaber with a reason.
     pub fn set_blocked(
@@ -579,6 +637,26 @@ impl Store {
             refresh_hidden(tx, id)
         })
     }
+}
+
+/// Sets the day of the last entry or service in the search index, or the day
+/// the patient was created if there is neither. Appointments are left out: they
+/// are deleted soon (REQ-CAL-7) and must not leave a trace here.
+pub(crate) fn refresh_last_contact(tx: &Transaction<'_>, id: PatientId) -> Result<(), StoreError> {
+    tx.prepare_cached(
+        "UPDATE patient_current SET last_contact = coalesce( \
+           (SELECT max(at) FROM ( \
+              SELECT max(created_at) AS at FROM entry WHERE patient_id = ?1 \
+              UNION ALL \
+              SELECT max(v.day) FROM performed_service p \
+              JOIN performed_service_version v ON v.performed_id = p.id \
+              WHERE p.patient_id = ?1 AND v.withdrawn = 0 AND v.version = \
+                (SELECT max(version) FROM performed_service_version WHERE performed_id = p.id))), \
+           (SELECT created_at FROM patient WHERE id = ?1)) \
+         WHERE patient_id = ?1",
+    )?
+    .execute([id.to_string()])?;
+    Ok(())
 }
 
 /// Copies the retention state into the search index.

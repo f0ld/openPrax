@@ -320,6 +320,19 @@ fn remove_content(
         &cases,
         "DELETE FROM treatment_case WHERE id = ?1",
     )?;
+    let deceased = ids(
+        tx,
+        "SELECT patient_id || ':' || version FROM patient_deceased WHERE patient_id = ?1",
+        id,
+    )?;
+    purge_rows(
+        tx,
+        actor,
+        "patient_deceased",
+        &deceased,
+        "DELETE FROM patient_deceased \
+             WHERE patient_id = substr(?1, 1, 36) AND version = CAST(substr(?1, 38) AS INTEGER)",
+    )?;
     let pversions = ids(
         tx,
         "SELECT patient_id || ':' || version FROM patient_version WHERE patient_id = ?1",

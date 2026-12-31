@@ -1430,7 +1430,7 @@ fn patient_access_request(ui: &AppWindow, dir: &Path, attachment: &Path) {
     );
     let json: serde_json::Value = serde_json::from_slice(&read("patient.json")).unwrap();
     let schema: serde_json::Value =
-        serde_json::from_str(include_str!("../../../schema/patient-export-v3.json")).unwrap();
+        serde_json::from_str(include_str!("../../../schema/patient-export-v4.json")).unwrap();
     let errors: Vec<String> = jsonschema::validator_for(&schema)
         .unwrap()
         .iter_errors(&json)

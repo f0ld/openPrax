@@ -2004,7 +2004,7 @@ fn req_cal_15_the_export_matches_the_published_schema() {
     let mut read = |name: &str| -> serde_json::Value {
         serde_json::from_reader(archive.by_name(name).unwrap()).unwrap()
     };
-    let schema = read("schema/patient-export-v3.json");
+    let schema = read("schema/patient-export-v4.json");
     let export = read("patient.json");
     let validator = jsonschema::validator_for(&schema).unwrap();
     let errors: Vec<_> = validator

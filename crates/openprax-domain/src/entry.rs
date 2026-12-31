@@ -9,8 +9,12 @@ use crate::patient::search_key;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum EntryKind {
     Anamnese,
+    /// What patients say of their own accord.
+    Spontanbericht,
     Befund,
     Diagnose,
+    /// What the practitioner thinks about it, not a finding.
+    Ueberlegungen,
     Therapie,
     #[default]
     Verlauf,
@@ -22,10 +26,13 @@ pub enum EntryKind {
 }
 
 impl EntryKind {
-    pub const ALL: [EntryKind; 10] = [
+    /// In the order in which they are offered.
+    pub const ALL: [EntryKind; 12] = [
         EntryKind::Anamnese,
+        EntryKind::Spontanbericht,
         EntryKind::Befund,
         EntryKind::Diagnose,
+        EntryKind::Ueberlegungen,
         EntryKind::Therapie,
         EntryKind::Verlauf,
         EntryKind::Medikation,
@@ -40,8 +47,10 @@ impl EntryKind {
     pub const fn code(self) -> &'static str {
         match self {
             EntryKind::Anamnese => "Anamnese",
+            EntryKind::Spontanbericht => "Spontanbericht",
             EntryKind::Befund => "Befund",
             EntryKind::Diagnose => "Diagnose",
+            EntryKind::Ueberlegungen => "Ueberlegungen",
             EntryKind::Therapie => "Therapie",
             EntryKind::Verlauf => "Verlauf",
             EntryKind::Medikation => "Medikation",
@@ -57,6 +66,7 @@ impl EntryKind {
     pub const fn label(self) -> &'static str {
         match self {
             EntryKind::Aufklaerung => "Aufklärung",
+            EntryKind::Ueberlegungen => "Überlegungen",
             other => other.code(),
         }
     }
@@ -76,8 +86,10 @@ impl EntryKind {
     pub const fn prefix(self) -> Option<char> {
         match self {
             EntryKind::Anamnese => Some('A'),
+            EntryKind::Spontanbericht => Some('S'),
             EntryKind::Befund => Some('B'),
             EntryKind::Diagnose => Some('D'),
+            EntryKind::Ueberlegungen => Some('Ü'),
             EntryKind::Therapie => Some('T'),
             EntryKind::Medikation => Some('M'),
             EntryKind::Notiz => Some('N'),
@@ -87,7 +99,8 @@ impl EntryKind {
 }
 
 /// Splits quick-entry text into kind and body (spec 7.2): `A: …` is an
-/// Anamnese, `B:` Befund, `D:` Diagnose, `T:` Therapie (also `M:`, `N:`).
+/// Anamnese, `S:` Spontanbericht, `B:` Befund, `D:` Diagnose, `Ü:`
+/// Überlegungen, `T:` Therapie (also `M:`, `N:`).
 /// Every kind can be written out, too: `Befund: …`. Without either it is a
 /// Verlauf entry. Upper and lower case are the same.
 #[must_use]
@@ -95,7 +108,7 @@ pub fn parse_quick_entry(text: &str) -> (EntryKind, String) {
     let t = text.trim();
     let mut chars = t.chars();
     if let (Some(c), Some(':')) = (chars.next(), chars.next()) {
-        let c = c.to_ascii_uppercase();
+        let c = c.to_uppercase().next().unwrap_or(c);
         if let Some(kind) = EntryKind::ALL.into_iter().find(|k| k.prefix() == Some(c)) {
             return (kind, chars.as_str().trim().to_owned());
         }
@@ -178,6 +191,16 @@ mod tests {
             (EntryKind::Therapie, "Akupunktur".into())
         );
         assert_eq!(
+            parse_quick_entry("s: schläft schlecht"),
+            (EntryKind::Spontanbericht, "schläft schlecht".into())
+        );
+        for text in ["Ü: eher muskulär", "ü:eher muskulär"] {
+            assert_eq!(
+                parse_quick_entry(text),
+                (EntryKind::Ueberlegungen, "eher muskulär".into())
+            );
+        }
+        assert_eq!(
             parse_quick_entry("Besserung"),
             (EntryKind::Verlauf, "Besserung".into())
         );
@@ -253,5 +276,9 @@ mod tests {
             assert_eq!(EntryKind::from_label(k.label()), Some(k));
         }
         assert_eq!(EntryKind::Aufklaerung.label(), "Aufklärung");
+        assert_eq!(EntryKind::Ueberlegungen.label(), "Überlegungen");
+        let letters: std::collections::BTreeSet<char> =
+            EntryKind::ALL.iter().filter_map(|k| k.prefix()).collect();
+        assert_eq!(letters.len(), 8, "no letter stands for two kinds");
     }
 }
