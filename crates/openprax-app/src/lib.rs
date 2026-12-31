@@ -73,6 +73,7 @@ pub use openprax_store::calendar_link::CalendarLink;
 pub use openprax_store::consents::Consent;
 pub use openprax_store::details::PracticeDetails;
 pub use openprax_store::entries::{EntryVersion, TimelineEntry};
+pub use openprax_store::fee_lists::{FeeListInfo, MAX_FEE_LIST_NAME_LEN};
 pub use openprax_store::fulltext::FulltextHit;
 pub use openprax_store::icd::IcdHit;
 pub use openprax_store::invoices::{

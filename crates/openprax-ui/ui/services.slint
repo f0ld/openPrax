@@ -1,4 +1,4 @@
-import { Button, CheckBox, LineEdit, ListView, ScrollView, Palette } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, ListView, ScrollView, Palette } from "std-widgets.slint";
 import { Hint, ErrorText, LongCheckBox, Pressable, Screen } from "widgets.slint";
 import { Used } from "productuse.slint";
 
@@ -40,6 +40,10 @@ export global Svc {
     in-out property <string> day;
     in-out property <string> query;
     in-out property <[ServiceHit]> hits;
+    // Where the search looks: the price list, then the lists of fees.
+    in-out property <[string]> sources;
+    in-out property <int> source;
+    callback choose-source(int);
     in-out property <[ServiceItem]> items;
     in-out property <string> sum;
     // "Wie am 01.12.2026 (3 Leistungen)", or empty.
@@ -90,13 +94,29 @@ export component ServicesPanel inherits VerticalLayout {
             edited => { Svc.day-edited(); }
         }
     }
-    if !Svc.editing: search := LineEdit {
-        text <=> Svc.query;
-        placeholder-text: Screen.narrow ? "Ziffer oder Text, dann Enter" : "Ziffer oder Text aus der Preisliste, Enter übernimmt den ersten Treffer";
-        accessible-label: "Leistung suchen";
-        init => { self.focus(); }
-        edited(text) => { Svc.search(text); }
-        accepted => { if (Svc.hits.length > 0) { Svc.add(0); } }
+    // Side by side: there is no room for another line on a small screen.
+    if !Svc.editing: HorizontalLayout {
+        spacing: 8px;
+        search := LineEdit {
+            text <=> Svc.query;
+            horizontal-stretch: 1;
+            placeholder-text: Screen.narrow ? "Ziffer, Text" : "Ziffer oder Text, Enter übernimmt";
+            accessible-label: "Leistung suchen";
+            init => { self.focus(); }
+            edited(text) => { Svc.search(text); }
+            accepted => { if (Svc.hits.length > 0) { Svc.add(0); } }
+        }
+        if !Screen.narrow: Text { text: "Preise aus"; vertical-alignment: center; }
+        ComboBox {
+            width: Screen.narrow ? 10rem : 12rem;
+            model: Svc.sources;
+            current-index <=> Svc.source;
+            accessible-label: "Preise aus";
+            selected => {
+                Svc.choose-source(self.current-index);
+                search.focus();
+            }
+        }
     }
     if Svc.hits.length > 0: ListView {
         height: Screen.narrow ? 6.5rem : 8rem;
@@ -110,7 +130,7 @@ export component ServicesPanel inherits VerticalLayout {
                 padding-left: 6px;
                 padding-right: 14px;
                 spacing: 10px;
-                Text { text: h.number; width: 4rem; font-weight: 700; vertical-alignment: center; }
+                Text { text: h.number; min-width: 4rem; font-weight: 700; vertical-alignment: center; }
                 Text { text: h.title; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                 Text { text: h.fee; vertical-alignment: center; }
             }
@@ -123,7 +143,7 @@ export component ServicesPanel inherits VerticalLayout {
     // On a small screen there is only room for one of the two lists.
     if Svc.items.length > 0 && !(Screen.narrow && Svc.hits.length > 0): ScrollView {
         vertical-stretch: 1;
-        min-height: 6rem;
+        min-height: Screen.narrow ? 4rem : 6rem;
         VerticalLayout {
             padding-right: 14px; // room for the scrollbar
             spacing: 8px;
@@ -133,7 +153,7 @@ export component ServicesPanel inherits VerticalLayout {
                 spacing: 2px;
                 HorizontalLayout {
                     spacing: 8px;
-                    Text { text: d.number; width: Screen.narrow ? 2.5rem : 4rem; font-weight: 700; }
+                    Text { text: d.number; min-width: Screen.narrow ? 2.5rem : 4rem; font-weight: 700; }
                     Text { text: d.title; horizontal-stretch: 1; wrap: word-wrap; }
                     Text { text: d.amount; font-weight: 600; }
                 }
@@ -195,7 +215,8 @@ export component ServicesPanel inherits VerticalLayout {
         label: "Heute ausgehändigt";
         checked <=> Svc.handed-out;
     }
-    if Svc.info != "": Hint { text: Svc.info; font-size: 0.85rem; }
+    // Not while searching on a small screen: the buttons would leave the window.
+    if Svc.info != "" && !(Screen.narrow && Svc.hits.length > 0): Hint { text: Svc.info; font-size: 0.85rem; }
     if Svc.error != "": ErrorText { text: Svc.error; }
     HorizontalLayout {
         spacing: 8px;

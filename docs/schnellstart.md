@@ -177,13 +177,17 @@ Einmalig einrichten (Praxisinhaber):
    Sicherung bitte ebenso prüfen.
 2. „Rechnungen“ → „Preisliste“: Leistungen aus der Beihilfeliste übernehmen
    oder eigene anlegen. Das GebüH darf openPrax nicht mitliefern; wer es als
-   Tabelle hat, kann es als CSV-Datei einlesen.
+   Tabelle hat, kann es als CSV-Datei einlesen. Es lassen sich mehrere
+   Verzeichnisse einlesen und benennen, zum Beispiel eines je Versicherung und
+   eines mit eigenen Ziffern. Die Datei braucht die Spalten Ziffer, Leistung
+   und Betrag bis; möglich sind auch Betrag von, Gruppe und Hinweis.
 
 Danach:
 
 | Aufgabe | So geht es |
 | --- | --- |
 | Leistung erfassen | Karteikarte, Strg+G: Ziffer oder Text tippen, Enter übernimmt den ersten Treffer, Strg+Enter speichert |
+| Nach dem Verzeichnis einer Versicherung abrechnen | Beim Erfassen neben der Suche unter „Preise aus“ das Verzeichnis wählen. Bei der nächsten Karteikarte steht wieder „Preisliste“ |
 | Leistung ändern | Links auf der Karteikarte anklicken, solange sie nicht auf einer Rechnung steht |
 | Kosten vorher mitteilen | Karteikarte „Kosteninformation“: geplante Leistungen und Anzahl eintragen, „PDF erstellen“, dann „Drucken“ und unterschreiben lassen. Den unterschriebenen Bogen als Scan anhängen |
 | Preisliste aushängen | „Rechnungen“ → „Preisliste“ → „Preisliste drucken“ |

@@ -35,6 +35,7 @@ use crate::{
 };
 
 mod calendar;
+mod fee_lists;
 
 pub(crate) const PASSWORD: &str = "ein-langes-passwort";
 /// Longest wait for a background task or a timer.
@@ -284,6 +285,7 @@ fn workflows_of_spec_7_2() {
         records_from_soliprax(&ui, &dir).await;
         crate::e2e_rx::workflows(&ui, &dir).await;
         access_of_an_inhaber(&ui).await;
+        fee_lists::workflow(&ui, &dir);
         automatic_backup(&ui, &dir).await;
         let last_backup = closing_with_a_backup(&ui, &dir).await;
         finished.set(Some(last_backup));
