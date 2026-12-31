@@ -4,21 +4,23 @@
 //! `cargo bench -p openprax-app --bench accounting`
 //!
 //! 50,000 bookings with 60,000 lines, 5,000 of them in the last year, 40,000
-//! receipts, 500 assets. The pages of the phase are not measured yet.
+//! receipts, 500 assets. Drawing the pages is not measured.
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use jiff::civil::{Date, date};
 use openprax_app::camt::read_statement;
 use openprax_app::einvoice::read_einvoice;
 use openprax_app::{
-    Added, BookedAsset, DataDir, NewBooking, PracticeInfo, ReceiptFilter, Session, SetupRequest,
-    setup_practice, today,
+    Added, BookedAsset, CASH, DataDir, DatevSettings, LedgerExport, NO_CASH, NewBooking,
+    PracticeInfo, ReceiptFilter, Session, SetupRequest, YearFile, expense_accounts, setup_practice,
+    today,
 };
 use openprax_catalogs::euer;
 use openprax_crypto::KdfParams;
 use openprax_domain::Cents;
-use openprax_domain::accounting::AssetKind;
+use openprax_domain::accounting::{AssetKind, VatRegime};
 use openprax_domain::assets::AssetData;
 use openprax_domain::booking::{BankEntryRef, BookingData, BookingWay, LineData};
 use openprax_domain::depreciation::Method;
@@ -81,12 +83,13 @@ fn receipt(s: &mut Session, name: &str, data: &[u8]) -> String {
     }
 }
 
-/// Most in 2025, which nobody reads, 5,000 in 2026; 200 receipts wait.
+/// Most in 2026, which nobody reads, 5,000 in 2025, a year that can be closed;
+/// 200 receipts wait.
 fn fill(s: &mut Session) {
     let day = |i: usize| {
         let month = i8::try_from(1 + i % 11).unwrap();
         let day = i8::try_from(1 + i % 28).unwrap();
-        date(if i < 45_000 { 2025 } else { 2026 }, month, day)
+        date(if i < 45_000 { 2026 } else { 2025 }, month, day)
     };
     for i in 0..40_200 {
         let file = format!("%PDF-1.7 Beleg {i}");
@@ -142,6 +145,64 @@ fn statement() -> String {
     format!("<Document><BkToCstmrStmt><Stmt>{entries}</Stmt></BkToCstmrStmt></Document>")
 }
 
+/// Files of a year, and its closing.
+fn whole_year(s: &mut Session, dir: &Path, check: &mut impl FnMut(&str, u64, Duration)) {
+    let (from, to) = (date(2025, 1, 1), date(2025, 12, 31));
+    let answers = YearAnswers {
+        vat_regime: Some(VatRegime::SmallBusiness),
+        input_tax: Some(false),
+        other: [(CASH.to_owned(), NO_CASH.to_owned())].into(),
+        ..YearAnswers::default()
+    };
+    s.save_year_answers(2025, &answers).unwrap();
+    let datev = LedgerExport::Datev(DatevSettings {
+        consultant: 1001,
+        client: 1,
+        expenses: true,
+        accounts: expense_accounts()
+            .zip(4_000..)
+            .map(|((key, _), n)| (key.to_owned(), n))
+            .collect(),
+        ..DatevSettings::skr03()
+    });
+    let audit = |files| LedgerExport::Audit {
+        names: true,
+        services: true,
+        accounting: true,
+        files,
+    };
+    for (name, budget, what) in [
+        ("Year for DATEV with expenses", 1_000, datev),
+        (
+            "Audit data of a year with the accounting",
+            1_000,
+            audit(false),
+        ),
+        // 5,000 of the 40,000 receipts, but small ones.
+        (
+            "The same with the files of the receipts",
+            5_000,
+            audit(true),
+        ),
+    ] {
+        let mut n = 0;
+        let time = measure(3, || {
+            n += 1;
+            let dest = dir.join(format!("{name} {n}"));
+            s.export_ledger(from, to, &what, &dest).unwrap();
+        });
+        check(name, budget, time);
+    }
+    let time = measure(3, || {
+        s.year_file(2025, YearFile::Sheet, today()).unwrap();
+    });
+    check("Year sheet with 500 assets as PDF", 2_000, time);
+    let time = measure(1, || {
+        s.close_year(2025, today()).unwrap();
+    });
+    check("Close a year with journal and PDF", 2_000, time);
+}
+
 fn main() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = DataDir::new(tmp.path().join("praxis"));
@@ -170,7 +231,7 @@ fn main() {
     });
     check("Receipts not booked yet (200 of 40,200)", 200, time);
     let mut count = 0;
-    let time = measure(9, || count = s.year_bookings(2026).unwrap().len());
+    let time = measure(9, || count = s.year_bookings(2025).unwrap().len());
     check(&format!("Journal of a year ({count} bookings)"), 200, time);
 
     let mut i = 50_000;
@@ -198,7 +259,7 @@ fn main() {
     check("500 assets with their depreciation", 200, time);
 
     let time = measure(9, || {
-        let sheet = s.year_sheet(2026, today()).unwrap();
+        let sheet = s.year_sheet(2025, today()).unwrap();
         assert!(sheet.lines.len() > 5);
     });
     check("Year sheet (5,000 bookings, 500 assets)", 500, time);
@@ -224,6 +285,8 @@ fn main() {
         }
     });
     check("Read 500 credits, 500 debits, with proposals", 1_000, time);
+
+    whole_year(&mut s, tmp.path(), &mut check);
 
     if failed {
         eprintln!("\nA budget was exceeded.");

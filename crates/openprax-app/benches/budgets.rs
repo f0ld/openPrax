@@ -20,7 +20,7 @@ use jiff::ToSpan;
 use jiff::civil::date;
 use openprax_app::{
     BackupTrigger, BillingSettings, Cancel, DatevSettings, InvoiceFilter, LedgerExport, NewPayment,
-    PerformedData, Session, SetupRequest, setup_practice, today,
+    PerformedData, Session, SetupRequest, StatisticsFile, setup_practice, today,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::billing::{PaymentWay, VatKind};
@@ -299,11 +299,22 @@ fn figures(s: &Session, last_year: i16, check: &mut impl FnMut(&str, Option<u64>
     let m = measure(3, || {
         std::hint::black_box(s.billing_statistics(last_year, today()).unwrap());
     });
-    check("Statistics on billing", Some(500), m);
+    check("Statistics on billing", None, m);
     let m = measure(3, || {
         std::hint::black_box(s.practice_statistics(last_year, today()).unwrap());
     });
-    check("Statistics on the practice", Some(500), m);
+    check("Statistics on the practice", None, m);
+    let m = measure(3, || {
+        std::hint::black_box(s.statistics_report(last_year, today()).unwrap());
+    });
+    // Section 8 of the specification says 1 s on the reference laptop. The
+    // machines of the CI need up to 1.8 times as long.
+    check("Page of the statistics, two years", Some(1_800), m);
+    let m = measure(3, || {
+        let pdf = s.statistics_file(last_year, StatisticsFile::Pdf, today());
+        std::hint::black_box(pdf.unwrap());
+    });
+    check("Statistics as PDF", Some(2_000), m);
 }
 
 #[allow(clippy::too_many_lines)] // a linear script

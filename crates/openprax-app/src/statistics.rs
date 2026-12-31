@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 
-use jiff::civil::{Date, date};
+use jiff::civil::Date;
 use openprax_catalogs::euer;
 use openprax_domain::accounting::{Rule, Side};
 use openprax_domain::billing::VatKind;
@@ -16,6 +16,7 @@ use openprax_domain::statistics::{
 };
 use openprax_domain::{Cents, Permission};
 use openprax_store::invoices::{InvoiceFilter, InvoiceKind};
+use openprax_store::ledger::Ledger;
 use openprax_store::statistics::Treated;
 
 use crate::bookkeeping::{ById, KINDS, taxed_parts};
@@ -183,7 +184,18 @@ impl Session {
         today: Date,
     ) -> Result<BillingStatistics, AppError> {
         self.require(Permission::Billing)?;
-        let ledger = self.store.ledger(date(year, 1, 1), date(year, 12, 31))?;
+        self.billing_of(year, &self.ledger_of(year)?, self.open_by_age(today)?)
+    }
+
+    /// From the ledger of the year and the open invoices of today, which do not
+    /// depend on the year.
+    pub(crate) fn billing_of(
+        &self,
+        year: i16,
+        ledger: &Ledger,
+        open: [(Age, Amount); 5],
+    ) -> Result<BillingStatistics, AppError> {
+        self.require(Permission::Billing)?;
         let by_id: ById<'_> = ledger
             .invoices
             .iter()
@@ -214,12 +226,13 @@ impl Session {
             year,
             income,
             invoices,
-            open: self.open_by_age(today)?,
+            open,
             until_paid: self.until_paid(year)?,
         })
     }
 
-    fn open_by_age(&self, today: Date) -> Result<[(Age, Amount); 5], AppError> {
+    pub(crate) fn open_by_age(&self, today: Date) -> Result<[(Age, Amount); 5], AppError> {
+        self.require(Permission::Billing)?;
         let mut ages = Age::ALL.map(|age| (age, Amount::default()));
         let only_open = InvoiceFilter {
             only_open: true,
@@ -261,6 +274,16 @@ impl Session {
         today: Date,
     ) -> Result<PracticeStatistics, AppError> {
         self.require(Permission::Statistics)?;
+        self.practice_of(year, &self.ledger_of(year)?, today)
+    }
+
+    pub(crate) fn practice_of(
+        &self,
+        year: i16,
+        ledger: &Ledger,
+        today: Date,
+    ) -> Result<PracticeStatistics, AppError> {
+        self.require(Permission::Statistics)?;
         let count = |t: Treated| Patients {
             new: t.new.len(),
             returning: t.returning.len(),
@@ -270,11 +293,16 @@ impl Session {
             services: most_frequent(self.store.billed_services(year)?, MOST_FREQUENT),
             insurance: self.store.income_by_insurance(year)?,
             patients: self.store.treated_patients(year)?.map(count),
-            expenses: self.expenses(year, today)?,
+            expenses: self.expenses(year, ledger, today)?,
         })
     }
 
-    fn expenses(&self, year: i16, today: Date) -> Result<Option<Expenses>, AppError> {
+    fn expenses(
+        &self,
+        year: i16,
+        ledger: &Ledger,
+        today: Date,
+    ) -> Result<Option<Expenses>, AppError> {
         if year < openprax_domain::tax_year::FIRST_YEAR || year > today.year() {
             return Ok(None);
         }
@@ -300,7 +328,7 @@ impl Session {
         Ok(Some(Expenses {
             categories,
             depreciation,
-            result: self.year_sheet(year, today)?.profit(),
+            result: self.year_sheet_from(ledger, year, today)?.profit(),
         }))
     }
 }
@@ -308,6 +336,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use jiff::ToSpan;
+    use jiff::civil::date;
     use openprax_domain::accounting::{AssetKind, VatRegime};
     use openprax_domain::assets::{AssetData, DisposalKind};
     use openprax_domain::billing::PaymentWay;

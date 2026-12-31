@@ -680,9 +680,12 @@ impl Session {
     fn figured(&self, year: i16, today: Date, published: bool) -> Result<Figured, AppError> {
         self.require(Permission::Billing)?;
         let years = [year - 1, year];
+        // Loaded once for all that needs them: they take most of the time.
+        let ledgers = [self.ledger_of(years[0])?, self.ledger_of(years[1])?];
+        let open = self.open_by_age(today)?;
         let billing = [
-            self.billing_statistics(years[0], today)?,
-            self.billing_statistics(years[1], today)?,
+            self.billing_of(years[0], &ledgers[0], open)?,
+            self.billing_of(years[1], &ledgers[1], open)?,
         ];
         let until_paid = [0, 1].map(|y| {
             if published {
@@ -692,15 +695,15 @@ impl Session {
             }
         });
         let practice = if self.user().role.allows(Permission::Statistics) {
-            let of = |y| -> Result<Practice, AppError> {
-                let s = self.practice_statistics(y, today)?;
+            let of = |y: usize| -> Result<Practice, AppError> {
+                let s = self.practice_of(years[y], &ledgers[y], today)?;
                 Ok(if published {
                     Practice::published(&s)
                 } else {
                     Practice::exact(&s)
                 })
             };
-            Some([of(years[0])?, of(years[1])?])
+            Some([of(0)?, of(1)?])
         } else {
             None
         };

@@ -281,12 +281,12 @@ impl YearSheet {
 }
 
 /// Everything a year is computed from.
-struct Books {
+struct Books<'a> {
     year: i16,
     today: Date,
     answers: YearAnswers,
     billing: BillingSettings,
-    ledger: Ledger,
+    ledger: &'a Ledger,
     /// Without those that were undone and what undid them.
     bookings: Vec<StoredBooking>,
     assets: Vec<StoredAsset>,
@@ -317,7 +317,7 @@ impl Sheet {
     }
 
     /// Payments of invoices (REQ-ACC-6).
-    fn payments(&mut self, books: &Books) {
+    fn payments(&mut self, books: &Books<'_>) {
         let by_id: ById<'_> = books
             .ledger
             .invoices
@@ -380,7 +380,7 @@ impl Sheet {
     }
 
     /// The total of a month from the cash book on paper (P7-26).
-    fn cash(&mut self, books: &Books, cash: &CashMonth, row: &SheetRow) {
+    fn cash(&mut self, books: &Books<'_>, cash: &CashMonth, row: &SheetRow) {
         let Some(regime) = books.answers.vat_regime else {
             self.without_line.push(row.clone());
             return;
@@ -400,7 +400,7 @@ impl Sheet {
         }
     }
 
-    fn bookings(&mut self, books: &Books) {
+    fn bookings(&mut self, books: &Books<'_>) {
         let mut given: Vec<(SheetRow, Gift)> = Vec::new();
         let (mut contradicts, mut no_receipt) = (0, 0);
         for b in &books.bookings {
@@ -446,7 +446,7 @@ impl Sheet {
     /// Returns whether its VAT contradicts the answers.
     fn line_of_booking(
         &mut self,
-        books: &Books,
+        books: &Books<'_>,
         category: &Category,
         l: &LineData,
         row: &SheetRow,
@@ -527,7 +527,7 @@ impl Sheet {
         }
     }
 
-    fn assets(&mut self, books: &Books) -> Result<(), AppError> {
+    fn assets(&mut self, books: &Books<'_>) -> Result<(), AppError> {
         let mut unpaid = Vec::new();
         let mut cars = Vec::new();
         for a in &books.assets {
@@ -569,7 +569,7 @@ impl Sheet {
         Ok(())
     }
 
-    fn cars(&mut self, books: &Books, cars: &[&StoredAsset]) {
+    fn cars(&mut self, books: &Books<'_>, cars: &[&StoredAsset]) {
         if cars.is_empty() {
             return;
         }
@@ -625,7 +625,7 @@ impl Sheet {
         }
     }
 
-    fn year_items(&mut self, books: &Books) {
+    fn year_items(&mut self, books: &Books<'_>) {
         for i in &books.items {
             let kind = i.kind();
             let row = SheetRow {
@@ -664,7 +664,7 @@ impl Sheet {
         }
     }
 
-    fn answers(&mut self, books: &Books) {
+    fn answers(&mut self, books: &Books<'_>) {
         match books.answers.vat_regime {
             None => self.findings.push(Finding::RegimeOpen),
             Some(VatRegime::Regular) if books.answers.input_tax.is_none() => {
@@ -684,7 +684,7 @@ impl Sheet {
         self.missing_cash(books);
     }
 
-    fn missing_cash(&mut self, books: &Books) {
+    fn missing_cash(&mut self, books: &Books<'_>) {
         match books.answers.other.get(CASH).map(String::as_str) {
             Some(NO_CASH) => {}
             Some(CASH_BOOK) => {
@@ -782,7 +782,7 @@ fn total(lines: &[SheetLine], sum: Field, blocked: &BTreeSet<Field>) -> SheetVal
     SheetValue::Amount(total)
 }
 
-fn compute(books: &Books) -> Result<YearSheet, AppError> {
+fn compute(books: &Books<'_>) -> Result<YearSheet, AppError> {
     let mut sheet = Sheet::default();
     sheet.answers(books);
     sheet.payments(books);
@@ -810,7 +810,7 @@ fn known_year(year: i16, today: Date) -> Result<(), AppError> {
 }
 
 impl Session {
-    fn books(&self, year: i16, today: Date) -> Result<Books, AppError> {
+    fn books<'a>(&self, year: i16, today: Date, ledger: &'a Ledger) -> Result<Books<'a>, AppError> {
         let mut bookings = self.store.year_bookings(year)?;
         // A booking and what undid it count in the same year and cancel out.
         bookings.retain(|b| b.reverses.is_none() && b.reversed_by.is_none());
@@ -819,7 +819,7 @@ impl Session {
             today,
             answers: self.store.year_answers(year)?,
             billing: self.billing_settings()?,
-            ledger: self.store.ledger(date(year, 1, 1), date(year, 12, 31))?,
+            ledger,
             bookings,
             assets: self.store.assets(false)?,
             items: self.store.year_items(year)?,
@@ -830,7 +830,26 @@ impl Session {
     pub fn year_sheet(&self, year: i16, today: Date) -> Result<YearSheet, AppError> {
         self.require(Permission::Accounting)?;
         known_year(year, today)?;
-        let mut sheet = compute(&self.books(year, today)?)?;
+        let ledger = self.ledger_of(year)?;
+        self.year_sheet_from(&ledger, year, today)
+    }
+
+    /// Invoices and payments of a year. Slow to load, so whoever needs it more
+    /// than once hands it on.
+    pub(crate) fn ledger_of(&self, year: i16) -> Result<Ledger, AppError> {
+        Ok(self.store.ledger(date(year, 1, 1), date(year, 12, 31))?)
+    }
+
+    /// The same as [`Session::year_sheet`]; `ledger` is that of the year.
+    pub(crate) fn year_sheet_from(
+        &self,
+        ledger: &Ledger,
+        year: i16,
+        today: Date,
+    ) -> Result<YearSheet, AppError> {
+        self.require(Permission::Accounting)?;
+        known_year(year, today)?;
+        let mut sheet = compute(&self.books(year, today, ledger)?)?;
         let open = self.store.receipts(ReceiptFilter::Open)?;
         let open = open.iter().filter(|r| r.received_on.year() == year).count();
         if open > 0 {
@@ -1189,9 +1208,10 @@ mod tests {
         assert_eq!(cents(&small, euer::SMALL_BUSINESS_EXEMPT), Some(healing));
         assert_eq!(cents(&small, euer::INCOME_SUM), Some(invoice.gross.0));
         // Costs of a reminder come on top of the invoice.
-        let mut books = s.books(year, today()).unwrap();
-        let last = &mut books.ledger.payments[1].amount;
+        let mut ledger = s.ledger_of(year).unwrap();
+        let last = &mut ledger.payments[1].amount;
         *last = *last + Cents(500);
+        let mut books = s.books(year, today(), &ledger).unwrap();
         for (regime, field) in [
             (VatRegime::SmallBusiness, euer::SMALL_BUSINESS_EXEMPT),
             (VatRegime::Regular, euer::EXEMPT_INCOME),
