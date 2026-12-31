@@ -1,65 +1,65 @@
 {
-  "date": "2026-12-28",
+  "date": "2026-12-31",
   "files": [
     {
-      "name": "openprax-cli-v0.1.0-alpha.6-sbom.cdx.json",
-      "sha256": "8b5cd8c52fe1d5b489ffa4315c3799b2a962d748705ca8a75b28cd58719e31c9"
+      "name": "openprax-cli-v0.1.0-alpha.7-sbom.cdx.json",
+      "sha256": "bd3cf071a867b260ffcde404c9be363d785205f46b64ca7c4be5254e0e773e88"
     },
     {
-      "name": "openprax-v0.1.0-alpha.6-linux-aarch64.AppImage",
-      "sha256": "aed8fa6b61d2218069d06fa30b337b9d0918f464cb6c3b62ece0587d24746d30"
+      "name": "openprax-v0.1.0-alpha.7-linux-aarch64.AppImage",
+      "sha256": "ba1b3e0a56b35fb61842869d9c5870aeea10be9bac8b2c5b2eed62d7000f2f9b"
     },
     {
-      "name": "openprax-v0.1.0-alpha.6-linux-aarch64.tar.gz",
-      "sha256": "568ef3bc638ca25ea08d367b5e864a78af70bd42ba26b846fa7b0bcc66ad8e2e"
+      "name": "openprax-v0.1.0-alpha.7-linux-aarch64.tar.gz",
+      "sha256": "e6963fdba4445b108509f839a12b9e81e544b237f1afa37cb867c453acf9e5c5"
     },
     {
-      "name": "openprax-v0.1.0-alpha.6-linux-x86_64.AppImage",
-      "sha256": "b972d67bb70cbd8ed2d08dc0674fb26bd18b7c3dcce919d4465bf435e19c9011"
+      "name": "openprax-v0.1.0-alpha.7-linux-x86_64.AppImage",
+      "sha256": "bac4cfe40897f7287300049f1bb93a97084a9d0830dd1f2a4f68534dbe275dd4"
     },
     {
-      "name": "openprax-v0.1.0-alpha.6-linux-x86_64.flatpak",
-      "sha256": "4e923c33054a6202102ee0693f5f0e62cb877c4c37d6409d615e3d00653dd4a2"
+      "name": "openprax-v0.1.0-alpha.7-linux-x86_64.flatpak",
+      "sha256": "6ae18bc50a457b444ca05548bcb829c1190226323f65dcaa77b39a44249ecc8e"
     },
     {
-      "name": "openprax-v0.1.0-alpha.6-linux-x86_64.tar.gz",
-      "sha256": "d2ce7473b6a7c86dada821b2e69978be0522bc7e021ff022f7627ce7d091ee6a"
+      "name": "openprax-v0.1.0-alpha.7-linux-x86_64.tar.gz",
+      "sha256": "0f2073f5efaa64c2f01b7a7e1730081adc9f8e9c65b75bd0c9c20a92346b85e5"
     },
     {
-      "name": "openprax-v0.1.0-alpha.6-macos-universal.dmg",
-      "sha256": "a59d29b3240dd7176257447729752baa202d3fe23d77aeeefc2ce7bfe3301968"
+      "name": "openprax-v0.1.0-alpha.7-macos-universal.dmg",
+      "sha256": "f44b77f5f7d15c4409f3667f865e44c9245c5e583f19705dfff33a0f0c138d7c"
     },
     {
-      "name": "openprax-v0.1.0-alpha.6-sbom.cdx.json",
-      "sha256": "17a1afb1e1f8b66bbbca7e115ede4759147625fd863b44d5bf0f6914f8e6577b"
+      "name": "openprax-v0.1.0-alpha.7-sbom.cdx.json",
+      "sha256": "c9746e73fa3e64280bae8c6e713d1bfabd4c95f91dff1653c34966bd668574ec"
     },
     {
-      "name": "openprax-v0.1.0-alpha.6-windows-aarch64.msi",
-      "sha256": "807ccaf0a2ab202de9ad7c320a806b0296473a03be41e5cff54363e0901e58b1"
+      "name": "openprax-v0.1.0-alpha.7-windows-aarch64.msi",
+      "sha256": "f04466c16c0bcbba31e1daa792c49e52d02452e9d28c47222bbc3efee5834b29"
     },
     {
-      "name": "openprax-v0.1.0-alpha.6-windows-aarch64.zip",
-      "sha256": "f94e4c70edd3fb6fb890dde56eff8ac40f007ac50c6f1386c03074604b596dfd"
+      "name": "openprax-v0.1.0-alpha.7-windows-aarch64.zip",
+      "sha256": "1d7cf272ccc25195cba10fe0dbbd30f174423a86b00b1a4a1631371e452ce889"
     },
     {
-      "name": "openprax-v0.1.0-alpha.6-windows-x86_64.msi",
-      "sha256": "e353f560e7af6d154ce94bd5c013f60bcc9bd1589b980ff8a8e8a35dad7f6c08"
+      "name": "openprax-v0.1.0-alpha.7-windows-x86_64.msi",
+      "sha256": "bc469b44736455505f3e3f2f5022fd6ad77f3928a54d81240ac77f778e9680c8"
     },
     {
-      "name": "openprax-v0.1.0-alpha.6-windows-x86_64.zip",
-      "sha256": "a04e1f703d312d5be185eb16eeb1f3b0382e7acdc9152ee08867f40ace153748"
+      "name": "openprax-v0.1.0-alpha.7-windows-x86_64.zip",
+      "sha256": "821eb5e82895b71740ac1fc90344bdf7f9c4151efe0979851484a985f4e4fba8"
     },
     {
-      "name": "openprax_0.1.0.alpha.6-1_amd64.deb",
-      "sha256": "bcd8fc72f5bd71e86f4bf6f462973bc98927b8f38a29ff0c6381e2c94e94dbb5"
+      "name": "openprax_0.1.0.alpha.7-1_amd64.deb",
+      "sha256": "3a4461ccc4ab28aff3ce507f742bcce8563d71b0f4c83ab19858f20c02beecbd"
     },
     {
-      "name": "openprax_0.1.0.alpha.6-1_arm64.deb",
-      "sha256": "6815e57737612f11dd7add39713b9066be291cc8d989c14315feedcaa5c6d846"
+      "name": "openprax_0.1.0.alpha.7-1_arm64.deb",
+      "sha256": "e3878c159785f8e60c8b3d2d76b65ba5f10409d74fe700e8c89b4e620815b7cc"
     }
   ],
   "format": 1,
-  "security": false,
-  "summary": "Neu: Behandlungstag für später nachgetragene Einträge, Art des Eintrags ausschreiben, Fenster startet maximiert.",
-  "version": "0.1.0-alpha.6"
+  "security": true,
+  "summary": "Patientenstatus, Kalender auf dem Handy, mehrere Gebührenverzeichnisse und Behandlungsvertrag als eigene Einwilligung.",
+  "version": "0.1.0-alpha.7"
 }
