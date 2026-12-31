@@ -348,13 +348,14 @@ const LUNCH_OR_DINNER: Cents = Cents(1_120);
 
 /// The flat rates of a year, `None` if they were not checked for it.
 ///
-/// Checked in the law as in force on 24 December 2026. The rate for commuting
-/// is the only one that differs between the years.
+/// Checked in the law as in force on 24 December 2026, for 2027 on 1 January
+/// 2027 (A-100). The rate for commuting is the only one that differs between the
+/// years.
 #[must_use]
 pub fn flat_rates(year: i16) -> Option<FlatRates> {
     let commuting = match year {
         2025 => (Cents(30), Cents(38)),
-        2026 => (Cents(38), Cents(38)),
+        2026 | 2027 => (Cents(38), Cents(38)),
         _ => return None,
     };
     Some(FlatRates { commuting })
@@ -638,10 +639,11 @@ mod tests {
 
     #[test]
     fn flat_rates_only_for_checked_years() {
-        for year in [2024, 2027] {
+        for year in [2024, 2028] {
             assert_eq!(flat_rates(year), None, "{year}");
         }
         let (old, new) = (flat_rates(2025).unwrap(), flat_rates(2026).unwrap());
+        assert_eq!(flat_rates(2027), Some(new));
         // 25 km on 200 days: 200 × (20 × 0.30 + 5 × 0.38) and 200 × 25 × 0.38.
         assert_eq!(old.commuting(200, 25, true), Some(Cents(158_000)));
         assert_eq!(new.commuting(200, 25, true), Some(Cents(190_000)));

@@ -342,7 +342,7 @@ mod tests {
             amount: Cents(cents),
         };
         for (basis, year, why) in [
-            (Basis::PrivateCar { kilometres: 1 }, 2027, E::NoRates(2027)),
+            (Basis::PrivateCar { kilometres: 1 }, 2028, E::NoRates(2028)),
             (Basis::PrivateCar { kilometres: 0 }, 2026, E::Nothing),
             (Basis::Meals { days: vec![] }, 2026, E::Nothing),
             (Basis::HomeOfficeDays { days: 366 }, 2026, E::TooMuch),

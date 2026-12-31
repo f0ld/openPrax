@@ -109,6 +109,10 @@
   der Anlage im Verzeichnis verknüpft. Den Abgang tragen Sie dort selbst ein.
 - Das Drucken der Ausfüllhilfe steht nicht im Zugriffsprotokoll, das
   Speichern schon.
+- Der Buchungsstapel für DATEV enthält keine Abschreibungen, Pauschalen und
+  anderen Angaben zum ganzen Jahr. Sie stehen in der Ausfüllhilfe.
+- Die Anlage EÜR für 2027 gibt es noch nicht. Bis openPrax sie kennt, stehen
+  auf der Seite „Jahr“ für 2027 nur die Kennzahlen, keine Zeilennummern.
 - Zu einer Buchung gehört in der Oberfläche höchstens ein Beleg.
 - Ein Geschenk je Zeile: für mehrere Empfänger je eine Zeile anlegen.
 - Dateien im Beleg-Ordner übernimmt openPrax erst, wenn Sie es sagen, und
