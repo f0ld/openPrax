@@ -19,12 +19,12 @@ use openprax_domain::holiday;
 use openprax_domain::money::Cents;
 use openprax_domain::patient::MasterData;
 use openprax_domain::planning::{Absence, WorkHours, WorkSlot};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::demo::{font_scale, snapshot};
 use crate::{
-    AppWindow, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointments, CleanUp,
-    FollowUp, Patients, Records, Today, calendar_ui, clean_up_ui, patients_ui,
+    AppWindow, Booking, Calendar, CalendarLinks, CalendarPaper, CalendarSetup, CardAppointments,
+    CleanUp, FollowUp, LinkRow, Patients, Records, Today, calendar_ui, clean_up_ui, patients_ui,
 };
 
 const MONDAY: Date = date(2027, 5, 3);
@@ -813,8 +813,65 @@ fn rights_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
             snapshot(ui, dir, "c59-nur-eigene-termine");
             sign_in("theo");
         }
-        92 => snapshot(ui, dir, "c60-ohne-eigenen-kalender"),
-        93.. => return false,
+        92 => {
+            snapshot(ui, dir, "c60-ohne-eigenen-kalender");
+            sign_in("erika");
+        }
+        93.. => return link_step(ui, dir, n),
+        _ => {}
+    }
+    true
+}
+
+/// A calendar at a provider. The demo goes nowhere: what a provider would have
+/// answered is put on the page.
+fn link_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
+    let c = ui.global::<CalendarSetup>();
+    let l = ui.global::<CalendarLinks>();
+    match n {
+        100 => c.invoke_load(),
+        101 => tab_to(ui, "Kalender verbinden"),
+        102 => {
+            snapshot(ui, dir, "c61-handy");
+            l.invoke_start();
+        }
+        103 => tab_to(ui, "Kalender suchen"),
+        104 => {
+            snapshot(ui, dir, "c62-handy-anmelden");
+            l.set_calendars(ModelRc::new(VecModel::from(vec!["Praxis".into()])));
+            l.set_names(true);
+        }
+        105 => tab_to(ui, "Verbinden"),
+        106 => {
+            snapshot(ui, dir, "c63-handy-namen");
+            l.invoke_cancel();
+            let row = |title: &str, info: &str, failed| LinkRow {
+                title: title.into(),
+                info: info.into(),
+                failed,
+            };
+            l.set_rows(ModelRc::new(VecModel::from(vec![
+                row(
+                    "Erika Musterfrau → „Praxis“ bei p12-caldav.icloud.com",
+                    "Nur Zeiten, keine Namen; zuletzt übertragen am 04.05.2027 um 10:20.",
+                    false,
+                ),
+                row(
+                    "Jonas Beispiel → „Arbeit“ bei cloud.example.org",
+                    "Zeiten und Namen; nicht aktuell. Benutzername oder Passwort stimmen nicht. \
+                     Viele Anbieter verlangen ein eigenes App-Passwort.",
+                    true,
+                ),
+            ])));
+            l.set_failure_short(
+                "Kalender auf dem Handy nicht aktuell. Siehe Kalender → Einrichten.".into(),
+            );
+        }
+        107 => tab_to(ui, "Jetzt übertragen"),
+        108 => {
+            snapshot(ui, dir, "c64-handy-verbunden");
+            return false;
+        }
         _ => {}
     }
     true

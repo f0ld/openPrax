@@ -13,6 +13,7 @@ mod accesslog_ui;
 mod appointment_series_ui;
 mod appointment_ui;
 mod billing_ui;
+mod calendar_link_ui;
 mod calendar_page;
 mod calendar_paper_ui;
 mod calendar_setup_ui;
@@ -91,16 +92,16 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AttachmentRow, BackupInfo, BankRow,
-    BatchRow, Billing, Booking, Calendar, CalendarPaper, CalendarSetup, CardAppointment,
-    CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands, ConsentRow, Consents, DocumentRow,
-    Documents, Dx, DxItem, EntryRow, FeeListRow, Files, FollowGroup, FollowUp, FulltextRow,
-    GridBlock, GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import,
-    ImportColumn, ImportPreviewRow, ImportQuestion, InvoiceRow, ListRow, MonthCell, PatientForm,
-    PatientRow, Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow, Products,
-    RecordEntryRow, RecordFileRow, RecordFiles, Records, ReviewRow, Rx, RxHit, RxItem, Screen,
-    SeriesRow, ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow, Sheets, ShortcutRow,
-    SnippetRow, Snippets, StepRow, SumLine, Svc, SwitchRow, Today, UnbilledRow, Updates, UseHit,
-    Used, UserRow, Users,
+    BatchRow, Billing, Booking, Calendar, CalendarLinks, CalendarPaper, CalendarSetup,
+    CardAppointment, CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands, ConsentRow,
+    Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, FeeListRow, Files, FollowGroup,
+    FollowUp, FulltextRow, GridBlock, GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow,
+    IcdRow, Import, ImportColumn, ImportPreviewRow, ImportQuestion, InvoiceRow, LinkRow, ListRow,
+    MonthCell, PatientForm, PatientRow, Patients, PaymentRow, PersonHit, PriceRow, ProductColumn,
+    ProductRow, Products, RecordEntryRow, RecordFileRow, RecordFiles, Records, ReviewRow, Rx,
+    RxHit, RxItem, Screen, SeriesRow, ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow,
+    Sheets, ShortcutRow, SnippetRow, Snippets, StepRow, SumLine, Svc, SwitchRow, Today,
+    UnbilledRow, Updates, UseHit, Used, UserRow, Users,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -303,6 +304,7 @@ pub(crate) struct App {
     pub(crate) services: services_ui::ServicesState,
     pub(crate) billing: billing_ui::BillingState,
     pub(crate) calendar: calendar_ui::CalendarState,
+    pub(crate) calendar_links: calendar_link_ui::LinkState,
     pub(crate) products: products_ui::ProductsState,
     pub(crate) rx: rx_ui::RxState,
     pub(crate) sheets: sheets_ui::SheetsState,
@@ -413,6 +415,7 @@ fn start(
             services: services_ui::ServicesState::default(),
             billing: billing_ui::BillingState::default(),
             calendar: calendar_ui::CalendarState::default(),
+            calendar_links: calendar_link_ui::LinkState::default(),
             products: products_ui::ProductsState::default(),
             rx: rx_ui::RxState::default(),
             sheets: sheets_ui::SheetsState::default(),
@@ -584,6 +587,7 @@ fn start_idle_timer(ui: &AppWindow) -> slint::Timer {
         } else {
             jobs::tick(&ui);
             updates_ui::tick(&ui);
+            calendar_link_ui::tick(&ui);
         }
     });
     timer
@@ -823,6 +827,7 @@ fn enter_main(ui: &AppWindow) {
             updates_ui::on_unlocked(ui, s, app.config.update_check);
         }
     });
+    calendar_link_ui::on_unlocked(ui);
     snippets_ui::refresh(ui);
     ui.set_user_name(name.into());
     ui.set_user_role(role.into());
@@ -886,6 +891,7 @@ fn lock(ui: &AppWindow) {
         services_ui::clear(ui);
         billing_ui::clear(ui);
         calendar_ui::clear(ui);
+        calendar_link_ui::on_locked(ui);
         products_ui::clear(ui);
         rx_ui::clear(ui);
         product_use_ui::clear(ui);

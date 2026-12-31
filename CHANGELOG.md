@@ -7,13 +7,24 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ### Neu
 - **Mehrere Gebührenverzeichnisse mit Namen:** Unter „Rechnungen“,
-  „Preisliste“ lassen sich beliebig viele Listen als CSV-Datei einlesen, zum
+  „Preisliste“ lassen sich jetzt bis zu 50 Listen als CSV-Datei einlesen, zum
   Beispiel eine je Versicherung und eine mit eigenen Ziffern, umbenennen,
   neu einlesen und löschen. Ihr bisheriges Verzeichnis heißt jetzt „Eigenes
   Verzeichnis“.
 - **Preise beim Erfassen wählen:** Neben der Suche steht „Preise aus“:
   Preisliste, Beihilfe des Bundes oder eines Ihrer Verzeichnisse. Bei einer
   neuen Karteikarte steht wieder „Preisliste“.
+- **Kalender auf dem Handy:** Unter „Kalender einrichten“ lässt sich der
+  Kalender mit einem Anbieter verbinden (iCloud, Nextcloud, GMX, WEB.DE,
+  mailbox.org, Posteo und andere mit CalDAV). openPrax trägt die Termine dort
+  von selbst ein, nimmt abgesagte wieder heraus und rührt andere Einträge nicht
+  an. Übertragen werden nur Zeiten und „Belegt“; Namen nur, wenn Sie es
+  ausdrücklich wählen. Nur in eine Richtung, nicht mit Google und Microsoft.
+- **Neue Arten von Einträgen:** „Spontanbericht“ (S:) und „Überlegungen“ (Ü:).
+  Alle Arten, auch „Medikation“, stehen jetzt in einer Liste über dem neuen
+  Eintrag.
+- **Behandlungsvertrag:** ein eigener Punkt unter „Einwilligungen“, mit dem Tag
+  der Unterschrift. Vorgeschlagen wird, was noch fehlt.
 
 ## [0.1.0-alpha.6] – 2026-12-28
 

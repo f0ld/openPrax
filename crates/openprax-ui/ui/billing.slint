@@ -692,7 +692,7 @@ component OwnLists inherits GroupBox {
     title: "Eigene Gebührenverzeichnisse";
     VerticalLayout {
         spacing: 12px;
-        Hint { text: "Sie können beliebig viele Verzeichnisse einlesen, zum Beispiel eines je Versicherung und eines mit eigenen Ziffern. Beim Erfassen wählen Sie, aus welchem die Preise kommen. Das GebüH darf openPrax nicht mitliefern; haben Sie es als Tabelle, können Sie es als CSV-Datei einlesen. Gebraucht werden die Spalten Ziffer, Leistung und Betrag bis; möglich sind auch Betrag von, Gruppe und Hinweis. Die Ziffer darf leer bleiben."; }
+        Hint { text: "Sie können mehrere Verzeichnisse einlesen, zum Beispiel eines je Versicherung und eines mit eigenen Ziffern. Beim Erfassen wählen Sie, aus welchem die Preise kommen. Das GebüH darf openPrax nicht mitliefern; haben Sie es als Tabelle, können Sie es als CSV-Datei einlesen. Gebraucht werden die Spalten Ziffer, Leistung und Betrag bis; möglich sind auch Betrag von, Gruppe und Hinweis. Die Ziffer darf leer bleiben."; }
         for l[i] in Billing.own-lists: OwnList { index: i; list: l; }
         VerticalLayout {
             spacing: 8px;

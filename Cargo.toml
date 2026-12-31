@@ -64,6 +64,10 @@ criterion = { version = "0.7", default-features = false }
 tempfile = "3"
 tar = "0.4"
 quick-xml = "0.42"
+# Addresses and the sign-in of a calendar at a provider (REQ-CAL-19); both are
+# in the tree already.
+url = "2.5"
+base64 = "0.23"
 # Reads Access databases of other practice programs (P3-20, ADR-007).
 jetdb = "0.4"
 # Reads Excel files, among them the export of SoliPrax (P3-20, ADR-007).

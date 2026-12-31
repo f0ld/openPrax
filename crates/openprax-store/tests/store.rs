@@ -468,55 +468,10 @@ fn migration_from_v1_takes_backup_first() {
 /// are allowed while every other check stays.
 #[test]
 fn migration_to_v17_keeps_everything_and_allows_the_new_kinds() {
-    const BEFORE: [&str; 16] = [
-        include_str!("../src/migrations/v001_core.sql"),
-        include_str!("../src/migrations/v002_blob.sql"),
-        include_str!("../src/migrations/v003_patient.sql"),
-        include_str!("../src/migrations/v004_draft.sql"),
-        include_str!("../src/migrations/v005_icd.sql"),
-        include_str!("../src/migrations/v006_fulltext.sql"),
-        include_str!("../src/migrations/v007_purge.sql"),
-        include_str!("../src/migrations/v008_access_index.sql"),
-        include_str!("../src/migrations/v009_import.sql"),
-        include_str!("../src/migrations/v010_retention_extension.sql"),
-        include_str!("../src/migrations/v011_practice_detail.sql"),
-        include_str!("../src/migrations/v012_billing.sql"),
-        include_str!("../src/migrations/v013_billing_indexes.sql"),
-        include_str!("../src/migrations/v014_audit_salt.sql"),
-        include_str!("../src/migrations/v015_calendar.sql"),
-        include_str!("../src/migrations/v016_prescriptions.sql"),
-    ];
     let tmp = TempDir::new().unwrap();
     let dir = DataDir::new(tmp.path().join("alt"));
     let key = MasterKey::generate();
-    fs::create_dir_all(dir.backups()).unwrap();
-    {
-        let conn = Connection::open(dir.database()).unwrap();
-        conn.pragma_update(None, "key", key.sqlcipher_key().as_str())
-            .unwrap();
-        for sql in BEFORE {
-            conn.execute_batch(sql).unwrap();
-        }
-        conn.pragma_update(None, "user_version", 16).unwrap();
-        conn.execute_batch(
-            "INSERT INTO user (id, login, display_name, role, active, created_at) \
-             VALUES ('u', 'erika', 'Erika', 'Inhaber', 1, '2026-12-01T10:00:00Z'); \
-             INSERT INTO patient VALUES ('a', 1, '2026-12-28T10:00:00Z'), ('b', 2, '2026-12-28T10:00:00Z'), \
-               ('c', 3, '2026-12-28T10:00:00Z'); \
-             INSERT INTO patient_current SELECT id, patient_no, 'x', 'y', '', '', 'X, Y', '', \
-               '2026-12-28T10:00:00Z', 'x', 0 FROM patient; \
-             INSERT INTO entry VALUES ('e1', 'a', NULL, 'Notiz', '2024-03-01T10:00:00Z', 'u'), \
-               ('e2', 'a', NULL, 'Brief', '2023-03-01T10:00:00Z', 'u'); \
-             INSERT INTO performed_service VALUES ('s1', 'b', '2026-12-28T10:00:00Z', 'u'), \
-               ('s2', 'b', '2026-12-28T10:00:00Z', 'u'); \
-             INSERT INTO performed_service_version VALUES \
-               ('s1', 1, '2025-08-01', NULL, '1', 'T', 0, 1, 100, 'healing', 0, '2026-12-28T10:00:00Z', 'u'), \
-               ('s1', 2, '2025-07-01', NULL, '1', 'T', 0, 1, 100, 'healing', 0, '2026-12-28T10:00:00Z', 'u'), \
-               ('s2', 1, '2025-09-01', NULL, '1', 'T', 0, 1, 100, 'healing', 1, '2026-12-28T10:00:00Z', 'u'); \
-             INSERT INTO fee_item VALUES (0, '1', 'H', 'Beratung', 'n', 100, 200), (1, '2', '', 'Kurz', '', NULL, NULL);",
-        )
-        .unwrap();
-    }
+    practice_of_v16(&dir, &key);
     let store = Store::open(&dir, &key).unwrap();
     let conn = store.conn();
     let texts = |sql: &str| -> Vec<String> {
@@ -572,4 +527,54 @@ fn migration_to_v17_keeps_everything_and_allows_the_new_kinds() {
         sql.contains("'Brief', 'Spontanbericht', 'Ueberlegungen'"),
         "{sql}"
     );
+}
+
+/// A practice as version 16 of the schema had it, with a little in it.
+fn practice_of_v16(dir: &DataDir, key: &MasterKey) {
+    const BEFORE: [&str; 16] = [
+        include_str!("../src/migrations/v001_core.sql"),
+        include_str!("../src/migrations/v002_blob.sql"),
+        include_str!("../src/migrations/v003_patient.sql"),
+        include_str!("../src/migrations/v004_draft.sql"),
+        include_str!("../src/migrations/v005_icd.sql"),
+        include_str!("../src/migrations/v006_fulltext.sql"),
+        include_str!("../src/migrations/v007_purge.sql"),
+        include_str!("../src/migrations/v008_access_index.sql"),
+        include_str!("../src/migrations/v009_import.sql"),
+        include_str!("../src/migrations/v010_retention_extension.sql"),
+        include_str!("../src/migrations/v011_practice_detail.sql"),
+        include_str!("../src/migrations/v012_billing.sql"),
+        include_str!("../src/migrations/v013_billing_indexes.sql"),
+        include_str!("../src/migrations/v014_audit_salt.sql"),
+        include_str!("../src/migrations/v015_calendar.sql"),
+        include_str!("../src/migrations/v016_prescriptions.sql"),
+    ];
+    fs::create_dir_all(dir.backups()).unwrap();
+    {
+        let conn = Connection::open(dir.database()).unwrap();
+        conn.pragma_update(None, "key", key.sqlcipher_key().as_str())
+            .unwrap();
+        for sql in BEFORE {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 16).unwrap();
+        conn.execute_batch(
+            "INSERT INTO user (id, login, display_name, role, active, created_at) \
+             VALUES ('u', 'erika', 'Erika', 'Inhaber', 1, '2026-12-01T10:00:00Z'); \
+             INSERT INTO patient VALUES ('a', 1, '2026-12-28T10:00:00Z'), ('b', 2, '2026-12-28T10:00:00Z'), \
+               ('c', 3, '2026-12-28T10:00:00Z'); \
+             INSERT INTO patient_current SELECT id, patient_no, 'x', 'y', '', '', 'X, Y', '', \
+               '2026-12-28T10:00:00Z', 'x', 0 FROM patient; \
+             INSERT INTO entry VALUES ('e1', 'a', NULL, 'Notiz', '2024-03-01T10:00:00Z', 'u'), \
+               ('e2', 'a', NULL, 'Brief', '2023-03-01T10:00:00Z', 'u'); \
+             INSERT INTO performed_service VALUES ('s1', 'b', '2026-12-28T10:00:00Z', 'u'), \
+               ('s2', 'b', '2026-12-28T10:00:00Z', 'u'); \
+             INSERT INTO performed_service_version VALUES \
+               ('s1', 1, '2025-08-01', NULL, '1', 'T', 0, 1, 100, 'healing', 0, '2026-12-28T10:00:00Z', 'u'), \
+               ('s1', 2, '2025-07-01', NULL, '1', 'T', 0, 1, 100, 'healing', 0, '2026-12-28T10:00:00Z', 'u'), \
+               ('s2', 1, '2025-09-01', NULL, '1', 'T', 0, 1, 100, 'healing', 1, '2026-12-28T10:00:00Z', 'u'); \
+             INSERT INTO fee_item VALUES (0, '1', 'H', 'Beratung', 'n', 100, 200), (1, '2', '', 'Kurz', '', NULL, NULL);",
+        )
+        .unwrap();
+    }
 }

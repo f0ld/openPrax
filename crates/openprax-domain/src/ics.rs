@@ -34,30 +34,44 @@ pub const HEAD: &str = "BEGIN:VCALENDAR\r\n\
 /// Writes the file. `now` is when it was made.
 #[must_use]
 pub fn write(busy: &[Busy], now: Timestamp) -> String {
-    // In UTC, so that the file needs no rules for summer time.
-    let utc = |t: Timestamp| t.to_zoned(TimeZone::UTC).strftime("%Y%m%dT%H%M%SZ");
     let mut out = format!("{HEAD}CALSCALE:GREGORIAN\r\nX-WR-CALNAME:Praxis\r\n");
     for b in busy {
-        let uid: String = b.uid.chars().filter(char::is_ascii_alphanumeric).collect();
-        let _ = write!(
-            out,
-            "BEGIN:VEVENT\r\n\
-             UID:{uid}@openprax\r\n\
-             DTSTAMP:{}\r\n\
-             DTSTART:{}\r\n\
-             DTEND:{}\r\n\
-             {}\
-             CLASS:PRIVATE\r\n\
-             TRANSP:OPAQUE\r\n\
-             END:VEVENT\r\n",
-            utc(now),
-            utc(b.start),
-            utc(b.end),
-            summary(b.name.as_deref()),
-        );
+        event(&mut out, b, now);
     }
     out.push_str("END:VCALENDAR\r\n");
     out
+}
+
+/// One entry for a calendar at a provider (REQ-CAL-19): there every entry is a
+/// file of its own (RFC 4791, 4.1). It says the same as in the file.
+#[must_use]
+pub fn write_one(busy: &Busy, now: Timestamp) -> String {
+    let mut out = format!("{HEAD}CALSCALE:GREGORIAN\r\n");
+    event(&mut out, busy, now);
+    out.push_str("END:VCALENDAR\r\n");
+    out
+}
+
+fn event(out: &mut String, b: &Busy, now: Timestamp) {
+    // In UTC, so that the file needs no rules for summer time.
+    let utc = |t: Timestamp| t.to_zoned(TimeZone::UTC).strftime("%Y%m%dT%H%M%SZ");
+    let uid: String = b.uid.chars().filter(char::is_ascii_alphanumeric).collect();
+    let _ = write!(
+        out,
+        "BEGIN:VEVENT\r\n\
+         UID:{uid}@openprax\r\n\
+         DTSTAMP:{}\r\n\
+         DTSTART:{}\r\n\
+         DTEND:{}\r\n\
+         {}\
+         CLASS:PRIVATE\r\n\
+         TRANSP:OPAQUE\r\n\
+         END:VEVENT\r\n",
+        utc(now),
+        utc(b.start),
+        utc(b.end),
+        summary(b.name.as_deref()),
+    );
 }
 
 /// The line „SUMMARY“ with its line break.
@@ -155,6 +169,17 @@ mod tests {
             .split("\r\n")
             .map(str::to_owned)
             .collect()
+    }
+
+    #[test]
+    fn req_cal_19_an_entry_at_a_provider_says_the_same_as_the_file() {
+        let made = "2027-05-01T10:00:00Z".parse().unwrap();
+        for name in [None, Some("Muster, Anna")] {
+            let one = write_one(&busy(name), made);
+            let same = file(name).replace("X-WR-CALNAME:Praxis\r\n", "");
+            assert_eq!(one, same);
+            assert!(!one.contains("METHOD"), "forbidden by RFC 4791, 4.1");
+        }
     }
 
     /// What nobody switched on stays as it was, byte for byte.

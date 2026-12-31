@@ -55,6 +55,7 @@ identifiers, issues and docs use the English one.
 | Person ohne Akte | contact, `Contact` | Name and phone only; becomes a patient later or goes with the last appointment |
 | Namen verbergen | hide names | Screen only; the calendar file is set separately |
 | Kalenderdatei | calendar file, `.ics` | Times and „Belegt“; names only if the Inhaber switches them on (E-19, A-31) |
+| Kalender auf dem Handy | calendar at a provider, `CalendarLink` | CalDAV, one way; times only unless names are chosen (REQ-CAL-19) |
 | Tagesliste | day list | Printout of a day; only what is needed |
 | Terminzettel | appointment slip | For the patient to take along |
 | Rezept (Blatt) | sheet, `Sheet`; tables `prescription…` | Phase 6: a Privatrezept or an Empfehlung |

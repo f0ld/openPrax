@@ -74,13 +74,18 @@ fn the_timeline_keeps_dates_categories_and_order() {
         .iter()
         .map(|(at, kind, body)| (&**at, *kind, body.lines().next().unwrap()))
         .collect();
-    // A day without an invented time; the category stays readable.
+    // A day without an invented time; a category that is no kind of its own
+    // stays readable.
     assert_eq!(
         short,
         [
             ("07.03.2025", EntryKind::Befund, "Zunge blass, siehe Skizze"),
             ("07.03.2025", EntryKind::Verlauf, "Rückfrage"),
-            ("20.11.2026", EntryKind::Spontanbericht, "Spontanbericht"),
+            (
+                "20.11.2026",
+                EntryKind::Spontanbericht,
+                "Schlaf besser seit dem letzten Termin."
+            ),
             ("20.11.2026", EntryKind::Therapie, "Therapieplan"),
         ]
     );
@@ -175,7 +180,7 @@ fn repeated_entries_and_odd_dates_are_kept() {
     assert_eq!(import(&mut s, &file, id).new_entries(), 7);
     let seen = bodies(&s, id);
     let count = |start: &str| seen.iter().filter(|e| e.2.starts_with(start)).count();
-    assert_eq!(count("Spontanbericht\n"), 2);
+    assert_eq!(count("Schlaf besser"), 2);
     assert_eq!(count("Spontanbericht (in SoliPrax am 01.01.2199)\n"), 1);
     assert_eq!(
         count("Spontanbericht (in SoliPrax ohne Datum, Stand 01.12.2026)\n(ohne Text)"),
@@ -199,7 +204,7 @@ fn the_report_adds_its_parts_and_fills_empty_fields() {
         kinds,
         [
             EntryKind::Anamnese,
-            EntryKind::Anamnese,
+            EntryKind::Spontanbericht,
             EntryKind::Befund,
             EntryKind::Medikation,
             EntryKind::Diagnose

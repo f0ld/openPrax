@@ -16,6 +16,7 @@ import { Svc } from "services.slint";
 import { Billing, BillingPage, InvoiceEditPage, InvoicePage } from "billing.slint";
 import { Import, ImportPage, ImportSettings } from "import.slint";
 import { Calendar, CalendarPage } from "calendar.slint";
+import { CalendarLinks } from "calendar-link.slint";
 import { CalendarSetupPage } from "calendar-setup.slint";
 import { CleanUp, CleanUpNotice } from "clean-up.slint";
 import { CalendarPaper } from "calendar-paper.slint";
@@ -437,6 +438,11 @@ export component Shell inherits Rectangle {
                 // calendar page (opening it tries again).
                 if CalendarPaper.kept-failure-short != "": ErrorText {
                     text: CalendarPaper.kept-failure-short;
+                    font-size: 0.9rem;
+                    accessible-live-region: polite;
+                }
+                if CalendarLinks.failure-short != "": ErrorText {
+                    text: CalendarLinks.failure-short;
                     font-size: 0.9rem;
                     accessible-live-region: polite;
                 }
