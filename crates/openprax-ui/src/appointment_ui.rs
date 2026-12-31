@@ -21,6 +21,7 @@ use crate::billing_ui::model;
 use crate::calendar_page::{Cursor, Ghost, Page};
 use crate::calendar_ui::{self, Against, Waiting, attempt, index};
 use crate::calendar_view::{count, place_of};
+use crate::patients_ui;
 use crate::services_ui::german;
 use crate::{AppWindow, Booking, Calendar, PersonHit, records_ui, with_app};
 
@@ -578,9 +579,14 @@ fn search(ui: &AppWindow, query: &str) -> Option<bool> {
         if !query.is_empty() {
             let patients = s.search_patients(&query, PATIENT_LIMIT)?;
             total = patients.total;
+            let today = patients_ui::today();
             hits.extend(patients.hits.into_iter().map(|h| Hit {
                 who: NewAttendee::Patient(h.id),
-                info: format!("{} · Nr. {}", born(h.birth_date), h.patient_no),
+                info: format!(
+                    "{} · Nr. {}",
+                    patients_ui::born_and_status(&h, today),
+                    h.patient_no
+                ),
                 name: h.display_name,
             }));
             let contacts = s.contacts()?;
@@ -745,12 +751,19 @@ fn new_patient(ui: &AppWindow) {
     calendar_ui::create_record(ui, Waiting::Booking, &data);
 }
 
+fn status_of(id: PatientId) -> Option<openprax_app::PatientStatus> {
+    let today = patients_ui::today();
+    attempt(|s, _| s.patient_status(id, today))
+        .ok()
+        .map(|(status, _)| status)
+}
+
 /// The appointment is for this patient: back from there, or from the card.
 pub fn choose_patient(ui: &AppWindow, id: PatientId, data: &MasterData) {
     let hit = Hit {
         who: NewAttendee::Patient(id),
         name: format!("{}, {}", data.surname, data.given_names),
-        info: born(data.birth_date),
+        info: patients_ui::with_status(born(data.birth_date), status_of(id)),
     };
     if with_form(|f| f.given = Some(hit.clone())).is_none() {
         return; // nobody to make appointments with yet

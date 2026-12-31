@@ -5,15 +5,16 @@ Details for section 8.2 of the specification. Law was read on 24 December 2026; 
 The phase is done when a practice can book by phone in under 10 seconds, sees at a glance who comes when and where, gets from a finished appointment to entry and services without typing the name again, and does not have to think about deleting old appointments.
 
 **Terms.** An *appointment* („Termin“) is a time with a practitioner, for a patient, for a person without a record, or for nobody (*blocked time*, „Sperrzeit“). A *resource* is a practitioner or a room. A *series* („Serie“) is a group of single appointments booked together. *Practice time* is the wall-clock time at the practice.
+| **REQ-CAL-19** | The Inhaber can connect the calendar of a practitioner with one at a provider (CalDAV, ADR-016), so that it shows on the phone. One way only. It gets what the calendar file has: today and later, times and „Belegt“; the name only if chosen for this connection after a warning, never for blocked records and blocked times. The password is stored in the encrypted database only and goes to no other host. openPrax touches no entry that is not its own; leaving takes its entries away. Nothing is sent while it is locked. | Tests against a simulated provider: discovery, foreign redirects, a wrong password, failures half-way, entries of others; what is sent equals the rules of the file; the password is in no file of the practice; e2e connects, changes, fails, locks and leaves over a real connection to a local server. |
 
 ## 1. Scope
 
 | In (v0.6) | Out |
 | --- | --- |
-| Day, week and month view; list view for large fonts | Online booking (out of scope for v1), video consultation, any network access |
+| Day, week and month view; list view for large fonts | Online booking (out of scope for v1), video consultation, any network access but a calendar that the Inhaber connects (REQ-CAL-19) |
 | Practitioners and rooms, working hours, closing days, absences, public holidays per Bundesland | Shift planning, holiday entitlement, time recording of employees |
 | Book, move, cancel, series, conflicts, „Nächster freier Termin“ | Reminders by email or SMS: phase 5b, only with consent (3.5) |
-| Persons without a record (name and phone only) | Two-way sync (CalDAV, Google, Outlook); reading calendar files |
+| Persons without a record (name and phone only) | Two-way sync; Google and Microsoft, which allow no simple sign-in (ADR-016); reading calendar files |
 | Card, start page, services after a finished appointment | Waiting list, statistics about patients who miss appointments |
 | Printed day list, slip with appointments for the patient, calendar file (.ics), by default without names | Import of old appointments from other programs (upcoming ones are entered by hand) |
 | List of missed appointments; „Ausfallhonorar“ only after the tax adviser's answer (P5-21) | Proposing when a patient should come again (REQ-MDR-2) |
@@ -36,9 +37,9 @@ The phase is done when a practice can book by phone in under 10 seconds, sees at
 | **REQ-CAL-12** | A practice list shows appointments that are over but still open, and finished ones without an entry or service on that day. | Test of each case; both lists name the day on which the appointments will be deleted. |
 | **REQ-CAL-13** | Day list as PDF: time, name, type, room; phone and birth date only on request. | The printout is logged; the temporary file is deleted on lock, as with all PDFs. |
 | **REQ-CAL-14** | The calendar file (.ics) contains only times and „Belegt“. No name, type, note, number or room. **Owner's decision E-19 of 2026-12-27:** the Inhaber can switch on, for the whole practice, that the name of the person stands in place of „Belegt“ (off by default; then the file is byte for byte what it was). Nothing else is added, ever: no type, title, note, phone number, birth date, room or state. A blocked or deleted record and a blocked time stay „Belegt“. The name is escaped and folded (RFC 5545). | A test exports appointments full of marker texts and finds none of them in the file, with the option off and on (except the name); the file passes a parser that is not ours; names that try to add a line or a property do not. |
-| **REQ-CAL-15** | The Art. 15 export contains all versions of the appointments that still exist. Persons without a record get the same on a sheet. | JSON validates against `schema/patient-export-v3.json`; the sheet contains every column stored about the person. |
+| **REQ-CAL-15** | The Art. 15 export contains all versions of the appointments that still exist. Persons without a record get the same on a sheet. | JSON validates against `schema/patient-export-v4.json`; the sheet contains every column stored about the person. |
 | **REQ-CAL-16** | All of this works with the keyboard, with a screen reader and at 200 % font size. State is never shown by colour alone. | `a11y_check` passes; e2e books, moves, cancels without a mouse, at 100 % and 200 %. |
-| **REQ-CAL-17** | openPrax sends nothing. Phase 5b may only be built with recorded, revocable consent per channel. | No crate with network access is added to `Cargo.lock`; the calendar code opens no connection. Checked at the gate. |
+| **REQ-CAL-17** | openPrax sends nothing to patients, and without a connected calendar (REQ-CAL-19, since 2026-12-31) nothing at all. Phase 5b may only be built with recorded, revocable consent per channel. | Without a connection the run in the background asks for nothing (e2e counts the requests). |
 | **REQ-CAL-18** | An „Ausfallhonorar“ is never created automatically, never printed with a diagnosis and never as a healing treatment. | Part of P5-21; until then no function writes such an invoice. |
 
 ## 3. Law
@@ -77,6 +78,7 @@ What follows:
 
 - **Art. 15 GDPR** covers everything stored about the person, so also appointments, notes and old versions while they exist. The same rule as A-26: complete, without names of other people. Confidence high that they belong in it, medium for old versions.
 - **A calendar file leaves the encryption** and usually ends in the cloud of a phone maker. That would be a transfer to a processor and perhaps to a third country (Art. 28, 44 ff. GDPR; DSK paper, no. 2, for service providers). Without names, types and notes only the practitioner's own times are left. Since the owner's decision of 2026-12-27 (Q5-4, A-31) the Inhaber can switch names on. Then the file holds names of people with an appointment in a health practice, which are health data, in a file that is not encrypted; a phone that copies it into a cloud may need a contract with that company (Art. 28 GDPR), and whoever can open the file or the phone sees them. A data-protection officer should look at this before a practice switches it on; the page says so. Copies that are already on phones cannot be called back.
+- **A connected calendar (REQ-CAL-19, since 2026-12-31)** is a direct transfer to the provider. With times only it says when the practitioner is busy. With names the provider processes health data for the practice: Art. 28 GDPR, and Art. 44 ff. if it is outside the EU (Apple). openPrax cannot check whether there is a contract; the page warns before names can be chosen, and the documents of the practice name the provider (A-93).
 
 ### 3.4 Missed appointments
 
@@ -290,7 +292,7 @@ Order = build order. Every ticket ends with tests and, if visible, a line in the
 | Code | Files |
 | --- | --- |
 | **M** | `openprax-store/src/migrations/`, `migrate.rs`, `SNAPSHOTS` in `audit.rs` |
-| **X** | `openprax-store/src/export.rs`, `openprax-app/src/export.rs`, `schema/patient-export-v3.json` |
+| **X** | `openprax-store/src/export.rs`, `openprax-app/src/export.rs`, `schema/patient-export-v4.json` |
 | **P** | `purge.rs`, `retention.rs` |
 | **R** | `openprax-domain/src/role.rs` |
 | **U** | `openprax-ui`: `main.rs`, `main.slint`, `shell.slint` |

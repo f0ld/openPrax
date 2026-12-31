@@ -194,6 +194,9 @@ fn save(ui: &AppWindow) {
     let Some(patient) = patients_ui::current_patient() else {
         return;
     };
+    if !patients_ui::check_day(ui) {
+        return;
+    }
     let about = patients_ui::entry_about();
     let result = with_session(|s, state| match about {
         Some(at) => s.add_diagnoses_about(patient, &state.items, at, crate::calendar_ui::now()),

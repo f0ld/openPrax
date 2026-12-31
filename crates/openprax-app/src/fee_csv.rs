@@ -4,6 +4,7 @@
 use openprax_domain::Cents;
 use openprax_domain::billing::FeeItem;
 use openprax_domain::patient::search_key;
+use openprax_store::SERVICE_LIMITS;
 
 use crate::csv_import::read_table;
 
@@ -130,6 +131,7 @@ pub fn parse_fee_list(bytes: &[u8]) -> Result<Vec<FeeItem>, String> {
             ));
         }
     }
+    let (max_number, max_title) = SERVICE_LIMITS;
     let mut items = Vec::with_capacity(table.rows.len());
     for (row, line) in table.rows.iter().zip(&table.lines) {
         let text = |c: Column| {
@@ -157,6 +159,18 @@ pub fn parse_fee_list(bytes: &[u8]) -> Result<Vec<FeeItem>, String> {
         };
         if item.text.is_empty() {
             return Err(format!("Zeile {line}: Der Text der Leistung fehlt."));
+        }
+        // Otherwise it could not be recorded as a service later.
+        if item.number.chars().count() > max_number {
+            return Err(format!(
+                "Zeile {line}: Die Ziffer „{}“ ist zu lang (höchstens {max_number} Zeichen).",
+                item.number
+            ));
+        }
+        if item.title().chars().count() > max_title {
+            return Err(format!(
+                "Zeile {line}: Der Text der Leistung ist zu lang (höchstens {max_title} Zeichen)."
+            ));
         }
         if let (Some(min), Some(max)) = (item.min, item.max)
             && min > max

@@ -5,8 +5,42 @@ Nutzung geschieht auf eigene Gefahr. Wer trotzdem eigene Daten ausprobiert:
 das bisherige Programm unverändert weiterführen und openPrax nicht als einzige
 Akte verwenden.
 
-Neu in dieser Version:
+Neu in dieser Version, aus den Rückmeldungen der ersten Praxen:
 
+- **Mehrere Gebührenverzeichnisse:** Unter „Rechnungen“, „Preisliste“ lassen
+  sich mehrere Listen einlesen und benennen, zum Beispiel eine je Versicherung
+  und eine mit eigenen Ziffern. Beim Erfassen einer Leistung wählen Sie unter
+  „Preise aus“, welche gilt.
+- **Status der Patienten:** „Aktiv“, „Inaktiv“ (ein Jahr lang kein Eintrag und
+  keine Leistung, das rechnet openPrax selbst aus) und „Verstorben“ (setzen nur
+  Sie). Die Patientenliste lässt sich danach filtern und auch alphabetisch
+  ordnen; der Status steht auch in der Suche.
+- **Kalender auf dem Handy:** openPrax trägt die Termine auf Wunsch in einen
+  Kalender bei Ihrem Anbieter ein (iCloud, Nextcloud, GMX, WEB.DE, mailbox.org,
+  Posteo und andere mit CalDAV). Ohne Ihre ausdrückliche Wahl nur Zeiten und
+  „Belegt“, keine Namen. Nur in eine Richtung: Änderungen am Handy kommen nicht
+  zurück. Mit Google und Microsoft geht es nicht. Bisher nur mit einem
+  nachgebauten Server geprüft: Bitte berichten Sie, ob es bei Ihrem Anbieter
+  klappt.
+- **Neue Arten von Einträgen:** „Spontanbericht“ und „Überlegungen“. Alle
+  Arten, auch „Medikation“, stehen in einer Liste über dem neuen Eintrag.
+- **Behandlungsvertrag** als eigener Punkt unter „Einwilligungen“, mit dem Tag
+  der Unterschrift.
+
+Nach dem Aktualisieren lässt sich die Praxis mit älteren Versionen nicht mehr
+öffnen. openPrax sichert sie vorher.
+
+Seit den vorigen Versionen dabei:
+
+- **Später nachtragen:** Über dem neuen Eintrag steht der „Behandlungstag“.
+  Er ist heute, bis Sie „Gestern“ drücken oder einen beliebigen früheren Tag
+  eingeben, zum Beispiel „Freitag“, „23.12.“ oder „23.12. 14:30“. Einträge,
+  Diagnosen und Leistungen bekommen diesen Tag, die Leistungen auch auf der
+  Rechnung. Am Eintrag bleibt sichtbar, wann er geschrieben wurde.
+- **Art des Eintrags ausschreiben:** „Befund: …“ geht jetzt wie „B: …“, für
+  alle Arten.
+- **Fenster maximiert:** openPrax öffnet sich über den ganzen Bildschirm. Das
+  lässt sich in den Einstellungen unter „Darstellung“ abschalten.
 - **Kalender:** Tag, Woche, Monat und Liste für jede behandelnde Person und
   jeden Raum, Termine mit einer Zeile eintragen („fr 9:30 müller
   folgetermin“), Serien, freie Zeiten suchen, Tagesliste und Terminzettel
@@ -25,9 +59,6 @@ Neu in dieser Version:
   von selbst wieder auf. Ein anderes Programm auf demselben Rechner konnte das
   auslösen (Sicherheitslücke RUSTSEC-2026-0724 in der Bibliothek zbus, jetzt
   geschlossen).
-
-Seit den vorigen Versionen dabei:
-
 - **Karteikarten aus SoliPrax:** openPrax ergänzt Patienten um ihre Einträge
   aus SoliPrax, einzeln oder für einen ganzen Ordner. Je Patient gehören zwei
   Dateien dazu: die „Patientenakte … .rps“ und die Auskunft nach DSGVO (PDF).

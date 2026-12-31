@@ -1047,23 +1047,125 @@ fn price_list_keeps_earlier_versions() {
     fx.assert_chain();
 }
 
-#[test]
-fn a_fee_list_is_replaced_as_a_whole() {
-    let mut fx = setup();
-    let item = |n: &str| FeeItem {
-        number: n.into(),
+fn fee_item(number: &str, max: Option<i64>) -> FeeItem {
+    FeeItem {
+        number: number.into(),
         heading: String::new(),
-        text: "Text".into(),
+        text: format!("Text {number}"),
         note: String::new(),
         min: Some(Cents(100)),
-        max: None,
-    };
-    fx.store
-        .import_fee_list(fx.user, &[item("1"), item("2")])
+        max: max.map(Cents),
+    }
+}
+
+#[test]
+fn fee_lists_have_names_and_are_replaced_as_a_whole() {
+    let mut fx = setup();
+    let item = |n: &str| fee_item(n, None);
+    let user = fx.user;
+    let zeta = fx
+        .store
+        .add_fee_list(user, "  Zeta Kasse ", &[item("2"), item("1")])
         .unwrap();
-    fx.store.import_fee_list(fx.user, &[item("3")]).unwrap();
-    assert_eq!(fx.store.fee_list().unwrap(), [item("3")]);
+    let aemter = fx
+        .store
+        .add_fee_list(user, "Ämter", &[item("E1"), item("AKU-30")])
+        .unwrap();
+    let names = |fx: &Fx| -> Vec<String> {
+        let lists = fx.store.fee_lists().unwrap();
+        lists.into_iter().map(|l| l.name).collect()
+    };
+    assert_eq!(names(&fx), ["Ämter", "Zeta Kasse"]);
+    // In the order of the file.
+    assert_eq!(
+        fx.store.fee_list_items(&zeta).unwrap(),
+        [item("2"), item("1")]
+    );
+
+    // No two names that look the same, and none that is taken otherwise.
+    for name in [
+        "zeta  kasse",
+        "ZETA KASSE",
+        "",
+        "  ",
+        "Preisliste",
+        "Beihilfe des Bundes",
+        "a\tb",
+        &"x".repeat(81),
+    ] {
+        assert!(
+            fx.store.add_fee_list(user, name, &[item("3")]).is_err(),
+            "{name:?}"
+        );
+    }
+    assert!(
+        fx.store
+            .rename_fee_list(user, &aemter, "Zeta kasse")
+            .is_err()
+    );
+    assert_eq!(fx.store.fee_lists().unwrap().len(), 2);
+    assert_eq!(
+        fx.store.fee_list_named("ZETA   KASSE").unwrap().unwrap().id,
+        zeta
+    );
+
+    fx.store.rename_fee_list(user, &zeta, "zeta kasse").unwrap();
+    fx.store
+        .rename_fee_list(user, &aemter, &"y".repeat(80))
+        .unwrap();
+    assert_eq!(names(&fx), [&*"y".repeat(80), "zeta kasse"]);
+
+    let before = fx.store.fee_lists().unwrap()[1].imported_at.clone();
+    fx.store
+        .replace_fee_list(user, &zeta, &[item("3")])
+        .unwrap();
+    assert_eq!(fx.store.fee_list_items(&zeta).unwrap(), [item("3")]);
+    let after = &fx.store.fee_lists().unwrap()[1];
+    assert_eq!((after.items, after.name.as_str()), (1, "zeta kasse"));
+    assert!(after.imported_at >= before);
+    assert_eq!(
+        fx.store.fee_list_items(&aemter).unwrap().len(),
+        2,
+        "untouched"
+    );
+
+    fx.store.delete_fee_list(user, &zeta).unwrap();
+    assert_eq!(fx.store.fee_lists().unwrap().len(), 1);
+    assert!(fx.store.fee_list_items(&zeta).is_err());
+    assert!(
+        fx.store
+            .replace_fee_list(user, &zeta, &[item("3")])
+            .is_err()
+    );
+    assert!(fx.store.delete_fee_list(user, &zeta).is_err());
     fx.assert_chain();
+}
+
+#[test]
+fn the_highest_amount_of_a_number_is_told_per_list() {
+    let mut fx = setup();
+    let user = fx.user;
+    let mut none = fee_item("4", None);
+    none.min = None;
+    for (name, items) in [
+        (
+            "B",
+            vec![fee_item("4", Some(900)), fee_item("4", Some(1500))],
+        ),
+        ("A", vec![fee_item("4", None)]),
+        ("C", vec![fee_item("5", Some(700))]),
+        ("D", vec![none]),
+    ] {
+        fx.store.add_fee_list(user, name, &items).unwrap();
+    }
+    let found: Vec<(String, i64)> = fx
+        .store
+        .fee_list_maxima("4")
+        .unwrap()
+        .into_iter()
+        .map(|m| (m.name, m.max.0))
+        .collect();
+    assert_eq!(found, [("A".into(), 100), ("B".into(), 1500)]);
 }
 
 /// REQ-GOBD-3: a record waits for the last of its documents.

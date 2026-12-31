@@ -17,11 +17,15 @@ pub enum ConsentKind {
     Datenschutzhinweis,
     /// Receipt of the information on the expected costs (§ 630c Abs. 3 BGB).
     Kosteninformation,
+    /// The treatment contract (§ 630a BGB), signed. The law asks for no form;
+    /// many practices have one signed all the same.
+    Behandlungsvertrag,
 }
 
 impl ConsentKind {
-    pub const ALL: [ConsentKind; 6] = [
+    pub const ALL: [ConsentKind; 7] = [
         ConsentKind::Datenschutzhinweis,
+        ConsentKind::Behandlungsvertrag,
         ConsentKind::Kosteninformation,
         ConsentKind::EmailKontakt,
         ConsentKind::Terminerinnerung,
@@ -38,6 +42,7 @@ impl ConsentKind {
             ConsentKind::Fotodokumentation => "photos",
             ConsentKind::Datenschutzhinweis => "privacy_notice",
             ConsentKind::Kosteninformation => "cost_information",
+            ConsentKind::Behandlungsvertrag => "treatment_contract",
         }
     }
 
@@ -50,14 +55,17 @@ impl ConsentKind {
             ConsentKind::Fotodokumentation => "Fotodokumentation",
             ConsentKind::Datenschutzhinweis => "Datenschutzhinweis erhalten",
             ConsentKind::Kosteninformation => "Kosteninformation erhalten",
+            ConsentKind::Behandlungsvertrag => "Behandlungsvertrag unterschrieben",
         }
     }
 
-    /// What the date stands for: a consent is given, a notice handed out.
+    /// What the date stands for: a consent is given, a notice handed out, a
+    /// contract signed.
     #[must_use]
     pub const fn date_label(self) -> &'static str {
         match self {
             ConsentKind::Datenschutzhinweis | ConsentKind::Kosteninformation => "ausgehändigt am",
+            ConsentKind::Behandlungsvertrag => "unterschrieben am",
             _ => "erteilt am",
         }
     }
@@ -81,6 +89,9 @@ impl ConsentKind {
             }
             ConsentKind::Kosteninformation => {
                 "Der Erhalt der Kosteninformation gilt als nicht mehr dokumentiert."
+            }
+            ConsentKind::Behandlungsvertrag => {
+                "Der Behandlungsvertrag gilt als beendet. Der Eintrag bleibt mit dem heutigen Datum erhalten."
             }
         }
     }

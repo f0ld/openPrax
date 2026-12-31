@@ -151,6 +151,8 @@ pub struct Hints {
     pub conflicts: Vec<ConflictHint>,
     /// The treatment of this patient has ended.
     pub treatment_ended: Option<Date>,
+    /// The patient is marked as deceased.
+    pub deceased: bool,
 }
 
 /// Where an appointment is shown.
@@ -404,6 +406,10 @@ impl Session {
             Some(id) => self.store.retention(id)?.and_then(|r| r.treatment_end),
             None => None,
         };
+        let deceased = match patient {
+            Some(id) => self.store.is_deceased(id)?,
+            None => false,
+        };
         wanted
             .iter()
             .map(|data| {
@@ -421,6 +427,7 @@ impl Session {
                         .map(|c| self.conflict_text(c, data, &names, &sight))
                         .collect::<Result<_, _>>()?,
                     treatment_ended,
+                    deceased,
                 })
             })
             .collect()

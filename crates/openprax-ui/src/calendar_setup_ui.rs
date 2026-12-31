@@ -18,11 +18,11 @@ use openprax_domain::typed::{
 use slint::{ComponentHandle, ModelRc, SharedString};
 
 use crate::billing_ui::model;
-use crate::calendar_paper_ui;
 use crate::calendar_ui::{self, attempt, index, with_session};
 use crate::calendar_view::{belongs, count};
 use crate::services_ui::{german, rank};
 use crate::{AppWindow, Calendar, CalendarSetup, HoursRow, SetupRow, SwitchRow};
+use crate::{calendar_link_ui, calendar_paper_ui};
 
 const HIT_LIMIT: usize = 6;
 
@@ -103,6 +103,7 @@ pub fn wire(ui: &AppWindow) {
     on!(on_months_chosen, months_chosen);
     on!(on_save_rules, save_rules, confirmed);
     on!(on_set_names, set_names, on);
+    calendar_link_ui::wire(ui);
 }
 
 fn load(ui: &AppWindow) {
@@ -129,6 +130,7 @@ fn load(ui: &AppWindow) {
     }
     show_rules(ui);
     show_names(ui);
+    calendar_link_ui::open(ui);
     show_hours(ui);
     ui.set_page("calendar-setup".into());
 }
@@ -136,6 +138,7 @@ fn load(ui: &AppWindow) {
 /// Forgets everything (another page, or lock).
 pub fn clear(ui: &AppWindow) {
     clear_form(ui);
+    calendar_link_ui::clear(ui);
     let c = ui.global::<CalendarSetup>();
     c.set_resources(ModelRc::default());
     c.set_users(ModelRc::default());

@@ -1,6 +1,7 @@
 import { Button, CheckBox, ComboBox, GroupBox, LineEdit, ScrollView, Palette } from "std-widgets.slint";
 import { ErrorText, Field, Heading, Hint, LongCheckBox, Pressable, Screen } from "widgets.slint";
 import { Colours } from "calendar.slint";
+import { CalendarLinkBox } from "calendar-link.slint";
 
 export struct SetupRow {
     title: string,
@@ -420,6 +421,7 @@ export component CalendarSetupPage inherits ScrollView {
         Absences { }
         Types { }
         Rules { }
+        CalendarLinkBox { }
         FileNames { }
     }
 }

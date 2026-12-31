@@ -1,5 +1,7 @@
 //! Search for new versions (P3-19, ADR-010): with fetching one of them
-//! (`install_ui`) the only place where openPrax goes online. Off unless the Inhaber switches it on or presses the button.
+//! (`install_ui`) and a connected calendar (`calendar_link_ui`) the only place
+//! where openPrax goes online. Off unless the Inhaber switches it on or presses
+//! the button.
 //! It fetches two small files and sends nothing about the practice or the
 //! version in use.
 
@@ -133,11 +135,18 @@ fn start(ui: &AppWindow) {
 
 /// Only over HTTPS, and without anything that tells who is asking.
 pub fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .https_only(true)
+    let config = ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
+        .max_redirects(3);
+    agent_of(config)
+}
+
+/// What holds for every connection of openPrax. The tests talk to a server on
+/// this computer.
+pub fn agent_of(config: ureq::config::ConfigBuilder<ureq::typestate::AgentScope>) -> ureq::Agent {
+    config
+        .https_only(!cfg!(test))
         .timeout_connect(Some(TIMEOUT))
-        .max_redirects(3)
         .user_agent("openPrax")
         .tls_config(
             TlsConfig::builder()

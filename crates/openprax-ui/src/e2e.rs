@@ -35,6 +35,8 @@ use crate::{
 };
 
 mod calendar;
+mod fee_lists;
+mod patient_list;
 
 pub(crate) const PASSWORD: &str = "ein-langes-passwort";
 /// Longest wait for a background task or a timer.
@@ -284,6 +286,8 @@ fn workflows_of_spec_7_2() {
         records_from_soliprax(&ui, &dir).await;
         crate::e2e_rx::workflows(&ui, &dir).await;
         access_of_an_inhaber(&ui).await;
+        fee_lists::workflow(&ui, &dir);
+        patient_list::workflow(&ui).await;
         automatic_backup(&ui, &dir).await;
         let last_backup = closing_with_a_backup(&ui, &dir).await;
         finished.set(Some(last_backup));
@@ -1430,7 +1434,7 @@ fn patient_access_request(ui: &AppWindow, dir: &Path, attachment: &Path) {
     );
     let json: serde_json::Value = serde_json::from_slice(&read("patient.json")).unwrap();
     let schema: serde_json::Value =
-        serde_json::from_str(include_str!("../../../schema/patient-export-v3.json")).unwrap();
+        serde_json::from_str(include_str!("../../../schema/patient-export-v4.json")).unwrap();
     let errors: Vec<String> = jsonschema::validator_for(&schema)
         .unwrap()
         .iter_errors(&json)

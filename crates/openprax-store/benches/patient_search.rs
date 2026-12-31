@@ -5,11 +5,13 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use jiff::ToSpan;
 use jiff::civil::date;
 use openprax_crypto::{KdfParams, MasterKey};
 use openprax_domain::Role;
 use openprax_domain::patient::MasterData;
 use openprax_domain::search::PatientQuery;
+use openprax_store::patients::{ListOrder, PatientList, StatusFilter};
 use openprax_store::{DataDir, PracticeInfo, Store};
 
 const SURNAMES: &[&str] = &[
@@ -128,12 +130,16 @@ fn build(n: u32) -> (tempfile::TempDir, Store) {
             md
         })
         .collect();
-    store.import_patients(user, &records).unwrap();
+    let ids = store.import_patients(user, &records).unwrap();
+    for id in ids.iter().step_by(7_000) {
+        store.set_deceased(user, *id, true).unwrap();
+    }
     (tmp, store)
 }
 
 fn bench(c: &mut Criterion) {
     let (_tmp, store) = build(20_000);
+    let everybody = PatientList::everybody();
     let mut g = c.benchmark_group("patient_search_20k");
     // Each keystroke of typing "müller anna", plus the other query kinds.
     for q in [
@@ -154,7 +160,58 @@ fn bench(c: &mut Criterion) {
     ] {
         let parsed = PatientQuery::parse(q);
         g.bench_function(format!("{q:?}"), |b| {
-            b.iter(|| black_box(store.search_patients(&parsed, 200, false).unwrap()));
+            b.iter(|| {
+                black_box(
+                    store
+                        .search_patients(&parsed, &everybody, 200, false)
+                        .unwrap(),
+                )
+            });
+        });
+    }
+    // The status filter. Everybody was imported now: nobody is inactive
+    // today, and everybody two years from now.
+    let later = everybody.today.saturating_add(2.years());
+    for (name, status, today) in [
+        ("active", StatusFilter::Active, everybody.today),
+        ("active, none", StatusFilter::Active, later),
+        ("inactive, none", StatusFilter::Inactive, everybody.today),
+        ("inactive, all", StatusFilter::Inactive, later),
+        ("deceased, three", StatusFilter::Deceased, everybody.today),
+    ] {
+        for (order_name, order) in [
+            ("contact", ListOrder::LastContact),
+            ("name", ListOrder::Name),
+        ] {
+            let list = PatientList {
+                status,
+                order,
+                today,
+            };
+            for q in ["", "m", "müller a"] {
+                let parsed = PatientQuery::parse(q);
+                g.bench_function(format!("{name} by {order_name} {q:?}"), |b| {
+                    b.iter(|| {
+                        black_box(store.search_patients(&parsed, &list, 200, false).unwrap())
+                    });
+                });
+            }
+        }
+    }
+    let by_name = PatientList {
+        order: ListOrder::Name,
+        ..everybody
+    };
+    for limit in [200, 2_000] {
+        g.bench_function(format!("all by name, {limit} rows"), |b| {
+            let empty = PatientQuery::default();
+            b.iter(|| {
+                black_box(
+                    store
+                        .search_patients(&empty, &by_name, limit, false)
+                        .unwrap(),
+                )
+            });
         });
     }
     g.finish();

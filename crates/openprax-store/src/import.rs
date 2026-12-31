@@ -203,7 +203,6 @@ impl Store {
             };
             let mut counts = ImportCounts::default();
             let mut ids: HashMap<&str, PatientId> = HashMap::new();
-            let mut created = Vec::new();
             for p in patients {
                 if let Some(id) = known_id(tx, &source.name, "patient", &p.key)? {
                     ids.insert(&p.key, parse_patient(&id)?);
@@ -213,9 +212,7 @@ impl Store {
                 let id = match &p.target {
                     ImportTarget::New(data) => {
                         counts.patients += 1;
-                        let id = create_in_tx(tx, actor, &checked(data)?)?.0;
-                        created.push(id);
-                        id
+                        create_in_tx(tx, actor, &checked(data)?)?.0
                     }
                     ImportTarget::Existing(id) => {
                         counts.linked += 1;
@@ -267,15 +264,6 @@ impl Store {
                 // documented when it was.
                 crate::retention::refresh(tx, Some(actor), patient)?;
                 counts.entries += 1;
-            }
-            // Creating a patient counts as a contact today; an import is none.
-            for id in created {
-                tx.prepare_cached(
-                    "UPDATE patient_current SET last_contact = \
-                     coalesce((SELECT max(created_at) FROM entry WHERE patient_id = ?1), last_contact) \
-                     WHERE patient_id = ?1",
-                )?
-                .execute([id.to_string()])?;
             }
             Ok(counts)
         })

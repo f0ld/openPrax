@@ -26,11 +26,13 @@ fn date(d: Date) -> String {
     d.strftime("%d.%m.%Y").to_string()
 }
 
-/// When an entry was documented, as shown. An imported one from a file that
-/// knows only days stands at noon and is shown without a time.
+/// When an entry was documented, as shown. One of which only the day is known
+/// stands at noon and is shown without a time: imported, or written on a later
+/// day than the one it is about.
 #[must_use]
 pub fn entry_time(e: &TimelineEntry) -> String {
-    if e.imported_from.is_some() {
+    const DAY: &str = "%F";
+    if e.imported_from.is_some() || local(&e.recorded_at, DAY) != local(&e.created_at, DAY) {
         time_of(&e.created_at)
     } else {
         local(&e.created_at, "%d.%m.%Y %H:%M")
@@ -322,7 +324,7 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
 }
 
 /// The published schema of `patient.json`, also put into every export.
-pub const EXPORT_SCHEMA: &str = include_str!("../../../schema/patient-export-v3.json");
+pub const EXPORT_SCHEMA: &str = include_str!("../../../schema/patient-export-v4.json");
 
 const README: &str = "Datenauskunft aus openPrax (Art. 15 DSGVO)
 
@@ -340,7 +342,7 @@ gespeichert sind:
   (Änderungen werden in openPrax nie überschrieben, sondern als neue Fassung
   gespeichert), der Zahlungen, der noch nicht gelöschten Termine und
   unfertiger Entwürfe. Unter \"access\" steht, wann die Akte geöffnet oder
-  exportiert wurde. Der Aufbau ist in schema/patient-export-v3.json
+  exportiert wurde. Der Aufbau ist in schema/patient-export-v4.json
   beschrieben (JSON Schema).
 
 Nicht jede Datei kommt immer vor: Ohne Rechnungen fehlt zum Beispiel der
@@ -431,7 +433,7 @@ pub(crate) fn write_zip(
     z.write_all(pdf)?;
     z.start_file("patient.json", opts)?;
     z.write_all(&serde_json::to_vec_pretty(export).map_err(std::io::Error::other)?)?;
-    z.start_file("schema/patient-export-v3.json", opts)?;
+    z.start_file("schema/patient-export-v4.json", opts)?;
     z.write_all(EXPORT_SCHEMA.as_bytes())?;
     for (path, data) in files {
         z.start_file(path.as_str(), opts)?;
@@ -537,7 +539,11 @@ mod tests {
             .unwrap();
         let draft = s.invoice_proposal(patient).unwrap().draft;
         s.save_invoice_draft(patient, &draft).unwrap();
-        s.save_draft(patient, "B: noch nicht").unwrap();
+        let draft = openprax_domain::entry::EntryDraft {
+            text: "B: noch nicht".into(),
+            at: None,
+        };
+        s.save_draft(patient, &draft).unwrap();
 
         let numbers = [
             first.number,

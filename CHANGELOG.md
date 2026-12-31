@@ -5,6 +5,66 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+## [0.1.0-alpha.7] – 2026-12-31
+
+Vorabversion (nur Testdaten). Aus den Rückmeldungen der ersten Praxen.
+
+### Neu
+- **Status, Filter und Reihenfolge in der Patientenliste:** Unter der Suche
+  stehen „Status“ (Alle, Aktiv, Inaktiv, Verstorben) und „Reihenfolge“ (Zuletzt
+  behandelt oder Alphabetisch); „Weitere anzeigen“ führt die Liste fort.
+  „Inaktiv“ ist, wer seit mehr als einem Jahr keinen Eintrag und keine Leistung
+  hat; kommende Termine zählen dabei nicht.
+- **Verstorben:** beim Bearbeiten der Stammdaten ankreuzen. Der Status steht in
+  der Liste, der Befehlspalette, bei der Terminwahl und auf der Karteikarte;
+  beim Eintragen eines Termins kommt ein Hinweis. Die Aufbewahrungsfrist ändert
+  sich dadurch nicht.
+- **Mehrere Gebührenverzeichnisse mit Namen:** Unter „Rechnungen“,
+  „Preisliste“ lassen sich jetzt bis zu 50 Listen als CSV-Datei einlesen, zum
+  Beispiel eine je Versicherung und eine mit eigenen Ziffern, umbenennen,
+  neu einlesen und löschen. Ihr bisheriges Verzeichnis heißt jetzt „Eigenes
+  Verzeichnis“.
+- **Preise beim Erfassen wählen:** Neben der Suche steht „Preise aus“:
+  Preisliste, Beihilfe des Bundes oder eines Ihrer Verzeichnisse. Bei einer
+  neuen Karteikarte steht wieder „Preisliste“.
+- **Kalender auf dem Handy:** Unter „Kalender einrichten“ lässt sich der
+  Kalender mit einem Anbieter verbinden (iCloud, Nextcloud, GMX, WEB.DE,
+  mailbox.org, Posteo und andere mit CalDAV). openPrax trägt die Termine dort
+  von selbst ein, nimmt abgesagte wieder heraus und rührt andere Einträge nicht
+  an. Übertragen werden nur Zeiten und „Belegt“; Namen nur, wenn Sie es
+  ausdrücklich wählen. Nur in eine Richtung, nicht mit Google und Microsoft.
+- **Neue Arten von Einträgen:** „Spontanbericht“ (S:) und „Überlegungen“ (Ü:).
+  Alle Arten, auch „Medikation“, stehen jetzt in einer Liste über dem neuen
+  Eintrag.
+- **Behandlungsvertrag:** ein eigener Punkt unter „Einwilligungen“, mit dem Tag
+  der Unterschrift. Vorgeschlagen wird, was noch fehlt.
+
+### Sicherheit
+- **Linux:** Ein anderes Programm auf demselben Rechner konnte openPrax mit
+  einer einzigen Nachricht den Arbeitsspeicher füllen lassen oder die Verbindung
+  kappen, über die der Ruhezustand angekündigt wird (Sicherheitslücken
+  RUSTSEC-2026-0740 und -0741 in den Bibliotheken zbus und zvariant).
+  Patientendaten waren dadurch nicht lesbar.
+
+## [0.1.0-alpha.6] – 2026-12-28
+
+Vorabversion (nur Testdaten). Aus den ersten Rückmeldungen.
+
+### Neu
+- **Später nachtragen:** Über dem neuen Eintrag steht jetzt der
+  „Behandlungstag“. Er ist heute, bis Sie „Gestern“ drücken oder einen
+  beliebigen früheren Tag eingeben, zum Beispiel „Freitag“, „23.12.“ oder
+  „23.12. 14:30“. Einträge, Diagnosen und Leistungen bekommen diesen Tag, und
+  so steht er auch auf der Rechnung. Am Eintrag bleibt sichtbar, wann er
+  geschrieben wurde. Der Tag bleibt auch erhalten, wenn openPrax sich sperrt.
+- Die Art eines Eintrags lässt sich ausschreiben: „Befund: …“ statt „B: …“.
+  Das geht für alle Arten, auch „Verlauf:“, „Aufklärung:“, „Einwilligung:“ und
+  „Brief:“.
+
+### Geändert
+- Das Fenster öffnet sich maximiert. Wer das nicht möchte, schaltet es in den
+  Einstellungen unter „Darstellung“ aus.
+
 ## [0.1.0-alpha.5] – 2026-12-28
 
 Vorabversion (nur Testdaten).
