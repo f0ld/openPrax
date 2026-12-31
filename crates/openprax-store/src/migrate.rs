@@ -26,6 +26,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/v015_calendar.sql"),
     include_str!("migrations/v016_prescriptions.sql"),
     include_str!("migrations/v017_feedback.sql"),
+    include_str!("migrations/v018_patient_fee_list.sql"),
 ];
 
 /// The schema version this build creates and understands.

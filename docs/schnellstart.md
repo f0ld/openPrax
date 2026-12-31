@@ -189,7 +189,7 @@ Danach:
 | Aufgabe | So geht es |
 | --- | --- |
 | Leistung erfassen | Karteikarte, Strg+G: Ziffer oder Text tippen, Enter übernimmt den ersten Treffer, Strg+Enter speichert |
-| Nach dem Verzeichnis einer Versicherung abrechnen | Beim Erfassen neben der Suche unter „Preise aus“ das Verzeichnis wählen. Bei der nächsten Karteikarte steht wieder „Preisliste“ |
+| Nach dem Verzeichnis einer Versicherung abrechnen | Beim Erfassen neben der Suche unter „Preise aus“ das Verzeichnis wählen. openPrax merkt es sich für diesen Patienten und schlägt es beim nächsten Mal wieder vor |
 | Leistung ändern | Links auf der Karteikarte anklicken, solange sie nicht auf einer Rechnung steht |
 | Kosten vorher mitteilen | Karteikarte „Kosteninformation“: geplante Leistungen und Anzahl eintragen, „PDF erstellen“, dann „Drucken“ und unterschreiben lassen. Den unterschriebenen Bogen als Scan anhängen |
 | Preisliste aushängen | „Rechnungen“ → „Preisliste“ → „Preisliste drucken“ |

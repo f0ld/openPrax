@@ -7,7 +7,7 @@ use openprax_domain::patient::MasterData;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 
-use super::{el_containing, fill, press, session, shortcut, type_text};
+use super::{el_containing, fill, lock_and_unlock, press, session, shortcut, type_text};
 use crate::{AppWindow, Billing, Svc};
 
 fn names(ui: &AppWindow) -> Vec<String> {
@@ -79,7 +79,7 @@ fn manage(ui: &AppWindow, dir: &Path) {
     assert_eq!(names(ui), ["Eigene Ziffern", "Kasse Süd"]);
 }
 
-pub(crate) fn workflow(ui: &AppWindow, dir: &Path) {
+pub(crate) async fn workflow(ui: &AppWindow, dir: &Path) {
     manage(ui, dir);
     let new = |surname: &str| {
         let data = MasterData::new(surname, "Toni", jiff::civil::date(1970, 1, 2));
@@ -137,13 +137,30 @@ pub(crate) fn workflow(ui: &AppWindow, dir: &Path) {
         ]
     );
 
-    // Kept on this card, forgotten on the next one.
+    // Proposed for this patient again, and for nobody else.
+    let proposed = |patient| {
+        crate::patients_ui::open_patient(ui, patient);
+        shortcut(ui, &[Key::Control], "g");
+        let source = v.get_source();
+        v.invoke_cancel();
+        source
+    };
+    assert_eq!((proposed(second), proposed(first)), (0, 2));
+    // Only looked at, not used: not kept.
     shortcut(ui, &[Key::Control], "g");
-    assert_eq!(v.get_source(), 2);
+    v.invoke_choose_source(1);
     v.invoke_cancel();
-    crate::patients_ui::open_patient(ui, second);
+    assert_eq!((proposed(second), proposed(first)), (0, 2));
+    lock_and_unlock(ui).await;
+    assert_eq!(proposed(first), 2, "also at the next start");
+    // Used with the price list once more: that is the proposal now.
     shortcut(ui, &[Key::Control], "g");
-    assert_eq!(v.get_source(), 0);
-    v.invoke_cancel();
+    v.invoke_choose_source(0);
+    v.set_other_title("Beratung".into());
+    v.set_other_fee("20".into());
+    v.invoke_add_other();
+    shortcut(ui, &[Key::Control], Key::Return);
+    assert!(!v.get_open(), "{}", v.get_error());
+    assert_eq!((proposed(second), proposed(first)), (0, 0));
     press(ui, "Start");
 }

@@ -274,6 +274,10 @@ fn remove_content(
 ) -> Result<(usize, usize, Vec<String>), StoreError> {
     crate::appointments::purge_of_patient(tx, actor, id)?;
     tx.execute("DELETE FROM draft WHERE patient_id = ?1", [id.to_string()])?;
+    tx.execute(
+        "DELETE FROM patient_fee_list WHERE patient_id = ?1",
+        [id.to_string()],
+    )?;
     let consents = ids(tx, "SELECT id FROM consent WHERE patient_id = ?1", id)?;
     purge_rows(
         tx,

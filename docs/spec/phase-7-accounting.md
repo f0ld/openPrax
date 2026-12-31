@@ -293,7 +293,7 @@ Yearly items without a payment (home office Kz 162/172 and 163, private car Kz 1
 ### 4.3 SQL sketch
 
 ```sql
--- Schema v17 (P7-06): accounting (spec 8.4, ADR-014).
+-- Schema v19 (P7-06): accounting (spec 8.4, ADR-014).
 --
 -- Bookings and receipts are append-only. There is no way of payment "cash"
 -- (REQ-KASSE-1). Money is in cents. Income from invoices is not repeated here:
@@ -676,7 +676,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 - [ ] **P7-03** Depreciation as pure functions: linear, degressive with change, one year, electric car, Sammelposten, special depreciation, disposal.
 - [ ] **P7-04** Year rules as pure functions: ten days, private share, entertainment, gifts, home office, kilometres, meals.
 - [ ] **P7-05** Permissions `RecordExpenses`, `Accounting`, `Statistics`.
-- [ ] **P7-06** Schema v17 with triggers, audit snapshots, `blob_use`, purge guard and lock on payments.
+- [ ] **P7-06** Schema v19 with triggers, audit snapshots, `blob_use`, purge guard and lock on payments.
 
 **Receipts and bookings**
 

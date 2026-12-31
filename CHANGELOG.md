@@ -9,6 +9,12 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - **„Inaktiv“ in der Patientenliste:** Wer einen kommenden Termin hat, gilt
   jetzt als aktiv, auch wenn der letzte Besuch länger als ein Jahr her ist.
   Abgesagte Termine zählen nicht.
+- **„Preise aus“ je Patient gemerkt:** Beim Erfassen steht wieder das
+  Verzeichnis, mit dem Sie bei diesem Patienten zuletzt Leistungen gespeichert
+  haben, zum Beispiel das seiner Versicherung. Es lässt sich jedes Mal ändern.
+  Wird das Verzeichnis gelöscht, steht dort wieder „Preisliste“.
+- **Patientenexport:** enthält jetzt auch das gemerkte Verzeichnis. Neuer
+  Aufbau: `schema/patient-export-v5.json`.
 
 ## [0.1.0-alpha.7] – 2026-12-31
 

@@ -45,6 +45,7 @@ identifiers, issues and docs use the English one.
 | Storno | cancellation, `Cancellation` | Phase 4 (REQ-GOBD-1) |
 | Leistung | service, `Service` | Phase 4 |
 | GebüH | `gebueh` | Gebührenverzeichnis für Heilpraktiker |
+| Preise aus | `FeeList`, proposed fee list | Where the prices come from while recording: price list, Beihilfe or an imported list; the last one used is proposed per patient |
 | Mahnung | dunning letter, `Dunning` | Phase 4 |
 | Termin | `Appointment` | Phase 5 |
 | Kalender | calendar | The page with day, week, month and list; no appointment is part of the Behandlungsakte |

@@ -1063,7 +1063,7 @@ fn a_coming_appointment_makes_active_and_leaves_no_trace() {
             (StatusFilter::Deceased, Verstorben),
         ] {
             for order in [ListOrder::LastContact, ListOrder::Name] {
-                let list = PatientList {
+                let chosen = PatientList {
                     status: filter,
                     order,
                     today,
@@ -1071,7 +1071,10 @@ fn a_coming_appointment_makes_active_and_leaves_no_trace() {
                 // The list, one name prefix, and the general search.
                 for q in ["", "must", "muster 1970"] {
                     let query = PatientQuery::parse(q);
-                    let found = fx.store.search_patients(&query, &list, 10, false).unwrap();
+                    let found = fx
+                        .store
+                        .search_patients(&query, &chosen, 10, false)
+                        .unwrap();
                     assert_eq!(found.total == 1, status == of, "{filter:?} „{q}“");
                     for hit in found.hits {
                         assert_eq!(hit.status(today), status, "„{q}“");
