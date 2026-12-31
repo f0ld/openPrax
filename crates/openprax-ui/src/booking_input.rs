@@ -988,6 +988,7 @@ mod tests {
             include_str!("../ui/accounting-bookings.slint"),
             include_str!("../ui/accounting-assets.slint"),
             include_str!("../ui/accounting-year.slint"),
+            include_str!("../ui/statistics.slint"),
         ];
         let cash = |word: &str| {
             let word = word.to_lowercase();

@@ -21,6 +21,7 @@ pub enum Action {
     Bookings,
     Assets,
     YearOverview,
+    Statistics,
     Calendar,
     NewAppointment,
     NewSeries,
@@ -56,7 +57,7 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 33] = [
+    pub const ALL: [Action; 34] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
@@ -71,6 +72,7 @@ impl Action {
         Action::Bookings,
         Action::Assets,
         Action::YearOverview,
+        Action::Statistics,
         Action::Calendar,
         Action::NewAppointment,
         Action::NewSeries,
@@ -109,6 +111,7 @@ impl Action {
             Action::Bookings => "Buchungen",
             Action::Assets => "Anlagen",
             Action::YearOverview => "Jahresübersicht",
+            Action::Statistics => "Auswertung",
             Action::Calendar => "Kalender",
             Action::NewAppointment => "Neuer Termin",
             Action::NewSeries => "Terminserie anlegen",
@@ -150,6 +153,7 @@ impl Action {
             Action::Bookings => "buchhaltung journal einnahme zurücknehmen storno ausgaben",
             Action::Assets => "buchhaltung anlagevermögen abschreibung anlageverzeichnis",
             Action::YearOverview => "buchhaltung jahr eür abschluss festschreiben steuer",
+            Action::Statistics => "statistik einnahmen umsatz offene posten leistungen diagramm",
             Action::Calendar => "termine woche tag heute",
             Action::NewAppointment => "vereinbaren buchen kalender",
             Action::NewSeries => "wiederholen serie regelmäßig wöchentlich vorschau",
@@ -197,6 +201,7 @@ impl Action {
             | Action::Bookings
             | Action::Assets
             | Action::YearOverview
+            | Action::Statistics
             | Action::FollowUp
             | Action::NewSeries
             | Action::FreeTime
@@ -229,6 +234,7 @@ impl Action {
                 ctx.can(Permission::RecordExpenses)
             }
             Action::Assets | Action::YearOverview => ctx.can(Permission::Accounting),
+            Action::Statistics => ctx.can(Permission::Billing),
             Action::Calendar | Action::FollowUp => ctx.can(Permission::ReadCalendar),
             Action::NewAppointment | Action::NewSeries | Action::FreeTime => {
                 ctx.can(Permission::WriteAppointments)

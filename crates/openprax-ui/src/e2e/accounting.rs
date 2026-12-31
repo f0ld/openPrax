@@ -11,6 +11,7 @@ use super::*;
 use crate::{Books, Commands, Form, Journal, Receipts, receipts_ui};
 
 mod bank;
+mod statistics;
 mod year;
 
 /// A page longer than the window: the tree lists only what is in view, the
@@ -192,9 +193,10 @@ pub async fn all(ui: &AppWindow, dir: &Path) {
     what_is_missing_at_the_field(ui).await;
     wages(ui, &files).await;
     year::all(ui, dir).await;
-    as_billing(ui).await;
+    statistics::all(ui, dir).await;
+    as_billing(ui, dir).await;
     for login in ["theo", "rosa"] {
-        nothing_for(ui, login).await;
+        nothing_for(ui, dir, login).await;
     }
     sign_in(ui, "erika").await;
     // As it was, for what comes after.
@@ -725,7 +727,7 @@ async fn wages(ui: &AppWindow, files: &Path) {
     el_containing(ui, "Gebucht als");
 }
 
-async fn as_billing(ui: &AppWindow) {
+async fn as_billing(ui: &AppWindow, dir: &Path) {
     sign_in(ui, "abra").await;
     ui.set_font_scale(2.0);
     ui.window().set_size(slint::LogicalSize::new(1100.0, 720.0));
@@ -787,10 +789,12 @@ async fn as_billing(ui: &AppWindow) {
     el_containing(ui, "Ausgabe · Anlage").invoke_accessible_default_action();
     focus_on(ui, "Buchung ").await;
     assert!(!shows(ui, "ansehen\u{201c}") && !shows(ui, "Anlage „"));
+    statistics::as_billing(ui, dir).await;
 }
 
-async fn nothing_for(ui: &AppWindow, login: &str) {
+async fn nothing_for(ui: &AppWindow, dir: &Path, login: &str) {
     sign_in(ui, login).await;
+    statistics::nothing_for(ui, dir);
     assert!(find(ui, "Buchhaltung").is_none(), "{login}");
     expense_key(ui);
     assert_eq!(ui.get_page(), "start", "{login}");

@@ -38,6 +38,12 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     von dort als andere Einnahme buchen. Privates bleibt ungespeichert.
   - „Aufbewahrung“ zeigt je Steuerjahr, bis wann die Buchhaltung bleiben muss.
     Danach lässt sich ein festgeschriebenes Jahr als Ganzes löschen.
+- **Auswertung** (Seitenleiste „Auswertung“, für Inhaber und Abrechnung): das
+  gewählte Jahr neben dem Jahr davor. Einnahmen und Rechnungen je Monat als
+  Diagramm und Tabelle, offene Posten nach Alter, Zahlungsdauer; nur für
+  Inhaber auch Leistungen, Kostenträger, neue und wiederkehrende Patienten,
+  Ausgaben und vorläufiges Ergebnis. Als PDF oder CSV speichern oder drucken;
+  dort fehlen Angaben zu Gruppen von weniger als 5 Patientinnen und Patienten.
 
 ### Geändert
 - **„Inaktiv“ in der Patientenliste:** Wer einen kommenden Termin hat, gilt

@@ -41,6 +41,7 @@ pub mod soliprax;
 pub mod soliprax_disclosure;
 pub mod soliprax_report;
 mod statistics;
+mod statistics_report;
 mod tax_year;
 pub mod update;
 mod year_closing;
@@ -132,5 +133,9 @@ pub use session::{
 pub use statistics::{
     Amount, BillingStatistics, Duration, Expenses, Income, MOST_FREQUENT, Patients,
     PracticeStatistics, PublishedPatients,
+};
+pub use statistics_report::{
+    Cell, INCOME_PARTS, PUBLISHED_NOTE, PUBLISHED_NOTE_BILLING, Row, StatSection, StatisticsFile,
+    StatisticsReport, Table,
 };
 pub use year_closing::{ClosedLine, ClosedSheet, ClosedValue, Difference, YearClosing, YearFile};

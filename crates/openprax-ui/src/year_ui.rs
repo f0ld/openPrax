@@ -109,6 +109,21 @@ fn texts(all: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
     model(all.into_iter().map(SharedString::from).collect())
 }
 
+/// Opens the tab on a year, from another page.
+pub fn open(ui: &AppWindow, year: i16) {
+    crate::accounting_ui::load(ui, "year");
+    let at = years().iter().position(|y| *y == year);
+    let Some(at) = at.and_then(|i| i32::try_from(i).ok()) else {
+        return;
+    };
+    // Refused without the accounting.
+    if ui.global::<crate::Books>().get_tab() == "year" {
+        let y = ui.global::<Year>();
+        y.set_year_index(at);
+        y.invoke_year_chosen();
+    }
+}
+
 /// Shows the tab, on the year and section it was left on.
 pub fn load(ui: &AppWindow) {
     let y = ui.global::<Year>();

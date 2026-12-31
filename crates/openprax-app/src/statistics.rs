@@ -5,6 +5,8 @@
 //! or into a file comes from the `published` functions only: they hide groups
 //! of a few patients (REQ-STAT-3).
 
+use std::collections::HashSet;
+
 use jiff::civil::{Date, date};
 use openprax_catalogs::euer;
 use openprax_domain::accounting::{Rule, Side};
@@ -64,6 +66,8 @@ impl Income {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Duration {
     pub invoices: usize,
+    /// How many different people they were for.
+    pub patients: usize,
     pub median_days: Option<i32>,
 }
 
@@ -80,12 +84,12 @@ pub struct BillingStatistics {
 }
 
 impl BillingStatistics {
-    /// For paper and files: how long a few invoices took says something about
-    /// those who paid them.
+    /// For paper and files: how long it took a few people says something about
+    /// them, however many invoices they had.
     #[must_use]
     pub fn published_until_paid(&self) -> [Option<Duration>; 4] {
         self.until_paid
-            .map(|d| (d.invoices == 0 || d.invoices >= SMALLEST_GROUP).then_some(d))
+            .map(|d| (d.patients == 0 || d.patients >= SMALLEST_GROUP).then_some(d))
     }
 }
 
@@ -236,14 +240,17 @@ impl Session {
     }
 
     fn until_paid(&self, year: i16) -> Result<[Duration; 4], AppError> {
-        let mut days: [Vec<i32>; 4] = Default::default();
+        let mut quarters: [(Vec<i32>, HashSet<i64>); 4] = Default::default();
         for i in self.store.paid_invoices(year)? {
             if let Some(paid) = paid_on(i.gross, &i.payments).filter(|day| day.year() == year) {
-                days[month_of(paid) / 3].push((paid - i.issued_on).get_days());
+                let (days, patients) = &mut quarters[month_of(paid) / 3];
+                days.push((paid - i.issued_on).get_days());
+                patients.insert(i.patient);
             }
         }
-        Ok(days.map(|days| Duration {
+        Ok(quarters.map(|(days, patients)| Duration {
             invoices: days.len(),
+            patients: patients.len(),
             median_days: median(days),
         }))
     }

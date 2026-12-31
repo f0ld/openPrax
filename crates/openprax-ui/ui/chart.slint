@@ -1,0 +1,100 @@
+// A small bar chart (P7-25, spec 5). Every number in it also stands in a table
+// next to it, so it is hidden from screen readers. Rust computes the lengths.
+
+import { Palette } from "std-widgets.slint";
+
+/// A part of a bar; `top` and `length` are shares of the height of the chart.
+export struct ChartSegment {
+    top: float,
+    length: float,
+    // 0 filled, 1 lines across, 2 lines down, 3 outline only, 4 pale
+    pattern: int,
+}
+
+export struct ChartBar {
+    segments: [ChartSegment],
+    narrow: bool,
+}
+
+export struct ChartKey {
+    text: string,
+    pattern: int,
+}
+
+/// Told apart by the drawing, not by colour.
+export component ChartPattern inherits Rectangle {
+    in property <int> pattern;
+    clip: true;
+    background: root.pattern == 0 ? Palette.foreground.with-alpha(0.75)
+        : root.pattern == 4 ? Palette.foreground.with-alpha(0.25) : transparent;
+    border-width: 1px;
+    border-color: Palette.foreground;
+    if root.pattern == 1: Rectangle {
+        for i in Math.floor(self.height / 4px): Rectangle {
+            x: 0px;
+            y: i * 4px;
+            height: 2px;
+            background: Palette.foreground;
+        }
+    }
+    if root.pattern == 2: Rectangle {
+        for i in Math.floor(self.width / 4px): Rectangle {
+            y: 0px;
+            x: i * 4px;
+            width: 2px;
+            background: Palette.foreground;
+        }
+    }
+}
+
+export component BarChart inherits VerticalLayout {
+    // At most 24.
+    in property <[ChartBar]> bars;
+    // One below each pair of bars, or each bar.
+    in property <[string]> labels;
+    // Where zero is, as a share of the height from the top.
+    in property <float> zero: 1.0;
+    in property <length> room;
+    property <length> slot: root.room / max(1, root.bars.length);
+    property <length> group: root.room / max(1, root.labels.length);
+    spacing: 4px;
+    plot := Rectangle {
+        height: 10rem;
+        width: root.room;
+        for b[i] in root.bars: Rectangle {
+            x: i * root.slot + (b.narrow ? root.slot * 0.6 : 0px);
+            y: 0px;
+            width: b.narrow ? root.slot * 0.35 : root.slot * 0.9;
+            height: plot.height;
+            for s in b.segments: ChartPattern {
+                x: 0px;
+                width: parent.width;
+                y: s.top * plot.height;
+                height: max(2px, s.length * plot.height);
+                pattern: s.pattern;
+            }
+        }
+        Rectangle {
+            x: 0px;
+            y: min(plot.height - 1px, root.zero * plot.height);
+            width: root.room;
+            height: 1px;
+            background: Palette.foreground;
+        }
+    }
+    Rectangle {
+        height: 1.4rem;
+        width: root.room;
+        for l[i] in root.labels: Text {
+            x: i * root.group;
+            y: 0px;
+            width: root.group;
+            text: l;
+            overflow: elide;
+            horizontal-alignment: center;
+            // Too narrow for every one: every second month.
+            visible: root.group >= 3rem || Math.mod(i, 2) == 0;
+            accessible-role: none;
+        }
+    }
+}

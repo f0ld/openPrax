@@ -73,6 +73,9 @@ pub fn action_label(action: &str) -> String {
                 detail.unwrap_or_default()
             );
         }
+        "statistics_export" => {
+            return format!("Auswertung gespeichert: {}", detail.unwrap_or_default());
+        }
         "csv_import" => {
             return format!("Patienten importiert: {}", detail.unwrap_or_default());
         }

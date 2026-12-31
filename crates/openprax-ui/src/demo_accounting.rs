@@ -4,18 +4,22 @@
 use std::path::Path;
 
 use jiff::civil::date;
-use openprax_app::{OwnReceipt, today};
+use openprax_app::{NewPayment, OwnReceipt, PerformedData, today};
 use openprax_domain::Cents;
 use openprax_domain::accounting::{AssetKind, VatRegime};
 use openprax_domain::assets::AssetData;
+use openprax_domain::billing::{PaymentWay, VatKind};
 use openprax_domain::depreciation::{Method, Opening};
+use openprax_domain::patient::{InsuranceKind, MasterData};
 use openprax_domain::tax_year::YearAnswers;
 use openprax_domain::year_items::{Basis, YearItemData};
 use slint::{ComponentHandle, Model};
 
 use crate::accounting_ui::{self, with_session};
 use crate::demo::{font_scale, snapshot};
-use crate::{AppWindow, Assets, Billing, Books, Form, FormLine, Journal, Receipts, Records, Year};
+use crate::{
+    AppWindow, Assets, Billing, Books, Form, FormLine, Journal, Receipts, Records, Stats, Year,
+};
 
 fn line(ui: &AppWindow, i: usize, change: impl FnOnce(&mut FormLine)) {
     let f = ui.global::<Form>();
@@ -115,6 +119,120 @@ fn prepare_year() {
             println!("demo: failed: {e}");
         }
     });
+}
+
+/// Invented patients with invoices and payments over two years, so that the
+/// statistics have something to count.
+fn prepare_statistics() {
+    with_session(|s, _| {
+        let (year, now) = (today().year(), today());
+        // Without it no invoice can be issued.
+        if let Ok(mut practice) = s.practice() {
+            practice.tax_number = "06/123/45678".into();
+            if let Err(e) = s.update_practice(&practice) {
+                println!("demo: failed: {e}");
+            }
+        }
+        let names = [
+            "Ada", "Ben", "Cleo", "Dora", "Emil", "Fritz", "Gerda", "Hans", "Ida", "Jan", "Kurt",
+            "Lea", "Mia", "Nils", "Olga", "Paul",
+        ];
+        for (n, name) in (0i8..).zip(names) {
+            let mut data = MasterData::new("Beispiel", name, date(1980, 1, 1));
+            data.street = "Weg 1".into();
+            data.postcode = "12345".into();
+            data.city = "Musterstadt".into();
+            data.insurance_kind = InsuranceKind::ALL[usize::from(n >= 7) + usize::from(n >= 14)];
+            let patient = match s.create_patient(&data) {
+                Ok(p) => p,
+                Err(e) => return println!("demo: failed: no patient: {e}"),
+            };
+            let month = 1 + n % now.month();
+            let (title, fee, vat) = match n {
+                15 => ("Seltene Behandlung", 12_300, VatKind::Healing),
+                n if n % 3 == 0 => ("Massage zur Entspannung", 6_900, VatKind::Standard),
+                _ => ("Akupunktur", 4_500 + i64::from(n) * 100, VatKind::Healing),
+            };
+            let done = PerformedData {
+                day: date(year, month, 1),
+                service_id: None,
+                number: "21.1".into(),
+                title: title.into(),
+                by_analogy: false,
+                quantity: 1,
+                fee: Cents(fee),
+                vat,
+            };
+            let billed = s.record_services(patient.id, &[done]).and_then(|()| {
+                let draft = s.invoice_proposal(patient.id)?.draft;
+                s.issue_invoice(patient.id, &draft)
+            });
+            let invoice = match billed {
+                Ok(i) => i,
+                Err(e) => return println!("demo: failed: {e}"),
+            };
+            // Some stay open.
+            if n % 5 == 4 {
+                continue;
+            }
+            let paid_on = if n % 2 == 0 {
+                date(year - 1, 1 + n % 12, 10)
+            } else {
+                date(year, month, 1)
+            };
+            let payment = NewPayment {
+                day: paid_on,
+                amount: invoice.gross,
+                way: PaymentWay::Transfer,
+                reference: String::new(),
+                bank_key: String::new(),
+            };
+            if let Err(e) = s.add_payment(&invoice.id, &payment) {
+                println!("demo: failed: {e}");
+            }
+        }
+    });
+}
+
+/// The page „Auswertung“, section by section.
+fn statistics_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
+    let s = ui.global::<Stats>();
+    let shot = |name: &str| snapshot(ui, dir, name);
+    let section = |name: &str| s.invoke_show_section(name.into());
+    match n {
+        0 => {
+            prepare_statistics();
+            s.invoke_load();
+        }
+        1 => {
+            shot("s01-einnahmen");
+            accounting_ui::focus(ui, "table-0");
+        }
+        // Down to the chart.
+        2 => {
+            let text: slint::SharedString = slint::platform::Key::PageDown.into();
+            ui.window()
+                .dispatch_event(slint::platform::WindowEvent::KeyPressed { text });
+        }
+        3 => shot("s01b-diagramm"),
+        4 => accounting_ui::focus(ui, "table-1"),
+        5 => shot("s02-einnahmen-steuerart"),
+        6 => section("invoices"),
+        7 => shot("s03-rechnungen"),
+        8 => section("open"),
+        9 => shot("s04-offene-posten"),
+        10 => section("services"),
+        11 => shot("s05-leistungen"),
+        12 => section("patients"),
+        13 => shot("s06-patienten"),
+        14 => section("expenses"),
+        15 => shot("s07-ausgaben"),
+        16 => section("file"),
+        17 => shot("s08-speichern"),
+        18 => return false,
+        _ => {}
+    }
+    true
 }
 
 /// One step after the other; returns whether there are more.
@@ -324,7 +442,7 @@ pub fn step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
         77 => shot("b35-abbuchungen"),
         78 => ui.global::<Billing>().invoke_debit_book(0),
         79 => shot("b36-abbuchung-buchen"),
-        80 => return false,
+        80.. => return statistics_step(ui, dir, n - 80),
         _ => {}
     }
     true
