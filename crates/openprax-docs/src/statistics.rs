@@ -50,7 +50,7 @@ mod tests {
             // Markup and code must print literally (T73).
             cells: vec![
                 format!("#panic(\"x\") *Leistung* $a$ {i}"),
-                "unter 5".into(),
+                "unter 5 Personen".into(),
                 "–".into(),
                 "12".into(),
                 "1.234,50 €".into(),
@@ -85,7 +85,11 @@ mod tests {
         let pages = crate::page_text::pages(&pdf);
         assert!(pages.len() > 1);
         let text: String = pages.iter().map(crate::page_text::PageText::text).collect();
-        for expected in ["#panic(\"x\") *Leistung* $a$ 80", "unter 5", "1.234,50 €"] {
+        for expected in [
+            "#panic(\"x\") *Leistung* $a$ 80",
+            "unter 5 Personen",
+            "1.234,50 €",
+        ] {
             assert!(text.contains(expected), "{expected}: {text}");
         }
     }

@@ -218,8 +218,8 @@ openPrax noch abgeschrieben wird, tragen Sie unter „Anlagen“ ein.
 Auswertung (Inhaber und Abrechnung): Seitenleiste „Auswertung“ oder Strg+K und
 „Auswertung“, Jahr wählen, dann die Abschnitte ansehen. Leistungen,
 Kostenträger, Patienten und Ausgaben sieht nur der Inhaber. Unter „Speichern
-und drucken“ gibt es PDF und CSV; darin steht „unter 5“, wo weniger als 5
-Patientinnen und Patienten dahinterstehen.
+und drucken“ gibt es PDF und CSV; wo weniger als 5 Patientinnen und Patienten
+dahinterstehen, steht darin „unter 5 Personen“ statt der Zahl.
 
 ## 5. Rezepte und Produkte
 

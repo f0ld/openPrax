@@ -16,6 +16,8 @@ use crate::{Store, StoreError};
 /// An invoice that was not cancelled, and its payments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaidInvoice {
+    /// The number of the patient, only to count them.
+    pub patient: i64,
     pub issued_on: Date,
     pub gross: Cents,
     pub payments: Vec<(Date, Cents)>,
@@ -99,8 +101,9 @@ impl Store {
     pub fn paid_invoices(&self, year: i16) -> Result<Vec<PaidInvoice>, StoreError> {
         let [from, to] = whole_year(year);
         let mut stmt = self.conn().prepare_cached(
-            "SELECT i.id, i.issued_on, i.gross, p.day, p.amount \
+            "SELECT i.id, i.issued_on, i.gross, p.day, p.amount, t.patient_no \
              FROM invoice i JOIN payment p ON p.invoice_id = i.id \
+             JOIN patient t ON t.id = i.patient_id \
              WHERE i.id IN (SELECT invoice_id FROM payment WHERE day BETWEEN ?1 AND ?2) \
              AND NOT EXISTS (SELECT 1 FROM invoice c WHERE c.cancels_id = i.id)",
         )?;
@@ -108,9 +111,11 @@ impl Store {
         let mut rows = stmt.query(params![from, to])?;
         while let Some(r) = rows.next()? {
             let (issued_on, gross) = (date_at(r, 1)?, Cents(r.get(2)?));
+            let patient = r.get(5)?;
             found
                 .entry(r.get(0)?)
                 .or_insert_with(|| PaidInvoice {
+                    patient,
                     issued_on,
                     gross,
                     payments: Vec::new(),

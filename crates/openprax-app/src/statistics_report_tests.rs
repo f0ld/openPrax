@@ -98,12 +98,17 @@ fn req_stat_3_the_file_holds_no_small_group() {
 
     let file = lines(s.statistics_file(year, StatisticsFile::Csv, day).unwrap());
     let services = part(&file, "Leistungen");
-    assert_eq!(line(services, "'=Seltenes"), "'=Seltenes;–;–;unter 5;–");
+    assert_eq!(
+        line(services, "'=Seltenes"),
+        "'=Seltenes;–;–;unter 5 Personen;–"
+    );
     // The other one went along: one hidden figure would be the difference.
     assert_eq!(line(services, "Akupunktur"), "Akupunktur;–;–;in „Übrige“;–");
     assert_eq!(line(services, "Übrige"), "Übrige;–;–;7;423,00");
     let insurance = part(&file, "Kostenträger");
-    assert!(line(insurance, "Privat versichert").starts_with("Privat versichert;–;unter 5;"));
+    assert!(
+        line(insurance, "Privat versichert").starts_with("Privat versichert;–;unter 5 Personen;")
+    );
     assert!(line(insurance, "Übrige").starts_with("Übrige;–;423,00;"));
     // Seven new patients: shown. Nothing of the single one anywhere.
     let all = file.join("\n");
@@ -143,8 +148,21 @@ fn req_stat_3_a_few_patients_show_nothing() {
     assert_eq!(line(patients, "Summe"), "Summe;0;–;–;–");
     let quarter = usize::try_from(day.month() - 1).unwrap() / 3 + 1;
     let duration = part(&file, "Zahlungsdauer je Quartal");
-    assert!(line(duration, &format!("{quarter}. Quartal")).ends_with(";unter 5;–"));
+    assert!(line(duration, &format!("{quarter}. Quartal")).ends_with(";unter 5 Personen;–"));
+    // People count, not their invoices.
+    for _ in 0..5 {
+        bill(&mut s, p, "Seltenes", 12_300);
+    }
+    let file = s.statistics_file(day.year(), StatisticsFile::Csv, day);
+    let file = lines(file.unwrap());
+    let duration = part(&file, "Zahlungsdauer je Quartal");
+    assert!(line(duration, &format!("{quarter}. Quartal")).ends_with(";unter 5 Personen;–"));
     let page = s.statistics_report(day.year(), day).unwrap();
+    let paid = cells(
+        table(&page, "Zahlungsdauer je Quartal"),
+        &format!("{quarter}. Quartal"),
+    );
+    assert_eq!(paid[2], "6", "the page shows it");
     let patients = table(&page, "Neue und wiederkehrende Patientinnen und Patienten");
     assert_eq!(cells(patients, &month), ["0", "0", "1", "0"]);
     assert_eq!(cells(patients, "Summe"), ["0", "–", "1", "–"]);

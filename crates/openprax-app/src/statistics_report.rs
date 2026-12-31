@@ -25,18 +25,21 @@ use crate::{AppError, Session};
 /// What cannot be shown, and why it is a dash.
 const NONE: &str = "–";
 const FEW: &str = "unter 5";
+/// Not „unter 5“: three people can have had twelve treatments.
+const FEW_PEOPLE: &str = "unter 5 Personen";
 const IN_OTHERS: &str = "in „Übrige“";
 const OTHERS: &str = "Übrige";
 
 /// Why files say less than the page, next to the buttons.
 pub const PUBLISHED_NOTE: &str = "In Datei und Ausdruck stehen bei Leistungen, Kostenträgern, \
-     Patientenzahlen und Zahlungsdauer keine Zahlen zu Gruppen unter 5: Dort steht „unter 5“, \
-     oder der Betrag ist in der Zeile „Übrige“ enthalten, und Summen, die so eine Zahl verraten \
+     Patientenzahlen und Zahlungsdauer keine Zahlen zu weniger als 5 Personen: Dort steht \
+     „unter 5 Personen“, oder der Betrag ist in der Zeile „Übrige“ enthalten, und Summen, die so eine Zahl verraten \
      würden, fehlen. Monatssummen und offene Posten stehen vollständig darin. Die Seite selbst \
      zeigt alles.";
 /// The same for somebody who only sees the figures of the invoices.
 pub const PUBLISHED_NOTE_BILLING: &str = "In Datei und Ausdruck steht statt der Zahlungsdauer \
-     eines Quartals mit weniger als 5 bezahlten Rechnungen „unter 5“.";
+     „unter 5 Personen“, wenn die bezahlten Rechnungen eines Quartals weniger Personen \
+     betreffen.";
 
 const DELETED_NOTE: &str = "Werden Akten nach Ablauf ihrer Frist gelöscht, ändern sich auch die \
      Zahlen früherer Jahre.";
@@ -351,7 +354,7 @@ fn open_tables(f: &Figured, today: Date) -> Vec<Table> {
     };
     let quarter = |q: usize| {
         let both = (0..2).flat_map(|y| match f.until_paid[y][q] {
-            None => [text(FEW), text(NONE)],
+            None => [text(FEW_PEOPLE), text(NONE)],
             Some(d) => [
                 Cell::Count(i64::try_from(d.invoices).unwrap_or(i64::MAX)),
                 d.median_days
@@ -411,7 +414,7 @@ fn labels(years: [Option<&Published>; 2]) -> Vec<String> {
 fn count_and_amount(shown: Option<Shown>) -> [Cell; 2] {
     match shown {
         Some(Shown::Figures(f)) => [Cell::Count(f.count), Cell::Money(f.amount)],
-        Some(Shown::Small) => [text(FEW), text(NONE)],
+        Some(Shown::Small) => [text(FEW_PEOPLE), text(NONE)],
         Some(Shown::WithOthers) => [text(IN_OTHERS), text(NONE)],
         None => [text(NONE), text(NONE)],
     }
@@ -420,7 +423,7 @@ fn count_and_amount(shown: Option<Shown>) -> [Cell; 2] {
 fn amount(shown: Option<Shown>) -> Cell {
     match shown {
         Some(Shown::Figures(f)) => Cell::Money(f.amount),
-        Some(Shown::Small) => text(FEW),
+        Some(Shown::Small) => text(FEW_PEOPLE),
         Some(Shown::WithOthers) => text(IN_OTHERS),
         None => text(NONE),
     }
