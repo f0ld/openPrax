@@ -247,6 +247,7 @@ impl Session {
             date: german(today),
             appointment_months: months,
             therapists_own_only: !self.calendar_values()?.therapists_see_all,
+            books: !(self.store.receipt_years()?.is_empty() && self.store.book_years()?.is_empty()),
             calendars: self.calendars_at_providers()?,
             approved,
         };
