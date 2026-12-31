@@ -207,6 +207,8 @@ async fn a_coming_appointment_counts(ui: &AppWindow, old: PatientId) {
     assert_eq!(states(ui, "Statusalt").len(), 0);
     choose(ui, "Status", 1);
     tab_to(ui, "Patientensuche");
+    // Going there with Tab marks what is in the field, but not on a Mac.
+    shortcut(ui, &[Key::Control], "a");
     type_text(ui, "statusalt");
     assert_eq!(states(ui, "Statusalt"), ["Statusalt, Toni "]);
     choose(ui, "Status", 0);
