@@ -38,6 +38,15 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     von dort als andere Einnahme buchen. Privates bleibt ungespeichert.
   - „Aufbewahrung“ zeigt je Steuerjahr, bis wann die Buchhaltung bleiben muss.
     Danach lässt sich ein festgeschriebenes Jahr als Ganzes löschen.
+  - „Für die Steuer“ (nur Inhaber): Der Buchungsstapel für DATEV enthält auf
+    Wunsch auch Ausgaben und andere Einnahmen. openPrax nennt die Konten, die
+    der Zeitraum braucht, und schlägt keine Nummern vor. Den Daten für die
+    Betriebsprüfung liegen Buchungen, Belegliste und Anlagen bei, auf Wunsch
+    auch die Dateien der Belege.
+  - Die Verfahrensdokumentation beschreibt die Buchhaltung, sobald sie genutzt
+    wird, mit einer Arbeitsanweisung zum Einscannen von Papierbelegen.
+    Verarbeitungsverzeichnis, Folgenabschätzung und Schutzmaßnahmen nennen
+    Buchhaltung und Auswertung. Alles Muster, noch nicht geprüft.
 - **Auswertung** (Seitenleiste „Auswertung“, für Inhaber und Abrechnung): das
   gewählte Jahr neben dem Jahr davor. Einnahmen und Rechnungen je Monat als
   Diagramm und Tabelle, offene Posten nach Alter, Zahlungsdauer; nur für

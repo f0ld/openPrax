@@ -94,6 +94,8 @@ pub struct BillingState {
     shown_reminder: Option<u8>,
     page_gen: u64,
     timer: slint::Timer,
+    /// The tab „Für die Steuer“.
+    pub export: export_ui::BookAccounts,
 }
 
 pub fn with_session<R>(f: impl FnOnce(&mut Session, &mut BillingState) -> R) -> Option<R> {

@@ -1,6 +1,6 @@
 # Fragen an eine Steuerberatung
 
-Stand: 27. Dezember 2026
+Stand: 31. Dezember 2026
 
 openPrax ist ein freies Programm für Heilpraktiker-Praxen. Es schreibt
 Rechnungen und soll künftig auch Belege, Ausgaben und Anlagen erfassen und
@@ -29,6 +29,17 @@ schriftlich.*
 das für eine Praxis mit einer kleinen Barkasse?
 
 > Annahme: Ja, solange die Praxis ihre Aufzeichnungen über Bargeld weiter führt.
+
+**1.3** Zahlt jemand bar, lässt sich die Rechnung in openPrax als „Erledigt“ von der
+Liste der offenen Rechnungen nehmen. Der Vermerk nennt weder Betrag noch Zahlungsweg
+noch Zahlungstag. Ist das unschädlich?
+
+> Annahme: Ja. Es ist keine Aufzeichnung einer Barzahlung.
+
+**1.4** Ist die „Erklärung des openPrax-Projekts“ zur fehlenden Kassenfunktion in der
+Verfahrensdokumentation (Kapitel 1) so in Ordnung?
+
+> Annahme: Ja. Sie ist als eigene Einschätzung des Projekts formuliert.
 
 ## 2. Zeilen der Anlage EÜR
 
@@ -68,6 +79,11 @@ oder in Zeile 16 (umsatzsteuerfreie Einnahmen)?
 | Bahn, Taxi, Kraftstoff, Kfz-Reparatur | 71 | 146 |
 
 > Annahme: Ja.
+
+**2.4** Gehören die Pauschalen für Fahrten mit dem privaten Auto, für das häusliche
+Arbeitszimmer und für den Weg zur Arbeit zu den Einlagen (Kennzahl 123)?
+
+> Annahme: Nein. Einlagen sind nur eingezahltes Geld und privat bezahlte Ausgaben.
 
 ## 3. Zahlungen um den Jahreswechsel
 
@@ -132,6 +148,12 @@ keine Vorsteuer abzieht?
 
 > Annahme: Ja (R 9b Abs. 2 EStR): 952,00 € brutto sind erlaubt, 953,00 € nicht.
 
+**4.8** Das Anlageverzeichnis nennt jede Anlage, solange sie benutzt wird, auch mit einem
+Wert von 0 €. Sofort abgezogene Gegenstände über 250 € netto stehen in einer eigenen
+Liste mit Tag und Kosten. Genügt das?
+
+> Annahme: Ja (§ 4 Abs. 3 Satz 5 und § 6 Abs. 2 Satz 4 EStG).
+
 ## 5. Gemischte und beschränkt abziehbare Ausgaben
 
 **5.1** Ein Handy für 600 € wird zu 30 % privat genutzt. Dürfen im Jahr des Kaufs 70 %
@@ -171,6 +193,11 @@ Steuerberatung. Ist das richtig?
 
 > Annahme: Ja.
 
+**6.3** Ob auf einer Rechnung Umsatzsteuer steht, richtet sich beim Wechsel nach dem Tag der
+Leistung, nicht nach dem Tag der Rechnung. Ist das richtig?
+
+> Annahme: Ja.
+
 ## 7. Aufbewahrung
 
 **7.1** Gelten für Buchungen, Zahlungslisten und das Anlagenverzeichnis einer EÜR acht
@@ -183,6 +210,23 @@ oder zehn Jahre?
 
 > Annahme: Verträge, amtliche Schreiben und Rechnungen über Anlagen.
 
+**7.3** Ist die Arbeitsanweisung „Papierbelege einscannen“ in der
+Verfahrensdokumentation so in Ordnung?
+
+> Annahme: Ja. Das Papier bleibt, bis der Beleg gebucht und gesichert ist.
+
+**7.4** Beim Abschluss eines Jahres friert openPrax die Werte ein und sperrt das Jahr. Wieder
+öffnen lässt es sich mit einer Begründung, der alte Abschluss bleibt erhalten. Genügt
+das für die Unveränderbarkeit (§ 146 Abs. 4 AO)?
+
+> Annahme: Ja.
+
+**7.5** Beginnen die zehn Jahre am Ende des Jahres, in dem zuletzt etwas zu diesem
+Steuerjahr eingetragen wurde, und bleibt das Jahr eines Kaufs bis zehn Jahre nach dem
+Ende der Abschreibung?
+
+> Annahme: Ja (§ 147 Abs. 4 AO).
+
 ## 8. DATEV
 
 **8.1** Welche Konten in SKR03 und SKR04 passen zu den Ausgaben unter 2.3?
@@ -194,9 +238,57 @@ eigenen Zeilen und ohne Steuerschlüssel. Passt das, und gehören Abschreibungen
 
 > Annahme: Ja, auf Konten ohne automatische Steuer. Abschreibungen bucht die Steuerberatung.
 
+**8.3** Der Buchungsstapel enthält von den Rechnungen nur die Zahlungen, gebucht am Tag der
+Zahlung. Genügt das, und lässt sich die Datei einlesen?
+
+> Annahme: Ja. Noch niemand hat sie in DATEV eingelesen.
+
+**8.4** Wird etwas berichtigt, das schon übergeben ist, nennt openPrax beim nächsten
+Speichern die Zahlungen und Buchungen. Genügt der Hinweis, oder braucht es eine eigene
+Datei?
+
+> Annahme: Der Hinweis genügt.
+
+**8.5** Lässt sich die Datei für die Betriebsprüfung mit IDEA öffnen, und sollen die Namen auf
+den Rechnungen darin stehen?
+
+> Annahme: Die Datei folgt dem Beschreibungsstandard, ausprobiert ist sie nicht. Die Namen
+> stehen darin, wenn die Praxis sie nicht abwählt, Leistungen nur auf Wunsch, Diagnosen nie.
+
 ## 9. Prüfung
 
 **9.1** Können Sie die Testfälle für ein ganzes Jahr nachrechnen, bevor die Funktion
 freigegeben wird?
 
 > Annahme: Bis dahin ist sie als „Vorschau“ gekennzeichnet.
+
+**9.2** Stimmt dieses erfundene Jahr? Eine Praxis nutzt die Kleinunternehmerregelung und
+ermittelt den Gewinn für 2025.
+
+| Vorgang | Betrag |
+| --- | --- |
+| Elf Rechnungen für Heilbehandlungen, bezahlt am 20. jedes Monats von Januar bis November | 11 × 100,00 € |
+| Eine Rechnung für eine Heilbehandlung, noch nicht bezahlt | 100,00 € |
+| Zahlung am 30. Dezember 2024 für eine Heilbehandlung | 80,00 € |
+| Zahlungen am 5. Januar 2025: Heilbehandlung und Massage zur Entspannung | 70,00 € und 59,50 € |
+| Bareinnahmen für Heilbehandlungen laut Kassenbuch, Januar bis November | 11 × 10,00 € |
+| Miete für zwölf Monate, die für Januar bezahlt am 29. Dezember 2024 und fällig am 1. Januar | 12 × 500,00 € |
+| Laborrechnung | 264,88 € |
+| Telefon, zu 30 % privat | 50,00 € |
+| Fortbildung | 200,00 € |
+| Parkgebühr, privat ausgelegt | 4,50 € |
+| Behandlungsliege, gekauft am 15. April, 10 Jahre, linear | 1.200,00 € |
+| Fahrten mit dem privaten Auto | 240 km |
+
+| Ergebnis | Kennzahl | Betrag |
+| --- | --- | --- |
+| Einnahmen als Kleinunternehmer | 111 | 1.339,50 € |
+| davon steuerfrei | 119 | 1.280,00 € |
+| Summe der Einnahmen | 159 | 1.339,50 € |
+| Summe der Ausgaben | 199 | 6.666,38 € |
+| darin Abschreibung | 490 | 90,00 € |
+| Verlust | | 5.326,88 € |
+| Entnahmen | 122 | 15,00 € |
+| Einlagen | 123 | 4,50 € |
+
+> Annahme: Ja. Das Programm rechnet genau dieses Jahr bei jeder Änderung nach.

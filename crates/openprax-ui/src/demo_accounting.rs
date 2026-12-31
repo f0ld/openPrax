@@ -4,11 +4,13 @@
 use std::path::Path;
 
 use jiff::civil::date;
-use openprax_app::{NewPayment, OwnReceipt, PerformedData, today};
+use openprax_app::{NewBooking, NewPayment, OwnReceipt, PerformedData, today};
+use openprax_catalogs::euer;
 use openprax_domain::Cents;
 use openprax_domain::accounting::{AssetKind, VatRegime};
 use openprax_domain::assets::AssetData;
 use openprax_domain::billing::{PaymentWay, VatKind};
+use openprax_domain::booking::{BookingData, BookingWay, LineData};
 use openprax_domain::depreciation::{Method, Opening};
 use openprax_domain::patient::{InsuranceKind, MasterData};
 use openprax_domain::tax_year::YearAnswers;
@@ -194,6 +196,65 @@ fn prepare_statistics() {
     });
 }
 
+/// The expenses of this year and all of the last one, as a small practice has
+/// them: some every month, some once.
+fn prepare_expenses() {
+    const MONTHLY: [(&str, &str, i64); 4] = [
+        ("Vermietung Muster", "rent", 62_000),
+        ("Telefon Beispiel AG", "telecom", 3_990),
+        ("Programmhaus Beispiel", "it", 2_900),
+        ("Bürobedarf Muster", "supplies", 2_450),
+    ];
+    /// Month, payee, category and amount.
+    const ONCE: [(i8, &str, &str, i64); 5] = [
+        (1, "Versicherung Beispiel", "fees_insurance", 31_800),
+        (3, "Akademie Beispiel", "training", 24_000),
+        (5, "Labor Beispiel GbR", "services", 26_488),
+        (9, "Steuerkanzlei Muster", "advice", 48_000),
+        (11, "Gerätedienst Muster", "repair", 13_500),
+    ];
+    let now = today();
+    with_session(|s, _| {
+        for year in [now.year() - 1, now.year()] {
+            let answers = s.year_answers(year).unwrap_or_default();
+            let mut book = |month: i8, party: &str, key: &str, cents: i64| {
+                let day = date(year, month, 2);
+                let Some(category) = euer::category(key).filter(|_| day <= now) else {
+                    return;
+                };
+                let data = BookingData {
+                    day,
+                    recurrence: None,
+                    party: party.into(),
+                    text: String::new(),
+                    way: BookingWay::Transfer,
+                    bank: None,
+                    lines: vec![LineData::new(category, Cents(cents), 0, 0, &answers)],
+                };
+                let new = NewBooking {
+                    data: &data,
+                    receipts: &[],
+                    assets: &[],
+                    draft: None,
+                };
+                if let Err(e) = s.add_booking(&new) {
+                    println!("demo: failed: {party}: {e}");
+                }
+            };
+            for month in 1..=12 {
+                for (party, key, cents) in MONTHLY {
+                    // A little less in the year before.
+                    let less = if year == now.year() { 0 } else { cents / 20 };
+                    book(month, party, key, cents - less);
+                }
+            }
+            for (month, party, key, cents) in ONCE {
+                book(month, party, key, cents);
+            }
+        }
+    });
+}
+
 /// The page „Auswertung“, section by section.
 fn statistics_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
     let s = ui.global::<Stats>();
@@ -202,6 +263,7 @@ fn statistics_step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
     match n {
         0 => {
             prepare_statistics();
+            prepare_expenses();
             s.invoke_load();
         }
         1 => {
@@ -442,7 +504,23 @@ pub fn step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
         77 => shot("b35-abbuchungen"),
         78 => ui.global::<Billing>().invoke_debit_book(0),
         79 => shot("b36-abbuchung-buchen"),
-        80.. => return statistics_step(ui, dir, n - 80),
+        80 => {
+            ui.window().set_size(slint::PhysicalSize::new(1100, 1900));
+            let b = ui.global::<Billing>();
+            b.invoke_load("export".into());
+            b.set_export_kind(2);
+            b.set_datev_books(true);
+            b.invoke_export_changed();
+        }
+        81 => shot("b37-steuer-datev"),
+        82 => {
+            let b = ui.global::<Billing>();
+            b.set_export_kind(3);
+            b.invoke_export_changed();
+        }
+        83 => shot("b38-steuer-pruefung"),
+        84 => ui.window().set_size(slint::PhysicalSize::new(1100, 720)),
+        85.. => return statistics_step(ui, dir, n - 85),
         _ => {}
     }
     true

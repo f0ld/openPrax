@@ -472,7 +472,7 @@ Reference data on top of the 100,000 invoices: 50,000 bookings with 60,000 lines
 
 The year sheet and the statistics run in the background, with the page usable meanwhile. The existing budgets for payments must hold with the two new triggers.
 
-Measured so far without pages: `cargo bench -p openprax-app --bench accounting`, results in `docs/performance.md`. The year sheet, statistics, closing and export are proposals. For comparison: exporting a year of invoices takes 125–185 ms today.
+Measured without drawing: `cargo bench -p openprax-app --bench accounting` and `--bench budgets`, results in `docs/performance.md`. The year sheet, statistics, closing and export are proposals. For comparison: exporting a year of invoices takes 125–185 ms today.
 
 ## 9. Threats
 
@@ -555,7 +555,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 - [x] **P7-19** Tab „Jahr“ with questions, lines and the rows behind each value.
 - [x] **P7-20** PDF „Ausfüllhilfe Anlage EÜR“ with Anlage AVEÜR and asset register; CSV (`openprax-docs/src/year.rs`, app `asset_register.rs`, A-98). The register has one row per asset and a list of what was written off at once above 250 € net.
 - [x] **P7-21** Lock, reopen, close with frozen journal (A-80), with the buttons on the tab „Jahr“.
-- [ ] **P7-22** DATEV and tax audit export with expenses, assets and, on request, receipt files. **Files and session done** (`bookkeeping/expenses.rs`, A-82); the choices on the export page are missing.
+- [x] **P7-22** DATEV and tax audit export with expenses, assets and, on request, receipt files (`bookkeeping/expenses.rs`, A-82).
 - [x] **P7-23** Retention and deletion of a tax year (`book_purge.rs`, A-81), on the page „Aufbewahrung“ with the deletion log. The yearly reminder covers only patient records.
 
 **Statistics**
@@ -569,10 +569,10 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 **Compliance and gate**
 
-- [ ] **P7-27** Documents of the practice: accounting, working instruction for scanning, bank debits, declaration on cash, record of processing, DSFA; quick-start guide, known problems.
-- [ ] **P7-28** Threat model review for accounting and statistics.
-- [ ] **P7-29** Budgets with the reference data; demo data for a full year.
-- [ ] **P7-30** End-to-end test of a year; screenshots at 100, 150 and 200 %; accessibility check.
+- [x] **P7-27** Documents of the practice: accounting, working instruction for scanning, bank debits, declaration on cash, record of processing, DSFA; quick-start guide, known problems (A-99).
+- [x] **P7-28** Threat model review for accounting and statistics.
+- [x] **P7-29** Budgets with the reference data; demo data for a full year.
+- [x] **P7-30** End-to-end test of a year (`crates/openprax-app/tests/tax_year.rs`); screenshots at 100, 150 and 200 %; accessibility check.
 - [ ] **P7-31** Review by a tax adviser (3.9), test cases signed off.
 - [ ] **P7-32** Release, with the protocol of the test cases.
 

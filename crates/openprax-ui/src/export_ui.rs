@@ -1,10 +1,15 @@
 //! The tab „Für die Steuer“ (P4-14 to P4-16).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
-use openprax_app::{AppError, DatevSettings, LatePayment, LedgerExport, today};
+use openprax_app::{
+    AppError, DatevSettings, LatePayment, LedgerExport, Session, StoredBooking, expense_accounts,
+    today,
+};
+use openprax_domain::Permission;
 use slint::{ComponentHandle, Model as _, SharedString};
 
 use crate::billing_ui::{message, model, with_session};
@@ -23,6 +28,20 @@ const ACCOUNTS: [(&str, Account); 7] = [
     ("Forderungen (nur mit Rechnungen)", |s| &mut s.claims),
 ];
 
+/// The accounts for the bookings of the accounting.
+#[derive(Default)]
+pub struct BookAccounts {
+    /// Those with a row, in their order.
+    shown: Vec<&'static str>,
+    /// What was typed or used last time, by key.
+    numbers: BTreeMap<String, String>,
+}
+
+pub fn on_unlocked(ui: &AppWindow, s: &Session) {
+    let owner = s.user().role.allows(Permission::Accounting);
+    ui.global::<Billing>().set_export_owner(owner);
+}
+
 pub fn setup(ui: &AppWindow) {
     let b = ui.global::<Billing>();
     let weak = ui.as_weak();
@@ -30,6 +49,7 @@ pub fn setup(ui: &AppWindow) {
         let ui = weak.unwrap();
         message(&ui, "", false);
         propose_file(&ui);
+        show_book_accounts(&ui);
         show_late(&ui);
     });
     let weak = ui.as_weak();
@@ -54,6 +74,11 @@ pub fn clear(ui: &AppWindow) {
     b.set_datev_consultant(SharedString::new());
     b.set_datev_client(SharedString::new());
     b.set_datev_accounts(model(Vec::new()));
+    b.set_export_owner(false);
+    b.set_export_books(true);
+    b.set_export_files(false);
+    b.set_datev_books(false);
+    b.set_datev_book_accounts(model(Vec::new()));
 }
 
 const fn chart(index: i32) -> DatevSettings {
@@ -73,6 +98,62 @@ fn show_accounts(ui: &AppWindow, mut s: DatevSettings) {
         })
         .collect();
     ui.global::<Billing>().set_datev_accounts(model(rows));
+}
+
+/// Keeps what was typed when the rows change.
+fn take_typed(b: &Billing<'_>) {
+    let rows: Vec<AccountRow> = b.get_datev_book_accounts().iter().collect();
+    with_session(|_, a| {
+        for (key, row) in a.export.shown.iter().zip(rows) {
+            let number = row.account.trim();
+            if number.is_empty() {
+                a.export.numbers.remove(*key);
+            } else {
+                a.export
+                    .numbers
+                    .insert((*key).to_owned(), number.to_owned());
+            }
+        }
+    });
+}
+
+fn with_books(b: &Billing<'_>) -> bool {
+    b.get_export_owner() && b.get_export_kind() == 2 && b.get_datev_books()
+}
+
+/// A row for every account that the period needs, and for those known: all
+/// of them must have the same number of digits.
+fn show_book_accounts(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    take_typed(&b);
+    let (from, to) = chosen_period(&b);
+    let needed = if with_books(&b) {
+        with_session(|s, _| s.needed_accounts(from, to))
+    } else {
+        Some(Ok(Vec::new()))
+    };
+    let needed = match needed {
+        Some(Ok(needed)) => needed,
+        Some(Err(e)) => return message(ui, e.to_string(), true),
+        None => return,
+    };
+    let shown = with_books(&b);
+    let rows = with_session(|_, a| {
+        let numbers = &a.export.numbers;
+        let rows: Vec<(&str, AccountRow)> = expense_accounts()
+            .filter(|(key, _)| {
+                shown && (numbers.contains_key(*key) || needed.iter().any(|(n, _)| n == key))
+            })
+            .map(|(key, label)| {
+                let account = numbers.get(key).cloned().unwrap_or_default().into();
+                let label = label.into();
+                (key, AccountRow { label, account })
+            })
+            .collect();
+        a.export.shown = rows.iter().map(|(key, _)| *key).collect();
+        rows.into_iter().map(|(_, row)| row).collect()
+    });
+    b.set_datev_book_accounts(model(rows.unwrap_or_default()));
 }
 
 /// Fills the tab with the years there are and the numbers used last time.
@@ -105,8 +186,18 @@ pub fn load(ui: &AppWindow) {
     b.set_datev_mode(i32::from(settings.with_claims));
     // Income has numbers from 8000 in SKR03 and from 4000 in SKR04.
     b.set_datev_chart(i32::from(settings.healing.to_string().starts_with('4')));
+    let numbers = settings.accounts.iter();
+    let numbers = numbers.map(|(key, n)| (key.clone(), n.to_string()));
+    let books = BookAccounts {
+        shown: Vec::new(),
+        numbers: numbers.collect(),
+    };
+    with_session(|_, a| a.export = books);
+    b.set_datev_book_accounts(model(Vec::new()));
+    b.set_datev_books(b.get_export_owner() && settings.expenses);
     show_accounts(ui, settings);
     propose_file(ui);
+    show_book_accounts(ui);
     show_late(ui);
 }
 
@@ -122,31 +213,38 @@ fn show_late(ui: &AppWindow) {
         2 => LedgerExport::Datev(DatevSettings::skr03()),
         _ => return b.set_export_late(SharedString::new()),
     };
-    match with_session(|s, _| s.late_payments(&what)) {
-        Some(Ok(late)) => b.set_export_late(late_text(&late).into()),
+    let books = b.get_export_kind() == 2 && b.get_export_owner();
+    let late = with_session(|s, _| {
+        let books = if books {
+            s.late_bookings()?
+        } else {
+            Vec::new()
+        };
+        Ok::<_, AppError>((s.late_payments(&what)?, books))
+    });
+    match late {
+        Some(Ok((late, books))) => b.set_export_late(late_text(&late, &books).into()),
         Some(Err(e)) => message(ui, e.to_string(), true),
         None => {}
     }
 }
 
-fn late_text(late: &[LatePayment]) -> String {
-    if late.is_empty() {
+fn late_text(late: &[LatePayment], books: &[StoredBooking]) -> String {
+    let paid = late.iter().map(|p| {
+        let day = german(p.day);
+        format!("{} vom {day} zu Rechnung {}", p.amount, p.number)
+    });
+    let booked = books.iter().map(|b| {
+        let day = german(b.data.day);
+        format!("{} vom {day}, Buchung {}", b.gross, b.number)
+    });
+    let all = late.len() + books.len();
+    if all == 0 {
         return String::new();
     }
-    let mut list: Vec<String> = late
-        .iter()
-        .take(NAMED)
-        .map(|p| {
-            format!(
-                "{} vom {} zu Rechnung {}",
-                p.amount,
-                german(p.day),
-                p.number
-            )
-        })
-        .collect();
-    if late.len() > NAMED {
-        list.push(format!("und {} weitere", late.len() - NAMED));
+    let mut list: Vec<String> = paid.chain(booked).take(NAMED).collect();
+    if all > NAMED {
+        list.push(format!("und {} weitere", all - NAMED));
     }
     format!(
         "Nach dem Speichern noch in schon gespeicherte Zeiträume gebucht: {}. In den Dateien von \
@@ -197,13 +295,25 @@ fn chosen_export(b: &Billing<'_>) -> Result<LedgerExport, String> {
             for (row, (label, account)) in b.get_datev_accounts().iter().zip(ACCOUNTS) {
                 *account(&mut s) = number(label, &row.account)?;
             }
+            s.expenses = with_books(b);
+            take_typed(b);
+            let numbers = with_session(|_, a| a.export.numbers.clone()).unwrap_or_default();
+            for (key, label) in expense_accounts() {
+                match numbers.get(key).map(|n| number(label, n)) {
+                    Some(Ok(n)) => {
+                        s.accounts.insert(key.to_owned(), n);
+                    }
+                    Some(Err(e)) if s.expenses => return Err(e),
+                    _ => {}
+                }
+            }
             LedgerExport::Datev(s)
         }
         3 => LedgerExport::Audit {
             names,
             services: b.get_export_services(),
-            accounting: false,
-            files: false,
+            accounting: b.get_export_owner() && b.get_export_books(),
+            files: b.get_export_owner() && b.get_export_books() && b.get_export_files(),
         },
         _ => LedgerExport::Invoices { names },
     })
@@ -244,6 +354,11 @@ fn save(ui: &AppWindow) {
         Ok(export) => export,
         Err(e) => return message(ui, e, true),
     };
+    let books = match &export {
+        LedgerExport::Datev(s) => s.expenses,
+        LedgerExport::Audit { accounting, .. } => *accounting,
+        _ => false,
+    };
     let (from, to) = chosen_period(&b);
     match with_session(|s, _| s.export_ledger(from, to, &export, Path::new(&path))) {
         Some(Ok(sum)) => {
@@ -252,13 +367,15 @@ fn save(ui: &AppWindow) {
                 1 => format!("eine {one}"),
                 n => format!("{n} {many}"),
             };
-            let mut text = format!(
-                "Gespeichert, {} bis {}: {} und {}.",
-                german(from),
-                german(to),
-                count(sum.invoices, "Rechnung", "Rechnungen"),
-                count(sum.payments, "Zahlung", "Zahlungen"),
-            );
+            let invoices = count(sum.invoices, "Rechnung", "Rechnungen");
+            let payments = count(sum.payments, "Zahlung", "Zahlungen");
+            let what = if books {
+                let bookings = count(sum.bookings, "Buchung", "Buchungen");
+                format!("{invoices}, {payments} und {bookings} der Buchhaltung")
+            } else {
+                format!("{invoices} und {payments}")
+            };
+            let mut text = format!("Gespeichert, {} bis {}: {what}.", german(from), german(to));
             if sum.settled_without_payment > 0 {
                 let which = match sum.settled_without_payment {
                     1 => "Eine Rechnung ist".to_owned(),
@@ -287,18 +404,18 @@ mod tests {
 
     #[test]
     fn late_corrections_are_named() {
-        assert_eq!(late_text(&[]), "");
+        assert_eq!(late_text(&[], &[]), "");
         let late = |no| LatePayment {
             number: InvoiceNumber { year: 2026, no },
             day: date(2026, 11, 15),
             amount: Cents(-5_000),
         };
-        let one = late_text(&[late(7)]);
+        let one = late_text(&[late(7)], &[]);
         assert!(
             one.contains("gebucht: -50,00 € vom 15.11.2026 zu Rechnung 2026-00007. "),
             "{one}"
         );
-        let many = late_text(&(1..=8).map(late).collect::<Vec<_>>());
+        let many = late_text(&(1..=8).map(late).collect::<Vec<_>>(), &[]);
         assert!(many.contains("2026-00005; und 3 weitere. "), "{many}");
     }
 

@@ -7,7 +7,7 @@ use std::ops::RangeInclusive;
 use jiff::civil::Date;
 use openprax_catalogs::euer;
 use openprax_domain::accounting::{Side, YearItemKind};
-use openprax_domain::booking::{BookingWay, LineDetails};
+use openprax_domain::booking::{BookingWay, LineData, LineDetails};
 use openprax_domain::depreciation::Method;
 use openprax_domain::{Cents, Permission};
 use openprax_store::StoreError;
@@ -94,6 +94,33 @@ fn file_name(r: &Receipt) -> String {
 
 // --- DATEV ------------------------------------------------------------------
 
+/// What a line is booked as: the key of its account, the one against it
+/// (`None` is the bank), and the amount.
+fn parts<'a>(b: &StoredBooking, l: &'a LineData) -> Vec<(&'a str, Option<&'static str>, Cents)> {
+    let side = euer::category(&l.category).map(|c| c.side);
+    // Only expenses can be paid with private money.
+    let privately = b.data.way == BookingWay::Private;
+    let against = privately.then_some(DEPOSIT);
+    let tax = if side == Some(Side::Income) {
+        OUTPUT_TAX
+    } else {
+        INPUT_TAX
+    };
+    // Private money for a private purpose is none of the practice.
+    let private = if privately { Cents::ZERO } else { l.private };
+    let mut all = vec![
+        (
+            l.category.as_str(),
+            against,
+            l.gross - l.private - l.vat_apart,
+        ),
+        (tax, against, l.vat_apart),
+        (WITHDRAWAL, against, private),
+    ];
+    all.retain(|(_, _, amount)| *amount != Cents::ZERO);
+    all
+}
+
 /// The rows for DATEV: what counts for the practice on the account of the
 /// category, VAT and private parts on accounts of their own, each against the
 /// bank or against the money of the owner.
@@ -105,38 +132,24 @@ pub(super) fn datev_rows(
     let mut rows = Vec::new();
     for b in list {
         for l in &b.data.lines {
-            let side = euer::category(&l.category).map(|c| c.side);
-            let income = side == Some(Side::Income);
-            let privately = b.data.way == BookingWay::Private;
             let mut account = |key: &str| {
                 s.accounts.get(key).copied().unwrap_or_else(|| {
                     missing.insert(label_of(key).to_owned());
                     0
                 })
             };
-            // Only expenses can be paid with private money.
-            let against = if privately { account(DEPOSIT) } else { s.bank };
-            let tax = if income { OUTPUT_TAX } else { INPUT_TAX };
-            // Private money for a private purpose is none of the practice.
-            let private = if privately { Cents::ZERO } else { l.private };
-            for (key, amount) in [
-                (l.category.as_str(), l.gross - l.private - l.vat_apart),
-                (tax, l.vat_apart),
-                (WITHDRAWAL, private),
-            ] {
-                if amount != Cents::ZERO {
-                    rows.push(Booking {
-                        amount,
-                        account: account(key),
-                        against,
-                        day: b.data.day,
-                        reference: b
-                            .receipts
-                            .first()
-                            .map_or_else(|| b.number.to_string(), |(_, n)| n.to_string()),
-                        text: row_text(b, &l.text, key == WITHDRAWAL && l.category != WITHDRAWAL),
-                    });
-                }
+            for (key, against, amount) in parts(b, l) {
+                rows.push(Booking {
+                    amount,
+                    account: account(key),
+                    against: against.map_or(s.bank, &mut account),
+                    day: b.data.day,
+                    reference: b
+                        .receipts
+                        .first()
+                        .map_or_else(|| b.number.to_string(), |(_, n)| n.to_string()),
+                    text: row_text(b, &l.text, key == WITHDRAWAL && l.category != WITHDRAWAL),
+                });
             }
         }
     }
@@ -625,6 +638,23 @@ impl Session {
         })
     }
 
+    /// Key and label of every account that the bookings of a period need.
+    pub fn needed_accounts(
+        &self,
+        from: Date,
+        to: Date,
+    ) -> Result<Vec<(&'static str, &'static str)>, AppError> {
+        let list = self.datev_bookings(from, to)?;
+        let mut needed = HashSet::new();
+        for b in &list {
+            for (key, against, _) in b.data.lines.iter().flat_map(|l| parts(b, l)) {
+                needed.extend([Some(key), against].into_iter().flatten());
+            }
+        }
+        let all = expense_accounts();
+        Ok(all.filter(|(key, _)| needed.contains(key)).collect())
+    }
+
     /// Bookings entered for a period after it was exported for DATEV: the tax
     /// adviser does not know them.
     pub fn late_bookings(&self) -> Result<Vec<StoredBooking>, AppError> {
@@ -653,17 +683,19 @@ mod tests {
     use openprax_domain::Role;
     use openprax_domain::accounting::{AssetKind, ReceiptKind, VatRegime};
     use openprax_domain::assets::AssetData;
+    use openprax_domain::billing::{PaymentWay, VatKind};
     use openprax_domain::booking::{BookingData, Entertainment, LineData, Recurrence};
     use openprax_domain::tax_year::YearAnswers;
     use openprax_domain::year_items::{Basis, YearItemData};
     use openprax_store::attachments::ContentHash;
     use openprax_store::bookings::{BookedAsset, NewBooking};
+    use openprax_store::invoices::NewPayment;
     use openprax_store::receipts::{Added, NewReceipt};
     use openprax_store::retention::today;
     use tempfile::TempDir;
 
     use super::*;
-    use crate::billing::tests::{KDF, setup};
+    use crate::billing::tests::{KDF, issue, service, setup};
     use crate::bookkeeping::tests::{check_described, unzip};
     use crate::{DataDir, LedgerExport};
 
@@ -848,22 +880,35 @@ mod tests {
     #[test]
     fn missing_accounts_are_named() {
         let (tmp, _dir, mut s) = practice();
-        let mut refused = |set: DatevSettings| {
-            let done = export(&mut s, tmp.path(), &LedgerExport::Datev(set));
+        let refused = |s: &mut Session, set: DatevSettings| {
+            let done = export(s, tmp.path(), &LedgerExport::Datev(set));
             done.unwrap_err().to_string()
         };
-        let none = refused(settings(&["telecom", INPUT_TAX, "rent"]));
+        let none = refused(&mut s, settings(&["telecom", INPUT_TAX, "rent"]));
         assert!(
             none.contains("Abziehbare Vorsteuer, Telefon und Internet."),
             "{none}"
         );
         assert!(!none.contains("Miete"), "not needed: {none}");
+        let (from, to) = period();
+        let needed: Vec<_> = s.needed_accounts(from, to).unwrap();
+        let labels: Vec<_> = needed.iter().map(|(_, l)| *l).collect();
+        for label in ["Abziehbare Vorsteuer", "Telefon und Internet"] {
+            assert!(labels.contains(&label), "{labels:?}");
+        }
+        assert!(needed.iter().any(|(key, _)| *key == DEPOSIT));
+        assert!(!needed.iter().any(|(key, _)| *key == "rent"));
+        let keys: Vec<_> = needed.iter().map(|(key, _)| *key).collect();
+        let mut set = settings(&[]);
+        set.accounts.retain(|k, _| keys.contains(&k.as_str()));
+        let done = export(&mut s, tmp.path(), &LedgerExport::Datev(set));
+        done.expect("these are all");
         let mut long = settings(&[]);
         long.accounts.insert("rent".into(), 42_100);
-        assert!(refused(long.clone()).contains("gleich viele Ziffern"));
+        assert!(refused(&mut s, long.clone()).contains("gleich viele Ziffern"));
         // Without expenses they do not matter, and there is nothing to book.
         long.expenses = false;
-        assert!(refused(long).contains("nichts gebucht"));
+        assert!(refused(&mut s, long).contains("nichts gebucht"));
     }
 
     #[test]
@@ -1035,6 +1080,41 @@ mod tests {
             assert!(matches!(done, Err(AppError::Forbidden)), "{done:?}");
         }
         assert!(matches!(tom.late_bookings(), Err(AppError::Forbidden)));
+        let (from, to) = period();
+        let needed = tom.needed_accounts(from, to);
+        assert!(matches!(needed, Err(AppError::Forbidden)));
+    }
+
+    /// Whoever only writes invoices does not see these accounts.
+    #[test]
+    fn the_accounts_survive_an_export_without_them() {
+        let (tmp, dir, mut s, p) = setup();
+        let done = service("Akupunktur", 5_000, VatKind::Healing);
+        s.record_services(p, &[done]).unwrap();
+        let invoice = issue(&mut s, p).id;
+        let paid = NewPayment {
+            day: today(),
+            amount: Cents(5_000),
+            way: PaymentWay::Transfer,
+            reference: String::new(),
+            bank_key: String::new(),
+        };
+        s.add_payment(&invoice, &paid).unwrap();
+        let all = settings(&[]);
+        export(&mut s, tmp.path(), &LedgerExport::Datev(all.clone())).unwrap();
+        s.create_user("tom", "Tom", Role::Abrechnung, "tom-passwort-1")
+            .unwrap();
+        let _ = s.lock();
+        let mut tom = Session::unlock_with_kdf(&dir, "tom", "tom-passwort-1", KDF).unwrap();
+        let without = DatevSettings {
+            client: 56,
+            expenses: false,
+            accounts: BTreeMap::new(),
+            ..settings(&[])
+        };
+        export(&mut tom, tmp.path(), &LedgerExport::Datev(without)).unwrap();
+        let kept = tom.datev_settings().unwrap();
+        assert_eq!(kept, DatevSettings { client: 56, ..all });
     }
 
     /// VAT of other income.

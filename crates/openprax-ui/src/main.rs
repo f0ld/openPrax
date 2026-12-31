@@ -849,6 +849,7 @@ fn enter_main(ui: &AppWindow) {
             documents_ui::on_unlocked(ui, s);
             services_ui::on_unlocked(ui, s);
             billing_ui::on_unlocked(ui, s);
+            export_ui::on_unlocked(ui, s);
             accounting_ui::on_unlocked(ui, s, app.config.receipt_dir.as_deref());
             statistics_ui::on_unlocked(ui, s);
             calendar_ui::on_unlocked(ui, s, app.config.hide_names);

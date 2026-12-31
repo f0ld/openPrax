@@ -84,6 +84,10 @@ export global Billing {
     in-out property <int> export-period;
     in-out property <bool> export-names: true;
     in-out property <bool> export-services;
+    // Of the accounting; only the Inhaber may hand it out.
+    in-out property <bool> export-owner;
+    in-out property <bool> export-books: true;
+    in-out property <bool> export-files;
     in-out property <string> export-path;
     in-out property <string> export-late; // corrections after an export
     in-out property <string> datev-consultant;
@@ -91,6 +95,8 @@ export global Billing {
     in-out property <int> datev-mode; // payments only, with claims
     in-out property <int> datev-chart;
     in-out property <[AccountRow]> datev-accounts;
+    in-out property <bool> datev-books;
+    in-out property <[AccountRow]> datev-book-accounts;
     callback export-changed();
     callback export-save();
     callback datev-chart-chosen();
@@ -446,6 +452,7 @@ component BankTab inherits VerticalLayout {
     property <bool> paid: Billing.bank-loaded && !root.received;
     spacing: 10px;
     if !Billing.bank-loaded: Hint { text: "Exportieren Sie den Kontoauszug im Online-Banking im Format CAMT (XML oder ZIP). openPrax sucht die passenden Rechnungen, gebucht wird erst nach Ihrer Prüfung. Der Auszug selbst wird nicht gespeichert."; }
+    if !Billing.bank-loaded && Billing.export-owner: Hint { text: "Auf dem Auszug stehen auch Abbuchungen wie Löhne mit Namen und Betrag. Wer Ausgaben bucht, sieht sie beim Einlesen. Soll das nicht sein, lesen Sie Auszüge nur selbst ein."; }
     if !Billing.bank-loaded: HorizontalLayout {
         spacing: 8px;
         PathInput {
@@ -553,6 +560,19 @@ component BankTab inherits VerticalLayout {
     if !Billing.bank-loaded: Rectangle { vertical-stretch: 1; }
 }
 
+component AccountInput inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <string> account;
+    spacing: 8px;
+    Text { text: root.label; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; accessible-role: none; }
+    LineEdit {
+        width: 7rem;
+        horizontal-stretch: 0;
+        text <=> root.account;
+        accessible-label: "Konto " + root.label;
+    }
+}
+
 component DatevForm inherits GroupBox {
     title: "Angaben für DATEV";
     VerticalLayout {
@@ -582,15 +602,21 @@ component DatevForm inherits GroupBox {
             accessible-label: "Kontenrahmen";
             selected => { Billing.datev-chart-chosen(); }
         }
-        for a in Billing.datev-accounts: HorizontalLayout {
+        for a in Billing.datev-accounts: AccountInput { label: a.label; account <=> a.account; }
+        if Billing.export-owner: LongCheckBox {
+            text: "Auch Ausgaben und andere Einnahmen aus der Buchhaltung";
+            checked <=> Billing.datev-books;
+            toggled => { Billing.export-changed(); }
+        }
+        if Billing.export-owner && Billing.datev-books: Hint { text: "Name und Text der Buchungen stehen dabei. Nicht enthalten sind Abschreibungen, Pauschalen und andere Angaben zum ganzen Jahr. Sie stehen in der Ausfüllhilfe unter „Buchhaltung“, „Jahr“."; }
+        if Billing.export-owner && Billing.datev-books: Hint {
+            text: Billing.datev-book-accounts.length > 0
+                ? "Diese Konten braucht der gewählte Zeitraum, oder sie sind schon eingetragen. openPrax schlägt hier nichts vor: Fragen Sie Ihre Steuerberatung nach den Nummern."
+                : "In diesem Zeitraum ist in der Buchhaltung nichts gebucht.";
+        }
+        if Billing.export-owner && Billing.datev-books: VerticalLayout {
             spacing: 8px;
-            Text { text: a.label; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-            LineEdit {
-                width: 7rem;
-                horizontal-stretch: 0;
-                text <=> a.account;
-                accessible-label: "Konto " + a.label;
-            }
+            for a in Billing.datev-book-accounts: AccountInput { label: a.label; account <=> a.account; }
         }
     }
 }
@@ -611,7 +637,7 @@ component ExportTab inherits ScrollView {
         Hint {
             text: Billing.export-kind == 0 ? "Alle Rechnungen und Stornorechnungen mit Beträgen, Umsatzsteuer und Stand. Öffnet sich in Excel oder LibreOffice."
                 : Billing.export-kind == 1 ? "Alle Zahlungen, aufgeteilt nach Umsatzsteuer: die Einnahmen des Zeitraums. Öffnet sich in Excel oder LibreOffice."
-                : Billing.export-kind == 2 ? "Fertige Buchungen für das Programm Ihrer Steuerberatung, ohne Namen."
+                : Billing.export-kind == 2 ? "Fertige Buchungen für das Programm Ihrer Steuerberatung. Zahlungen auf Rechnungen stehen ohne Namen darin."
                 : "Rechnungen, Positionen, Zahlungen und Mahnungen mit Beschreibung, wie sie die Finanzverwaltung auf einem Datenträger verlangen kann (Z3).";
         }
         HorizontalLayout {
@@ -640,6 +666,16 @@ component ExportTab inherits ScrollView {
             checked <=> Billing.export-services;
         }
         if Billing.export-kind == 3: Hint { text: "Bezeichnungen von Leistungen sagen etwas über die Gesundheit aus. Geben Sie sie nur weiter, wenn die Prüfung sie braucht. Diagnosen sind nie enthalten; auf gespeicherten Rechnungen stehen sie und sollten vor der Weitergabe geschwärzt werden."; }
+        if Billing.export-kind == 3 && Billing.export-owner: LongCheckBox {
+            text: "Mit Buchungen, Belegliste und Anlagen aus der Buchhaltung";
+            checked <=> Billing.export-books;
+        }
+        if Billing.export-kind == 3 && Billing.export-owner && Billing.export-books: LongCheckBox {
+            text: "Mit den Dateien der Belege";
+            checked <=> Billing.export-files;
+        }
+        if Billing.export-kind == 3 && Billing.export-owner && Billing.export-books: Hint { text: "Dabei sind auch die Namen von Geschäftspartnern, Bewirteten und Beschenkten, private Anteile nur als Betrag. Angaben zum Jahr wie Pauschalen sind nur dabei, wenn ein ganzes Jahr gewählt ist. Belegdateien gehen so hinaus, wie sie aufgenommen wurden; auf Laborrechnungen können Namen von Patienten stehen."; }
+        if Billing.export-kind == 3 && !Billing.export-owner: Hint { text: "Ausgaben, Belege und Anlagen aus der Buchhaltung kann nur der Inhaber beilegen. Diese Datei enthält sie nicht."; }
         if Billing.export-kind == 2: DatevForm { }
         if Billing.export-late != "": ErrorText { text: Billing.export-late; }
         ErrorText { text: "Die gespeicherte Datei ist nicht verschlüsselt. Das Speichern wird protokolliert."; }

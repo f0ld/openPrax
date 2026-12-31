@@ -1526,7 +1526,13 @@ impl Session {
         self.store.log_access(me, None, &action)?;
         content.write(dest, |id| Ok(self.store.receipt_data(id)?.1))?;
         if let LedgerExport::Datev(s) = what {
-            let json = serde_json::to_string(s).expect("numbers only");
+            let mut kept = s.clone();
+            if !self.user().role.allows(Permission::Accounting) {
+                // They do not see these, so they must not take them away.
+                let old = self.datev_settings()?;
+                (kept.expenses, kept.accounts) = (old.expenses, old.accounts);
+            }
+            let json = serde_json::to_string(&kept).expect("numbers only");
             self.store.set_details(me, &[(DATEV_KEY, &json)])?;
         }
         self.remember_export(what, from, to, at)?;

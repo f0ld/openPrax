@@ -11,6 +11,7 @@ use super::*;
 use crate::{Books, Commands, Form, Journal, Receipts, receipts_ui};
 
 mod bank;
+mod export;
 mod statistics;
 mod year;
 
@@ -194,6 +195,7 @@ pub async fn all(ui: &AppWindow, dir: &Path) {
     wages(ui, &files).await;
     year::all(ui, dir).await;
     statistics::all(ui, dir).await;
+    export::all(ui, dir).await;
     as_billing(ui, dir).await;
     for login in ["theo", "rosa"] {
         nothing_for(ui, dir, login).await;
@@ -790,6 +792,7 @@ async fn as_billing(ui: &AppWindow, dir: &Path) {
     focus_on(ui, "Buchung ").await;
     assert!(!shows(ui, "ansehen\u{201c}") && !shows(ui, "Anlage „"));
     statistics::as_billing(ui, dir).await;
+    export::as_billing(ui).await;
 }
 
 async fn nothing_for(ui: &AppWindow, dir: &Path, login: &str) {

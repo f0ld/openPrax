@@ -112,7 +112,7 @@ component ReceiptList inherits VerticalLayout {
         alignment: start;
         Button { text: "Hinzufügen"; clicked => { Receipts.add(); } }
     }
-    Hint { height: self.preferred-height; text: "Ein Beleg lässt sich später nicht löschen, nur aussortieren."; }
+    Hint { height: self.preferred-height; text: "Ein Beleg lässt sich später nicht löschen, nur aussortieren. Steht ein Patient darauf, zum Beispiel bei Laborrechnungen, sieht das jeder, der Ausgaben bucht."; }
     if Receipts.waiting.length > 0: VerticalLayout {
         spacing: 4px;
         Text { height: self.preferred-height; text: "Neu im Beleg-Ordner"; font-weight: 700; wrap: word-wrap; }
