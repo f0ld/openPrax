@@ -19,6 +19,7 @@ pub mod pdf_files;
 pub mod pdf_text;
 pub mod prescription;
 pub mod preview;
+pub mod statistics;
 mod world;
 pub mod year;
 
