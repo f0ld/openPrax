@@ -36,7 +36,7 @@ under EU MDR 2017/745.
 
 ## Principles
 
-1. **Local-first and private by default.** All data stays in one encrypted file on the practice computer. No cloud, no telemetry.
+1. **Local-first and private by default.** All data stays in one encrypted file on the practice computer. No cloud, no telemetry. Appointments leave it only if you connect a calendar on your phone.
 2. **Compliance built in.** Retention, tamper-evident history and GoBD numbering are enforced by the data layer.
 3. **Fast and keyboard-driven.**
 4. **German first.** UI and documents are German; code and issues are English.

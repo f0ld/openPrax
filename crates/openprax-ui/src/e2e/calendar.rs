@@ -19,6 +19,7 @@ use crate::{
     Records, Today, calendar_paper_ui, calendar_ui, clean_up_ui, patients_ui, today_ui,
 };
 
+mod link;
 mod rights;
 
 const MONDAY: Date = date(2027, 5, 3);
@@ -63,6 +64,7 @@ pub async fn all(ui: &AppWindow) {
     a_series_with_a_preview(ui).await;
     the_next_free_time(ui).await;
     findings_of_the_review(ui).await;
+    link::all(ui).await;
     nothing_stays_on_screen(ui).await;
     at_large_text(ui).await;
     a_wrong_date_is_noticed(ui).await;

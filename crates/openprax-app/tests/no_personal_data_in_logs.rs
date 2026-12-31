@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex};
 
 use openprax_app::product_csv::guess_columns;
 use openprax_app::{
-    AppointmentData, AppointmentRef, BillingSettings, ContactData, DataDir, DayListOptions,
-    LedgerExport, NewAttendee, PerformedData, PracticeDetails, PracticeInfo, ResourceData,
-    ResourceKind, Sale, Session, SetupRequest, setup_practice, today,
+    AppointmentData, AppointmentRef, BillingSettings, CalendarLink, ContactData, DataDir,
+    DayListOptions, LedgerExport, NewAttendee, PerformedData, PracticeDetails, PracticeInfo,
+    ResourceData, ResourceKind, Sale, Session, SetupRequest, setup_practice, today,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::billing::VatKind;
@@ -140,6 +140,17 @@ fn plan(s: &mut Session) {
     s.calendar_file(&person, now).unwrap();
     s.write_kept_file(&person, now, false, &mut |_| Ok(()), &mut |_| Ok(()))
         .unwrap();
+    let link = CalendarLink {
+        resource: person.clone(),
+        url: "https://cloud.example.org/dav/".into(),
+        title: "Praxis Agathe".into(),
+        username: "agathe@example.org".into(),
+        password: "passwort-des-anbieters".to_owned().into(),
+        with_names: true,
+    };
+    s.connect_calendar(&link).unwrap();
+    s.calendar_syncs(now).unwrap();
+    s.disconnect_calendar(&person).unwrap();
     s.set_appointment_state(
         std::slice::from_ref(&first),
         AppointmentState::CancelledByPatient,
@@ -272,6 +283,8 @@ fn no_personal_data_in_logs() {
         "Behandlerin Berta",
         "Anruferin",
         "Agathe",
+        "agathe@",
+        "passwort-des-anbieters",
         "0761 99887",
         "Hintereingang",
     ];

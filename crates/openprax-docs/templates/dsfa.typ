@@ -46,8 +46,8 @@ Begründung: #gaps(2)
 
 == 1 Beschreibung der Verarbeitung
 openPrax ist ein Programm zur Patientenverwaltung, Behandlungsdokumentation und Abrechnung. Es läuft auf einem
-Rechner der Praxis und speichert alle Daten dort verschlüsselt; es überträgt keine
-Patientendaten über das Internet. Verarbeitet werden Stammdaten, Termine, Gesundheitsdaten, Rezepte und Empfehlungen, Rechnungen und Zahlungen der Patientinnen
+Rechner der Praxis und speichert alle Daten dort verschlüsselt; #if d.calendars.any(c => c.names) [es überträgt Zeiten und Namen von Terminen in den Kalender bei #calendars(d.calendars), sonst keine Patientendaten] else [es überträgt keine
+Patientendaten] über das Internet. Verarbeitet werden Stammdaten, Termine, Gesundheitsdaten, Rezepte und Empfehlungen, Rechnungen und Zahlungen der Patientinnen
 und Patienten sowie Zugriffsdaten der Benutzer. Einzelheiten: Verzeichnis von Verarbeitungstätigkeiten, Teil A. Das
 Programm berechnet und schlägt keine Diagnosen, Therapien, Mittel oder Dosierungen vor und prüft auch nicht, ob ein
 Mittel zu einer Person passt.
@@ -81,7 +81,7 @@ Bewerten Sie das verbleibende Risiko mit *gering*, *mittel* oder *hoch*.
   [Bei einem Rückruf werden Betroffene nicht gefunden], [Suche nach der Charge in Verkäufen und Karteikarten; Hinweis auf gesperrte Akten], [Chargen beim Anwenden und Verkaufen eintragen], [],
   [Zahlung wird falsch zugeordnet, jemand wird zu Unrecht gemahnt], [Zuordnungen sind Vorschläge und werden erst nach Bestätigung gebucht; Zahlungen lassen sich übertragen; jede Mahnung wird einzeln ausgelöst], [Unsichere Vorschläge prüfen; vor dem Mahnen den Kontoauszug einlesen], [],
   [Kontoauszüge enthalten Daten Unbeteiligter], [Die Datei wird nur gelesen, nicht gespeichert; Eingänge ohne passende Rechnung sind ausgeblendet], [Heruntergeladene Datei geschützt aufbewahren, nicht im Download-Ordner lassen], [],
-  [Der Kalender oder eine Kalenderdatei verrät, wer in Behandlung ist], [Abrechnung sieht den Kalender nicht; Zugriffsprotokoll für Ausdrucke und Kalenderdatei; „Namen verbergen“ für den Bildschirm; Tagesliste nur mit dem Nötigen; Kalenderdatei ohne Namen, Namen nur nach Einschalten durch die Praxisleitung mit Bestätigung, nie für gesperrte Akten; Termine werden nach der Frist gelöscht], [Bildschirm nicht für Wartende sichtbar; Datei und Handy schützen, Cloud des Handys klären; Tageslisten vernichten; Namen nur einschalten, wenn die Datenschutzbeauftragte oder der Datenschutzbeauftragte es für vertretbar hält], [],
+  [Der Kalender oder eine Kalenderdatei verrät, wer in Behandlung ist], [Abrechnung sieht den Kalender nicht; Zugriffsprotokoll für Ausdrucke und Kalenderdatei; „Namen verbergen“ für den Bildschirm; Tagesliste nur mit dem Nötigen; Kalenderdatei und verbundener Kalender ohne Namen, Namen nur nach Einschalten durch die Praxisleitung mit Bestätigung, nie für gesperrte Akten; Termine werden nach der Frist gelöscht], [Bildschirm nicht für Wartende sichtbar; Datei und Handy schützen, Cloud des Handys klären; Tageslisten vernichten; Namen nur einschalten, wenn die Datenschutzbeauftragte oder der Datenschutzbeauftragte es für vertretbar hält], [],
   [Daten werden zu lange gespeichert], [Fristen je Akte, jährliche Erinnerung, Löschung mit Protokoll], [Jährliche Prüfung durchführen; alte Datenträger vernichten], [],
   [Fehler im Programm], [Offener Quelltext, automatische Tests; Vorabversionen sind nicht für echte Patientendaten bestimmt], [Aktualisierungen einspielen; Sicherungen testen], [],
 )

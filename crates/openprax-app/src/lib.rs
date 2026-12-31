@@ -8,8 +8,10 @@ mod appointments;
 mod bank_import;
 mod billing;
 mod bookkeeping;
+pub mod caldav;
 mod calendar;
 mod calendar_file;
+mod calendar_link;
 mod calendar_print;
 mod calendar_sight;
 pub mod camt;
@@ -46,6 +48,7 @@ pub use billing::{
 pub use bookkeeping::{DatevSettings, ExportSummary, LedgerExport};
 pub use calendar::{CalendarSettings, CleanUp, GRID_MINUTES, MonthDay, local_holidays};
 pub use calendar_file::{IcsFile, KeptWritten};
+pub use calendar_link::{LinkSync, LinkView, try_calendar};
 pub use calendar_print::DayListOptions;
 pub use calendar_sight::Sight;
 pub use documents::{NoticeStatus, Workstation};
@@ -66,6 +69,7 @@ pub use openprax_store::calendar::{
     AbsenceEntry, AppointmentType, AppointmentTypeData, COLOURS, Resource, ResourceData,
     ResourceKind, TypeService,
 };
+pub use openprax_store::calendar_link::CalendarLink;
 pub use openprax_store::consents::Consent;
 pub use openprax_store::details::PracticeDetails;
 pub use openprax_store::entries::{EntryVersion, TimelineEntry};

@@ -11,6 +11,7 @@ pub mod attachments;
 pub mod audit;
 pub mod backup;
 pub mod calendar;
+pub mod calendar_link;
 pub mod consents;
 mod datadir;
 pub mod details;

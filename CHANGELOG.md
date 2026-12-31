@@ -5,6 +5,19 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Kalender auf dem Handy:** Unter „Kalender einrichten“ lässt sich der
+  Kalender mit einem Anbieter verbinden (iCloud, Nextcloud, GMX, WEB.DE,
+  mailbox.org, Posteo und andere mit CalDAV). openPrax trägt die Termine dort
+  von selbst ein, nimmt abgesagte wieder heraus und rührt andere Einträge nicht
+  an. Übertragen werden nur Zeiten und „Belegt“; Namen nur, wenn Sie es
+  ausdrücklich wählen. Nur in eine Richtung, nicht mit Google und Microsoft.
+- **Neue Arten von Einträgen:** „Spontanbericht“ (S:) und „Überlegungen“ (Ü:).
+  Alle Arten, auch „Medikation“, stehen jetzt in einer Liste über dem neuen
+  Eintrag.
+- **Behandlungsvertrag:** ein eigener Punkt unter „Einwilligungen“, mit dem Tag
+  der Unterschrift. Vorgeschlagen wird, was noch fehlt.
+
 ## [0.1.0-alpha.6] – 2026-12-28
 
 Vorabversion (nur Testdaten). Aus den ersten Rückmeldungen.

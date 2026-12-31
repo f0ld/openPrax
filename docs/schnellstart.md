@@ -86,7 +86,7 @@ Danach öffnet sich die Startseite.
 | Patient suchen | „Patienten“ (oder Strg+K) und lostippen: Name, Geburtsdatum (`12.03.1980` oder `1980`), Patientennummer oder Telefon |
 | Neuer Patient | Strg+N; Pflicht sind nur Nachname, Vorname, Geburtsdatum. Bei möglichen Doppelten warnt openPrax |
 | Karteikarte | Enter in der Liste öffnet sie: links Stammdaten, Behandlung, Einwilligungen, Anhänge; Mitte der Verlauf |
-| Eintrag schreiben | Unten tippen, Strg+Enter speichert. Vorsilben legen die Art fest: `A:` Anamnese, `B:` Befund, `D:` Diagnose, `T:` Therapie, `M:` Medikation, `N:` Notiz. Ausgeschrieben geht es auch: `Befund:`, `Therapie:`, `Verlauf:`, `Aufklärung:` … |
+| Eintrag schreiben | Unten tippen, Strg+Enter speichert. Vorsilben legen die Art fest: `A:` Anamnese, `S:` Spontanbericht, `B:` Befund, `D:` Diagnose, `Ü:` Überlegungen, `T:` Therapie, `M:` Medikation, `N:` Notiz. Ausgeschrieben geht es auch: `Befund:`, `Therapie:`, `Verlauf:`, `Aufklärung:` … Oder Sie wählen die Art in der Liste über dem Eintrag |
 | Später nachtragen | Über dem Eintrag steht „Behandlungstag“: „Gestern“ drücken oder einen früheren Tag eingeben, zum Beispiel `Freitag`, `23.12.` oder `23.12. 14:30`. Einträge, Diagnosen und Leistungen bekommen dann diesen Tag, die Leistungen auch auf der Rechnung. Am Eintrag steht zusätzlich, wann er geschrieben wurde |
 | Textbausteine | In den Einstellungen anlegen; im Eintrag `#kürzel` und Leertaste tippen |
 | Diagnose mit ICD | Strg+D (ICD-10-GM vorher in den Einstellungen aus dem eigenen BfArM-Download importieren; Freitext geht immer) |
@@ -140,7 +140,8 @@ Strg+Umschalt+T.
 | Wartende am Bildschirm | „Namen verbergen“ blendet die Namen aus (nur der Bildschirm) |
 | Nach dem Termin | „Erledigt“ öffnet für Benutzer, die Leistungen erfassen, die Karteikarte mit den vorgeschlagenen Leistungen (nicht bei verborgenen Namen); „Nachbereitung“ zeigt, was noch offen ist, und die versäumten Termine |
 | Drucken | „Drucken …“: die Tagesliste. Den Terminzettel zum Mitgeben druckt die Karteikarte unter „Termine“ („Terminzettel drucken“) |
-| Handy | „Drucken …“ → „Kalenderdatei“: Datei (`.ics`) speichern, auf Wunsch „Nach jeder Änderung aktualisieren“. Ob Namen darin stehen, stellt die Inhaberin oder der Inhaber unter „Einrichten“ ein |
+| Handy | „Einrichten“ → „Kalender auf dem Handy“ → „Kalender verbinden“: Anbieter wählen (iCloud, Nextcloud, GMX, WEB.DE, mailbox.org, Posteo oder ein anderer mit CalDAV), anmelden, Kalender wählen. Danach trägt openPrax die Termine von selbst dort ein. Nur für Inhaber |
+| Andere Kalenderprogramme | „Drucken …“ → „Kalenderdatei“: Datei (`.ics`) speichern, auf Wunsch „Nach jeder Änderung aktualisieren“. Ob Namen darin stehen, stellt die Inhaberin oder der Inhaber unter „Einrichten“ ein |
 
 Zu wissen:
 
@@ -154,6 +155,12 @@ Zu wissen:
   Termin sind Gesundheitsdaten; Handys kopieren Kalender oft in eine Cloud.
   Fragen Sie im Zweifel Ihre Datenschutzbeauftragte oder Ihren
   Datenschutzbeauftragten.
+- **Der verbundene Kalender** bekommt nur Zeiten und das Wort „Belegt“, wenn
+  Sie nicht ausdrücklich Namen wählen. Er geht nur in eine Richtung: Was Sie am
+  Handy ändern, kommt nicht in openPrax an. Aktuell ist er, solange openPrax
+  entsperrt ist und Internet hat. Nehmen Sie am besten einen eigenen Kalender
+  für die Praxis und ein App-Passwort. Google und Microsoft lassen diese Art der
+  Verbindung nicht zu.
 - **Abrechnung** sieht den Kalender nicht.
 - **Nur die eigenen Termine:** Unter „Kalender einrichten“ lässt sich
   einstellen, dass Therapeuten nur ihren eigenen Kalender sehen; dafür braucht

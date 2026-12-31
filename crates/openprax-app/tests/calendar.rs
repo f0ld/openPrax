@@ -1,11 +1,15 @@
 //! P5-07 to P5-09, P5-22: the calendar as the user interface calls it.
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
 
 use jiff::civil::{Date, Weekday, date};
 use jiff::{Timestamp, ToSpan};
+use openprax_app::caldav::{Answer, Call, Http};
 use openprax_app::{
-    AppError, AppointmentData, AppointmentRef, AppointmentTypeData, AppointmentView,
+    AppError, AppointmentData, AppointmentRef, AppointmentTypeData, AppointmentView, CalendarLink,
     CalendarSettings, CleanUp, ContactData, DataDir, DayListOptions, NewAttendee, PerformedData,
     PracticeInfo, ResourceData, ResourceKind, Scope, ServiceData, ServiceProposal, Session,
     SetupRequest, Sight, TypeService, Unfinished, Who, setup_practice,
@@ -20,6 +24,7 @@ use openprax_domain::planning::{
 };
 use openprax_domain::{Cents, PatientId, Role};
 use tempfile::TempDir;
+use zeroize::Zeroizing;
 
 const KDF: KdfParams = KdfParams::insecure_for_tests();
 const PASSWORD: &str = "ein-langes-passwort";
@@ -3298,4 +3303,178 @@ fn req_cal_10_the_search_for_free_times_names_nobody() {
     // The same for the reception.
     let fx = fx.sign_in("empfang");
     assert_eq!(free(&fx, &search, now()), [(DAY, 600)]);
+}
+
+// --- A calendar at a provider (REQ-CAL-19) ------------------------------------
+
+/// The simplest provider there can be.
+#[derive(Default)]
+struct Cloud(RefCell<BTreeMap<String, String>>);
+
+impl Http for Cloud {
+    fn send(&self, call: &Call) -> Result<Answer, String> {
+        let path = call.url.path().to_owned();
+        let mut files = self.0.borrow_mut();
+        let (status, body) = match call.method {
+            "PUT" => {
+                files.insert(path, call.body.clone());
+                (201, String::new())
+            }
+            "DELETE" => (files.remove(&path).map_or(404, |_| 204), String::new()),
+            _ => {
+                let one = |p: &String| format!("<response><href>{p}</href></response>");
+                let all: String = files.keys().map(one).collect();
+                (207, format!("<multistatus>{all}</multistatus>"))
+            }
+        };
+        Ok(Answer {
+            status,
+            location: None,
+            body: body.into_bytes(),
+        })
+    }
+}
+
+impl Cloud {
+    /// Brings it up to date, whoever is signed in.
+    fn update(&self, s: &Session, now: Timestamp) -> Vec<String> {
+        for run in s.calendar_syncs(now).unwrap() {
+            run.run(self, &AtomicBool::new(false)).unwrap();
+        }
+        let files = self.0.borrow();
+        let mut all: Vec<_> = files.values().flat_map(|f| summaries(f)).collect();
+        all.sort();
+        all
+    }
+}
+
+const APP_PASSWORD: &str = "geheimes-app-passwort";
+
+fn link(person: &str, with_names: bool) -> CalendarLink {
+    CalendarLink {
+        resource: person.into(),
+        url: "https://cloud.example.org/dav/praxis/".into(),
+        title: "Praxis".into(),
+        username: "erika@example.org".into(),
+        password: Zeroizing::new(APP_PASSWORD.into()),
+        with_names,
+    }
+}
+
+#[test]
+fn req_cal_19_the_provider_gets_what_the_file_has() {
+    let mut fx = setup();
+    let cloud = Cloud::default();
+    fx.book(date(2027, 6, 14), 600);
+    let id = fx.book(DAY, 600);
+    fx.book(date(2027, 7, 1), 600);
+    let gone = fx.book(date(2027, 7, 2), 600);
+    fx.set(&gone, State::CancelledByPractice, None).unwrap();
+    let ghost = MasterData::new("Gesperrt", "Gerda", date(1960, 5, 5));
+    let ghost = fx.s.create_patient(&ghost).unwrap().id;
+    let who = NewAttendee::Patient(ghost);
+    let data = AppointmentData {
+        note: "Geheimnotiz".into(),
+        ..fx.data(date(2027, 7, 3), 600)
+    };
+    fx.s.book_appointments(&who, &[data], now()).unwrap();
+
+    assert!(fx.s.calendar_links().unwrap().is_empty());
+    assert!(cloud.update(&fx.s, now()).is_empty());
+    fx.s.connect_calendar(&link(&fx.person, false)).unwrap();
+    assert_eq!(fx.log(1), ["calendar_link"]);
+    // Today and later, and not what is cancelled.
+    assert_eq!(cloud.update(&fx.s, now()), ["Belegt"; 3]);
+    let before: Vec<String> = cloud.0.borrow().keys().cloned().collect();
+
+    // The switch of the file has nothing to do with it.
+    fx.s.set_calendar_file_names(true).unwrap();
+    assert_eq!(cloud.update(&fx.s, now()), ["Belegt"; 3]);
+    let after: Vec<String> = cloud.0.borrow().keys().cloned().collect();
+    assert_eq!(before, after, "nothing is sent twice");
+
+    // With names: theirs, but never that of a blocked record.
+    fx.s.connect_calendar(&link(&fx.person, true)).unwrap();
+    assert_eq!(fx.log(1), ["calendar_link_names"]);
+    let named = ["Gesperrt, Gerda", "Muster, Max", "Muster, Max"];
+    assert_eq!(cloud.update(&fx.s, now()), named);
+    fx.s.set_blocked(ghost, true, "Widerspruch").unwrap();
+    let named = ["Belegt", "Muster, Max", "Muster, Max"];
+    assert_eq!(cloud.update(&fx.s, now()), named);
+    for (name, text) in cloud.0.borrow().iter() {
+        for private in ["Geheim", &id, &fx.person, &ghost.to_string()] {
+            assert!(!text.contains(private) && !name.contains(private));
+        }
+    }
+    // Tomorrow, today is over.
+    let next = cloud.update(&fx.s, at(date(2027, 6, 16), 9, 0));
+    assert_eq!(next, ["Belegt", "Muster, Max"]);
+
+    let end = fx.s.disconnect_calendar(&fx.person).unwrap().unwrap();
+    end.run(&cloud, &AtomicBool::new(false)).unwrap();
+    assert!(cloud.0.borrow().is_empty() && fx.s.calendar_links().unwrap().is_empty());
+    assert!(fx.s.disconnect_calendar(&fx.person).unwrap().is_none());
+    assert_eq!(fx.log(1), ["calendar_link_end"]);
+    fx.assert_chain();
+}
+
+/// Only the Inhaber connects; what changes afterwards goes there whoever
+/// changes it.
+#[test]
+fn req_cal_19_only_the_inhaber_connects_a_calendar() {
+    let mut fx = setup();
+    let cloud = Cloud::default();
+    let id = fx.book(DAY, 600);
+    assert!(forbidden(&fx.s.connect_calendar(&link(&fx.room, false))));
+    fx.s.connect_calendar(&link(&fx.person, true)).unwrap();
+    assert_eq!(cloud.update(&fx.s, now()), ["Muster, Max"]);
+    let shown = fx.s.calendar_links().unwrap().remove(0);
+    assert_eq!(
+        (shown.person.as_str(), shown.host.as_str(), shown.with_names),
+        ("Erika", "cloud.example.org", true)
+    );
+    for login in ["therapeut", "empfang", "abrechnung"] {
+        fx = fx.sign_in(login);
+        assert!(forbidden(&fx.s.calendar_links()), "{login}");
+        let mine = link(&fx.person, true);
+        assert!(forbidden(&fx.s.connect_calendar(&mine)), "{login}");
+        let end = fx.s.disconnect_calendar(&fx.person);
+        assert!(forbidden(&end), "{login}");
+        assert_eq!(cloud.update(&fx.s, now()), ["Muster, Max"], "{login}");
+    }
+    let mut fx = fx.sign_in("empfang");
+    fx.set(&id, State::CancelledByPatient, Some(now())).unwrap();
+    assert!(cloud.update(&fx.s, now()).is_empty());
+}
+
+/// The password is in the encrypted database and nowhere else.
+#[test]
+fn t78_the_password_of_a_provider_stays_in_the_database() {
+    let mut fx = setup();
+    let mine = link(&fx.person, false);
+    fx.s.connect_calendar(&mine).unwrap();
+    assert!(!format!("{mine:?}").contains(APP_PASSWORD));
+    let run = fx.s.calendar_syncs(now()).unwrap().remove(0);
+    assert_eq!(run.password().as_str(), APP_PASSWORD);
+    assert!(!format!("{run:?}").contains(APP_PASSWORD));
+    let shown = fx.s.calendar_links().unwrap();
+    assert!(!format!("{shown:?}").contains(APP_PASSWORD));
+    fx.assert_chain();
+    drop(fx.s.lock());
+    // Not in any file of the practice that can be read.
+    let mut folders = vec![fx.tmp.path().to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap();
+            let found = bytes
+                .windows(APP_PASSWORD.len())
+                .any(|w| w == APP_PASSWORD.as_bytes());
+            assert!(!found, "{}", path.display());
+        }
+    }
 }

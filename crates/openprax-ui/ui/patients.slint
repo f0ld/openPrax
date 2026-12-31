@@ -642,16 +642,16 @@ export component CardPage inherits FocusScope {
                         }
                         if !Screen.narrow: Text { text: "Behandlungstag"; vertical-alignment: center; horizontal-stretch: 0; }
                         LineEdit {
-                            width: 10rem;
+                            width: Screen.narrow ? 10rem : 12.5rem;
                             horizontal-stretch: 0;
                             text <=> Patients.entry-day;
-                            placeholder-text: Screen.narrow ? "Tag: heute" : "heute";
+                            placeholder-text: Screen.narrow ? "Tag: heute" : "heute (oder Fr, 23.12.)";
                             accessible-label: "Behandlungstag des Eintrags";
                             edited(text) => { Patients.entry-day-edited(text); }
                             accepted => { Patients.entry-day-done(); }
                         }
                         if !Screen.narrow && (Patients.entry-day-error != "" || Patients.entry-about != ""): EntryDay { horizontal-stretch: 1; }
-                        if Screen.narrow || (Patients.entry-day-error == "" && Patients.entry-about == ""): Hint { text: Screen.narrow ? "" : "Zum Nachtragen, z. B. „Freitag“ oder „23.12. 14:30“"; horizontal-stretch: 1; vertical-alignment: center; }
+                        if Screen.narrow || (Patients.entry-day-error == "" && Patients.entry-about == ""): Rectangle { horizontal-stretch: 1; }
                         if Patients.entry-day == "": Button { text: "Gestern"; horizontal-stretch: 0; clicked => { Patients.entry-yesterday(); } }
                         if Patients.entry-day != "": Button { text: Screen.narrow ? "Heute" : "Datum von heute"; horizontal-stretch: 0; clicked => { Patients.entry-today(); } }
                     }
@@ -725,7 +725,7 @@ export component CardPage inherits FocusScope {
                     entry-text := TextEdit {
                         min-height: 5.5rem;
                         text <=> Patients.quick-text;
-                        placeholder-text: "Neuer Eintrag – A: Anamnese, S: Spontanbericht, B: Befund, D: Diagnose, Ü: Überlegungen, T: Therapie, M: Medikation, N: Notiz, auch ausgeschrieben („Befund: …“); ohne Angabe: Verlauf. #kürzel für Textbausteine. Strg+Enter speichert.";
+                        placeholder-text: Screen.narrow ? "Neuer Eintrag („B: …“ für Befund)" : "Neuer Eintrag. Die Art oben wählen oder davor tippen („B: …“, „Befund: …“). #kürzel fügt Textbausteine ein.";
                         edited(text) => { Patients.quick-edited(text); }
                         accessible-label: "Neuer Eintrag";
                         // Open card: type right away, Ctrl+Enter saves (spec 7.2).
