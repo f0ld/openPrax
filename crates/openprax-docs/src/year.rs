@@ -15,6 +15,7 @@ pub struct YearDoc {
     pub notes: Vec<String>,
     pub findings: Vec<String>,
     pub sections: Vec<YearSection>,
+    pub register: RegisterDoc,
     /// Where the form was published, or empty.
     pub source: String,
     pub version: String,
@@ -37,6 +38,42 @@ pub struct YearRow {
     pub label: String,
     pub value: String,
     pub sum: bool,
+}
+
+/// The register of assets, on pages of its own.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct RegisterDoc {
+    pub assets: Vec<RegisterAsset>,
+    /// Without name, day and cost.
+    pub total: RegisterAsset,
+    pub small: Vec<RegisterSmall>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct RegisterAsset {
+    pub name: String,
+    /// Kind, depreciation, and what happened to it.
+    pub info: String,
+    pub day: String,
+    pub cost: String,
+    pub opening: String,
+    pub additions: String,
+    pub regular: String,
+    pub special: String,
+    pub disposed: String,
+    pub closing: String,
+}
+
+/// Something that was written off at once and has to be listed.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct RegisterSmall {
+    pub day: String,
+    pub text: String,
+    pub booking: String,
+    pub pieces: String,
+    pub net: String,
+    pub cost: String,
+    pub deducted: String,
 }
 
 pub fn year_pdf(doc: &YearDoc) -> Result<Vec<u8>, DocError> {
@@ -79,6 +116,35 @@ mod tests {
                     rows: (13..=60).map(row).collect(),
                 },
             ],
+            register: RegisterDoc {
+                assets: (1..=30)
+                    .map(|i| RegisterAsset {
+                        name: format!("#panic(\"y\") Liege {i}"),
+                        info: "Sonstige · Linear über 13 Jahre · Verkauft am 01.12.2026".into(),
+                        day: "15.04.2023".into(),
+                        cost: "123.456,78 €".into(),
+                        opening: "123.456,78 €".into(),
+                        additions: "–".into(),
+                        regular: "12.345,67 €".into(),
+                        special: "–".into(),
+                        disposed: "–".into(),
+                        closing: format!("{i},11 €"),
+                    })
+                    .collect(),
+                total: RegisterAsset {
+                    closing: "468,30 €".into(),
+                    ..RegisterAsset::default()
+                },
+                small: vec![RegisterSmall {
+                    day: "02.03.2026".into(),
+                    text: "Wärmelampe *neu*".into(),
+                    booking: "2026/12".into(),
+                    pieces: "2".into(),
+                    net: "600,00 €".into(),
+                    cost: "714,00 €".into(),
+                    deducted: "714,00 €".into(),
+                }],
+            },
             source: "https://www.example.org/anlage-euer.pdf".into(),
             version: "0.1.0".into(),
             author: "Erika Musterfrau".into(),
@@ -98,6 +164,10 @@ mod tests {
             "#panic(\"x\") *Zeile* $a$ 60",
             "1.234,50 €",
             "Abschluss Nr. 1",
+            "#panic(\"y\") Liege 30",
+            "30,11 €",
+            "468,30 €",
+            "Wärmelampe *neu*",
         ] {
             assert!(text.contains(expected), "{expected}: {text}");
         }

@@ -109,8 +109,6 @@
   der Anlage im Verzeichnis verknüpft. Den Abgang tragen Sie dort selbst ein.
 - Das Drucken der Ausfüllhilfe steht nicht im Zugriffsprotokoll, das
   Speichern schon.
-- Das Anlageverzeichnis mit einer Zeile je Anlage fehlt noch in der
-  Ausfüllhilfe.
 - Abbuchungen vom Kontoauszug lassen sich noch nicht buchen.
 - Zu einer Buchung gehört in der Oberfläche höchstens ein Beleg.
 - Ein Geschenk je Zeile: für mehrere Empfänger je eine Zeile anlegen.

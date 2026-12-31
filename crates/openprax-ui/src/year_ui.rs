@@ -417,10 +417,11 @@ fn show_cash(y: &Year, cash_on: bool, months: &[i8]) {
 }
 
 fn show_files(y: &Year, loaded: &Loaded) -> Vec<YearFile> {
-    let mut files = vec![YearFile::Sheet, YearFile::Journal];
+    let mut files = vec![YearFile::Sheet, YearFile::Journal, YearFile::Register];
     let mut names = vec![
         "Ausfüllhilfe, Stand jetzt (PDF)".to_owned(),
         "Alle Posten, Stand jetzt (CSV)".to_owned(),
+        "Anlageverzeichnis, Stand jetzt (CSV)".to_owned(),
     ];
     for c in &loaded.closings {
         files.push(YearFile::ClosedSheet(c.version));
@@ -859,7 +860,7 @@ fn chosen_file(y: &Year) -> YearFile {
 fn printed(file: YearFile) -> YearFile {
     match file {
         YearFile::ClosedSheet(v) | YearFile::ClosedJournal(v) => YearFile::ClosedSheet(v),
-        YearFile::Sheet | YearFile::Journal => YearFile::Sheet,
+        YearFile::Sheet | YearFile::Journal | YearFile::Register => YearFile::Sheet,
     }
 }
 
@@ -1084,6 +1085,7 @@ mod tests {
         for (chosen, sheet) in [
             (YearFile::Sheet, YearFile::Sheet),
             (YearFile::Journal, YearFile::Sheet),
+            (YearFile::Register, YearFile::Sheet),
             (YearFile::ClosedSheet(2), YearFile::ClosedSheet(2)),
             (YearFile::ClosedJournal(2), YearFile::ClosedSheet(2)),
         ] {

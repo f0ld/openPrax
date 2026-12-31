@@ -553,7 +553,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 - [x] **P7-17** Tab „Anlagen“ and the question when booking a purchase. A sale is not linked to its asset by the booking form yet.
 - [x] **P7-18** Year calculation: income from payments, expenses, depreciation, year items, list of open points.
 - [x] **P7-19** Tab „Jahr“ with questions, lines and the rows behind each value.
-- [ ] **P7-20** PDF „Ausfüllhilfe Anlage EÜR“ with Anlage AVEÜR and asset register; CSV. **Done with P7-21:** the PDF with the lines of both forms (`openprax-docs/src/year.rs`) and the CSV of the rows behind them. **Missing:** the register with one row per asset.
+- [x] **P7-20** PDF „Ausfüllhilfe Anlage EÜR“ with Anlage AVEÜR and asset register; CSV (`openprax-docs/src/year.rs`, app `asset_register.rs`, A-98). The register has one row per asset and a list of what was written off at once above 250 € net.
 - [x] **P7-21** Lock, reopen, close with frozen journal (A-80), with the buttons on the tab „Jahr“.
 - [ ] **P7-22** DATEV and tax audit export with expenses, assets and, on request, receipt files. **Files and session done** (`bookkeeping/expenses.rs`, A-82); the choices on the export page are missing.
 - [ ] **P7-23** Retention and deletion of a tax year. **Rules, storage and session done** (`book_purge.rs`, A-81); the list on the page „Fristen“ is missing.

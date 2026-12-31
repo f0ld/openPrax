@@ -65,3 +65,42 @@
   #v(0.6em)
   #text(size: 8.5pt, fill: grey)[Zeilen und Kennzahlen nach dem Vordruck: #d.source]
 ]
+
+// The register of assets: ten columns need the page across.
+#let small-head(..t) = table.header(..t.pos().map(t => text(size: 8pt, fill: grey, t)))
+#let rule = (x, y) => if y > 0 { (top: 0.4pt + luma(190)) }
+#if d.register.assets.len() > 0 or d.register.small.len() > 0 [
+  #set page(flipped: true)
+  #set text(size: 9pt)
+  #text(size: 14pt, weight: "bold")[Anlageverzeichnis #d.year]
+  #if d.register.assets.len() > 0 [
+    #let t = d.register.total
+    #table(
+      columns: (1fr, 1.9cm) + (2.35cm,) * 7,
+      align: (left, left) + (right,) * 7,
+      stroke: rule,
+      inset: (x: 3pt, y: 4pt),
+      small-head(
+        "Anlage", "Angeschafft", "Anschaffungs\u{AD}kosten", "Wert am Jahresanfang", "Zugang", "Abschreibung",
+        "Sonder\u{AD}abschreibung", "Beim Abgang abgesetzt", "Wert am Jahresende",
+      ),
+      ..d.register.assets.map(a => (
+        [#a.name \ #text(size: 8pt, fill: grey, a.info)],
+        a.day, a.cost, a.opening, a.additions, a.regular, a.special, a.disposed, a.closing,
+      )).flatten(),
+      ..("Summe", "", "", t.opening, t.additions, t.regular, t.special, t.disposed, t.closing).map(strong),
+    )
+  ]
+  #if d.register.small.len() > 0 [
+    #block(sticky: true, above: 1.4em, text(size: 12pt, weight: "bold")[Geringwertige Wirtschaftsgüter über 250 € je Stück, ohne Umsatzsteuer])
+    #text(size: 8.5pt, fill: grey)[Im Jahr der Anschaffung voll abgezogen. Der Tag ist der eingetragene Liefertag, sonst der Tag der Zahlung.]
+    #table(
+      columns: (1.9cm, 1fr, 2cm, 1.3cm, 2.8cm, 2.8cm, 2.8cm),
+      align: (left, left, left, right, right, right, right),
+      stroke: rule,
+      inset: (x: 3pt, y: 4pt),
+      small-head("Tag", "Was", "Buchung", "Stück", "Preis ohne USt", "Kosten", "Abgezogen"),
+      ..d.register.small.map(s => (s.day, s.text, s.booking, s.pieces, s.net, s.cost, s.deducted)).flatten(),
+    )
+  ]
+]

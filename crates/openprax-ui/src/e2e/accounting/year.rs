@@ -557,7 +557,7 @@ async fn closing(ui: &AppWindow, first: bool) {
     press(ui, "Jetzt abschließen");
     el_containing(ui, "nichts geändert");
     assert_eq!(closings(), before + 1);
-    assert_eq!(y.get_files().row_count(), 2 + 2 * (before + 1));
+    assert_eq!(y.get_files().row_count(), 3 + 2 * (before + 1));
     // Closing locked the year: opened again for what follows.
     assert!(session(|s| s.locked_until().unwrap()).is_some());
     fill(ui, "Begründung zum Öffnen", "Nachtrag");

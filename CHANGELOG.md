@@ -29,6 +29,9 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
     Pauschalen, private Nutzung und Monatssummen der Bareinnahmen,
     Ausfüllhilfe als PDF drucken oder speichern (auch CSV), Festschreiben,
     wieder öffnen mit Begründung, Jahr abschließen.
+  - Anlageverzeichnis mit einer Zeile je Anlage am Ende der Ausfüllhilfe und
+    als CSV, dazu die Liste der sofort abgezogenen Gegenstände über 250 € je
+    Stück ohne Umsatzsteuer.
 
 ### Geändert
 - **„Inaktiv“ in der Patientenliste:** Wer einen kommenden Termin hat, gilt

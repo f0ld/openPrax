@@ -27,7 +27,7 @@ use openprax_store::year_items::StoredYearItem;
 use crate::billing::BillingSettings;
 use crate::bookkeeping::{ById, taxed_parts};
 use crate::calendar::invalid;
-use crate::{AppError, Session};
+use crate::{AppError, Register, Session};
 
 /// Key of the answer whether the practice takes cash, in
 /// [`YearAnswers::other`]: [`NO_CASH`] or [`CASH_BOOK`].
@@ -254,6 +254,8 @@ pub struct YearSheet {
     /// Income that has no line before the practice has said how it is taxed.
     pub income_without_line: Vec<SheetRow>,
     pub findings: Vec<Finding>,
+    /// The assets behind the lines, one row each.
+    pub register: Register,
     /// By the id in [`RowSource::Booking`], for the journal.
     pub(crate) numbers: BTreeMap<String, String>,
 }
@@ -755,6 +757,7 @@ impl Sheet {
             lines,
             income_without_line: self.without_line,
             findings: self.findings,
+            register: Register::default(),
             numbers: BTreeMap::new(),
         }
     }
@@ -787,6 +790,7 @@ fn compute(books: &Books) -> Result<YearSheet, AppError> {
     sheet.assets(books)?;
     sheet.year_items(books);
     let mut sheet = sheet.finish(books.year);
+    sheet.register = Register::of(books.year, &books.assets, &books.bookings)?;
     sheet.numbers = books
         .bookings
         .iter()
@@ -873,6 +877,7 @@ mod tests {
     use openprax_store::retention::today;
 
     use super::*;
+    use crate::RegisterRow;
     use crate::billing::tests::{KDF, issue, service, setup};
 
     const PASSWORD: &str = "ein-langes-passwort";
@@ -985,6 +990,18 @@ mod tests {
                 - amount(f.depreciation)
                 - amount(f.disposals);
             assert_eq!(amount(f.closing), left, "{kind:?}");
+            // The register has the same assets with the same figures.
+            let of = |column: fn(&RegisterRow) -> Cents| {
+                let rows = sheet.register.assets.iter().filter(|a| a.kind == kind);
+                rows.fold(Cents::ZERO, |sum, a| sum + column(a))
+            };
+            assert_eq!(of(|a| a.cost), amount(f.cost), "{kind:?}");
+            assert_eq!(of(|a| a.figures.opening), amount(f.opening));
+            assert_eq!(of(|a| a.figures.additions), amount(f.additions));
+            assert_eq!(of(|a| a.figures.regular), amount(f.depreciation));
+            assert_eq!(of(|a| a.figures.special), special);
+            assert_eq!(of(|a| a.figures.disposed), amount(f.disposals));
+            assert_eq!(of(|a| a.figures.closing), amount(f.closing));
         }
         // Both forms say the same.
         for (register, form) in [
@@ -1285,6 +1302,90 @@ mod tests {
             assert_eq!(cents(&year, kz(40, field)), Some(sum), "{field}");
         }
         assert_eq!(cents(&year, euer::EXPENSE_SUM), Some(20_000));
+    }
+
+    /// P7-20: one row per asset, and what was written off at once above 250 €.
+    #[test]
+    fn the_register_lists_every_asset() {
+        let (_t, _d, mut s, _) = setup();
+        let a = answers(Some(VatRegime::Regular), true);
+        for year in [YEAR - 1, YEAR] {
+            s.save_year_answers(year, &a).unwrap();
+        }
+        let ten = Method::Linear { months: 120 };
+        let mut add =
+            |name, kind, on, method| s.add_asset(&asset(name, kind, on, method)).unwrap().id;
+        let couch = add("=Liege", AssetKind::Other, date(YEAR - 1, 7, 1), ten);
+        add(
+            "Rechner",
+            AssetKind::Office,
+            date(YEAR - 1, 2, 1),
+            Method::AtOnce,
+        );
+        add("Regal", AssetKind::Office, date(YEAR, 1, 5), ten);
+        s.dispose_asset(&couch, date(YEAR, 7, 2), DisposalKind::Sold, "")
+            .unwrap();
+
+        // 250.00 € net are not listed, 250.01 € are; two pieces have twice the
+        // limit. The private half is not deducted, and neither is its VAT of
+        // 47.50 €, which therefore belongs to the cost.
+        for (gross, pieces, private) in [
+            (29_750, 1, 0),
+            (29_751, 1, 0),
+            (59_500, 2, 0),
+            (59_502, 2, 50),
+        ] {
+            let mut l = line("low_value", gross, 19, private, &a);
+            l.pieces = pieces;
+            l.text = format!("{pieces} Lampen");
+            book_as(&mut s, l, BookingWay::Transfer, None);
+        }
+
+        let year = sheet(&s);
+        let r = &year.register;
+        let assets: Vec<_> = r
+            .assets
+            .iter()
+            .map(|a| (a.name.as_str(), a.figures.regular.0, a.figures.closing.0))
+            .collect();
+        assert_eq!(
+            assets,
+            [
+                // Written off, still in use.
+                ("Rechner", 0, 0),
+                ("=Liege", 6_000, 0),
+                ("Regal", 12_000, 108_000)
+            ]
+        );
+        assert_eq!(
+            r.assets[1].left,
+            Some((DisposalKind::Sold, date(YEAR, 7, 2)))
+        );
+        assert_eq!(r.total(|y| y.disposed), Cents(108_000));
+        let small: Vec<_> = r
+            .small
+            .iter()
+            .map(|s| (s.pieces, s.net.0, s.cost.0, s.deducted.0))
+            .collect();
+        assert_eq!(
+            small,
+            [(1, 25_001, 25_001, 25_001), (2, 50_002, 54_752, 25_001)]
+        );
+
+        let csv = String::from_utf8(r.csv().unwrap()).unwrap();
+        for part in [
+            "'=Liege;;01.07.2025;1;1200,00;1200,00;Linear über 10 Jahre;1140,00;0,00;60,00;0,00;1080,00;0,00;Verkauft am 02.07.2026",
+            ";2 Lampen · Muster GmbH;2026/",
+            ";250,01;250,01;Sofort in voller Höhe;;;250,01;",
+        ] {
+            assert!(csv.contains(part), "{part}: {csv}");
+        }
+
+        let doc = r.doc();
+        assert_eq!((doc.assets.len(), doc.small.len()), (3, 2));
+        assert_eq!(doc.total.disposed, "1.080,00 €");
+        assert!(doc.assets[1].info.ends_with("Verkauft am 02.07.2026"));
+        assert!(sheet_of(&s, YEAR - 1).register.small.is_empty());
     }
 
     /// P7-26: only totals of months that are over, once each, without a word.

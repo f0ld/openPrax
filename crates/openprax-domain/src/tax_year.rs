@@ -228,6 +228,14 @@ pub fn small_asset_class(net: Cents, pieces: u32, choice: SmallAssets) -> SmallA
     }
 }
 
+/// Whether something written off at once has to be in a register with its day
+/// and cost (§ 6 Abs. 2 Satz 4 EStG). A refund has a negative price and counts
+/// by its amount.
+#[must_use]
+pub fn is_listed(net: Cents, pieces: u32) -> bool {
+    i128::from(net.0).abs() > i128::from(POOL_ABOVE.0) * i128::from(pieces.max(1))
+}
+
 /// Interest beyond this needs the computation of excess withdrawals (§ 4
 /// Abs. 4a EStG), which openPrax does not do.
 const OTHER_INTEREST_UP_TO: Cents = Cents(205_000);
@@ -583,6 +591,16 @@ mod tests {
             Asset,
             "no division by zero"
         );
+    }
+
+    /// § 6 Abs. 2 Satz 4 EStG: „250 Euro übersteigt“.
+    #[test]
+    fn small_assets_with_a_register() {
+        assert!(!is_listed(Cents(25_000), 1));
+        assert!(is_listed(Cents(25_001), 1));
+        assert!(!is_listed(Cents(50_000), 2));
+        assert!(is_listed(Cents(-25_001), 1), "a refund");
+        assert!(is_listed(Cents(25_001), 0), "no division by zero");
     }
 
     #[test]

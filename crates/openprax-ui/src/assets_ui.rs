@@ -160,13 +160,13 @@ fn open_row(ui: &AppWindow, i: i32) {
 
 fn facts(d: &AssetData) -> String {
     let mut text = format!(
-        "{}. Angeschafft am {}. Kosten {}, Preis ohne Umsatzsteuer {}, Anzahl {}. Abschreibung: {}",
+        "{}. Angeschafft am {}. Kosten {}, Preis ohne Umsatzsteuer {}, Anzahl {}. Abschreibung: {}.",
         d.kind.label(),
         german(d.acquired_on),
         d.cost,
         d.net,
         d.pieces,
-        method_text(d.method),
+        d.method.describe(),
     );
     if d.electric {
         text.push_str(" Elektroauto.");
@@ -184,27 +184,6 @@ fn facts(d: &AssetData) -> String {
         text = format!("{text} Bemerkung: {}", d.note);
     }
     text
-}
-
-fn method_text(m: Method) -> String {
-    match m {
-        Method::Linear { months } => format!("linear über {}.", input::life_words(months)),
-        Method::Declining {
-            months,
-            rate,
-            linear_from,
-        } => {
-            let change = linear_from
-                .map(|y| format!(", ab {y} in gleichen Teilen"))
-                .unwrap_or_default();
-            format!(
-                "degressiv mit {} %, Nutzungsdauer {}{change}.",
-                Cents(i64::from(rate)).plain(),
-                input::life_words(months)
-            )
-        }
-        other => format!("{}.", other.label()),
-    }
 }
 
 fn payment(p: &AssetPayment) -> String {

@@ -107,6 +107,8 @@ pub enum YearFile {
     Sheet,
     /// Every row behind them, as CSV.
     Journal,
+    /// The register of assets, as CSV. That of a closing is in its PDF.
+    Register,
     /// The same of a closing, by its number.
     ClosedSheet(u32),
     ClosedJournal(u32),
@@ -270,6 +272,7 @@ impl Session {
             notes,
             findings: sheet.findings.iter().map(crate::Finding::text).collect(),
             sections: sections(sheet),
+            register: sheet.register.doc(),
             source: sheet.source.unwrap_or_default().into(),
             version: env!("CARGO_PKG_VERSION").into(),
             author: self.user().display_name.clone(),
@@ -296,6 +299,7 @@ impl Session {
                 render(&self.year_doc(&sheet)?)?
             }
             YearFile::Journal => journal(&self.year_sheet(year, today)?)?,
+            YearFile::Register => self.year_sheet(year, today)?.register.csv()?,
             YearFile::ClosedSheet(version) => self.store.get_blob(&frozen(version)?.pdf)?,
             YearFile::ClosedJournal(version) => self.store.get_blob(&frozen(version)?.journal)?,
         })

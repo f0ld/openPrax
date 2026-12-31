@@ -82,15 +82,6 @@ pub fn life_text(months: u32) -> String {
     }
 }
 
-/// The same in a sentence: „13 Jahre“, „1 Jahr“, „30 Monate“.
-pub fn life_words(months: u32) -> String {
-    match months {
-        12 => "1 Jahr".into(),
-        m if m.is_multiple_of(12) => format!("{} Jahre", m / 12),
-        m => life_text(m),
-    }
-}
-
 fn months(text: &str) -> Option<u32> {
     let text = text.trim();
     match text.strip_suffix("Monate") {
@@ -278,14 +269,6 @@ mod tests {
             let data = AssetData { method, ..couch() };
             assert_eq!(build(&typed(&data), TODAY), Ok(data));
         }
-    }
-
-    #[test]
-    fn a_life_in_a_sentence() {
-        assert_eq!(
-            [12, 30, 156].map(life_words),
-            ["1 Jahr", "30 Monate", "13 Jahre"]
-        );
     }
 
     #[test]

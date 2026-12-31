@@ -70,6 +70,40 @@ impl Method {
             Self::Never => "Keine, weil sie nicht an Wert verliert",
         }
     }
+
+    /// With its numbers, for a sentence or a table.
+    #[must_use]
+    pub fn describe(self) -> String {
+        match self {
+            Self::Linear { months } => format!("{} über {}", self.label(), life(months)),
+            Self::Declining {
+                months,
+                rate,
+                linear_from,
+            } => {
+                let change = linear_from
+                    .map(|y| format!(", ab {y} in gleichen Teilen"))
+                    .unwrap_or_default();
+                format!(
+                    "{} mit {} %, Nutzungsdauer {}{change}",
+                    self.label(),
+                    Cents(i64::from(rate)).plain(),
+                    life(months)
+                )
+            }
+            other => other.label().to_owned(),
+        }
+    }
+}
+
+/// „13 Jahre“, „1 Jahr“, „30 Monate“.
+fn life(months: u32) -> String {
+    match months {
+        1 => "1 Monat".into(),
+        12 => "1 Jahr".into(),
+        m if m.is_multiple_of(12) => format!("{} Jahre", m / 12),
+        m => format!("{m} Monate"),
+    }
 }
 
 /// The state at the start of a year, taken over from earlier books.
@@ -668,6 +702,25 @@ mod tests {
     use super::*;
 
     const LINEAR_10: Method = Method::Linear { months: 120 };
+
+    #[test]
+    fn a_method_in_words() {
+        let linear = |months| Method::Linear { months }.describe();
+        assert_eq!(
+            [1, 12, 30, 156].map(linear),
+            [
+                "Linear über 1 Monat",
+                "Linear über 1 Jahr",
+                "Linear über 30 Monate",
+                "Linear über 13 Jahre"
+            ]
+        );
+        assert_eq!(
+            declining(156, 2_307, Some(2030)).describe(),
+            "Degressiv mit 23,07 %, Nutzungsdauer 13 Jahre, ab 2030 in gleichen Teilen"
+        );
+        assert_eq!(Method::AtOnce.describe(), "Sofort in voller Höhe");
+    }
 
     fn declining(months: u32, rate: u32, linear_from: Option<i16>) -> Method {
         Method::Declining {
