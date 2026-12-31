@@ -2490,13 +2490,18 @@ pub(crate) mod tests {
         let numbers: Vec<_> = [&a, &b]
             .map(|id| s.invoice(id).unwrap().invoice.number.to_string())
             .into();
-        let xml = include_str!("../tests/fixtures/camt/camt053-v02.xml")
-            .replace("2026-00002", &numbers[1])
-            .replace("2026-12-2", &format!("{}-0", today().strftime("%Y-%m")))
-            .replace(
-                "<Ustrd>RG 2026-00</Ustrd><Ustrd>001 Danke",
-                &format!("<Ustrd>{} Danke", numbers[0]),
-            );
+        // The payments of two days, one after the other.
+        let on = |last: Date| {
+            include_str!("../tests/fixtures/camt/camt053-v02.xml")
+                .replace("2026-00002", &numbers[1])
+                .replace("2026-12-21", &last.yesterday().unwrap().to_string())
+                .replace("2026-12-22", &last.to_string())
+                .replace(
+                    "<Ustrd>RG 2026-00</Ustrd><Ustrd>001 Danke",
+                    &format!("<Ustrd>{} Danke", numbers[0]),
+                )
+        };
+        let xml = on(today());
         let file = tmp.path().join("auszug.xml");
         std::fs::write(&file, &xml).unwrap();
 
@@ -2546,12 +2551,7 @@ pub(crate) mod tests {
         assert_eq!(s.read_bank_statement(&file).unwrap().booked, 1);
 
         // Not before its day
-        let year = today().year() + 1;
-        let next = xml.replace(
-            &today().strftime("%Y-%m-0").to_string(),
-            &format!("{year}-01-0"),
-        );
-        std::fs::write(&file, next).unwrap();
+        std::fs::write(&file, on(today().saturating_add(2.days()))).unwrap();
         let import = s.read_bank_statement(&file).unwrap();
         assert_eq!((import.later, import.entries.len()), (4, 0));
 
