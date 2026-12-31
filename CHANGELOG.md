@@ -32,6 +32,8 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   - Anlageverzeichnis mit einer Zeile je Anlage am Ende der Ausfüllhilfe und
     als CSV, dazu die Liste der sofort abgezogenen Gegenstände über 250 € je
     Stück ohne Umsatzsteuer.
+  - „Aufbewahrung“ zeigt je Steuerjahr, bis wann die Buchhaltung bleiben muss.
+    Danach lässt sich ein festgeschriebenes Jahr als Ganzes löschen.
 
 ### Geändert
 - **„Inaktiv“ in der Patientenliste:** Wer einen kommenden Termin hat, gilt

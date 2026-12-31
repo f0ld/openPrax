@@ -12,7 +12,7 @@ use openprax_domain::booking::{BookingData, BookingWay, LineData};
 use openprax_domain::tax_year::{FIRST_YEAR, YearAnswers};
 
 use super::*;
-use crate::{Assets, OPENED, Year};
+use crate::{Assets, OPENED, Records, Year};
 
 /// The year that is over.
 fn last_year() -> i16 {
@@ -89,6 +89,7 @@ pub async fn all(ui: &AppWindow, dir: &Path) {
         locking(ui).await;
         closing(ui, first).await;
     }
+    a_year_goes(ui).await;
     locked_away(ui).await;
     ui.set_font_scale(1.0);
     ui.window().set_size(size);
@@ -571,6 +572,41 @@ async fn closing(ui: &AppWindow, first: bool) {
     el_containing(ui, "erst, wenn es vorbei ist");
     assert!(find(ui, "Jahr abschließen …").is_none());
     choose(ui, "Jahr der Übersicht", &last_year().to_string()).await;
+}
+
+/// REQ-ACC-20: the page „Aufbewahrung“ of a day long after the period.
+async fn a_year_goes(ui: &AppWindow) {
+    let r = ui.global::<Records>();
+    let name = format!("Buchhaltung {}", last_year());
+    let row = || r.get_book_rows().iter().find(|y| y.name == name.as_str());
+    r.invoke_load_review();
+    assert_eq!(ui.get_page(), "retention");
+    assert!(!row().expect("a year with books").deletable);
+    el_containing(ui, "Noch nicht festgeschrieben.");
+
+    session(|s| {
+        s.lock_books(jiff::civil::date(last_year(), 12, 31))
+            .unwrap()
+    });
+    // Nothing is needed for longer than the life of an asset and ten years.
+    let later = jiff::civil::date(year() + 60, 1, 1);
+    crate::records_ui::load_review_on(ui, later);
+    assert!(row().unwrap().deletable, "{:?}", row());
+    let button = format!("{name} löschen …");
+    press(ui, &button);
+    el_containing(ui, "Festsetzungsfrist");
+    assert!(find(ui, &button).is_none(), "one at a time");
+    press(ui, "Abbrechen");
+    assert!(row().is_some());
+
+    press(ui, &button);
+    press(ui, &format!("{name} endgültig löschen"));
+    assert_eq!(r.get_book_error(), "");
+    el_containing(ui, &format!("{name} gelöscht ("));
+    assert!(row().is_none());
+    let log = r.get_deletion_rows().row_data(0).unwrap();
+    assert_eq!(log.name, name.as_str());
+    assert!(session(|s| s.year_bookings(last_year()).unwrap()).is_empty());
 }
 
 async fn locked_away(ui: &AppWindow) {

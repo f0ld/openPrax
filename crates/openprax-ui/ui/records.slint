@@ -9,6 +9,13 @@ export struct ReviewRow {
     blocked: bool,
 }
 
+/// The books of a tax year (P7-23).
+export struct BookYearRow {
+    name: string,
+    info: string,
+    deletable: bool,
+}
+
 /// Treatment end, retention, Sperrung and deletion (P2-18, P2-19, spec 6.3).
 /// Rust reads and writes this.
 export global Records {
@@ -78,6 +85,16 @@ export global Records {
     in-out property <[ReviewRow]> blocked-rows;
     in-out property <[ReviewRow]> deletion-rows;
     in-out property <string> page-message;
+    // Books by tax year. Empty without a right to them, or without books.
+    in-out property <[BookYearRow]> book-rows;
+    // The year that is about to be deleted, and what is said before.
+    in-out property <string> book-confirm;
+    in-out property <string> book-text;
+    in-out property <string> book-error;
+    // Next to the button: the top of the page may be out of sight.
+    in-out property <string> book-done;
+    callback book-delete(int);
+    callback book-delete-confirmed();
     callback load-review();
     callback review-open(int);
     callback blocked-open(int);
@@ -342,8 +359,32 @@ export component RetentionPage inherits ScrollView {
         if Records.blocked-rows.length == 0: Hint { text: "Keine."; }
         RecordList { rows: Records.blocked-rows; open(i) => { Records.blocked-open(i); } }
 
+        if Records.book-rows.length > 0: Text { text: "Buchhaltung"; font-weight: 700; font-size: 1.1rem; }
+        if Records.book-rows.length > 0: Hint {
+            text: "Buchungen, Belege und Abschlüsse bleiben zehn Jahre nach dem letzten Eintrag zu einem Steuerjahr (§ 147 AO). Danach lässt sich ein festgeschriebenes Jahr als Ganzes löschen.";
+        }
+        for y[i] in Records.book-rows: VerticalLayout {
+            spacing: 2px;
+            padding: 4px;
+            Text { text: y.name; }
+            Hint { text: y.info; font-size: 0.85rem; }
+            if y.deletable && Records.book-confirm == "": HorizontalLayout {
+                alignment: start;
+                Button { text: y.name + " löschen …"; clicked => { Records.book-delete(i); } }
+            }
+        }
+        if Records.book-confirm != "": ErrorText { text: Records.book-text; font-size: 0.9rem; }
+        if Records.book-confirm != "": HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Button { text: "Abbrechen"; clicked => { Records.book-confirm = ""; } }
+            Button { text: Records.book-confirm + " endgültig löschen"; primary: true; clicked => { Records.book-delete-confirmed(); } }
+        }
+        if Records.book-error != "": ErrorText { text: Records.book-error; font-size: 0.9rem; }
+        if Records.book-done != "": Text { text: Records.book-done; wrap: word-wrap; font-weight: 700; }
+
         Text { text: "Löschprotokoll"; font-weight: 700; font-size: 1.1rem; }
-        if Records.deletion-rows.length == 0: Hint { text: "Noch keine Akte gelöscht."; }
+        if Records.deletion-rows.length == 0: Hint { text: "Noch nichts gelöscht."; }
         RecordList { rows: Records.deletion-rows; clickable: false; }
     }
 }

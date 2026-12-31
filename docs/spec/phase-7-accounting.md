@@ -556,7 +556,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 - [x] **P7-20** PDF „Ausfüllhilfe Anlage EÜR“ with Anlage AVEÜR and asset register; CSV (`openprax-docs/src/year.rs`, app `asset_register.rs`, A-98). The register has one row per asset and a list of what was written off at once above 250 € net.
 - [x] **P7-21** Lock, reopen, close with frozen journal (A-80), with the buttons on the tab „Jahr“.
 - [ ] **P7-22** DATEV and tax audit export with expenses, assets and, on request, receipt files. **Files and session done** (`bookkeeping/expenses.rs`, A-82); the choices on the export page are missing.
-- [ ] **P7-23** Retention and deletion of a tax year. **Rules, storage and session done** (`book_purge.rs`, A-81); the list on the page „Fristen“ is missing.
+- [x] **P7-23** Retention and deletion of a tax year (`book_purge.rs`, A-81), on the page „Aufbewahrung“ with the deletion log. The yearly reminder covers only patient records.
 
 **Statistics**
 
