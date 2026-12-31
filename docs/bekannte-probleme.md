@@ -118,6 +118,10 @@
     geänderter bleibt geändert, bis sich der Termin in openPrax ändert.
   - Das Handy ist so aktuell wie die letzte Übertragung: Ist openPrax gesperrt
     oder der Rechner aus, zeigt es den alten Stand, auch alte Namen.
+  - Verbinden Sie nur auf einem Rechner: Läuft dieselbe Praxis noch einmal,
+    etwa aus einer Sicherung zum Ausprobieren, nehmen beide einander die
+    Einträge weg. Trennen Sie dort den Kalender nicht, das würde sie ebenfalls
+    löschen, sondern lassen Sie diesen Rechner offline.
   - Nicht mit Google, Outlook.com und Microsoft 365, und nicht in der
     Flatpak-Fassung.
 - **Keine Erinnerungen.** openPrax verschickt nichts an Patienten.

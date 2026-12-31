@@ -24,6 +24,8 @@ enum Way {
     WrongPassword,
     /// Sends the caller to another company.
     Foreign,
+    /// Names a calendar that is at another company.
+    ForeignCalendar,
 }
 
 #[derive(Default)]
@@ -149,6 +151,9 @@ impl Http for Provider {
             ("PROPFIND", _, "/dav", Way::WellKnown) => to("/dav/"),
             ("PROPFIND", _, "/dav/", Way::WellKnown) => xml(&place("/dav/", user)),
             ("PROPFIND", _, "/u/4711/", _) => xml(&place("/u/4711/", home)),
+            ("PROPFIND", "p7-caldav.example.de", "/4711/", Way::ForeignCalendar) => {
+                xml(&calendars().replace("/4711/", "https://other.example/"))
+            }
             ("PROPFIND", "p7-caldav.example.de", "/4711/", _) if depth == "1" => xml(&calendars()),
             ("PROPFIND", "p7-caldav.example.de", "/4711/praxis/", _) if depth == "1" => self.list(),
             ("PUT", ..) => {
@@ -285,6 +290,13 @@ fn a_foreign_address_never_gets_the_password() {
     );
     let calls = provider.calls.borrow();
     assert!(calls.iter().all(|c| !c.contains("other")), "{calls:?}");
+
+    // Not offered either: a calendar that is connected gets the password.
+    let provider = Provider::new(Way::ForeignCalendar);
+    assert_eq!(
+        client(&provider, HOME).calendars(),
+        Err(CaldavError::Foreign("other.example".into()))
+    );
 }
 
 #[test]

@@ -299,7 +299,24 @@ impl<'a> Client<'a> {
         Err(foreign.unwrap_or(CaldavError::NoCalendar))
     }
 
+    /// Once connected, the address of a calendar is the one the password goes
+    /// to, so it has to belong to the address that was typed as well.
     fn calendars_at(&self, place: &Url) -> Result<Vec<Found>, CaldavError> {
+        let (own, foreign): (Vec<_>, Vec<_>) = self
+            .any_calendars_at(place)?
+            .into_iter()
+            .partition(|f| Url::parse(&f.url).is_ok_and(|u| belongs_to(&u, &self.home)));
+        match foreign.first() {
+            Some(f) if own.is_empty() => {
+                let url = Url::parse(&f.url).ok();
+                let host = url.as_ref().and_then(Url::host_str).unwrap_or("?");
+                Err(CaldavError::Foreign(host.to_owned()))
+            }
+            _ => Ok(own),
+        }
+    }
+
+    fn any_calendars_at(&self, place: &Url) -> Result<Vec<Found>, CaldavError> {
         let Some((at, start)) = self.ask(place, "0", FIND)? else {
             return Ok(Vec::new());
         };
