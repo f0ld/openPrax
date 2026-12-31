@@ -120,6 +120,16 @@
   leer. Ist auf ihr ein Teil abgezogen (zum Beispiel Pfand), tragen Sie die
   Beträge selbst ein.
 
+## Auswertung
+
+- Monatssummen der Einnahmen und Rechnungen und die offenen Posten werden auch
+  in Datei und Ausdruck vollständig ausgegeben, auch wenn nur eine Rechnung
+  dahintersteht. Geben Sie sie bei sehr wenigen Rechnungen nicht weiter.
+- Die Namen der Leistungen stehen so in Datei und Ausdruck, wie sie auf den
+  Rechnungen stehen. Ein Name einer Person darin kommt also mit.
+- Die Auswertung wird beim Öffnen berechnet; bei sehr großen Beständen dauert
+  das spürbar.
+
 ## Kalender
 
 - **Noch nicht rechtlich geprüft.** Die Löschfrist von 3 Monaten ist eine

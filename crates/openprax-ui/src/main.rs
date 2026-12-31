@@ -68,6 +68,7 @@ mod scroll;
 mod services_ui;
 mod sheets_ui;
 mod snippets_ui;
+mod statistics_ui;
 mod today_ui;
 mod updates_ui;
 mod users_ui;
@@ -106,16 +107,17 @@ use crate::config::Config;
 pub use crate::ui::{
     AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AssetRow, Assets, AttachmentRow,
     BackupInfo, BankRow, BatchRow, Billing, Booking, Books, Calendar, CalendarLinks, CalendarPaper,
-    CalendarSetup, CardAppointment, CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands,
-    ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, FeeListRow, Files,
-    FindingRow, FollowGroup, FollowUp, Form, FormLine, FulltextRow, GridBlock, GridColumn,
-    GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import, ImportColumn, ImportPreviewRow,
-    ImportQuestion, InvoiceRow, ItemRow, Journal, JournalRow, LinkRow, ListRow, MealRow, MonthCell,
-    PatientForm, PatientRow, Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow,
-    Products, ReceiptRow, Receipts, RecordEntryRow, RecordFileRow, RecordFiles, Records, ReviewRow,
-    Rx, RxHit, RxItem, Screen, SeriesRow, ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow,
-    SheetRowView, Sheets, ShortcutRow, SnippetRow, Snippets, SourceRow, StepRow, SumLine, Svc,
-    SwitchRow, Today, UnbilledRow, Updates, UseHit, Used, UserRow, Users, WayRow, Year,
+    CalendarSetup, CardAppointment, CardAppointments, ChartBar, ChartKey, ChartSegment, ChoiceRow,
+    CleanUp, CommandRow, Commands, ConsentRow, Consents, DocumentRow, Documents, Dx, DxItem,
+    EntryRow, FeeListRow, Files, FindingRow, FollowGroup, FollowUp, Form, FormLine, FulltextRow,
+    GridBlock, GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import,
+    ImportColumn, ImportPreviewRow, ImportQuestion, InvoiceRow, ItemRow, Journal, JournalRow,
+    LinkRow, ListRow, MealRow, MonthCell, PatientForm, PatientRow, Patients, PaymentRow, PersonHit,
+    PriceRow, ProductColumn, ProductRow, Products, ReceiptRow, Receipts, RecordEntryRow,
+    RecordFileRow, RecordFiles, Records, ReviewRow, Rx, RxHit, RxItem, Screen, SeriesRow,
+    ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow, SheetRowView, Sheets, ShortcutRow,
+    SnippetRow, Snippets, SourceRow, StatRow, StatTable, Stats, StepRow, SumLine, Svc, SwitchRow,
+    Today, UnbilledRow, Updates, UseHit, Used, UserRow, Users, WayRow, Year,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,
@@ -466,6 +468,7 @@ fn start(
     services_ui::wire(&ui);
     billing_ui::wire(&ui);
     accounting_ui::wire(&ui);
+    statistics_ui::wire(&ui);
     calendar_ui::wire(&ui);
     products_ui::wire(&ui);
     rx_ui::wire(&ui);
@@ -475,6 +478,7 @@ fn start(
         let ui = w.unwrap();
         rx_ui::page_changed(&ui);
         accounting_ui::page_changed(&ui);
+        statistics_ui::page_changed(&ui);
     });
     export_ui::setup(&ui);
     updates_ui::wire(&ui);
@@ -844,6 +848,7 @@ fn enter_main(ui: &AppWindow) {
             services_ui::on_unlocked(ui, s);
             billing_ui::on_unlocked(ui, s);
             accounting_ui::on_unlocked(ui, s, app.config.receipt_dir.as_deref());
+            statistics_ui::on_unlocked(ui, s);
             calendar_ui::on_unlocked(ui, s, app.config.hide_names);
             products_ui::on_unlocked(ui, s);
             rx_ui::on_unlocked(ui, s);
@@ -916,6 +921,7 @@ fn lock(ui: &AppWindow) {
         services_ui::clear(ui);
         billing_ui::clear(ui);
         accounting_ui::clear(ui);
+        statistics_ui::clear(ui);
         calendar_ui::clear(ui);
         calendar_link_ui::on_locked(ui);
         products_ui::clear(ui);

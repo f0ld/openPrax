@@ -24,6 +24,7 @@ import { Products, ProductsPage } from "products.slint";
 import { Rx, RxPage } from "rx.slint";
 import { Books } from "accounting-common.slint";
 import { AccountingPage } from "accounting.slint";
+import { StatisticsPage, Stats } from "statistics.slint";
 import { Receipts } from "accounting-receipts.slint";
 
 export struct BackupInfo {
@@ -360,6 +361,11 @@ export component Shell inherits Rectangle {
                     active: root.page == "accounting";
                     clicked => { Books.load("receipts"); }
                 }
+                if Stats.allowed: NavButton {
+                    text: "Auswertung";
+                    active: root.page == "statistics";
+                    clicked => { Stats.load(); }
+                }
                 if Products.allowed: NavButton {
                     text: "Produkte";
                     active: root.page == "products";
@@ -421,6 +427,7 @@ export component Shell inherits Rectangle {
             if root.page == "calendar-setup": CalendarSetupPage { }
             if root.page == "follow-up": FollowUpPage { }
             if root.page == "accounting": AccountingPage { }
+            if root.page == "statistics": StatisticsPage { }
             if root.page == "products": ProductsPage { }
             if root.page == "rx": RxPage { }
             if root.page == "users": UsersPage { }

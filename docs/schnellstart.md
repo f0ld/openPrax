@@ -215,6 +215,12 @@ Punkte abarbeiten. Unter „Drucken und abschließen“ die Ausfüllhilfe drucke
 oder speichern und, wenn das Jahr vorbei ist, abschließen. Was aus der Zeit vor
 openPrax noch abgeschrieben wird, tragen Sie unter „Anlagen“ ein.
 
+Auswertung (Inhaber und Abrechnung): Seitenleiste „Auswertung“ oder Strg+K und
+„Auswertung“, Jahr wählen, dann die Abschnitte ansehen. Leistungen,
+Kostenträger, Patienten und Ausgaben sieht nur der Inhaber. Unter „Speichern
+und drucken“ gibt es PDF und CSV; darin steht „unter 5“, wo weniger als 5
+Patientinnen und Patienten dahinterstehen.
+
 ## 5. Rezepte und Produkte
 
 Einmalig einrichten (Praxisinhaber):
