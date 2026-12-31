@@ -16,7 +16,7 @@ take 50 years). What is fast here stays fast.
 | The same with a PDF of its own for each invoice (4 GB, for the check and the backup) | with `OPENPRAX_BUDGETS_PDFS=100000`; `TMPDIR` and `OPENPRAX_BUDGETS_DIR` on a disk with 15 GB free |
 | Calendar, with 20,000 appointments and 150,000 deleted ones, incl. series, blocked times, missed ones and people without a record (fails on breach; not in CI yet) | `cargo bench -p openprax-app --bench calendar` |
 | The same calendar as data for others (invented names, seed 42): patients, entries and `appointments.jsonl` | `cargo xtask fake-data --out dev-data` |
-| Accounting, with 50,000 bookings and 40,000 receipts (fails on breach; not in CI yet) | `cargo bench -p openprax-app --bench accounting` |
+| Accounting, with 50,000 bookings and 40,000 receipts (fails on breach, runs in CI) | `cargo bench -p openprax-app --bench accounting` |
 | Store-level micro-benchmarks | `cargo bench -p openprax-store` |
 | Cold start to unlock screen | `OPENPRAX_STARTUP_PROBE=1 target/release/openprax` |
 | Idle memory on the reference dataset | `OPENPRAX_BUDGETS_DIR=/tmp/ref/praxis cargo bench -p openprax-app --features demo --bench budgets`, then a config in a folder of its own with `"data_dir": "/tmp/ref/praxis", "recovery_confirmed": true` (backups go beside the config) and `OPENPRAX_CONFIG=… OPENPRAX_STARTUP_PROBE=1 OPENPRAX_PROBE_LOGIN=bench OPENPRAX_PROBE_PASSWORD=referenz-passwort-123 target/release/openprax` |
