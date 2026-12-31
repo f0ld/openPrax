@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use openprax_app::{AppError, BookingView, Session, StoredBooking, today};
+use openprax_app::{AppError, BookingView, Session, StoredAsset, StoredBooking, today};
 use openprax_catalogs::euer;
 use openprax_domain::Cents;
 use openprax_domain::accounting::Side;
@@ -34,6 +34,7 @@ pub fn wire(ui: &AppWindow) {
         form_ui::open_blank(ui, true, true);
     });
     on!(on_show_receipt, show_receipt, i);
+    on!(on_show_asset, show_asset, i);
     on!(on_start_undo, |ui: &AppWindow| {
         ui.global::<Journal>().set_undoing(true);
         focus(ui, "undo-reason");
@@ -298,6 +299,7 @@ pub fn show(ui: &AppWindow, id: &str) {
     j.set_can_undo(b.reverses.is_none() && b.reversed_by.is_none());
     j.set_can_enter_again(b.reversed_by.is_some() && one_way(&b));
     j.set_has_asset(!b.assets.is_empty());
+    j.set_assets(model(asset_buttons(&b)));
     j.set_asset_choice(0);
     j.set_selected(true);
 }
@@ -320,6 +322,7 @@ pub fn close(ui: &AppWindow) {
     }
     j.set_lines(ModelRc::default());
     j.set_receipts(ModelRc::default());
+    j.set_assets(ModelRc::default());
 }
 
 pub fn clear(ui: &AppWindow) {
@@ -330,6 +333,57 @@ pub fn clear(ui: &AppWindow) {
     j.set_query("".into());
     j.set_summary("".into());
     j.set_year_index(0);
+}
+
+/// For the Inhaber, who has the register: the assets of a booking.
+fn assets_of(s: &Session, b: &StoredBooking) -> Vec<StoredAsset> {
+    let ids = b.assets.iter().map(|(_, id)| id);
+    ids.filter_map(|id| s.asset(id).ok()).collect()
+}
+
+fn asset_buttons(b: &StoredBooking) -> Vec<SharedString> {
+    let assets = with_session(|s, _| assets_of(s, b)).unwrap_or_default();
+    assets
+        .iter()
+        .map(|a| format!("Anlage „{}“ ansehen", a.data.name).into())
+        .collect()
+}
+
+fn show_asset(ui: &AppWindow, i: i32) {
+    let id = with_session(|s, a| {
+        let booking = s.booking(a.opened.as_deref()?).ok()?;
+        // Counted like the buttons.
+        let i = usize::try_from(i).ok()?;
+        assets_of(s, &booking).get(i).map(|a| a.id.clone())
+    });
+    if let Some(Some(id)) = id {
+        crate::assets_ui::open_by_id(ui, &id);
+    }
+}
+
+/// The journal of a tax year.
+pub fn open_year(ui: &AppWindow, year: i16) {
+    crate::accounting_ui::load(ui, "bookings");
+    let at = with_state(|a| a.journal_years.iter().position(|y| *y == year));
+    if let Some(at) = at.and_then(|i| i32::try_from(i).ok()) {
+        ui.global::<Journal>().set_year_index(at);
+        load(ui);
+    }
+    focus(ui, "journal");
+}
+
+/// Opens a booking from elsewhere: an asset, or a row of the year.
+pub fn open_booking(ui: &AppWindow, id: &str) {
+    let found = with_session(|s, _| s.booking(id));
+    match found {
+        Some(Ok(b)) => {
+            open_year(ui, b.number.year);
+            show(ui, id);
+            focus(ui, "booking");
+        }
+        Some(Err(e)) => message(ui, e.to_string(), true),
+        None => {}
+    }
 }
 
 fn show_receipt(ui: &AppWindow, i: i32) {

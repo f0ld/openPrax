@@ -195,6 +195,12 @@ Ausgaben erfassen (Vorschau, nicht fachlich geprüft; Inhaber und Abrechnung):
 ausfüllen und mit Strg+Enter buchen. Eine falsche Buchung nehmen Sie unter
 „Buchungen“ zurück und erfassen sie neu.
 
+Jahresübersicht (Vorschau; nur Inhaber): „Buchhaltung“ → „Jahr“. Zuerst unter
+„Angaben zum Jahr“ die Fragen beantworten, dann unter „Zeilen“ die offenen
+Punkte abarbeiten. Unter „Drucken und abschließen“ die Ausfüllhilfe drucken
+oder speichern und, wenn das Jahr vorbei ist, abschließen. Was aus der Zeit vor
+openPrax noch abgeschrieben wird, tragen Sie unter „Anlagen“ ein.
+
 ## 5. Rezepte und Produkte
 
 Einmalig einrichten (Praxisinhaber):

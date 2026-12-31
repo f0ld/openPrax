@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit } from "std-widgets.slint";
 import { ErrorText, Hint } from "widgets.slint";
 
 /// The page „Buchhaltung“ (P7-09). Named for what it keeps, because
@@ -70,4 +70,41 @@ export component FocusHeading inherits FocusScope {
         wrap: word-wrap;
         accessible-role: none;
     }
+}
+
+/// A button that takes the focus when it is asked for by its `key`.
+export component FocusButton inherits Button {
+    in property <string> key;
+    property <int> tick: Books.focus-tick;
+    changed tick => { if (root.key != "" && Books.focus == root.key) { self.focus(); } }
+    init => { if (root.key != "" && Books.focus == root.key) { self.focus(); } }
+}
+
+/// A list to choose from, with a label and an error. Not two-way bound: a list
+/// that is replaced, or a form that takes the place of another, would write its
+/// old choice into the new one.
+export component Choice inherits VerticalLayout {
+    in property <string> label;
+    in property <string> name: root.label;
+    in property <string> key;
+    in property <[string]> model;
+    in property <string> hint;
+    in property <string> error;
+    in-out property <int> index;
+    callback selected();
+    spacing: 4px;
+    property <int> tick: Books.focus-tick;
+    changed tick => { if (root.key != "" && Books.focus == root.key) { box.focus(); } }
+    changed index => { box.current-index = root.index; }
+    changed model => { box.current-index = root.index; }
+    Text { height: self.preferred-height; text: root.label; wrap: word-wrap; accessible-role: none; }
+    box := ComboBox {
+        model: root.model;
+        current-index: root.index;
+        accessible-label: root.name;
+        selected => { root.index = self.current-index; root.selected(); }
+        init => { if (root.key != "" && Books.focus == root.key) { self.focus(); } }
+    }
+    if root.hint != "": Hint { height: self.preferred-height; text: root.hint; }
+    if root.error != "": ErrorText { height: self.preferred-height; text: root.error; }
 }

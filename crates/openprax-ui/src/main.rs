@@ -13,6 +13,8 @@ mod accesslog_ui;
 mod accounting_ui;
 mod appointment_series_ui;
 mod appointment_ui;
+mod asset_input;
+mod assets_ui;
 mod billing_ui;
 mod booking_input;
 mod calendar_page;
@@ -67,6 +69,8 @@ mod today_ui;
 mod updates_ui;
 mod users_ui;
 mod wizard;
+mod year_input;
+mod year_ui;
 
 /// Code generated from `ui/*.slint`. Besides the OS sleep hooks in `power`
 /// (ADR-005), the only place `unsafe` is allowed.
@@ -97,17 +101,18 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::config::Config;
 pub use crate::ui::{
-    AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AttachmentRow, BackupInfo, BankRow,
-    BatchRow, Billing, Booking, Books, Calendar, CalendarPaper, CalendarSetup, CardAppointment,
-    CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands, ConsentRow, Consents, DocumentRow,
-    Documents, Dx, DxItem, EntryRow, Files, FollowGroup, FollowUp, Form, FormLine, FulltextRow,
-    GridBlock, GridColumn, GridShade, HistoryLine, HistoryRow, HoursRow, IcdRow, Import,
-    ImportColumn, ImportPreviewRow, ImportQuestion, InvoiceRow, Journal, JournalRow, ListRow,
-    MonthCell, PatientForm, PatientRow, Patients, PaymentRow, PersonHit, PriceRow, ProductColumn,
-    ProductRow, Products, ReceiptRow, Receipts, RecordEntryRow, RecordFileRow, RecordFiles,
-    Records, ReviewRow, Rx, RxHit, RxItem, Screen, SeriesRow, ServiceHit, ServiceItem, ServiceRow,
-    SetupRow, SheetRow, Sheets, ShortcutRow, SnippetRow, Snippets, StepRow, SumLine, Svc,
-    SwitchRow, Today, UnbilledRow, Updates, UseHit, Used, UserRow, Users,
+    AccessLog, AccessRow, AccountRow, ActionRow, AppWindow, AssetRow, Assets, AttachmentRow,
+    BackupInfo, BankRow, BatchRow, Billing, Booking, Books, Calendar, CalendarPaper, CalendarSetup,
+    CardAppointment, CardAppointments, ChoiceRow, CleanUp, CommandRow, Commands, ConsentRow,
+    Consents, DocumentRow, Documents, Dx, DxItem, EntryRow, Files, FindingRow, FollowGroup,
+    FollowUp, Form, FormLine, FulltextRow, GridBlock, GridColumn, GridShade, HistoryLine,
+    HistoryRow, HoursRow, IcdRow, Import, ImportColumn, ImportPreviewRow, ImportQuestion,
+    InvoiceRow, ItemRow, Journal, JournalRow, ListRow, MealRow, MonthCell, PatientForm, PatientRow,
+    Patients, PaymentRow, PersonHit, PriceRow, ProductColumn, ProductRow, Products, ReceiptRow,
+    Receipts, RecordEntryRow, RecordFileRow, RecordFiles, Records, ReviewRow, Rx, RxHit, RxItem,
+    Screen, SeriesRow, ServiceHit, ServiceItem, ServiceRow, SetupRow, SheetRow, SheetRowView,
+    Sheets, ShortcutRow, SnippetRow, Snippets, SourceRow, StepRow, SumLine, Svc, SwitchRow, Today,
+    UnbilledRow, Updates, UseHit, Used, UserRow, Users, WayRow, Year,
 };
 
 /// Before a key is delivered: if the element with the focus has disappeared,

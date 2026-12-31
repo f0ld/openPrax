@@ -429,7 +429,7 @@ The bank statement stays where it is („Rechnungen“, tab „Kontoauszug“) a
 - **End of the year.** The tab „Jahr“ lists what is missing: receipts not booked, bookings without a receipt, questions not answered, cash income to add by hand. *Accept:* each item opens the place where it is solved; the sheet can be printed with open items, but then says so.
 - **Close.** Shows the difference to the last closing, asks once, writes figures, journal and PDF in one transaction. *Accept:* a failure leaves nothing behind.
 
-**Keyboard.** `Ctrl+Shift+E` „Ausgabe buchen“ (checked against the shortcuts of Phases 5 and 6: free) and the commands „Beleg hinzufügen“ and „Buchungen“ in the palette; „Anlagen“, „Jahr“ and „Auswertung“ join with their pages. In the form: `Ctrl+Enter` books and moves to the next receipt, `Esc` returns to the list, arrow keys choose in lists. Amounts accept „1.234,56“ and simple sums such as „12,50+3“.
+**Keyboard.** `Ctrl+Shift+E` „Ausgabe buchen“ (checked against the shortcuts of Phases 5 and 6: free) and the commands „Beleg hinzufügen“ and „Buchungen“ in the palette; „Anlagen“ and „Jahresübersicht“ (Inhaber) are there with their tabs; „Auswertung“ joins with its page. The tab „Jahr“ does nothing on `Ctrl+Enter`, and nothing that cannot be undone happens by Enter alone. In the form: `Ctrl+Enter` books and moves to the next receipt, `Esc` returns to the list, arrow keys choose in lists. Amounts accept „1.234,56“ and simple sums such as „12,50+3“.
 
 **Rules for Slint** (from Phases 2–4)
 
@@ -550,11 +550,11 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 **Assets and year**
 
 - [x] **P7-16** Store and session: assets, special depreciation, disposal, opening values.
-- [ ] **P7-17** Tab „Anlagen“ and the question when booking a purchase.
+- [x] **P7-17** Tab „Anlagen“ and the question when booking a purchase. A sale is not linked to its asset by the booking form yet.
 - [x] **P7-18** Year calculation: income from payments, expenses, depreciation, year items, list of open points.
-- [ ] **P7-19** Tab „Jahr“ with questions, lines and the rows behind each value.
+- [x] **P7-19** Tab „Jahr“ with questions, lines and the rows behind each value.
 - [ ] **P7-20** PDF „Ausfüllhilfe Anlage EÜR“ with Anlage AVEÜR and asset register; CSV. **Done with P7-21:** the PDF with the lines of both forms (`openprax-docs/src/year.rs`) and the CSV of the rows behind them. **Missing:** the register with one row per asset.
-- [x] **P7-21** Lock, reopen, close with frozen journal (A-80). The buttons belong to P7-19.
+- [x] **P7-21** Lock, reopen, close with frozen journal (A-80), with the buttons on the tab „Jahr“.
 - [ ] **P7-22** DATEV and tax audit export with expenses, assets and, on request, receipt files. **Files and session done** (`bookkeeping/expenses.rs`, A-82); the choices on the export page are missing.
 - [ ] **P7-23** Retention and deletion of a tax year. **Rules, storage and session done** (`book_purge.rs`, A-81); the list on the page „Fristen“ is missing.
 
@@ -565,7 +565,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 **Behind Legal review**
 
-- [ ] **P7-26** Monthly totals from the cash book (variant B, E-29). **Rules and figures done** (`CashMonth`); the page belongs to P7-19.
+- [x] **P7-26** Monthly totals from the cash book (variant B, E-29), entered on the tab „Jahr“.
 
 **Compliance and gate**
 

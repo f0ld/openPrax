@@ -10,6 +10,8 @@ use openprax_domain::{Cents, Role};
 use super::*;
 use crate::{Books, Commands, Form, Journal, Receipts, receipts_ui};
 
+mod year;
+
 /// A page longer than the window: the tree lists only what is in view, the
 /// keyboard reaches the rest.
 fn reach(ui: &AppWindow, label: &str) {
@@ -187,6 +189,7 @@ pub async fn all(ui: &AppWindow, dir: &Path) {
     e_invoices(ui, &files).await;
     what_is_missing_at_the_field(ui).await;
     wages(ui, &files).await;
+    year::all(ui, dir).await;
     as_billing(ui).await;
     for login in ["theo", "rosa"] {
         nothing_for(ui, login).await;
@@ -206,7 +209,7 @@ async fn an_expense_without_a_receipt(ui: &AppWindow, tag: &str) {
         ui,
         "Vorschau: Diese Buchhaltung hat noch niemand fachlich geprüft",
     );
-    // The Inhaber has the two tabs that follow later.
+    // The Inhaber has the two tabs more.
     el(ui, "Anlagen");
     el(ui, "Jahr");
 
@@ -728,8 +731,11 @@ async fn as_billing(ui: &AppWindow) {
     focus_on(ui, "Noch nicht gebucht").await;
     assert!(find(ui, "Anlagen").is_none() && find(ui, "Jahr").is_none());
     assert!(!ui.global::<Books>().get_owner());
-    ui.global::<Books>().invoke_load("assets".into());
-    assert_eq!(ui.global::<Books>().get_tab(), "receipts");
+    for tab in ["assets", "year"] {
+        ui.global::<Books>().invoke_load(tab.into());
+        assert_eq!(ui.global::<Books>().get_tab(), "receipts", "{tab}");
+    }
+    year::not_offered(ui);
     // The receipt of the wages has no name here.
     ui.global::<Receipts>().set_open_only(false);
     ui.global::<Receipts>().invoke_refresh();
@@ -772,7 +778,13 @@ async fn as_billing(ui: &AppWindow) {
         .invoke_search("Ausgabe buchen".into());
     assert!(ui.global::<Commands>().get_rows().row_count() > 0);
     shortcut(ui, &[], Key::Escape);
+    // The booking with an asset has no way to the register.
     ui.set_font_scale(1.0);
+    press(ui, "Buchungen");
+    focus_on(ui, "Buchungen suchen").await;
+    el_containing(ui, "Ausgabe · Anlage").invoke_accessible_default_action();
+    focus_on(ui, "Buchung ").await;
+    assert!(!shows(ui, "ansehen\u{201c}") && !shows(ui, "Anlage „"));
 }
 
 async fn nothing_for(ui: &AppWindow, login: &str) {

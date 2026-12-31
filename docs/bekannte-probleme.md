@@ -102,10 +102,15 @@
 
 - Niemand hat die Buchhaltung fachlich geprüft. Sie ersetzt keine
   Steuerberatung, und openPrax sendet nichts an das Finanzamt.
-- „Anlagen“ und „Jahr“ gibt es noch nicht. Damit fehlen auch die Angaben je
-  Jahr (Umsatzsteuer, Vorsteuer, kleine Anschaffungen): Solange sie fehlen,
-  bucht openPrax ohne Abzug von Vorsteuer, und der Sammelposten lässt sich
-  nicht wählen.
+- Solange die Fragen zum Jahr (Reiter „Jahr“) nicht beantwortet sind, bucht
+  openPrax ohne Abzug von Vorsteuer, und der Sammelposten lässt sich nicht
+  wählen.
+- Der Verkauf einer Anlage (Kategorie „Verkauf einer Anlage“) wird nicht mit
+  der Anlage im Verzeichnis verknüpft. Den Abgang tragen Sie dort selbst ein.
+- Das Drucken der Ausfüllhilfe steht nicht im Zugriffsprotokoll, das
+  Speichern schon.
+- Das Anlageverzeichnis mit einer Zeile je Anlage fehlt noch in der
+  Ausfüllhilfe.
 - Abbuchungen vom Kontoauszug lassen sich noch nicht buchen.
 - Zu einer Buchung gehört in der Oberfläche höchstens ein Beleg.
 - Ein Geschenk je Zeile: für mehrere Empfänger je eine Zeile anlegen.

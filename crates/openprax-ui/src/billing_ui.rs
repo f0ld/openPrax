@@ -1178,7 +1178,7 @@ fn issue(ui: &AppWindow) {
 // --- One invoice ------------------------------------------------------------
 
 /// Shows an invoice; the document is read again only if another one is open.
-fn open(ui: &AppWindow, id: &str) {
+pub fn open(ui: &AppWindow, id: &str) {
     leave_form(ui);
     let result = with_session(|s, state| {
         let v = s.invoice(id)?;

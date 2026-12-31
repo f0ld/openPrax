@@ -975,7 +975,9 @@ mod tests {
         );
     }
 
-    /// openPrax is no till: the pages do not offer cash or talk about it.
+    /// openPrax is no till: the pages do not offer cash or talk about it. The
+    /// one exception is the question of the year whether there are totals of
+    /// months to take over (P7-26, E-29), which has to name what it asks about.
     #[test]
     fn nothing_about_cash_on_the_pages() {
         let pages = [
@@ -994,7 +996,15 @@ mod tests {
                     .iter()
                     .any(|c| word.starts_with(c))
         };
+        let question = [
+            "label: \"Hat die Praxis in diesem Jahr Bargeld eingenommen?\";",
+            "name: \"Bargeld\";",
+        ];
+        assert!(question.iter().all(|q| pages[6].contains(q)));
         for page in pages {
+            let page = question
+                .iter()
+                .fold(page.to_owned(), |p, q| p.replace(q, ""));
             let found: Vec<&str> = page
                 .split(|c: char| !c.is_alphabetic())
                 .filter(|w| cash(w))

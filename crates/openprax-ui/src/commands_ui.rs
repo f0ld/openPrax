@@ -114,6 +114,8 @@ fn run(ui: &AppWindow, i: i32) {
             Action::RecordExpense => ui.global::<crate::Books>().invoke_record_expense(),
             Action::AddReceipt => ui.global::<crate::Books>().invoke_add_receipt(),
             Action::Bookings => ui.global::<crate::Books>().invoke_load("bookings".into()),
+            Action::Assets => ui.global::<crate::Books>().invoke_load("assets".into()),
+            Action::YearOverview => ui.global::<crate::Books>().invoke_load("year".into()),
             Action::Calendar => ui.global::<crate::Calendar>().invoke_load(),
             Action::NewAppointment => ui.global::<crate::Calendar>().invoke_new_appointment(),
             Action::NewSeries => {

@@ -1,8 +1,312 @@
-import { Hint } from "widgets.slint";
+import { Button, LineEdit, ListView, ScrollView, Palette } from "std-widgets.slint";
+import { ErrorText, Hint, LongCheckBox, Pressable, Screen } from "widgets.slint";
+import { Books, Choice, FocusButton, FocusHeading, Input } from "accounting-common.slint";
 
-/// Tab „Anlagen“, not built yet (P7-17).
-export component AssetsTab inherits VerticalLayout {
-    alignment: start;
+export struct AssetRow {
+    name: string,
+    // Day, cost and state.
+    info: string,
+    // This year's depreciation and what is left at its end.
+    figures: string,
+}
+
+/// Tab „Anlagen“ (P7-17); Rust reads and writes this.
+export global Assets {
+    in-out property <bool> show-void;
+    in-out property <[AssetRow]> rows;
+    in-out property <string> summary;
+    callback refresh();
+    callback open(int);
+
+    // The asset that is open. `action`: "", "dispose", "special", "void" or "form".
+    in-out property <bool> selected;
+    in-out property <string> action;
+    in-out property <string> title;
+    in-out property <string> facts;
+    in-out property <[string]> years;
+    in-out property <[string]> payments;
+    in-out property <[string]> specials;
+    in-out property <[string]> history;
+    in-out property <string> disposal;
+    in-out property <bool> can-change;
+    in-out property <bool> can-dispose;
+    in-out property <bool> can-special;
+    callback show-payment(int);
+    callback start-change();
+    callback start-dispose();
+    callback start-special();
+    callback start-void();
+    callback cancel();
+    callback undo-disposal();
+    callback undo-special(int);
+
+    // Sale or removal. 0 is „bitte wählen“.
+    in-out property <[string]> dispose-kinds;
+    in-out property <int> dispose-kind;
+    in-out property <string> dispose-day;
+    in-out property <string> dispose-value;
+    in-out property <string> dispose-note;
+    in-out property <string> e-dispose-kind;
+    in-out property <string> e-dispose-day;
+    in-out property <string> e-dispose-value;
+    in-out property <string> e-dispose;
+    callback dispose();
+
+    in-out property <string> special-year;
+    in-out property <string> special-amount;
+    in-out property <bool> special-profit;
+    in-out property <bool> special-use;
+    in-out property <string> special-info;
+    in-out property <string> e-special;
+    callback add-special();
+
+    in-out property <string> reason;
+    in-out property <string> e-void;
+    callback void-now();
+
+    // A new asset, or changed values of the open one.
+    callback start-add();
+    in-out property <string> form-title;
+    in-out property <[string]> kinds;
+    in-out property <int> kind;
+    in-out property <[string]> methods;
+    in-out property <int> method;
+    in-out property <string> method-hint;
+    in-out property <string> name;
+    in-out property <bool> electric;
+    in-out property <string> day;
+    in-out property <string> cost;
+    in-out property <string> net;
+    in-out property <string> pieces;
+    in-out property <string> life;
+    in-out property <string> rate;
+    in-out property <string> change-year;
+    in-out property <string> opening-year;
+    in-out property <string> opening-value;
+    in-out property <string> opening-special;
+    in-out property <string> note;
+    in-out property <string> e-name;
+    in-out property <string> e-kind;
+    in-out property <string> e-method;
+    in-out property <string> e-day;
+    in-out property <string> e-cost;
+    in-out property <string> e-net;
+    in-out property <string> e-pieces;
+    in-out property <string> e-life;
+    in-out property <string> e-rate;
+    in-out property <string> e-change-year;
+    in-out property <string> e-opening-year;
+    in-out property <string> e-opening-value;
+    in-out property <string> e-opening-special;
+    in-out property <string> e-form;
+    callback method-chosen();
+    callback save();
+}
+
+component AssetList inherits VerticalLayout {
+    in property <bool> tall;
     spacing: 8px;
-    Hint { height: self.preferred-height; text: "Die Liste der Anlagen folgt. Eine Anlage erfassen Sie schon beim Buchen, mit der Kategorie „Anlage“."; }
+    property <int> tick: Books.focus-tick;
+    changed tick => { if (Books.focus == "assets") { add.focus(); } }
+    HorizontalLayout {
+        alignment: start;
+        add := Button {
+            text: "Anlage aus der Zeit vor openPrax";
+            clicked => { Assets.start-add(); }
+            init => { if (Books.focus == "assets") { self.focus(); } }
+        }
+    }
+    LongCheckBox {
+        text: "Auch als Irrtum gekennzeichnete zeigen";
+        checked <=> Assets.show-void;
+        toggled => { Assets.refresh(); }
+    }
+    Hint { height: self.preferred-height; text: Assets.summary; }
+    ListView {
+        vertical-stretch: 1;
+        min-height: root.tall ? 20rem : 6rem;
+        for r[i] in Assets.rows: row := Pressable {
+            height: 5.7rem + 16px;
+            accessible-role: list-item;
+            accessible-label: r.name + ", " + r.info + ", " + r.figures;
+            activated => { Assets.open(i); }
+            Rectangle {
+                border-radius: 4px;
+                background: row.hovered ? Palette.foreground.with-alpha(0.05) : transparent;
+            }
+            VerticalLayout {
+                padding: 6px;
+                padding-right: 18px;
+                spacing: 2px;
+                Text { text: r.name; font-weight: 700; overflow: elide; preferred-width: 0px; }
+                Text { text: r.info; overflow: elide; preferred-width: 0px; }
+                Text { text: r.figures; color: Palette.foreground.with-alpha(0.7); overflow: elide; preferred-width: 0px; }
+            }
+        }
+    }
+}
+
+component Line inherits Text {
+    wrap: word-wrap;
+    accessible-role: text;
+    accessible-label: self.text;
+}
+
+component DisposeForm inherits VerticalLayout {
+    spacing: 8px;
+    Hint { height: self.preferred-height; text: "Was verkauft, weggeworfen oder privat übernommen wurde, wird ab diesem Tag nicht weiter abgeschrieben. Das Geld aus einem Verkauf buchen Sie unter „Buchungen“ als „Sonstige Einnahme“."; }
+    Choice {
+        label: "Was ist mit der Anlage geschehen?";
+        key: "dispose-kind";
+        model: Assets.dispose-kinds;
+        index <=> Assets.dispose-kind;
+        error: Assets.e-dispose-kind;
+    }
+    Input { label: "An welchem Tag?"; name: "Tag des Abgangs"; key: "dispose-day"; text <=> Assets.dispose-day; placeholder: "TT.MM.JJJJ"; error: Assets.e-dispose-day; accepted => { Assets.dispose(); } }
+    // „Privat übernommen“
+    if Assets.dispose-kind == 3: Input { label: "Was ist sie an diesem Tag wert? (Euro)"; name: "Wert bei der Übernahme"; key: "dispose-value"; hint: "Der Wert, den man dafür bekäme. Er zählt wie eine Einnahme."; text <=> Assets.dispose-value; error: Assets.e-dispose-value; accepted => { Assets.dispose(); } }
+    Input { label: "Bemerkung (freiwillig)"; name: "Bemerkung zum Abgang"; text <=> Assets.dispose-note; accepted => { Assets.dispose(); } }
+    if Assets.e-dispose != "": ErrorText { height: self.preferred-height; text: Assets.e-dispose; }
+    FlexboxLayout {
+        spacing: 8px;
+        Button { text: "Abgang speichern"; clicked => { Assets.dispose(); } }
+        Button { text: "Abbrechen"; clicked => { Assets.cancel(); } }
+    }
+}
+
+component SpecialForm inherits VerticalLayout {
+    spacing: 8px;
+    Hint { height: self.preferred-height; text: "Eine Sonderabschreibung ist ein zusätzlicher Betrag neben der normalen Abschreibung (§ 7g Absatz 5 EStG). Ob sie sich lohnt, sagt openPrax nicht. " + Assets.special-info; }
+    Input { label: "Für welches Jahr?"; name: "Jahr der Sonderabschreibung"; key: "special-year"; text <=> Assets.special-year; }
+    Input { label: "Betrag (Euro)"; name: "Betrag der Sonderabschreibung"; key: "special-amount"; text <=> Assets.special-amount; }
+    Hint { height: self.preferred-height; text: "openPrax kann nicht prüfen, ob die Voraussetzungen erfüllt sind. Bitte bestätigen Sie beide:"; }
+    LongCheckBox { text: "Der Gewinn des Jahres vor der Anschaffung war höchstens 200.000 €."; checked <=> Assets.special-profit; }
+    LongCheckBox { text: "Die Anlage wird zu mindestens 90 % für die Praxis genutzt."; checked <=> Assets.special-use; }
+    if Assets.e-special != "": ErrorText { height: self.preferred-height; text: Assets.e-special; }
+    FlexboxLayout {
+        spacing: 8px;
+        Button { text: "Sonderabschreibung speichern"; clicked => { Assets.add-special(); } }
+        Button { text: "Abbrechen"; clicked => { Assets.cancel(); } }
+    }
+}
+
+component VoidForm inherits VerticalLayout {
+    spacing: 8px;
+    Hint { height: self.preferred-height; text: "Nur für eine Anlage, die nie angeschafft oder doppelt erfasst wurde. Sie zählt dann in keinem Jahr. Das lässt sich nicht rückgängig machen. Was verkauft oder weggeworfen wurde, gehört zu „Verkauft oder ausgemustert“."; }
+    // No `accepted`: what cannot be undone never happens by Enter in a field.
+    Input { label: "Warum ist die Anlage ein Irrtum?"; key: "void-reason"; text <=> Assets.reason; error: Assets.e-void; }
+    FlexboxLayout {
+        spacing: 8px;
+        Button { text: "Jetzt als Irrtum kennzeichnen"; clicked => { Assets.void-now(); } }
+        Button { text: "Abbrechen"; clicked => { Assets.cancel(); } }
+    }
+}
+
+component AssetForm inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    FocusHeading { text: Assets.form-title; key: "asset-form"; }
+    Hint { height: self.preferred-height; text: "Für das, was Sie jetzt bezahlen, nehmen Sie „Ausgabe buchen“ mit der Kategorie „Anlage“; sonst gäbe es die Anlage doppelt."; }
+    Input { label: "Was ist es?"; name: "Bezeichnung"; key: "name"; text <=> Assets.name; error: Assets.e-name; }
+    Choice { label: "Art"; name: "Art der Anlage"; key: "kind"; model: Assets.kinds; index <=> Assets.kind; error: Assets.e-kind; }
+    // „Kfz“
+    if Assets.kind == 1: LongCheckBox { text: "Elektroauto"; checked <=> Assets.electric; }
+    Input { label: "Geliefert oder angeschafft am"; name: "Tag der Anschaffung"; key: "day"; text <=> Assets.day; placeholder: "TT.MM.JJJJ"; error: Assets.e-day; }
+    Input { label: "Anschaffungskosten (Euro)"; name: "Anschaffungskosten"; key: "cost"; hint: "Was abgeschrieben wird: ohne die Umsatzsteuer, die Sie als Vorsteuer abgezogen haben, sonst mit ihr."; text <=> Assets.cost; error: Assets.e-cost; }
+    Input { label: "Preis ohne Umsatzsteuer (Euro)"; name: "Preis ohne Umsatzsteuer"; key: "net"; hint: "Alle Stücke zusammen. Danach richten sich die Grenzen für kleine Anschaffungen."; text <=> Assets.net; error: Assets.e-net; }
+    Input { label: "Anzahl"; name: "Anzahl der Stücke"; key: "pieces"; text <=> Assets.pieces; error: Assets.e-pieces; }
+    Choice {
+        label: "Wie wird abgeschrieben?";
+        name: "Abschreibung";
+        key: "method";
+        model: Assets.methods;
+        index <=> Assets.method;
+        hint: Assets.method-hint;
+        error: Assets.e-method;
+        selected => { Assets.method-chosen(); }
+    }
+    // „Linear“ and „Degressiv“ need a life.
+    if Assets.method == 1 || Assets.method == 2: Input { label: "Nutzungsdauer in Jahren"; name: "Nutzungsdauer"; key: "life"; text <=> Assets.life; error: Assets.e-life; }
+    if Assets.method == 2: Input { label: "Prozentsatz vom Restwert je Jahr"; name: "Prozentsatz"; key: "rate"; text <=> Assets.rate; error: Assets.e-rate; }
+    if Assets.method == 2: Input { label: "Ab diesem Jahr in gleichen Teilen (freiwillig)"; name: "Wechsel zur linearen Abschreibung"; key: "change-year"; text <=> Assets.change-year; error: Assets.e-change-year; }
+    Text { height: self.preferred-height; text: "Buchwert aus den bisherigen Unterlagen"; font-weight: 700; wrap: word-wrap; }
+    // Short texts below each field: Tab skips a text field that a long text
+    // pushes out of the view (see scroll.rs).
+    Input { label: "Gilt für den Beginn des Jahres"; name: "Jahr des Buchwerts"; key: "opening-year"; text <=> Assets.opening-year; hint: "Nötig bei Anschaffung vor 2025, sonst alle drei Felder leer."; error: Assets.e-opening-year; }
+    Input { label: "Buchwert (Euro)"; name: "Buchwert"; key: "opening-value"; text <=> Assets.opening-value; hint: "Was noch nicht abgeschrieben ist, laut bisherigem Verzeichnis."; error: Assets.e-opening-value; }
+    Input { label: "Davor genommene Sonderabschreibung (Euro, meist leer)"; name: "Frühere Sonderabschreibung"; key: "opening-special"; text <=> Assets.opening-special; error: Assets.e-opening-special; }
+    Input { label: "Bemerkung, zum Beispiel Seriennummer (freiwillig)"; name: "Bemerkung zur Anlage"; text <=> Assets.note; }
+    if Assets.e-form != "": ErrorText { height: self.preferred-height; text: Assets.e-form; }
+    FlexboxLayout {
+        spacing: 8px;
+        Button { text: "Anlage speichern"; clicked => { Assets.save(); } }
+        Button { text: "Abbrechen"; clicked => { Assets.cancel(); } }
+    }
+}
+
+component AssetDetail inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    FocusHeading { text: Assets.title; key: "asset"; }
+    Line { height: self.preferred-height; text: Assets.facts; }
+    if Assets.disposal != "": Line { height: self.preferred-height; text: Assets.disposal; font-weight: 600; }
+    if Assets.years.length > 0: Text { height: self.preferred-height; text: "Abschreibung Jahr für Jahr"; font-weight: 700; wrap: word-wrap; }
+    for y in Assets.years: Line { height: self.preferred-height; text: y; }
+    if Assets.payments.length > 0: Text { height: self.preferred-height; text: "Zahlungen"; font-weight: 700; }
+    for p[i] in Assets.payments: HorizontalLayout {
+        alignment: start;
+        Button { text: p; clicked => { Assets.show-payment(i); } }
+    }
+    for s[i] in Assets.specials: VerticalLayout {
+        spacing: 4px;
+        Line { height: self.preferred-height; text: s; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Zurücknehmen: " + s; clicked => { Assets.undo-special(i); } }
+        }
+    }
+    if Assets.action == "": FlexboxLayout {
+        spacing: 8px;
+        if Assets.can-change: Button { text: "Angaben ändern"; clicked => { Assets.start-change(); } }
+        if Assets.can-dispose: FocusButton { text: "Verkauft oder ausgemustert"; key: "dispose"; clicked => { Assets.start-dispose(); } }
+        if Assets.disposal != "" && Assets.can-change: FocusButton { text: "Abgang zurücknehmen"; key: "undo-disposal"; clicked => { Assets.undo-disposal(); } }
+        if Assets.can-special: Button { text: "Sonderabschreibung"; clicked => { Assets.start-special(); } }
+        if Assets.can-change: Button { text: "Als Irrtum kennzeichnen"; clicked => { Assets.start-void(); } }
+    }
+    if Assets.action == "dispose": DisposeForm { }
+    if Assets.action == "special": SpecialForm { }
+    if Assets.action == "void": VoidForm { }
+    if Assets.history.length > 0: Text { height: self.preferred-height; text: "Verlauf"; font-weight: 700; }
+    for h in Assets.history: Line { height: self.preferred-height; text: h; }
+}
+
+export component AssetsTab inherits HorizontalLayout {
+    spacing: 12px;
+    property <bool> detail: Assets.selected || Assets.action == "form";
+    if !Screen.narrow: AssetList {
+        horizontal-stretch: 1;
+        preferred-width: 20rem;
+    }
+    if Screen.narrow && !root.detail: ScrollView {
+        horizontal-stretch: 1;
+        VerticalLayout {
+            padding-right: 18px;
+            AssetList { tall: true; }
+        }
+    }
+    if root.detail: ScrollView {
+        horizontal-stretch: 1;
+        preferred-width: 20rem;
+        VerticalLayout {
+            padding-right: 18px;
+            spacing: 12px;
+            alignment: start;
+            if Screen.narrow: HorizontalLayout {
+                alignment: start;
+                Button { text: "← Zur Liste"; clicked => { Books.back(); } }
+            }
+            if Assets.action != "form" && Assets.selected: AssetDetail { }
+            if Assets.action == "form": AssetForm { }
+        }
+    }
 }

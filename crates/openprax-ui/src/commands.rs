@@ -19,6 +19,8 @@ pub enum Action {
     RecordExpense,
     AddReceipt,
     Bookings,
+    Assets,
+    YearOverview,
     Calendar,
     NewAppointment,
     NewSeries,
@@ -54,7 +56,7 @@ impl Context {
 }
 
 impl Action {
-    pub const ALL: [Action; 31] = [
+    pub const ALL: [Action; 33] = [
         Action::Patients,
         Action::NewPatient,
         Action::Fulltext,
@@ -67,6 +69,8 @@ impl Action {
         Action::RecordExpense,
         Action::AddReceipt,
         Action::Bookings,
+        Action::Assets,
+        Action::YearOverview,
         Action::Calendar,
         Action::NewAppointment,
         Action::NewSeries,
@@ -103,6 +107,8 @@ impl Action {
             Action::RecordExpense => "Ausgabe buchen",
             Action::AddReceipt => "Beleg hinzufügen",
             Action::Bookings => "Buchungen",
+            Action::Assets => "Anlagen",
+            Action::YearOverview => "Jahresübersicht",
             Action::Calendar => "Kalender",
             Action::NewAppointment => "Neuer Termin",
             Action::NewSeries => "Terminserie anlegen",
@@ -142,6 +148,8 @@ impl Action {
             Action::RecordExpense => "buchhaltung beleg kosten bezahlt",
             Action::AddReceipt => "buchhaltung quittung scan datei",
             Action::Bookings => "buchhaltung journal einnahme zurücknehmen storno ausgaben",
+            Action::Assets => "buchhaltung anlagevermögen abschreibung anlageverzeichnis",
+            Action::YearOverview => "buchhaltung jahr eür abschluss festschreiben steuer",
             Action::Calendar => "termine woche tag heute",
             Action::NewAppointment => "vereinbaren buchen kalender",
             Action::NewSeries => "wiederholen serie regelmäßig wöchentlich vorschau",
@@ -187,6 +195,8 @@ impl Action {
             | Action::PriceList
             | Action::AddReceipt
             | Action::Bookings
+            | Action::Assets
+            | Action::YearOverview
             | Action::FollowUp
             | Action::NewSeries
             | Action::FreeTime
@@ -218,6 +228,7 @@ impl Action {
             Action::RecordExpense | Action::AddReceipt | Action::Bookings => {
                 ctx.can(Permission::RecordExpenses)
             }
+            Action::Assets | Action::YearOverview => ctx.can(Permission::Accounting),
             Action::Calendar | Action::FollowUp => ctx.can(Permission::ReadCalendar),
             Action::NewAppointment | Action::NewSeries | Action::FreeTime => {
                 ctx.can(Permission::WriteAppointments)
