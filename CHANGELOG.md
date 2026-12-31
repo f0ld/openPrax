@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **„Inaktiv“ in der Patientenliste:** Wer einen kommenden Termin hat, gilt
+  jetzt als aktiv, auch wenn der letzte Besuch länger als ein Jahr her ist.
+  Abgesagte Termine zählen nicht.
+
 ## [0.1.0-alpha.7] – 2026-12-31
 
 Vorabversion (nur Testdaten). Aus den Rückmeldungen der ersten Praxen.

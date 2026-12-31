@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use jiff::civil::{Date, Weekday, date};
 use jiff::{Timestamp, ToSpan};
 use openprax_app::{
-    AppointmentData, CleanUp, DataDir, DayListOptions, NewAttendee, PracticeInfo, ResourceData,
-    ResourceKind, Session, SetupRequest, setup_practice,
+    AppointmentData, CleanUp, DataDir, DayListOptions, ListOrder, NewAttendee, PatientList,
+    PracticeInfo, ResourceData, ResourceKind, Session, SetupRequest, StatusFilter, setup_practice,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::calendar::{AppointmentState, MAX_SERIES, TimeRange};
@@ -385,6 +385,26 @@ fn main() {
         assert!(!s.patient_appointments(patient).unwrap().is_empty());
     });
     check("Open a Karteikarte with „Termine“", Some(100), time);
+
+    // Whoever has a coming appointment is active: asked anew for every search.
+    let time = [
+        StatusFilter::All,
+        StatusFilter::Active,
+        StatusFilter::Inactive,
+    ]
+    .into_iter()
+    .flat_map(|status| ["", "p", "patient 1970"].map(|q| (status, q)))
+    .map(|(status, q)| {
+        let list = PatientList {
+            status,
+            order: ListOrder::Name,
+            today: TODAY,
+        };
+        measure(9, || drop(s.list_patients(q, &list, 200).unwrap()))
+    })
+    .max()
+    .unwrap();
+    check("Patient search by status, slowest", Some(50), time);
 
     // The lists of what is left of earlier days (REQ-CAL-12): every appointment
     // of the 12 months kept that was not finished, and those that were missed

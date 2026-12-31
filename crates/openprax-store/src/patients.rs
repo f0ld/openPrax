@@ -15,6 +15,7 @@ use openprax_domain::search::PatientQuery;
 use openprax_domain::{PatientId, UserId};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
+use crate::appointments::expected_patients;
 use crate::audit::{self, Op};
 use crate::{Store, StoreError, now};
 
@@ -42,6 +43,8 @@ pub struct PatientHit {
     /// the record was created.
     pub last_contact: String,
     pub deceased: bool,
+    /// Has an appointment on the day the list was made for, or later.
+    pub expected: bool,
 }
 
 impl PatientHit {
@@ -49,7 +52,7 @@ impl PatientHit {
     pub fn status(&self, today: Date) -> PatientStatus {
         // Without a readable time nobody is called inactive.
         let last = contact_day(&self.last_contact).unwrap_or(today);
-        PatientStatus::of(self.deceased, last, today)
+        PatientStatus::of(self.deceased, last, self.expected, today)
     }
 }
 
@@ -102,7 +105,7 @@ impl PatientList {
     /// The condition on `patient_current pc` for the status. `keep` is `+`
     /// where the index on the last contact must not be chosen.
     fn condition(self, keep: &str) -> String {
-        let compare = match self.status {
+        let (compare, or_expected) = match self.status {
             StatusFilter::All => return String::new(),
             // The few who are marked are found through their own table.
             StatusFilter::Deceased => {
@@ -110,12 +113,16 @@ impl PatientList {
                         (SELECT patient_id FROM patient_deceased)"
                     .into();
             }
-            StatusFilter::Active => ">=",
-            StatusFilter::Inactive => "<",
+            StatusFilter::Active => (">=", "OR pc.patient_id IN"),
+            StatusFilter::Inactive => ("<", "AND pc.patient_id NOT IN"),
         };
         // Made from a date of our own, so it can stand in the statement.
         let from = active_bound(self.today);
-        format!(" AND pc.deceased = 0 AND {keep}pc.last_contact {compare} '{from}'")
+        let expected = expected_patients(self.today);
+        format!(
+            " AND pc.deceased = 0 AND \
+             ({keep}pc.last_contact {compare} '{from}' {or_expected} {expected})"
+        )
     }
 }
 
@@ -201,8 +208,15 @@ fn record_from_row(r: &Row<'_>) -> rusqlite::Result<PatientRecord> {
     })
 }
 
-const HIT_COLUMNS: &str = "pc.patient_id, pc.patient_no, pc.display_name, pc.birth_date, pc.city, \
-    pc.last_contact, pc.surname_key, pc.given_key, pc.phone_digits, pc.deceased";
+/// What [`candidate_from_row`] reads.
+fn hit_columns(today: Date) -> String {
+    format!(
+        "pc.patient_id, pc.patient_no, pc.display_name, pc.birth_date, pc.city, \
+         pc.last_contact, pc.surname_key, pc.given_key, pc.phone_digits, pc.deceased, \
+         pc.patient_id IN {}",
+        expected_patients(today)
+    )
+}
 
 /// A candidate row plus the keys needed for the exact match.
 struct Candidate {
@@ -223,6 +237,7 @@ fn candidate_from_row(r: &Row<'_>) -> rusqlite::Result<Candidate> {
             city: r.get(4)?,
             last_contact: r.get(5)?,
             deceased: r.get(9)?,
+            expected: r.get(10)?,
         },
         surname_key: r.get(6)?,
         given_key: r.get(7)?,
@@ -445,9 +460,10 @@ impl Store {
     pub fn find_duplicates(&self, data: &MasterData) -> Result<Vec<PatientHit>, StoreError> {
         let given = search_key(&data.given_names);
         let first_given = given.split(' ').next().unwrap_or_default();
+        let columns = hit_columns(jiff::Zoned::now().date());
         let hits = self.fetch(
             &format!(
-                "SELECT {HIT_COLUMNS} FROM patient_name_token t \
+                "SELECT {columns} FROM patient_name_token t \
                  JOIN patient_current pc ON pc.patient_id = t.patient_id \
                  WHERE t.token >= ?1 AND t.token < ?2 AND pc.surname_key = ?3 \
                  AND (?4 = '' OR pc.birth_date IN (?4, '')) \
@@ -492,7 +508,7 @@ impl Store {
         } else {
             // `+`: the criteria of the search choose the index.
             let condition = format!("{blocked}{}", list.condition("+"));
-            self.search_general(q, limit, &condition)
+            self.search_general(q, list.today, limit, &condition)
         }
     }
 
@@ -530,8 +546,9 @@ impl Store {
         };
         let hits = self.fetch(
             &format!(
-                "SELECT {HIT_COLUMNS} FROM patient_current pc WHERE 1 = 1{blocked}{} \
+                "SELECT {} FROM patient_current pc WHERE 1 = 1{blocked}{} \
                  ORDER BY {order} LIMIT ?1",
+                hit_columns(list.today),
                 list.condition(keep)
             ),
             &[&lim],
@@ -587,13 +604,14 @@ impl Store {
              FROM patient_name_token t{join} \
              WHERE t.token >= ?1 AND t.token < ?2{token_hidden}{marked}{condition} \
              GROUP BY t.patient_id ORDER BY sk LIMIT ?3) \
-             SELECT {HIT_COLUMNS}, top.total FROM top JOIN patient_current pc ON pc.patient_id = top.patient_id \
-             ORDER BY top.sk"
+             SELECT {}, top.total FROM top JOIN patient_current pc ON pc.patient_id = top.patient_id \
+             ORDER BY top.sk",
+            hit_columns(list.today)
         ))?;
         let mut total = 0usize;
         let hits = stmt
             .query_map(params![term, prefix_end(term), lim], |r| {
-                total = usize::try_from(r.get::<_, i64>(10)?).unwrap_or(0);
+                total = usize::try_from(r.get::<_, i64>(11)?).unwrap_or(0);
                 candidate_from_row(r).map(|c| c.hit)
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -605,10 +623,12 @@ impl Store {
     fn search_general(
         &self,
         q: &PatientQuery,
+        today: Date,
         limit: usize,
         blocked: &str,
     ) -> Result<SearchResult, StoreError> {
-        let from = format!("SELECT {HIT_COLUMNS} FROM patient_current pc WHERE");
+        let columns = hit_columns(today);
+        let from = format!("SELECT {columns} FROM patient_current pc WHERE");
         let candidates = if let Some(no) = q.patient_no {
             self.fetch(&format!("{from} pc.patient_no = ?1{blocked}"), &[&no])?
         } else if let Some(d) = q.birth_date {
@@ -619,7 +639,7 @@ impl Store {
         } else if let Some(term) = q.names.iter().max_by_key(|n| n.len()) {
             self.fetch(
                 &format!(
-                    "SELECT {HIT_COLUMNS} FROM patient_name_token t \
+                    "SELECT {columns} FROM patient_name_token t \
                      JOIN patient_current pc ON pc.patient_id = t.patient_id \
                      WHERE t.token >= ?1 AND t.token < ?2{blocked} GROUP BY pc.patient_id"
                 ),
@@ -706,17 +726,21 @@ impl Store {
         id: PatientId,
         today: Date,
     ) -> Result<Option<(PatientStatus, Date)>, StoreError> {
-        let found: Option<(bool, String)> = self
+        let found: Option<(bool, String, bool)> = self
             .conn()
             .query_row(
-                "SELECT deceased, last_contact FROM patient_current WHERE patient_id = ?1",
+                &format!(
+                    "SELECT deceased, last_contact, patient_id IN {} \
+                     FROM patient_current WHERE patient_id = ?1",
+                    expected_patients(today)
+                ),
                 [id.to_string()],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
-        Ok(found.map(|(deceased, at)| {
+        Ok(found.map(|(deceased, at, expected)| {
             let last = contact_day(&at).unwrap_or(today);
-            (PatientStatus::of(deceased, last, today), last)
+            (PatientStatus::of(deceased, last, expected, today), last)
         }))
     }
 
@@ -799,7 +823,8 @@ impl Store {
 
 /// Sets the day of the last entry or service in the search index, or the day
 /// the patient was created if there is neither. Appointments are left out: they
-/// are deleted soon (REQ-CAL-7) and must not leave a trace here.
+/// are deleted soon (REQ-CAL-7) and must not leave a trace here. Whether one is
+/// coming is asked when it is needed, see `expected_patients`.
 pub(crate) fn refresh_last_contact(tx: &Transaction<'_>, id: PatientId) -> Result<(), StoreError> {
     tx.prepare_cached(
         "UPDATE patient_current SET last_contact = coalesce( \
