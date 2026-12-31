@@ -46,6 +46,16 @@ export struct BankRow {
     chosen: bool,
     choices: [string], // the first is „none“
     choice: int,
+    other: bool, // may be booked as other income
+}
+
+// Money that went out according to a bank statement.
+export struct DebitRow {
+    payee: string,
+    amount: string,
+    info: string,
+    note: string,
+    check: bool,
 }
 
 export struct AccountRow {
@@ -202,6 +212,13 @@ export global Billing {
     callback bank-changed();
     callback bank-filter();
     callback bank-book();
+    callback bank-other-income(int);
+    // The other side of it, for those who enter expenses (P7-15).
+    in-out property <int> bank-side; // 0: received, 1: paid
+    in-out property <bool> debits-allowed;
+    in-out property <[DebitRow]> debit-rows;
+    in-out property <string> debit-summary;
+    callback debit-book(int);
 
     // Preisliste
     in-out property <[PriceRow]> prices;
@@ -275,16 +292,14 @@ export global Billing {
     callback save-number();
 }
 
-component Tab inherits Pressable {
-    in property <string> name;
+component TabLook inherits Pressable {
     in property <string> text;
-    property <bool> current: Billing.tab == root.name;
+    in property <bool> current;
     accessible-role: tab;
     accessible-label: root.text;
     accessible-item-selected: root.current;
     width: label.preferred-width + 24px;
     height: label.preferred-height + 14px;
-    activated => { Billing.load(root.name); }
     Rectangle {
         border-radius: 6px;
         background: root.current ? Palette.accent-background.with-alpha(0.18) : root.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
@@ -293,6 +308,19 @@ component Tab inherits Pressable {
         text: root.text;
         font-weight: root.current ? 700 : 400;
     }
+}
+
+component Tab inherits TabLook {
+    in property <string> name;
+    current: Billing.tab == root.name;
+    activated => { Billing.load(root.name); }
+}
+
+/// What came in and what went out on a bank statement.
+component Side inherits TabLook {
+    in property <int> side;
+    current: Billing.bank-side == root.side;
+    activated => { Billing.bank-side = root.side; }
 }
 
 component Message inherits VerticalLayout {
@@ -414,6 +442,8 @@ component UnbilledList inherits VerticalLayout {
 
 /// Payments from a bank statement: read, check, book.
 component BankTab inherits VerticalLayout {
+    property <bool> received: Billing.bank-loaded && (Billing.bank-side == 0 || !Billing.debits-allowed);
+    property <bool> paid: Billing.bank-loaded && !root.received;
     spacing: 10px;
     if !Billing.bank-loaded: Hint { text: "Exportieren Sie den Kontoauszug im Online-Banking im Format CAMT (XML oder ZIP). openPrax sucht die passenden Rechnungen, gebucht wird erst nach Ihrer Prüfung. Der Auszug selbst wird nicht gespeichert."; }
     if !Billing.bank-loaded: HorizontalLayout {
@@ -433,13 +463,44 @@ component BankTab inherits VerticalLayout {
         }
     }
     if Billing.bank-warning != "": ErrorText { text: Billing.bank-warning; }
-    if Billing.bank-loaded: Hint { text: Billing.summary; }
-    if Billing.bank-loaded && Billing.bank-others > 0: Switch {
+    if Billing.bank-loaded && Billing.debits-allowed: HorizontalLayout {
+        alignment: start;
+        spacing: 4px;
+        Side { side: 0; text: "Zahlungseingänge"; }
+        Side { side: 1; text: "Abbuchungen (" + Billing.debit-rows.length + ")"; }
+    }
+    if root.paid: Hint { text: Billing.debit-summary + " Was privat ist, lassen Sie stehen: openPrax speichert nur, was Sie buchen."; }
+    if root.paid: ListView {
+        vertical-stretch: 1;
+        for d[i] in Billing.debit-rows: VerticalLayout {
+            padding: 8px;
+            padding-right: 18px;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 10px;
+                Text { text: d.payee; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                Text { text: d.amount; font-weight: 600; vertical-alignment: center; }
+            }
+            Hint { text: d.info; }
+            if d.note != "" && d.check: Text { text: "Bitte prüfen: " + d.note; wrap: word-wrap; }
+            if d.note != "" && !d.check: Hint { text: d.note; }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: "Buchen …";
+                    accessible-label: d.payee + ", " + d.amount + " als Ausgabe buchen";
+                    clicked => { Billing.debit-book(i); }
+                }
+            }
+        }
+    }
+    if root.received: Hint { text: Billing.summary; }
+    if root.received && Billing.bank-others > 0: Switch {
         text: Screen.narrow ? "Auch ohne passende Rechnung (" + Billing.bank-others + ")" : "Auch Eingänge ohne passende Rechnung zeigen (" + Billing.bank-others + ")";
         checked <=> Billing.bank-show-others;
         toggled => { Billing.bank-filter(); }
     }
-    if Billing.bank-loaded: ListView {
+    if root.received: ListView {
         vertical-stretch: 1;
         for r[i] in Billing.bank-rows: VerticalLayout {
             padding: 8px;
@@ -472,6 +533,14 @@ component BankTab inherits VerticalLayout {
                         Billing.bank-changed();
                     }
                 }
+                if r.other && r.choice == 0: HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: "Andere Einnahme buchen …";
+                        accessible-label: r.payer + ", " + r.amount + " als andere Einnahme buchen";
+                        clicked => { Billing.bank-other-income(i); }
+                    }
+                }
             }
         }
     }
@@ -479,7 +548,7 @@ component BankTab inherits VerticalLayout {
         spacing: 8px;
         alignment: end;
         Button { text: "Anderer Auszug"; clicked => { Billing.bank-loaded = false; } }
-        Button { text: Billing.bank-button; primary: true; enabled: Billing.bank-can-book; clicked => { Billing.bank-book(); } }
+        if root.received: Button { text: Billing.bank-button; primary: true; enabled: Billing.bank-can-book; clicked => { Billing.bank-book(); } }
     }
     if !Billing.bank-loaded: Rectangle { vertical-stretch: 1; }
 }

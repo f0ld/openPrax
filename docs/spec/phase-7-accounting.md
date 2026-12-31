@@ -545,7 +545,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 - [x] **P7-12** Read e-invoices (UBL, CII) with fuzz target.
 - [x] **P7-13** E-invoices embedded in PDF; warning on differences (`EInvoice::picture`, `PICTURE_WARNING`). The view belongs to P7-10.
 - [x] **P7-14** Debits in the bank statement reader, extended fuzz target.
-- [ ] **P7-15** Match debits with receipts and earlier bookings; section „Abbuchungen“. **Matching done** (`bank_debits.rs`, A-84); missing: the section on the page.
+- [x] **P7-15** Match debits with receipts and earlier bookings (`bank_debits.rs`, A-84); section „Abbuchungen“ on the page of the bank statement, and other income from there.
 
 **Assets and year**
 

@@ -31,7 +31,7 @@ pub fn wire(ui: &AppWindow) {
     on!(on_open, open_row, i);
     on!(on_record_income, |ui: &AppWindow| {
         close(ui);
-        form_ui::open_blank(ui, true, true);
+        form_ui::open_blank(ui, true, form_ui::Origin::Journal);
     });
     on!(on_show_receipt, show_receipt, i);
     on!(on_show_asset, show_asset, i);

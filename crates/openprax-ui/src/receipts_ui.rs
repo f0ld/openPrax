@@ -61,7 +61,10 @@ pub fn wire(ui: &AppWindow) {
     on!(on_own_save, own_save);
     on!(on_own_cancel, |ui: &AppWindow| {
         clear_own(ui);
-        focus(ui, "list");
+        match with_state(|a| a.payment.clone()) {
+            Some(p) => form_ui::open_for_payment(ui, &p),
+            None => focus(ui, "list"),
+        }
     });
 }
 
@@ -158,7 +161,7 @@ fn facts(r: &Receipt) -> String {
 
 /// Shows a receipt; one that waits for its booking with the form beside it.
 pub fn select(ui: &AppWindow, id: &str) {
-    form_ui::put_away(ui);
+    form_ui::make_room(ui);
     close(ui);
     let opened = with_session(|s, a| {
         let (receipt, data) = s.open_receipt(id)?;
@@ -630,10 +633,20 @@ fn export(ui: &AppWindow) {
 // --- Eigenbeleg ----------------------------------------------------------------
 
 fn own_start(ui: &AppWindow) {
-    form_ui::put_away(ui);
+    form_ui::make_room(ui);
     close(ui);
     message(ui, "", false);
-    ui.global::<Receipts>().set_own_open(true);
+    let v = ui.global::<Receipts>();
+    v.set_own_open(true);
+    if let Some(p) = with_state(|a| a.payment.clone()) {
+        v.set_own_party(p.entry.name.into());
+        v.set_own_day(german(p.day).into());
+        v.set_own_amount(
+            openprax_domain::Cents(p.entry.amount.0.saturating_abs())
+                .plain()
+                .into(),
+        );
+    }
     focus(ui, "own-party");
 }
 

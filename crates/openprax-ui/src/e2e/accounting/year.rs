@@ -89,7 +89,7 @@ pub async fn all(ui: &AppWindow, dir: &Path) {
         locking(ui).await;
         closing(ui, first).await;
     }
-    a_year_goes(ui).await;
+    a_year_goes(ui);
     locked_away(ui).await;
     ui.set_font_scale(1.0);
     ui.window().set_size(size);
@@ -575,7 +575,7 @@ async fn closing(ui: &AppWindow, first: bool) {
 }
 
 /// REQ-ACC-20: the page „Aufbewahrung“ of a day long after the period.
-async fn a_year_goes(ui: &AppWindow) {
+fn a_year_goes(ui: &AppWindow) {
     let r = ui.global::<Records>();
     let name = format!("Buchhaltung {}", last_year());
     let row = || r.get_book_rows().iter().find(|y| y.name == name.as_str());
@@ -586,7 +586,7 @@ async fn a_year_goes(ui: &AppWindow) {
 
     session(|s| {
         s.lock_books(jiff::civil::date(last_year(), 12, 31))
-            .unwrap()
+            .unwrap();
     });
     // Nothing is needed for longer than the life of an asset and ten years.
     let later = jiff::civil::date(year() + 60, 1, 1);

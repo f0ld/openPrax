@@ -15,7 +15,7 @@ use slint::{ComponentHandle, Model};
 
 use crate::accounting_ui::{self, with_session};
 use crate::demo::{font_scale, snapshot};
-use crate::{AppWindow, Assets, Books, Form, FormLine, Journal, Receipts, Year};
+use crate::{AppWindow, Assets, Billing, Books, Form, FormLine, Journal, Receipts, Records, Year};
 
 fn line(ui: &AppWindow, i: usize, change: impl FnOnce(&mut FormLine)) {
     let f = ui.global::<Form>();
@@ -310,7 +310,21 @@ pub fn step(ui: &AppWindow, dir: &Path, n: u32) -> bool {
         71 => ui.set_page("settings".into()),
         72 => accounting_ui::message(ui, "", false),
         73 => shot("b33-einstellungen"),
-        74 => return false,
+        74 => ui.global::<Records>().invoke_load_review(),
+        75 => shot("b34-aufbewahrung"),
+        76 => {
+            let file = dir.join("auszug-ausgaben.xml");
+            std::fs::write(&file, crate::demo::bank_statement()).unwrap();
+            let b = ui.global::<Billing>();
+            b.invoke_load("bank".into());
+            b.set_bank_path(file.to_string_lossy().into_owned().into());
+            b.invoke_bank_read();
+            b.set_bank_side(1);
+        }
+        77 => shot("b35-abbuchungen"),
+        78 => ui.global::<Billing>().invoke_debit_book(0),
+        79 => shot("b36-abbuchung-buchen"),
+        80 => return false,
         _ => {}
     }
     true

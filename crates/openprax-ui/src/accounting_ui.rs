@@ -15,11 +15,12 @@ use openprax_domain::Permission;
 use slint::{ComponentHandle, ModelRc, SharedString};
 
 use crate::assets_ui::AssetsState;
-use crate::form_ui::{self, FormState};
+use crate::booking_input::FormInput;
+use crate::form_ui::{self, FormState, Payment};
 use crate::year_ui::YearState;
 use crate::{
-    AppWindow, Assets, Books, Journal, Phase, Receipts, Year, assets_ui, journal_ui, receipts_ui,
-    with_app, year_ui,
+    AppWindow, Assets, Books, Journal, Phase, Receipts, Year, assets_ui, bank_debits_ui,
+    journal_ui, receipts_ui, with_app, year_ui,
 };
 
 /// Until the element that takes the focus is there to be scrolled to.
@@ -41,6 +42,11 @@ pub struct AccountingState {
     // The form
     pub form: Option<FormState>,
     pub draft_timer: slint::Timer,
+    /// The payment of a bank statement that is being booked. Receipts opened
+    /// meanwhile are for it, and the way back leads to the statement.
+    pub payment: Option<Payment>,
+    /// What was typed for it before a receipt was opened.
+    pub typed_before: Option<FormInput>,
     // Tab „Buchungen“
     pub journal: Vec<BookingView>,
     pub journal_years: Vec<i16>,
@@ -155,7 +161,7 @@ fn record_expense(ui: &AppWindow) {
         return;
     }
     load(ui, "receipts");
-    form_ui::open_blank(ui, false, false);
+    form_ui::open_blank(ui, false, form_ui::Origin::Receipts);
 }
 
 fn back(ui: &AppWindow) -> bool {
@@ -166,6 +172,11 @@ fn back(ui: &AppWindow) -> bool {
     let r = ui.global::<Receipts>();
     let j = ui.global::<Journal>();
     let form = with_state(|a| a.form.is_some());
+    if with_state(|a| a.payment.is_some()) {
+        form_ui::put_away(ui);
+        bank_debits_ui::back(ui, "");
+        return true;
+    }
     match tab.as_str() {
         "receipts" if form || r.get_own_open() || r.get_selected() => {
             form_ui::put_away(ui);

@@ -1094,7 +1094,7 @@ fn bank_statement(ui: &AppWindow, dir: &Path) {
     assert!(!b.get_message_is_error(), "{}", b.get_message());
     assert_eq!(b.get_bank_warning(), "");
     assert_eq!(b.get_bank_rows().row_count(), 1, "the other one is hidden");
-    assert!(b.get_summary().contains("1 Abbuchung."));
+    assert_eq!(b.get_debit_summary(), "1 Abbuchung.");
     press(ui, "Auch Eingänge ohne passende Rechnung zeigen (1)");
     assert_eq!(b.get_bank_rows().row_count(), 2);
 

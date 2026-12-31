@@ -32,6 +32,10 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   - Anlageverzeichnis mit einer Zeile je Anlage am Ende der Ausfüllhilfe und
     als CSV, dazu die Liste der sofort abgezogenen Gegenstände über 250 € je
     Stück ohne Umsatzsteuer.
+  - Kontoauszug: „Abbuchungen“ zeigt, was abging, mit passendem Beleg,
+    letzter Kategorie und einem Hinweis, falls es schon gebucht sein könnte.
+    „Buchen …“ füllt das Formular aus. Auch Eingänge ohne Rechnung lassen sich
+    von dort als andere Einnahme buchen. Privates bleibt ungespeichert.
   - „Aufbewahrung“ zeigt je Steuerjahr, bis wann die Buchhaltung bleiben muss.
     Danach lässt sich ein festgeschriebenes Jahr als Ganzes löschen.
 

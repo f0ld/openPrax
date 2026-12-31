@@ -15,7 +15,7 @@ use openprax_catalogs::euer;
 use openprax_domain::Cents;
 use openprax_domain::accounting::{Category, ReceiptKind, Rule};
 use openprax_domain::billing::contained_tax;
-use openprax_domain::booking::{BookingWay, LineData, VAT_RATES};
+use openprax_domain::booking::{BankEntryRef, BookingWay, LineData, VAT_RATES};
 use openprax_domain::depreciation::Method;
 use openprax_domain::tax_year::YearAnswers;
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
@@ -24,7 +24,7 @@ use crate::accounting_ui::{focus, message, with_session, with_state};
 use crate::billing_ui::model;
 use crate::booking_input::{self as input, Asks, Field, FormInput, LINEAR, LineInput, Problem};
 use crate::services_ui::german;
-use crate::{AppWindow, Books, Form, FormLine, Receipts, journal_ui, receipts_ui};
+use crate::{AppWindow, Books, Form, FormLine, Receipts, bank_debits_ui, journal_ui, receipts_ui};
 
 /// Typing pauses this long before it is saved.
 const DRAFT_DELAY: Duration = Duration::from_millis(500);
@@ -32,17 +32,13 @@ const DRAFT_DELAY: Duration = Duration::from_millis(500);
 const NAMED_ITEMS: usize = 10;
 
 /// The open form, beyond what its fields show.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent facts about the form"
-)]
 pub struct FormState {
     /// Keys of the categories in the list, the first is none.
     keys: Vec<String>,
     /// Like the lines of the form.
     keeps: Vec<Option<String>>,
     receipts: Vec<String>,
-    bank: Option<openprax_domain::booking::BankEntryRef>,
+    bank: Option<BankEntryRef>,
     draft: Option<String>,
     /// Typed since the draft was saved.
     dirty: bool,
@@ -53,14 +49,32 @@ pub struct FormState {
     /// The name the last booking was looked up for. Other fields must not
     /// bring a proposal back that the person has changed.
     looked_up: String,
-    from_journal: bool,
+    origin: Origin,
+}
+
+/// Where the form was opened, and where it leads back to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Receipts,
+    Journal,
+    /// A bank statement on the page of the invoices.
+    Statement,
+}
+
+/// A payment on a bank statement that is to be booked.
+#[derive(Debug, Clone)]
+pub struct Payment {
+    pub day: Date,
+    pub entry: BankEntryRef,
+    /// The bill that seems to belong to it.
+    pub receipt: Option<String>,
 }
 
 /// How a form starts.
 struct Start {
     input: FormInput,
     draft: Option<String>,
-    from_journal: bool,
+    origin: Origin,
     receipt_label: String,
     note: String,
 }
@@ -258,12 +272,12 @@ fn open(ui: &AppWindow, start: Start) {
             attempted: false,
             proposed: false,
             looked_up: typed.party.clone(),
-            from_journal: start.from_journal,
+            origin: start.origin,
         });
     });
     write(ui, &typed);
     let f = ui.global::<Form>();
-    f.set_receipts(start.receipt_label.into());
+    f.set_receipts(with_payment(&start.receipt_label, typed.bank.as_ref()).into());
     f.set_note(start.note.into());
     f.set_has_draft(start.draft.is_some());
     f.set_error("".into());
@@ -277,6 +291,21 @@ fn open(ui: &AppWindow, start: Start) {
         "0.amount"
     };
     focus(ui, key);
+}
+
+/// What the form says about its receipt and the payment on the statement.
+fn with_payment(receipt: &str, bank: Option<&BankEntryRef>) -> String {
+    let Some(b) = bank else {
+        return receipt.to_owned();
+    };
+    let amount = Cents(b.amount.0.saturating_abs());
+    let way = if b.amount < Cents::ZERO { "von" } else { "an" };
+    let name = if b.name.is_empty() {
+        String::new()
+    } else {
+        format!(" {way} {}", b.name)
+    };
+    format!("{receipt} Vom Kontoauszug: {amount}{name}.")
 }
 
 /// The drafts of this person that belong to receipts.
@@ -301,8 +330,11 @@ fn draft_for(s: &Session, receipt: Option<&str>, income: bool) -> Option<(String
 }
 
 const RESTORED: &str = "Noch nicht gebucht: Ihre Eingaben von vorhin.";
+const WITHOUT: &str = "Ohne Beleg.";
+const AS_LAST_TIME: &str =
+    "Kategorie, Umsatzsteuer und privater Anteil wie bei der letzten Buchung für diesen Namen.";
 
-pub fn open_blank(ui: &AppWindow, income: bool, from_journal: bool) {
+pub fn open_blank(ui: &AppWindow, income: bool, origin: Origin) {
     put_away(ui);
     receipts_ui::close(ui);
     let found = with_session(|s, _| draft_for(s, None, income));
@@ -323,11 +355,165 @@ pub fn open_blank(ui: &AppWindow, income: bool, from_journal: bool) {
         Start {
             input: typed,
             draft,
-            from_journal,
-            receipt_label: "Ohne Beleg.".into(),
+            origin,
+            receipt_label: WITHOUT.into(),
             note: note.into(),
         },
     );
+}
+
+/// The form for a payment of a bank statement, beside its bill if there is
+/// one. What was typed for it before comes back.
+pub fn open_for_payment(ui: &AppWindow, p: &Payment) {
+    put_away(ui);
+    receipts_ui::close(ui);
+    with_state(|a| {
+        a.payment = Some(p.clone());
+        a.typed_before = None;
+    });
+    let draft = with_session(|s, _| {
+        s.booking_drafts().ok()?.into_iter().rev().find_map(|d| {
+            let typed: FormInput = serde_json::from_str(&d.content).ok()?;
+            let same = typed.bank.as_ref().is_some_and(|b| b.key == p.entry.key);
+            same.then_some((d.id, typed))
+        })
+    });
+    let draft = draft.flatten();
+    let receipt = match &draft {
+        Some((_, typed)) => typed.receipts.first(),
+        None => p.receipt.as_ref(),
+    };
+    if let Some(id) = receipt {
+        receipts_ui::select(ui, id);
+        if with_state(|a| a.form.is_some()) {
+            return focus(ui, "0.category");
+        }
+        // Booked or put aside in the meantime.
+        receipts_ui::close(ui);
+    }
+    let (draft, typed, note, proposed) = if let Some((id, mut typed)) = draft {
+        typed.receipts.clear();
+        (Some(id), typed, RESTORED, false)
+    } else {
+        let (typed, proposed) = from_payment(p);
+        let note = if proposed { AS_LAST_TIME } else { "" };
+        (None, typed, note, proposed)
+    };
+    open(
+        ui,
+        Start {
+            input: typed,
+            draft,
+            origin: Origin::Receipts,
+            receipt_label: WITHOUT.into(),
+            note: note.into(),
+        },
+    );
+    with_state(|a| {
+        if let Some(state) = &mut a.form {
+            state.proposed = proposed;
+        }
+    });
+    focus(ui, "0.category");
+}
+
+/// What the statement says, and the rest as the last time for this name.
+fn from_payment(p: &Payment) -> (FormInput, bool) {
+    let income = p.entry.amount < Cents::ZERO;
+    let mut line = LineInput {
+        amount: Cents(p.entry.amount.0.saturating_abs()).plain(),
+        ..LineInput::default()
+    };
+    let last = with_session(|s, _| s.last_booking_with(&p.entry.name).ok().flatten()).flatten();
+    let way = last.filter(|b| like_last_time(&mut line, b, income));
+    let proposed = way.is_some();
+    let typed = FormInput {
+        income,
+        party: p.entry.name.clone(),
+        day: german(p.day),
+        way: on_statement(way.map(|b| b.data.way)),
+        lines: vec![line],
+        bank: Some(p.entry.clone()),
+        ..FormInput::default()
+    };
+    (typed, proposed)
+}
+
+/// What is on the statement of the practice was not paid privately.
+fn on_statement(way: Option<BookingWay>) -> BookingWay {
+    way.filter(|w| *w != BookingWay::Private)
+        .unwrap_or(BookingWay::Transfer)
+}
+
+/// Before a receipt takes the place of the form. What was typed for a payment
+/// of the statement goes along to it.
+pub fn make_room(ui: &AppWindow) {
+    let typed = read(ui).filter(|t| t.bank.is_some() && t.receipts.is_empty());
+    put_away(ui);
+    with_state(|a| {
+        if a.payment.is_some() && typed.is_some() {
+            a.typed_before = typed;
+        }
+    });
+}
+
+/// Joins the open form of a bill with its payment.
+fn take_payment(ui: &AppWindow, p: &Payment) {
+    let Some(mut typed) = read(ui) else { return };
+    if typed.bank.as_ref().is_some_and(|b| b.key == p.entry.key) {
+        return; // its draft
+    }
+    let before = with_state(|a| a.typed_before.take());
+    let was_typed = before.is_some();
+    let said = before.unwrap_or_else(|| from_payment(p).0);
+    let empty = matches!(typed.lines.as_slice(), [only] if only.amount.trim().is_empty());
+    if empty {
+        typed = FormInput {
+            receipts: typed.receipts,
+            ..said
+        };
+    } else {
+        // The bill knows the amounts, the statement the day.
+        typed.day = said.day;
+        typed.way = said.way;
+        if typed.party.trim().is_empty() {
+            typed.party = said.party;
+        }
+        if let Some(first) = said.lines.first() {
+            for line in typed.lines.iter_mut().filter(|l| l.category.is_empty()) {
+                line.category.clone_from(&first.category);
+                line.private.clone_from(&first.private);
+                line.private_euro = first.private_euro;
+            }
+        }
+    }
+    typed.bank = Some(p.entry.clone());
+    write(ui, &typed);
+    with_state(|a| {
+        if let Some(state) = &mut a.form {
+            state.bank.clone_from(&typed.bank);
+            state.looked_up.clone_from(&typed.party);
+            state.dirty |= was_typed;
+        }
+    });
+    if was_typed {
+        // Its draft is part of this one now.
+        with_session(|s, _| {
+            for d in s.booking_drafts().unwrap_or_default() {
+                let same = serde_json::from_str::<FormInput>(&d.content).is_ok_and(|t| {
+                    t.receipts.is_empty() && t.bank.is_some_and(|b| b.key == p.entry.key)
+                });
+                if same {
+                    s.delete_booking_draft(&d.id).ok();
+                }
+            }
+        });
+        schedule_draft(ui);
+    }
+    let f = ui.global::<Form>();
+    f.set_receipts(with_payment(&f.get_receipts(), typed.bank.as_ref()).into());
+    f.set_note("Der Tag kommt vom Kontoauszug.".into());
+    decorate(ui);
 }
 
 /// What a bill that says it all fills in.
@@ -400,7 +586,7 @@ pub fn open_for_receipt(ui: &AppWindow, id: &str) {
             Start {
                 input: typed,
                 draft: Some(draft),
-                from_journal: false,
+                origin: Origin::Receipts,
                 receipt_label: label,
                 note: RESTORED.into(),
             }
@@ -421,7 +607,7 @@ pub fn open_for_receipt(ui: &AppWindow, id: &str) {
             Start {
                 input: typed,
                 draft: None,
-                from_journal: false,
+                origin: Origin::Receipts,
                 receipt_label: label,
                 note,
             }
@@ -429,7 +615,12 @@ pub fn open_for_receipt(ui: &AppWindow, id: &str) {
         Ok::<_, AppError>(Some(start))
     });
     match found {
-        Some(Ok(Some(start))) => open(ui, start),
+        Some(Ok(Some(start))) => {
+            open(ui, start);
+            if let Some(p) = with_state(|a| a.payment.clone()) {
+                take_payment(ui, &p);
+            }
+        }
         Some(Err(e)) => message(ui, e.to_string(), true),
         Some(Ok(None)) | None => {}
     }
@@ -530,7 +721,7 @@ pub fn open_again(ui: &AppWindow, old: &StoredBooking) {
     };
     let numbers: Vec<String> = old.receipts.iter().map(|(_, n)| n.to_string()).collect();
     let receipt_label = if numbers.is_empty() {
-        "Ohne Beleg.".to_owned()
+        WITHOUT.to_owned()
     } else {
         format!("Mit Beleg {}.", numbers.join(", "))
     };
@@ -539,7 +730,7 @@ pub fn open_again(ui: &AppWindow, old: &StoredBooking) {
         Start {
             input: typed,
             draft: None,
-            from_journal: true,
+            origin: Origin::Journal,
             receipt_label,
             note: format!("Die Werte der Buchung {}. Bitte berichtigen.", old.number),
         },
@@ -550,7 +741,9 @@ pub fn open_again(ui: &AppWindow, old: &StoredBooking) {
 pub fn prefill_own(ui: &AppWindow, own: &OwnReceipt) {
     let Some(mut typed) = read(ui) else { return };
     typed.party.clone_from(&own.party);
-    typed.day = german(own.day);
+    if typed.bank.is_none() {
+        typed.day = german(own.day);
+    }
     if let Some(line) = typed.lines.first_mut() {
         line.amount = own.amount.plain();
     }
@@ -857,6 +1050,23 @@ fn touched(ui: &AppWindow) {
     schedule_draft(ui);
 }
 
+/// Fills in category, VAT and private part of a booking. `false` if its
+/// category is not offered in this direction.
+fn like_last_time(line: &mut LineInput, last: &StoredBooking, income: bool) -> bool {
+    let first = last.data.lines.first();
+    let offered =
+        |l: &&LineData| euer::category(&l.category).is_some_and(|c| input::offered(c, income));
+    let Some(l) = first.filter(offered) else {
+        return false;
+    };
+    line.category.clone_from(&l.category);
+    line.vat = vat_index(l.vat_percent);
+    let percent = l.details.private_percent;
+    line.private = percent.map(|p| p.to_string()).unwrap_or_default();
+    line.private_euro = false;
+    true
+}
+
 /// Proposes category, VAT, private part and way from the last booking for the
 /// same name, as long as the person has not chosen a category.
 fn propose(ui: &AppWindow) {
@@ -875,22 +1085,16 @@ fn propose(ui: &AppWindow) {
         return;
     }
     let last = with_session(|s, _| s.last_booking_with(&typed.party).ok().flatten()).flatten();
-    let line = last.as_ref().and_then(|b| b.data.lines.first());
-    let offered = line
-        .filter(|l| euer::category(&l.category).is_some_and(|c| input::offered(c, typed.income)));
     let Some(first) = typed.lines.first_mut() else {
         return;
     };
-    if let (Some(l), Some(b)) = (offered, &last) {
-        first.category.clone_from(&l.category);
-        first.vat = vat_index(l.vat_percent);
-        first.private = l
-            .details
-            .private_percent
-            .map(|p| p.to_string())
-            .unwrap_or_default();
-        first.private_euro = false;
-        typed.way = b.data.way;
+    let found = last.filter(|b| like_last_time(first, b, typed.income));
+    if let Some(b) = &found {
+        typed.way = if typed.bank.is_some() {
+            on_statement(Some(b.data.way))
+        } else {
+            b.data.way
+        };
     } else if proposed {
         first.category.clear();
         first.vat = 0;
@@ -898,7 +1102,7 @@ fn propose(ui: &AppWindow) {
     } else {
         return;
     }
-    let found = offered.is_some();
+    let found = found.is_some();
     write(ui, &typed);
     with_state(|a| {
         if let Some(state) = &mut a.form {
@@ -906,8 +1110,7 @@ fn propose(ui: &AppWindow) {
         }
     });
     ui.global::<Form>().set_note(if found {
-        "Kategorie, Umsatzsteuer und privater Anteil wie bei der letzten Buchung für diesen Namen."
-            .into()
+        AS_LAST_TIME.into()
     } else {
         SharedString::new()
     });
@@ -1056,20 +1259,31 @@ pub fn book(ui: &AppWindow) {
         }
         None => return,
     };
-    let from_journal = with_state(|a| a.form.as_ref().is_some_and(|f| f.from_journal));
+    let origin = origin();
     drop_form(ui);
     let said = format!(
         "Gebucht als {}: {}.",
         booked.number,
         Cents(booked.gross.0.saturating_abs())
     );
-    if from_journal {
-        journal_ui::load(ui);
-        focus(ui, "journal");
-    } else {
-        next_receipt(ui, typed.receipts.first().map(String::as_str));
+    match origin {
+        Origin::Receipts => next_receipt(ui, typed.receipts.first().map(String::as_str)),
+        Origin::Journal => {
+            journal_ui::load(ui);
+            focus(ui, "journal");
+        }
+        Origin::Statement => return bank_debits_ui::back(ui, said),
     }
     message(ui, said, false);
+}
+
+/// Where the open form leads back to.
+pub fn origin() -> Origin {
+    with_state(|a| match (&a.payment, &a.form) {
+        (Some(_), _) => Origin::Statement,
+        (None, Some(f)) => f.origin,
+        (None, None) => Origin::Receipts,
+    })
 }
 
 /// After booking a receipt: the one that waits next.
@@ -1126,16 +1340,19 @@ pub fn forget(ui: &AppWindow) {
 
 fn discard(ui: &AppWindow) {
     let Some(typed) = read(ui) else { return };
-    let from_journal = with_state(|a| a.form.as_ref().is_some_and(|f| f.from_journal));
+    let origin = origin();
     forget(ui);
+    if origin == Origin::Statement {
+        return bank_debits_ui::back(ui, "");
+    }
     match typed.receipts.first() {
-        Some(id) if !from_journal => {
+        Some(id) if origin == Origin::Receipts => {
             let id = id.clone();
             receipts_ui::load(ui);
             open_for_receipt(ui, &id);
         }
         Some(_) => focus(ui, "journal"),
-        None => open_blank(ui, typed.income, from_journal),
+        None => open_blank(ui, typed.income, origin),
     }
 }
 

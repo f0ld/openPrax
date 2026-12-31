@@ -10,6 +10,7 @@ use openprax_domain::{Cents, Role};
 use super::*;
 use crate::{Books, Commands, Form, Journal, Receipts, receipts_ui};
 
+mod bank;
 mod year;
 
 /// A page longer than the window: the tree lists only what is in view, the
@@ -187,6 +188,7 @@ pub async fn all(ui: &AppWindow, dir: &Path) {
     from_the_folder(ui, dir).await;
     an_own_receipt(ui).await;
     e_invoices(ui, &files).await;
+    bank::all(ui, dir).await;
     what_is_missing_at_the_field(ui).await;
     wages(ui, &files).await;
     year::all(ui, dir).await;

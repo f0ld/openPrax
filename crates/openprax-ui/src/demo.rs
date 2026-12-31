@@ -934,7 +934,7 @@ fn export(ui: &AppWindow, dir: &std::path::Path, kind: i32) {
 
 /// Payments for the open invoices: one right, one without its number, one
 /// that has nothing to do with the practice.
-fn bank_statement() -> String {
+pub fn bank_statement() -> String {
     let day = openprax_app::today();
     let open = crate::with_app(|app| match &app.phase {
         crate::Phase::Unlocked(s) => s
@@ -963,18 +963,24 @@ fn bank_statement() -> String {
             text,
         ));
     }
-    let entries = rows
+    let entry = |kind: &str, role: &str, who: &str, amount: &str, text: &str| {
+        format!(
+            "<Ntry><Amt Ccy=\"EUR\">{amount}</Amt><CdtDbtInd>{kind}</CdtDbtInd><Sts>BOOK</Sts>\
+             <BookgDt><Dt>{day}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties><{role}>\
+             <Nm>{who}</Nm></{role}></RltdPties><RmtInf><Ustrd>{text}</Ustrd></RmtInf>\
+             </TxDtls></NtryDtls></Ntry>"
+        )
+    };
+    let received = rows
         .iter()
-        .map(|(payer, amount, text)| {
-            format!(
-                "<Ntry><Amt Ccy=\"EUR\">{amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts>\
-                 <BookgDt><Dt>{day}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties><Dbtr>\
-                 <Nm>{payer}</Nm></Dbtr></RltdPties><RmtInf><Ustrd>{text}</Ustrd></RmtInf>\
-                 </TxDtls></NtryDtls></Ntry>"
-            )
-        })
-        .collect::<Vec<_>>()
-        .concat();
+        .map(|(payer, amount, text)| entry("CRDT", "Dbtr", payer, amount, text));
+    let paid = [
+        ("Vermietung Beispiel", "850.00", "Miete Praxisraum"),
+        ("Laborbedarf Beispiel GmbH", "59.50", "RE-2026/118"),
+        ("Kino am Markt", "24.00", "Kartenzahlung"),
+    ]
+    .map(|(payee, amount, text)| entry("DBIT", "Cdtr", payee, amount, text));
+    let entries: String = received.chain(paid).collect();
     format!(
         "<Document><BkToCstmrStmt><Stmt><Acct><Id><IBAN>DE89370400440532013000</IBAN></Id>\
          </Acct>{entries}</Stmt></BkToCstmrStmt></Document>"
