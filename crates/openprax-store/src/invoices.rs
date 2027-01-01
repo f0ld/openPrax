@@ -22,6 +22,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::attachments::{ContentHash, insert_blob};
 use crate::audit::{self, Op};
+use crate::books::{booked_elsewhere, refuse_locked_day};
 use crate::retention::{refresh, today};
 use crate::services::{bad_column, date_at, invalid, performed, vat_at};
 use crate::{Store, StoreError, now};
@@ -1023,6 +1024,19 @@ impl Store {
     ) -> Result<(), StoreError> {
         self.write(Some(actor), |tx| {
             let to = real_invoice(tx, to_invoice)?;
+            let locked: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM payment WHERE id = ?1 \
+                 AND day <= (SELECT day FROM locked_until))",
+                [payment_id],
+                |r| r.get(0),
+            )?;
+            if locked {
+                return Err(invalid(
+                    "Der Tag dieser Zahlung ist festgeschrieben, deshalb lässt sie sich nicht \
+                     übertragen. Bitte stattdessen mit dem heutigen Datum auf der alten Rechnung \
+                     eine Rückzahlung und auf der neuen eine Zahlung erfassen.",
+                ));
+            }
             let (from, old, bank_key) = reverse(tx, actor, payment_id)?;
             if from.patient_id != to.patient_id || from.id == to.id {
                 return Err(invalid(
@@ -1176,7 +1190,12 @@ impl Store {
     }
 }
 
-fn booked_of_bank_entry(conn: &Connection, bank_key: &str) -> Result<Cents, StoreError> {
+/// Money received of an entry that is booked already, as payments of invoices
+/// or in the accounting. Negative if the practice paid.
+pub(crate) fn booked_of_bank_entry(conn: &Connection, bank_key: &str) -> Result<Cents, StoreError> {
+    if let Some(amount) = booked_elsewhere(conn, bank_key)? {
+        return Ok(amount);
+    }
     // `+` as in `hand_payments`.
     Ok(Cents(
         conn.prepare_cached(
@@ -1219,6 +1238,14 @@ fn insert_payment(
     p: &NewPayment,
     reverses: Option<&str>,
 ) -> Result<String, StoreError> {
+    refuse_locked_day(tx, p.day)?;
+    if booked_elsewhere(tx, &p.bank_key)?.is_some() {
+        return Err(invalid(format!(
+            "Der Eintrag über {} vom {} auf dem Kontoauszug ist schon in der Buchhaltung gebucht.",
+            p.amount,
+            p.day.strftime("%d.%m.%Y")
+        )));
+    }
     let id = uuid::Uuid::now_v7().to_string();
     tx.execute(
         "INSERT INTO payment (id, invoice_id, day, amount, way, reference, bank_key, reverses_id, \

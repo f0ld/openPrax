@@ -30,15 +30,15 @@ export global CalendarPaper {
 component FileForm inherits VerticalLayout {
     spacing: 8px;
     Text { text: "Kalenderdatei"; font-weight: 700; }
-    Hint { text: "Für ein anderes Kalenderprogramm. Die Datei ist nicht verschlüsselt. Damit die Termine von selbst auf das Handy kommen: Einrichten → „Kalender auf dem Handy“."; }
-    if !CalendarPaper.names: Hint { text: "Eine neue Datei enthält nur Zeiten, keine Namen."; }
-    if CalendarPaper.names: ErrorText { text: "Eine neue Datei enthält die Namen der Personen mit Termin. Kopien auf Handys lassen sich nicht zurückholen."; }
-    if CalendarPaper.kept-failure != "": ErrorText { text: CalendarPaper.kept-failure; }
+    Hint { height: self.preferred-height; text: "Für ein anderes Kalenderprogramm. Die Datei ist nicht verschlüsselt. Damit die Termine von selbst auf das Handy kommen: Einrichten → „Kalender auf dem Handy“."; }
+    if !CalendarPaper.names: Hint { height: self.preferred-height; text: "Eine neue Datei enthält nur Zeiten, keine Namen."; }
+    if CalendarPaper.names: ErrorText { height: self.preferred-height; text: "Eine neue Datei enthält die Namen der Personen mit Termin. Kopien auf Handys lassen sich nicht zurückholen."; }
+    if CalendarPaper.kept-failure != "": ErrorText { height: self.preferred-height; text: CalendarPaper.kept-failure; }
     if CalendarPaper.kept != "": VerticalLayout {
         spacing: 8px;
-        Text { text: "Wird nach jeder Änderung aktualisiert: " + CalendarPaper.kept; wrap: word-wrap; }
-        if CalendarPaper.kept-note != "" && !CalendarPaper.kept-warning: Text { text: CalendarPaper.kept-note; wrap: word-wrap; }
-        if CalendarPaper.kept-note != "" && CalendarPaper.kept-warning: ErrorText { text: CalendarPaper.kept-note; }
+        Text { height: self.preferred-height; text: "Wird nach jeder Änderung aktualisiert: " + CalendarPaper.kept; wrap: word-wrap; }
+        if CalendarPaper.kept-note != "" && !CalendarPaper.kept-warning: Text { height: self.preferred-height; text: CalendarPaper.kept-note; wrap: word-wrap; }
+        if CalendarPaper.kept-note != "" && CalendarPaper.kept-warning: ErrorText { height: self.preferred-height; text: CalendarPaper.kept-note; }
         HorizontalLayout {
             alignment: start;
             Button { text: "Nicht mehr aktualisieren"; clicked => { CalendarPaper.stop(); } }
@@ -85,7 +85,7 @@ export component PaperForm inherits VerticalLayout {
             text: "Mit Geburtsdatum und Telefon";
             checked <=> CalendarPaper.contact-data;
         }
-        Hint { text: "Die Liste enthält Namen. Bitte nach Gebrauch vernichten."; }
+        Hint { height: self.preferred-height; text: "Die Liste enthält Namen. Bitte nach Gebrauch vernichten."; }
         HorizontalLayout {
             spacing: 8px;
             alignment: end;

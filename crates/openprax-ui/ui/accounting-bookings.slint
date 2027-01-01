@@ -1,0 +1,194 @@
+import { Button, ComboBox, LineEdit, ListView, ScrollView, Palette } from "std-widgets.slint";
+import { ErrorText, Hint, Pressable, Screen } from "widgets.slint";
+import { Books, FocusHeading, Input } from "accounting-common.slint";
+import { BookingForm, Form } from "accounting-form.slint";
+
+export struct JournalRow {
+    // „2026-0001 · 04.05.2026“
+    head: string,
+    party: string,
+    info: string,
+    amount: string,
+    hidden: bool,
+}
+
+/// Tab „Buchungen“ (P7-11); Rust reads and writes this.
+export global Journal {
+    in-out property <[string]> years;
+    in-out property <int> year-index;
+    in-out property <string> query;
+    in-out property <[JournalRow]> rows;
+    in-out property <string> summary;
+    callback refresh();
+    callback open(int);
+    callback record-income();
+
+    // The booking that is open.
+    in-out property <bool> selected;
+    in-out property <string> title;
+    in-out property <string> facts;
+    in-out property <[string]> lines;
+    in-out property <[string]> receipts;
+    // Assets bought or sold with it, only for the Inhaber.
+    in-out property <[string]> assets;
+    callback show-asset(int);
+    in-out property <bool> can-undo;
+    in-out property <bool> can-enter-again;
+    in-out property <bool> undoing;
+    in-out property <string> reason;
+    in-out property <string> e-undo;
+    // An asset was bought with it: whether it stays.
+    in-out property <bool> has-asset;
+    in-out property <int> asset-choice;
+    callback show-receipt(int);
+    callback start-undo();
+    callback undo();
+    callback cancel-undo();
+    callback enter-again();
+}
+
+component JournalList inherits VerticalLayout {
+    in property <bool> tall;
+    spacing: 8px;
+    property <int> tick: Books.focus-tick;
+    changed tick => {
+        if (Books.focus == "journal") { search.focus(); }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        ComboBox {
+            width: 7rem;
+            model: Journal.years;
+            current-index <=> Journal.year-index;
+            accessible-label: "Jahr der Buchungen";
+            selected => { Journal.refresh(); }
+        }
+        Button { text: "Sonstige Einnahme"; clicked => { Journal.record-income(); } }
+    }
+    search := LineEdit {
+        text <=> Journal.query;
+        placeholder-text: "Name, Kategorie oder Betrag";
+        accessible-label: "Buchungen suchen";
+        edited => { Journal.refresh(); }
+        accepted => { if (Journal.rows.length > 0) { Journal.open(0); } }
+        init => { if (Books.focus == "journal") { self.focus(); } }
+    }
+    Hint { height: self.preferred-height; text: Journal.summary; }
+    ListView {
+        vertical-stretch: 1;
+        min-height: root.tall ? 20rem : 6rem;
+        for r[i] in Journal.rows: row := Pressable {
+            height: 4.4rem + 16px;
+            accessible-role: list-item;
+            accessible-label: r.head + ", " + (r.hidden ? "nur für den Inhaber" : r.party + ", " + r.info + ", " + r.amount);
+            activated => { Journal.open(i); }
+            Rectangle {
+                border-radius: 4px;
+                background: row.hovered ? Palette.foreground.with-alpha(0.05) : transparent;
+            }
+            VerticalLayout {
+                padding: 6px;
+                padding-right: 18px;
+                spacing: 2px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: r.head; font-weight: 700; horizontal-stretch: 1; preferred-width: 0px; overflow: elide; }
+                    Text { text: r.amount; font-weight: 600; }
+                }
+                Text { text: r.hidden ? "nur für den Inhaber" : r.party; overflow: elide; preferred-width: 0px; }
+                Text { text: r.info; color: Palette.foreground.with-alpha(0.7); overflow: elide; preferred-width: 0px; }
+            }
+        }
+    }
+}
+
+component BookingView inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    FocusHeading { text: Journal.title; key: "booking"; }
+    Text { height: self.preferred-height; text: Journal.facts; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
+    for l in Journal.lines: Text { height: self.preferred-height; text: l; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
+    for label[i] in Journal.receipts: HorizontalLayout {
+        alignment: start;
+        Button { text: label; clicked => { Journal.show-receipt(i); } }
+    }
+    for label[i] in Journal.assets: HorizontalLayout {
+        alignment: start;
+        Button { text: label; clicked => { Journal.show-asset(i); } }
+    }
+    if Journal.can-undo && !Journal.undoing: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Zurücknehmen";
+            clicked => { Journal.start-undo(); }
+        }
+    }
+    if Journal.undoing: VerticalLayout {
+        spacing: 8px;
+        Hint { height: self.preferred-height; text: "Die Buchung bleibt stehen; eine zweite Buchung hebt sie auf."; }
+        Input {
+            label: "Warum wird zurückgenommen?";
+            key: "undo-reason";
+            text <=> Journal.reason;
+            error: Journal.e-undo;
+            accepted => { Journal.undo(); }
+        }
+        if Journal.has-asset: VerticalLayout {
+            spacing: 4px;
+            Text { height: self.preferred-height; text: "Mit dieser Buchung wurde eine Anlage angeschafft. Was gilt?"; wrap: word-wrap; }
+            ComboBox {
+                model: ["Die Anlage bleibt, nur die Buchung war falsch", "Die Anlage wurde nie angeschafft"];
+                current-index <=> Journal.asset-choice;
+                accessible-label: "Was geschieht mit der Anlage?";
+            }
+        }
+        FlexboxLayout {
+            height: self.preferred-height;
+            spacing: 8px;
+            Button { text: "Jetzt zurücknehmen"; clicked => { Journal.undo(); } }
+            Button { text: "Nicht zurücknehmen"; clicked => { Journal.cancel-undo(); } }
+        }
+    }
+    if Journal.can-enter-again: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Mit den alten Werten neu erfassen";
+            clicked => { Journal.enter-again(); }
+            property <int> tick: Books.focus-tick;
+            changed tick => { if (Books.focus == "again") { self.focus(); } }
+            init => { if (Books.focus == "again") { self.focus(); } }
+        }
+    }
+}
+
+export component BookingsTab inherits HorizontalLayout {
+    spacing: 12px;
+    property <bool> detail: Journal.selected || Form.open;
+    if !Screen.narrow: JournalList {
+        horizontal-stretch: 1;
+        preferred-width: 20rem;
+    }
+    if Screen.narrow && !root.detail: ScrollView {
+        horizontal-stretch: 1;
+        VerticalLayout {
+            padding-right: 18px;
+            JournalList { tall: true; }
+        }
+    }
+    if root.detail: ScrollView {
+        horizontal-stretch: 1;
+        preferred-width: 20rem;
+        VerticalLayout {
+            padding-right: 18px;
+            spacing: 12px;
+            alignment: start;
+            if Screen.narrow: HorizontalLayout {
+                alignment: start;
+                Button { text: "← Zur Liste"; clicked => { Books.back(); } }
+            }
+            if !Form.open && Journal.selected: BookingView { }
+            if Form.open: BookingForm { }
+        }
+    }
+}

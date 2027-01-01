@@ -219,15 +219,16 @@ pub(crate) fn line(s: &str, max: usize, what: &str) -> Result<String, String> {
 /// Several lines, kept as typed: only what cannot be printed is taken out
 /// (REQ-RX-10). Nothing but white space counts as empty.
 pub(crate) fn text(s: &str, what: &str) -> Result<String, String> {
-    if s.trim().is_empty() {
-        return Ok(String::new());
-    }
     let s: String = s
         .replace("\r\n", "\n")
         .replace('\t', " ")
         .chars()
         .filter(|c| *c == '\n' || !c.is_control())
         .collect();
+    // Only now: what cannot be printed may have stood around a space.
+    if s.trim().is_empty() {
+        return Ok(String::new());
+    }
     limit(s, MAX_TEXT, what)
 }
 
@@ -301,6 +302,16 @@ mod tests {
             ..drops()
         };
         assert!(p.checked().is_err());
+    }
+
+    /// Found by the fuzz target of the product list.
+    #[test]
+    fn an_intake_text_of_control_characters_and_a_space_is_empty() {
+        let data = ProductData {
+            instructions: "\u{1} \u{1}".into(),
+            ..drops()
+        };
+        assert_eq!(data.checked().unwrap().instructions, "");
     }
 
     #[test]

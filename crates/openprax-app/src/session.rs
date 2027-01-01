@@ -17,6 +17,7 @@ use openprax_domain::{Permission, Role, UserId};
 use openprax_store::access::{AccessQuery, AccessRecord};
 use openprax_store::audit::{Hash, VerifyReport};
 use openprax_store::backup::{AnchorReport, BackupJob, BackupReport};
+use openprax_store::book_purge::{BookPurgeReport, BookYear, DeletedBookYear};
 use openprax_store::consents::Consent;
 use openprax_store::entries::{EntryVersion, TimelineEntry};
 use openprax_store::fulltext::FulltextHit;
@@ -77,6 +78,8 @@ pub enum AppError {
     Document(#[from] openprax_docs::DocError),
     #[error(transparent)]
     Statement(#[from] crate::camt::CamtError),
+    #[error(transparent)]
+    EInvoice(#[from] crate::einvoice::EInvoiceError),
 }
 
 /// What the setup wizard collects (spec 7.1, screen 1).
@@ -972,6 +975,32 @@ impl Session {
     pub fn deletion_log(&self) -> Result<Vec<DeletionLogEntry>, AppError> {
         self.require(Permission::DeleteRecords)?;
         Ok(self.store.deletion_log()?)
+    }
+
+    /// Every year with books and until when they must be kept (REQ-ACC-20).
+    pub fn book_years(&self) -> Result<Vec<BookYear>, AppError> {
+        self.require(Permission::DeleteRecords)?;
+        self.require(Permission::Accounting)?;
+        Ok(self.store.book_years()?)
+    }
+
+    /// Deletes the books of a year whose retention ended. Inhaber only; the UI
+    /// asks for explicit confirmation first and says that an open tax
+    /// assessment extends the period.
+    pub fn delete_book_year(
+        &mut self,
+        year: i16,
+        today: Date,
+    ) -> Result<BookPurgeReport, AppError> {
+        self.require(Permission::DeleteRecords)?;
+        self.require(Permission::Accounting)?;
+        let me = self.me();
+        Ok(self.store.purge_book_year(me, year, today)?)
+    }
+
+    pub fn deleted_book_years(&self) -> Result<Vec<DeletedBookYear>, AppError> {
+        self.require(Permission::DeleteRecords)?;
+        Ok(self.store.deleted_book_years()?)
     }
 
     // --- Documents (P2-21) ---
@@ -2092,6 +2121,12 @@ mod tests {
             Err(AppError::Forbidden)
         ));
         assert!(matches!(tom.deletion_log(), Err(AppError::Forbidden)));
+        assert!(matches!(tom.book_years(), Err(AppError::Forbidden)));
+        assert!(matches!(tom.deleted_book_years(), Err(AppError::Forbidden)));
+        assert!(matches!(
+            tom.delete_book_year(2025, later),
+            Err(AppError::Forbidden)
+        ));
         let _ = tom.lock();
 
         let mut s = Session::unlock_with_kdf(&dir, "erika", "ein-langes-passwort", KDF).unwrap();

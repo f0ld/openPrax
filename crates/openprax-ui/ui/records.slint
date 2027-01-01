@@ -9,6 +9,13 @@ export struct ReviewRow {
     blocked: bool,
 }
 
+/// The books of a tax year (P7-23).
+export struct BookYearRow {
+    name: string,
+    info: string,
+    deletable: bool,
+}
+
 /// Treatment end, retention, Sperrung and deletion (P2-18, P2-19, spec 6.3).
 /// Rust reads and writes this.
 export global Records {
@@ -78,6 +85,16 @@ export global Records {
     in-out property <[ReviewRow]> blocked-rows;
     in-out property <[ReviewRow]> deletion-rows;
     in-out property <string> page-message;
+    // Books by tax year. Empty without a right to them, or without books.
+    in-out property <[BookYearRow]> book-rows;
+    // The year that is about to be deleted, and what is said before.
+    in-out property <string> book-confirm;
+    in-out property <string> book-text;
+    in-out property <string> book-error;
+    // Next to the button: the top of the page may be out of sight.
+    in-out property <string> book-done;
+    callback book-delete(int);
+    callback book-delete-confirmed();
     callback load-review();
     callback review-open(int);
     callback blocked-open(int);
@@ -92,14 +109,14 @@ export component TreatmentPanel inherits VerticalLayout {
     spacing: 4px;
     padding-top: 12px;
     Text { text: "Behandlung"; font-weight: 700; }
-    Text { text: Records.status; wrap: word-wrap; }
-    if Records.info != "": Hint { text: Records.info; font-size: 0.85rem; }
+    Text { height: self.preferred-height; text: Records.status; wrap: word-wrap; }
+    if Records.info != "": Hint { height: self.preferred-height; text: Records.info; font-size: 0.85rem; }
     if Records.can-close && !Records.closed && !Records.closing: HorizontalLayout {
         alignment: start;
         Button { text: "Behandlung abschließen"; clicked => { Records.blocking = false; Records.closing = true; } }
     }
-    if Records.can-close && Records.closing && Records.coming != "": Text { text: Records.coming; wrap: word-wrap; }
-    if Records.can-close && Records.closing && Records.coming-limit != "": Text { text: Records.coming-limit; wrap: word-wrap; }
+    if Records.can-close && Records.closing && Records.coming != "": Text { height: self.preferred-height; text: Records.coming; wrap: word-wrap; }
+    if Records.can-close && Records.closing && Records.coming-limit != "": Text { height: self.preferred-height; text: Records.coming-limit; wrap: word-wrap; }
     if Records.can-close && Records.closing && Records.coming != "": LongCheckBox {
         text: "Kommende Termine absagen";
         checked <=> Records.cancel-coming;
@@ -139,6 +156,7 @@ export component TreatmentPanel inherits VerticalLayout {
         }
     }
     if Records.can-extend && Records.extending: Hint {
+        height: self.preferred-height;
         text: "Nur im Einzelfall und nur so lange wie nötig, z. B. bei einem Behandlungsfehlervorwurf (Art. 17 Abs. 3 DSGVO). Der Grund wird festgehalten und steht auch in einer Datenauskunft an den Patienten.";
         font-size: 0.85rem;
     }
@@ -171,14 +189,16 @@ export component TreatmentPanel inherits VerticalLayout {
         Button { text: "Akte sperren …"; clicked => { Records.closing = false; Records.blocking = true; } }
     }
     if Records.can-block && Records.blocking: Hint {
+        height: self.preferred-height;
         text: "Gesperrte Akten erscheinen nicht mehr in Listen und Suchen und können nur von der Praxisleitung mit Angabe eines Grundes geöffnet werden. Änderungen sind nicht mehr möglich.";
         font-size: 0.85rem;
     }
     if Records.can-block && Records.blocking && Records.coming != "": Text {
+        height: self.preferred-height;
         text: Records.coming + " Im Kalender steht dann nur noch „Gesperrte Akte“.";
         wrap: word-wrap;
     }
-    if Records.can-block && Records.blocking && Records.coming-limit != "": Text { text: Records.coming-limit; wrap: word-wrap; }
+    if Records.can-block && Records.blocking && Records.coming-limit != "": Text { height: self.preferred-height; text: Records.coming-limit; wrap: word-wrap; }
     if Records.can-block && Records.blocking && Records.coming != "": LongCheckBox {
         text: "Kommende Termine absagen";
         checked <=> Records.cancel-coming;
@@ -209,13 +229,13 @@ export component TreatmentPanel inherits VerticalLayout {
     }
     // Direct children, not nested: wrapped text in a nested block gets its
     // height wrong in Slint layouts and overlaps what follows.
-    if Records.delete-confirm: ErrorText { text: Records.delete-text; font-size: 0.9rem; }
+    if Records.delete-confirm: ErrorText { height: self.preferred-height; text: Records.delete-text; font-size: 0.9rem; }
     if Records.delete-confirm: HorizontalLayout {
         spacing: 6px;
         Button { text: "Abbrechen"; clicked => { Records.delete-confirm = false; } }
         Button { text: "Endgültig löschen"; primary: true; clicked => { Records.delete-record(); } }
     }
-    if Records.error != "": ErrorText { text: Records.error; font-size: 0.9rem; }
+    if Records.error != "": ErrorText { height: self.preferred-height; text: Records.error; font-size: 0.9rem; }
     if AccessLog.can-view && !Records.delete-confirm && !Records.blocking: HorizontalLayout {
         alignment: start;
         Button { text: "Zugriffe auf diese Akte"; clicked => { AccessLog.show-for-card(); } }
@@ -236,6 +256,7 @@ export component PrintPanel inherits VerticalLayout {
         Button { text: "Datenauskunft (Art. 15) …"; clicked => { Records.pdf-prepare(true); } }
     }
     if Records.pdf-open && Records.pdf-zip: Hint {
+        height: self.preferred-height;
         text: "Eine ZIP-Datei mit Karteikarte (PDF), allen gespeicherten Daten einschließlich früherer Fassungen (JSON), allen Anhängen, Rechnungen und Mahnungen. Zeitpunkte der Zugriffe sind ohne Namen enthalten. Bitte vor der Weitergabe prüfen, ob darin andere Personen genannt sind.";
         font-size: 0.85rem;
     }
@@ -256,6 +277,7 @@ export component PrintPanel inherits VerticalLayout {
     }
     // Direct children: wrapped text in nested blocks overlaps (Slint).
     if Records.pdf-open: ErrorText {
+        height: self.preferred-height;
         text: "Die Datei ist NICHT verschlüsselt und unterliegt nicht mehr dem Schutz von openPrax. Der Export wird protokolliert.";
         font-size: 0.85rem;
     }
@@ -268,7 +290,7 @@ export component PrintPanel inherits VerticalLayout {
         alignment: start;
         Button { text: Records.pdf-zip ? "Öffnen" : "Zum Drucken öffnen"; clicked => { Records.pdf-show(); } }
     }
-    if Records.pdf-status != "": Hint { text: Records.pdf-status; font-size: 0.85rem; }
+    if Records.pdf-status != "": Hint { height: self.preferred-height; text: Records.pdf-status; font-size: 0.85rem; }
 }
 
 component RecordList inherits VerticalLayout {
@@ -292,7 +314,7 @@ component RecordList inherits VerticalLayout {
                 text: r.name + (r.blocked ? " · gesperrt" : "");
                 color: root.clickable ? Palette.accent-background : Palette.foreground;
             }
-            Hint { text: r.info; font-size: 0.85rem; }
+            Hint { height: self.preferred-height; text: r.info; font-size: 0.85rem; }
         }
     }
 }
@@ -303,8 +325,8 @@ export component RetentionPage inherits ScrollView {
         padding: 24px;
         spacing: 12px;
         alignment: start;
-        Heading { text: "Aufbewahrung"; }
-        if Records.page-message != "": Text { text: Records.page-message; wrap: word-wrap; font-weight: 700; }
+        Heading { height: self.preferred-height; text: "Aufbewahrung"; }
+        if Records.page-message != "": Text { height: self.preferred-height; text: Records.page-message; wrap: word-wrap; font-weight: 700; }
 
         // Reason prompt for a blocked record
         if Records.open-for != "": Rectangle {
@@ -313,8 +335,8 @@ export component RetentionPage inherits ScrollView {
             VerticalLayout {
                 padding: 10px;
                 spacing: 6px;
-                Text { text: "Gesperrte Akte öffnen: " + Records.open-for; font-weight: 700; wrap: word-wrap; }
-                Hint { text: "Der Grund wird im Zugriffsprotokoll festgehalten."; font-size: 0.85rem; }
+                Text { height: self.preferred-height; text: "Gesperrte Akte öffnen: " + Records.open-for; font-weight: 700; wrap: word-wrap; }
+                Hint { height: self.preferred-height; text: "Der Grund wird im Zugriffsprotokoll festgehalten."; font-size: 0.85rem; }
                 LineEdit {
                     text <=> Records.open-reason;
                     placeholder-text: "Grund, z. B. Auskunftsersuchen";
@@ -327,23 +349,49 @@ export component RetentionPage inherits ScrollView {
                     Button { text: "Abbrechen"; clicked => { Records.open-for = ""; Records.open-error = ""; } }
                     Button { text: "Öffnen"; primary: true; clicked => { Records.confirm-open(); } }
                 }
-                if Records.open-error != "": ErrorText { text: Records.open-error; font-size: 0.9rem; }
+                if Records.open-error != "": ErrorText { height: self.preferred-height; text: Records.open-error; font-size: 0.9rem; }
             }
         }
 
         Text { text: "Frist abgelaufen"; font-weight: 700; font-size: 1.1rem; }
         Hint {
+            height: self.preferred-height;
             text: "Akten, deren Aufbewahrungsfrist abgelaufen ist (10 Jahre nach Behandlungsende bzw. letzter Dokumentation, § 630f Abs. 3 BGB). Prüfen Sie einmal im Jahr, ob eine Akte gelöscht werden kann oder aus anderen Gründen länger aufbewahrt werden muss. Beides geschieht auf der Karteikarte.";
         }
-        Hint { text: Records.review-status; }
+        Hint { height: self.preferred-height; text: Records.review-status; }
         RecordList { rows: Records.review-rows; open(i) => { Records.review-open(i); } }
 
         Text { text: "Gesperrte Akten"; font-weight: 700; font-size: 1.1rem; }
-        if Records.blocked-rows.length == 0: Hint { text: "Keine."; }
+        if Records.blocked-rows.length == 0: Hint { height: self.preferred-height; text: "Keine."; }
         RecordList { rows: Records.blocked-rows; open(i) => { Records.blocked-open(i); } }
 
+        if Records.book-rows.length > 0: Text { text: "Buchhaltung"; font-weight: 700; font-size: 1.1rem; }
+        if Records.book-rows.length > 0: Hint {
+            height: self.preferred-height;
+            text: "Buchungen, Belege und Abschlüsse bleiben zehn Jahre nach dem letzten Eintrag zu einem Steuerjahr (§ 147 AO). Danach lässt sich ein festgeschriebenes Jahr als Ganzes löschen.";
+        }
+        for y[i] in Records.book-rows: VerticalLayout {
+            spacing: 2px;
+            padding: 4px;
+            Text { text: y.name; }
+            Hint { height: self.preferred-height; text: y.info; font-size: 0.85rem; }
+            if y.deletable && Records.book-confirm == "": HorizontalLayout {
+                alignment: start;
+                Button { text: y.name + " löschen …"; clicked => { Records.book-delete(i); } }
+            }
+        }
+        if Records.book-confirm != "": ErrorText { height: self.preferred-height; text: Records.book-text; font-size: 0.9rem; }
+        if Records.book-confirm != "": HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Button { text: "Abbrechen"; clicked => { Records.book-confirm = ""; } }
+            Button { text: Records.book-confirm + " endgültig löschen"; primary: true; clicked => { Records.book-delete-confirmed(); } }
+        }
+        if Records.book-error != "": ErrorText { height: self.preferred-height; text: Records.book-error; font-size: 0.9rem; }
+        if Records.book-done != "": Text { height: self.preferred-height; text: Records.book-done; wrap: word-wrap; font-weight: 700; }
+
         Text { text: "Löschprotokoll"; font-weight: 700; font-size: 1.1rem; }
-        if Records.deletion-rows.length == 0: Hint { text: "Noch keine Akte gelöscht."; }
+        if Records.deletion-rows.length == 0: Hint { height: self.preferred-height; text: "Noch nichts gelöscht."; }
         RecordList { rows: Records.deletion-rows; clickable: false; }
     }
 }
@@ -352,6 +400,7 @@ export component RetentionPage inherits ScrollView {
 export component ReviewReminder inherits VerticalLayout {
     spacing: 8px;
     Text {
+        height: self.preferred-height;
         text: "Die jährliche Prüfung der Aufbewahrungsfristen steht an: Es gibt Akten, deren Frist abgelaufen ist.";
         wrap: word-wrap;
     }

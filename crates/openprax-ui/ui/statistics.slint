@@ -1,0 +1,267 @@
+// The page „Auswertung“ (P7-25). Rust reads and writes `Stats`.
+
+import { Button, ScrollView, Palette } from "std-widgets.slint";
+import { PathInput, PathKind } from "files.slint";
+import { ErrorText, Heading, Hint, Pressable, Screen } from "widgets.slint";
+import { Books, Choice, FocusHeading } from "accounting-common.slint";
+import { BarChart, ChartBar, ChartKey, ChartPattern } from "chart.slint";
+
+export struct StatRow {
+    // The whole row, for the screen reader.
+    name: string,
+    cells: [string],
+    // The same below each other, where there is no room for columns.
+    detail: string,
+    sum: bool,
+}
+
+export struct StatTable {
+    // "income", "invoices", "open", "services", "patients" or "expenses"
+    section: string,
+    title: string,
+    notes: [string],
+    header: [string],
+    rows: [StatRow],
+    // The chart above it: 0 none, 1 income, 2 invoices
+    chart: int,
+}
+
+export global Stats {
+    // Figures of the invoices; all figures.
+    in-out property <bool> allowed;
+    in-out property <bool> owner;
+    in-out property <[string]> years;
+    in-out property <int> year-index;
+    // A section of the tables, or "file"
+    in-out property <string> section: "income";
+    in-out property <[StatTable]> tables;
+    in-out property <[ChartBar]> income-bars;
+    in-out property <float> income-zero: 1.0;
+    in-out property <[ChartKey]> income-keys;
+    in-out property <[ChartBar]> invoice-bars;
+    in-out property <float> invoice-zero: 1.0;
+    in-out property <[ChartKey]> invoice-keys;
+    in-out property <[string]> month-names;
+    // Says how the two years are drawn.
+    in-out property <string> years-key;
+    // Years with a question that is open, so that there is no result.
+    in-out property <[string]> open-years;
+    in-out property <string> message;
+
+    in-out property <[string]> files;
+    in-out property <int> file;
+    in-out property <string> path;
+    in-out property <string> file-status;
+    in-out property <string> file-note;
+    in-out property <string> print-note;
+
+    callback load();
+    callback year-chosen();
+    callback show-section(string);
+    callback solve(int);
+    callback save-file();
+    callback print();
+}
+
+component Line inherits Text {
+    wrap: word-wrap;
+    accessible-role: text;
+    accessible-label: self.text;
+}
+
+component Section inherits Pressable {
+    in property <string> name;
+    in property <string> text;
+    property <bool> current: Stats.section == root.name;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.current;
+    width: label.preferred-width + 24px;
+    height: label.preferred-height + 14px;
+    property <int> tick: Books.focus-tick;
+    changed tick => { if (Books.focus == "statistics-" + root.name) { self.focus(); } }
+    activated => { Stats.show-section(root.name); }
+    Rectangle {
+        border-radius: 6px;
+        background: root.current ? Palette.accent-background.with-alpha(0.18) : root.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+    }
+    label := Text {
+        text: root.text;
+        font-weight: root.current ? 700 : 400;
+    }
+}
+
+component Cell inherits Text {
+    vertical-alignment: center;
+    wrap: word-wrap;
+    accessible-role: none;
+}
+
+component Columns inherits HorizontalLayout {
+    in property <[string]> cells;
+    in property <length> unit;
+    in property <int> weight: 400;
+    spacing: 0px;
+    for c[i] in root.cells: Cell {
+        width: i == 0 ? root.unit * 1.4 : root.unit;
+        text: c;
+        font-weight: root.weight;
+        horizontal-alignment: i == 0 ? left : right;
+    }
+}
+
+component TableView inherits VerticalLayout {
+    in property <StatTable> table;
+    in property <length> room;
+    property <length> unit: root.room / (root.table.header.length + 0.4);
+    // Not enough for columns: each row below the other.
+    property <bool> stacked: root.unit < 7.5rem;
+    spacing: 2px;
+    if !root.stacked: Columns {
+        height: 3rem;
+        cells: root.table.header;
+        unit: root.unit;
+        weight: 600;
+    }
+    for r in root.table.rows: Rectangle {
+        height: root.stacked ? below.preferred-height + 8px : 1.9rem;
+        accessible-role: text;
+        accessible-label: r.name;
+        Rectangle {
+            y: 0px;
+            height: 1px;
+            background: Palette.border;
+        }
+        if !root.stacked: Columns {
+            cells: r.cells;
+            unit: root.unit;
+            weight: r.sum ? 700 : 400;
+        }
+        below := VerticalLayout {
+            y: 4px;
+            width: root.room;
+            visible: root.stacked;
+            Cell { height: self.preferred-height; width: root.room; text: r.cells[0]; font-weight: 700; }
+            Cell { height: self.preferred-height; width: root.room; text: r.detail; font-weight: r.sum ? 700 : 400; }
+        }
+    }
+}
+
+component Legend inherits VerticalLayout {
+    in property <[ChartKey]> keys;
+    spacing: 2px;
+    for k in root.keys: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            ChartPattern { width: 1rem; height: 0.8rem; pattern: k.pattern; }
+        }
+        Text { text: k.text; accessible-role: none; }
+    }
+    Text { height: self.preferred-height; text: Stats.years-key; wrap: word-wrap; accessible-role: none; }
+}
+
+component Files inherits VerticalLayout {
+    spacing: 8px;
+    Choice { label: "Was?"; name: "Datei der Auswertung"; key: "statistics-file"; model: Stats.files; index <=> Stats.file; }
+    Hint { height: self.preferred-height; text: "Gespeicherte Dateien sind nicht verschlüsselt. Sie nennen Zahlen der Praxis."; }
+    Line { height: self.preferred-height; text: Stats.file-note; }
+    Text { height: self.preferred-height; text: "Zieldatei"; accessible-role: none; }
+    PathInput { kind: PathKind.save-file; text <=> Stats.path; stacked: true; dialog-title: "Speichern unter"; label: "Zieldatei"; }
+    FlexboxLayout {
+        height: self.preferred-height;
+        spacing: 8px;
+        Button { text: "Speichern"; clicked => { Stats.save-file(); } }
+        Button { text: "Auswertung drucken"; clicked => { Stats.print(); } }
+    }
+    Hint { height: self.preferred-height; text: Stats.print-note; }
+    if Stats.file-status != "": Line { height: self.preferred-height; text: Stats.file-status; accessible-live-region: polite; }
+}
+
+export component StatisticsPage inherits FocusScope {
+    // Arrows and Page keys scroll, where the element with the focus has no use
+    // for them: the tables are longer than the window.
+    function scroll-by(by: length) {
+        scroll.content-y = max(min(0px, scroll.visible-height - scroll.content-height), min(0px, scroll.content-y - by));
+    }
+    key-pressed(event) => {
+        if (event.text == Key.DownArrow) { root.scroll-by(3rem); return accept; }
+        if (event.text == Key.UpArrow) { root.scroll-by(-3rem); return accept; }
+        if (event.text == Key.PageDown) { root.scroll-by(scroll.visible-height * 0.8); return accept; }
+        if (event.text == Key.PageUp) { root.scroll-by(-scroll.visible-height * 0.8); return accept; }
+        return reject;
+    }
+    VerticalLayout {
+        padding: Screen.narrow ? 8px : 16px;
+        spacing: 8px;
+        if !Screen.narrow: Heading { height: self.preferred-height; text: "Auswertung"; }
+        if Stats.message != "": ErrorText { height: self.preferred-height; text: Stats.message; accessible-live-region: polite; }
+        if Stats.years.length == 0: Line { height: self.preferred-height; text: "Noch gibt es nichts auszuwerten: Es sind weder Leistungen noch Rechnungen, Zahlungen oder Buchungen erfasst."; }
+        scroll := ScrollView {
+            vertical-stretch: 1;
+            property <length> room: self.visible-width - 18px;
+            VerticalLayout {
+                padding-right: 18px;
+                alignment: start;
+                if Stats.years.length > 0: VerticalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    HorizontalLayout {
+                        alignment: start;
+                        VerticalLayout {
+                            width: 11rem;
+                            Choice {
+                                label: "Jahr (daneben das Jahr davor)";
+                                name: "Jahr der Auswertung";
+                                key: "statistics-year";
+                                model: Stats.years;
+                                index: Stats.year-index;
+                                selected => { Stats.year-index = self.index; Stats.year-chosen(); }
+                            }
+                        }
+                    }
+                    FlexboxLayout {
+                        height: self.preferred-height;
+                        spacing: 4px;
+                        Section { name: "income"; text: "Einnahmen"; }
+                        Section { name: "invoices"; text: "Ausgestellte Rechnungen"; }
+                        Section { name: "open"; text: "Offene Posten und Zahlungsdauer"; }
+                        if Stats.owner: Section { name: "services"; text: "Leistungen und Kostenträger"; }
+                        if Stats.owner: Section { name: "patients"; text: "Neue Patienten"; }
+                        if Stats.owner: Section { name: "expenses"; text: "Ausgaben und Ergebnis"; }
+                        Section { name: "file"; text: "Speichern und drucken"; }
+                    }
+                    if Stats.section == "expenses": VerticalLayout {
+                        spacing: 6px;
+                        for y[i] in Stats.open-years: VerticalLayout {
+                            spacing: 4px;
+                            Line { height: self.preferred-height; text: "Zum Jahr " + y + " ist noch eine Frage offen, deshalb gibt es kein Ergebnis."; }
+                            HorizontalLayout {
+                                alignment: start;
+                                Button { text: "Zum Jahr " + y + " in der Buchhaltung"; clicked => { Stats.solve(i); } }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        for t[i] in Stats.tables: VerticalLayout {
+                            if Stats.section == t.section: VerticalLayout {
+                                spacing: 6px;
+                                padding-bottom: 16px;
+                                FocusHeading { text: t.title; key: "table-" + i; }
+                                for n in t.notes: Line { height: self.preferred-height; text: n; color: Palette.foreground.with-alpha(0.7); }
+                                if t.chart == 1 && Stats.income-keys.length > 0: BarChart { room: scroll.room; bars: Stats.income-bars; zero: Stats.income-zero; labels: Stats.month-names; }
+                                if t.chart == 1 && Stats.income-keys.length > 0: Legend { keys: Stats.income-keys; }
+                                if t.chart == 2 && Stats.invoice-keys.length > 0: BarChart { room: scroll.room; bars: Stats.invoice-bars; zero: Stats.invoice-zero; labels: Stats.month-names; }
+                                if t.chart == 2 && Stats.invoice-keys.length > 0: Legend { keys: Stats.invoice-keys; }
+                                if (t.chart == 1 && Stats.income-keys.length == 0) || (t.chart == 2 && Stats.invoice-keys.length == 0): Line { height: self.preferred-height; text: "Kein Diagramm: In beiden Jahren sind alle Monate null."; }
+                                TableView { table: t; room: scroll.room; }
+                            }
+                        }
+                    }
+                    if Stats.section == "file": Files { }
+                }
+            }
+        }
+    }
+}

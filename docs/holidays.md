@@ -2,7 +2,8 @@
 
 The table is `crates/openprax-domain/src/holiday.rs`. This page says where each
 rule comes from, what could not be read in the original, and what to look at
-before a release. Everything was read on **2026-12-24**. It is not legal advice.
+before a release. Everything was read on **2026-12-24**, the seven acts marked so on
+**2026-12-28** in a browser. It is not legal advice.
 
 ## Rules of the table
 
@@ -37,21 +38,22 @@ someone else was found, so the row is **not verified** in the original.
 | Brandenburg | Feiertagsgesetz (FTG), § 2 Abs. 1 | Easter Sunday, Whit Sunday, 31 Oct | [bravors.brandenburg.de](https://bravors.brandenburg.de/gesetze/ftg_2015) | Original |
 | Bremen | Gesetz über die Sonn-, Gedenk- und Feiertage, § 2 Abs. 1 | 31 Oct every year since 2018 | [transparenz.bremen.de](https://www.transparenz.bremen.de/metainformationen/gesetz-ueber-die-sonn-gedenk-und-feiertage-vom-12-november-1954-296390?asl=bremen203_tpgesetz.c.55340.de&template=20_gp_ifg_meta_detail_d), [Brem.GBl. 2018 S. 302](https://www.gesetzblatt.bremen.de/fastmedia/218/2018_06_28_GBl_Nr_0063_signed.pdf) | Original |
 | Hamburg | Feiertagsgesetz, § 1 | 31 Oct since 2018 (the act gives the date without a name) | [HmbGVBl. 2018 Nr. 9 S. 63](https://www.luewu.de/gvbl/ausgabe-nr-9-vom-20-03-2018-seiten-61-64-groesse-458-kb/); full text: [copy of 2021](https://www.lexaris.de/book/version/documentflat/head/1333111) | Change original; full text only as copy |
-| Hessen | Hessisches Feiertagsgesetz (HFeiertagsG), § 1 Abs. 1 | Every Sunday; Fronleichnam | [copy of 2012](https://lexaris.de/book/version/documentflat/head/1324552); a [bill of March 2026](https://starweb.hessen.de/cache/DRS/21/8/04028.pdf) names no later change and leaves § 1 alone | **Not verified** |
-| Mecklenburg-Vorpommern | Feiertagsgesetz (FTG M-V), § 2 Abs. 1 | 8 March since 2023, 31 Oct | [GVOBl. M-V 2022 S. 427](https://www.dokumentation.landtag-mv.de/parldok/dokument/53736/gesetz_und_verordnungsblatt_2022_31.pdf) for 8 March; for the rest [answer of the government, Drs. 7/3328](https://www.dokumentation.landtag-mv.de/parldok/dokument/43595/frauentag_als_gesetzlicher_feiertag.pdf) („zehn gesetzliche Feiertage“) and the overviews below | 8 March original; full list **not verified**, not even in a copy |
+| Hessen | Hessisches Feiertagsgesetz (HFeiertagsG), § 1 Abs. 1 | Every Sunday; Fronleichnam | [Hessenrecht](https://www.lareda.hessenrecht.hessen.de/bshe/document/jlr-NNLHE000051B5NN00000000002); a [bill of March 2026](https://starweb.hessen.de/cache/DRS/21/8/04028.pdf) leaves § 1 alone | Original (2026-12-28) |
+| Mecklenburg-Vorpommern | Feiertagsgesetz (FTG M-V), § 2 Abs. 1 | 8 March since 2023, 31 Oct | [Landesrecht M-V](https://www.landesrecht-mv.de/bsmv/document/jlr-NNLMV00007A2FNN00000000003), valid from 13 July 2022; 8 March also in [GVOBl. M-V 2022 S. 427](https://www.dokumentation.landtag-mv.de/parldok/dokument/53736/gesetz_und_verordnungsblatt_2022_31.pdf) | Original (2026-12-28) |
 | Niedersachsen | Niedersächsisches Feiertagsgesetz (NFeiertagsG), § 2 Abs. 1 | 31 Oct every year since 2018 | [voris.wolterskluwer-online.de](https://voris.wolterskluwer-online.de/browse/document/f74bc6e7-6ded-3c2c-9afb-b34620456e56) | Original |
 | Nordrhein-Westfalen | Feiertagsgesetz NW, § 2 Abs. 1 | Fronleichnam, 1 Nov | [recht.nrw.de](https://recht.nrw.de/lrgv/gesetz/01012000-bekanntmachung-der-neufassung-des-gesetzes-ueber-die-sonn-und-feiertage/) | Original |
-| Rheinland-Pfalz | Feiertagsgesetz (LFtG), § 2 Abs. 1 | Fronleichnam, 1 Nov | [copy](https://gesetze.co/RP/LFtG/2); a [letter of the ministry](https://www.diebuergerbeauftragte.rlp.de/wp-content/uploads/2022/06/Weltfrauentag.pdf) counts eleven days, which fits | **Not verified** |
-| Saarland | Gesetz Nr. 1040 über die Sonn- und Feiertage (SFG), § 2 Abs. 1 | Fronleichnam, 15 Aug, 1 Nov | [copy 1](https://gesetze.co/SL/SFG/2), [copy 2 of 2010](https://sadaba.de/GSLT_SFG.html) | **Not verified** |
+| Rheinland-Pfalz | Feiertagsgesetz (LFtG), § 2 Abs. 1 | Fronleichnam, 1 Nov | [Landesrecht Rheinland-Pfalz](https://www.landesrecht.rlp.de/bsrp/document/jlr-NNLRP00006125NN00000000004) | Original (2026-12-28) |
+| Saarland | Gesetz Nr. 1040 über die Sonn- und Feiertage (SFG), § 2 Abs. 1 | Fronleichnam, 15 Aug, 1 Nov | [Bürgerservice Saarland](https://recht.saarland.de/bssl/document/jlr-NNLSL0000A2D6NN00000000007), valid from 24 December 2010 | Original (2026-12-28) |
 | Sachsen | SächsSFG, § 1 Abs. 1; FronleichnamsVO | 31 Oct, Buß- und Bettag; in some places Fronleichnam | [act](https://www.revosax.sachsen.de/vorschrift/3997-SaechsSFG), [ordinance with the list of places](https://www.revosax.sachsen.de/vorschrift/4142-FronleichnamsVO) | Original |
-| Sachsen-Anhalt | FeiertG LSA, § 2 | 6 Jan, 31 Oct | [copy 1](https://www.kirchenrecht-ekm.de/pdf/9628.pdf), [copy 2](https://gesetze.co/ST/FeiertG_LSA/2) | **Not verified** |
-| Schleswig-Holstein | Gesetz über Sonn- und Feiertage (SFTG), § 2 Abs. 1 | 31 Oct every year since 2018 (GVOBl. 2018 S. 69, only seen cited) | [copy](https://gesetze.co/SH/SFTG/2) | **Not verified** |
-| Thüringen | ThürFGtG, § 2 Abs. 1, § 10 Abs. 1 | 20 Sept since 2019, 31 Oct; in some places Fronleichnam | [copy](https://www.kirchenrecht-ekm.de/pdf/9627.pdf); the [bill Drs. 8/627](https://parldok.thueringer-landtag.de/ParlDok/dokument/100849) has the same list plus 8 May, which we did not find as law | **Not verified** |
+| Sachsen-Anhalt | FeiertG LSA, § 2 | 6 Jan, 31 Oct | [Landesrecht Sachsen-Anhalt](https://www.landesrecht.sachsen-anhalt.de/bsst/document/jlr-NNLST0000411CNN00000000003), valid from 1 January 2004 | Original (2026-12-28) |
+| Schleswig-Holstein | Gesetz über Sonn- und Feiertage (SFTG), § 2 Abs. 1 | 31 Oct every year since 2018 (GVOBl. 2018 S. 69, only seen cited) | [Landesvorschriften Schleswig-Holstein](https://www.gesetze-rechtsprechung.sh.juris.de/bssh/document/jlr-NNLSH00003261NN00000000005), valid from 30 March 2018 | Original (2026-12-28) |
+| Thüringen | ThürFGtG, § 2 Abs. 1, § 10 Abs. 1 | 20 Sept since 2019, 31 Oct; in some places Fronleichnam | [§ 2](https://landesrecht.thueringen.de/bsth/document/jlr-NNLTH00003E03NN00000000006), valid from 27 March 2019, and § 10 on the same portal; 8 May of the [bill Drs. 8/627](https://parldok.thueringer-landtag.de/ParlDok/dokument/100849) is not in it | Original (2026-12-28) |
 
-The law portals of Baden-Württemberg, Berlin, Hamburg, Hessen,
-Mecklenburg-Vorpommern, Rheinland-Pfalz, Saarland, Sachsen-Anhalt,
-Schleswig-Holstein and Thüringen gave no text to an automatic reader. A person
-with a browser can check these rows there.
+The portals of most states give no text to an automatic reader. On 2026-12-28 the
+acts of Hessen, Mecklenburg-Vorpommern, Rheinland-Pfalz, Saarland, Sachsen-Anhalt,
+Schleswig-Holstein and Thüringen were read there in a browser; the lists are the
+same as in the table. Still to be read that way: the full text of the acts of
+Baden-Württemberg, Berlin and Hamburg.
 
 ## Only in some places
 
@@ -97,9 +99,9 @@ in Brandenburg, Mecklenburg-Vorpommern, Sachsen, Sachsen-Anhalt and Thüringen.
   has 31 October instead of Fronleichnam, Mecklenburg-Vorpommern lacks 8 March,
   Sachsen-Anhalt has Fronleichnam, and some dates of Easter Monday are wrong.
   The acts agree with the table by holiday; only that one is used in the tests.
-- **Last change of the act of Thüringen:** 26 March 2019 in the copy, 19 March
-  2019 in the Landtag's paper. The page in the gazette (S. 22) is the same and
-  the list does not depend on it.
+- **Last change of the act of Thüringen:** 26 March 2019 in the act (valid from
+  27 March), 19 March 2019 in the Landtag's paper. The page in the gazette
+  (S. 22) is the same and the list does not depend on it.
 
 ## Compared with
 
@@ -123,5 +125,6 @@ Easter.
 2. A new day gets `.since(year)`, a single one `.only_in(year)`. A rule that ends
    gets its last year and stays: old calendars still show those years.
 3. Look at Thüringen (8 May, bill Drs. 8/627) and Hessen (bill Drs. 21/4028)
-   again; how these bills ended was not found.
+   again; how these bills ended was not found. On 2026-12-28 neither act had
+   changed in § 1 or § 2.
 4. Change the table here, the date at the top, and `PUBLISHED` in the tests.

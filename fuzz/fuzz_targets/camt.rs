@@ -11,8 +11,16 @@ fuzz_target!(|data: &[u8]| {
     let Ok(statement) = read_statement(data) else {
         return;
     };
-    let keys: HashSet<&str> = statement.credits.iter().map(|c| c.key.as_str()).collect();
-    assert_eq!(keys.len(), statement.credits.len(), "each entry once");
+    let debits = &statement.paid_out.entries;
+    let keys: HashSet<&str> = statement
+        .credits
+        .iter()
+        .map(|c| c.key.as_str())
+        .chain(debits.iter().map(|d| d.key.as_str()))
+        .collect();
+    let all = statement.credits.len() + debits.len();
+    assert_eq!(keys.len(), all, "each entry once, in one direction");
+    assert!(debits.iter().all(|d| d.amount.0 > 0));
     assert!(statement.credits.iter().all(|c| c.amount.0 > 0));
     let sum: i64 = statement.credits.iter().map(|c| c.amount.0).sum();
     assert!(sum >= 0);

@@ -5,6 +5,60 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+## [0.1.0-alpha.8] – 2027-01-01
+
+Vorabversion (nur Testdaten). Buchhaltung als Vorschau, Auswertung, zwei
+Änderungen aus den Rückmeldungen.
+
+### Neu
+- **Buchhaltung, Vorschau** (Seitenleiste „Buchhaltung“, für Inhaber und
+  Abrechnung). Noch niemand hat sie fachlich geprüft, sie ersetzt keine
+  Steuerberatung, und openPrax sendet nichts an das Finanzamt.
+  - Belege hinzufügen, hineinziehen oder aus einem eigenen Beleg-Ordner
+    übernehmen (unter „Einstellungen“, aus, bis Sie ihn wählen), ansehen,
+    mit Grund aussortieren und zurückholen; Eigenbeleg, wenn es keine
+    Rechnung gibt.
+  - „Ausgabe buchen“ (Strg+Umschalt+E) neben dem Beleg: was fehlt, steht am
+    Feld. Kategorie und privater Anteil werden wie beim letzten Mal
+    vorgeschlagen, eine E-Rechnung füllt das Formular bis auf den Zahltag
+    aus, Eingaben bleiben auch beim Sperren erhalten.
+  - Journal mit Suche, „Sonstige Einnahme“, Zurücknehmen mit Grund und neu
+    Erfassen mit den alten Werten.
+  - „Anlagen“ (nur Inhaber): Liste mit Kosten und Wert am Jahresende,
+    Abschreibung Jahr für Jahr, Zahlungen und Verlauf; Anlage aus der Zeit vor
+    openPrax mit ihrem Buchwert erfassen, ändern, als verkauft, ausgemustert
+    oder privat übernommen kennzeichnen, Sonderabschreibung, als Irrtum
+    kennzeichnen.
+  - „Jahr“ (nur Inhaber): Fragen zum Jahr ohne Vorauswahl, offene Punkte mit
+    dem Weg dorthin, die Zeilen der Anlage EÜR mit den Posten dahinter,
+    Pauschalen, private Nutzung und Monatssummen der Bareinnahmen,
+    Ausfüllhilfe als PDF drucken oder speichern (auch CSV), Festschreiben,
+    wieder öffnen mit Begründung, Jahr abschließen.
+  - Anlageverzeichnis mit einer Zeile je Anlage am Ende der Ausfüllhilfe und
+    als CSV, dazu die Liste der sofort abgezogenen Gegenstände über 250 € je
+    Stück ohne Umsatzsteuer.
+  - Kontoauszug: „Abbuchungen“ zeigt, was abging, mit passendem Beleg,
+    letzter Kategorie und einem Hinweis, falls es schon gebucht sein könnte.
+    „Buchen …“ füllt das Formular aus. Auch Eingänge ohne Rechnung lassen sich
+    von dort als andere Einnahme buchen. Privates bleibt ungespeichert.
+  - „Aufbewahrung“ zeigt je Steuerjahr, bis wann die Buchhaltung bleiben muss.
+    Danach lässt sich ein festgeschriebenes Jahr als Ganzes löschen.
+  - „Für die Steuer“ (nur Inhaber): Der Buchungsstapel für DATEV enthält auf
+    Wunsch auch Ausgaben und andere Einnahmen. openPrax nennt die Konten, die
+    der Zeitraum braucht, und schlägt keine Nummern vor. Den Daten für die
+    Betriebsprüfung liegen Buchungen, Belegliste und Anlagen bei, auf Wunsch
+    auch die Dateien der Belege.
+  - Die Verfahrensdokumentation beschreibt die Buchhaltung, sobald sie genutzt
+    wird, mit einer Arbeitsanweisung zum Einscannen von Papierbelegen.
+    Verarbeitungsverzeichnis, Folgenabschätzung und Schutzmaßnahmen nennen
+    Buchhaltung und Auswertung. Alles Muster, noch nicht geprüft.
+- **Auswertung** (Seitenleiste „Auswertung“, für Inhaber und Abrechnung): das
+  gewählte Jahr neben dem Jahr davor. Einnahmen und Rechnungen je Monat als
+  Diagramm und Tabelle, offene Posten nach Alter, Zahlungsdauer; nur für
+  Inhaber auch Leistungen, Kostenträger, neue und wiederkehrende Patienten,
+  Ausgaben und vorläufiges Ergebnis. Als PDF oder CSV speichern oder drucken;
+  dort fehlen Angaben zu Gruppen von weniger als 5 Patientinnen und Patienten.
+
 ### Geändert
 - **„Inaktiv“ in der Patientenliste:** Wer einen kommenden Termin hat, gilt
   jetzt als aktiv, auch wenn der letzte Besuch länger als ein Jahr her ist.
@@ -20,8 +74,21 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 - **Produktliste einlesen:** Ein Preis über 10.000 € wird jetzt schon beim
   Vergleich mit seiner Zeile genannt, und die übrigen Zeilen lassen sich
   einlesen. Bisher brach erst das Speichern ab, und nichts wurde übernommen.
+  Ein Einnahmehinweis, der nur aus Steuerzeichen besteht, gilt als leer.
+- **Ende der Seite erreichbar:** Bei großer Schrift oder schmalem Fenster ließen
+  sich „Start“, „Einstellungen“, „Datenschutz“, „Preisliste“ und die Anleitung
+  zum Import nicht ganz nach unten scrollen; Knöpfe am Ende waren mit Maus und
+  Tastatur nicht zu erreichen.
+- **Datensicherung:** Wurde eine ältere Sicherung wiederhergestellt und danach
+  eine Datei noch einmal hinzugefügt, die schon im Sicherungsziel lag, war diese
+  Datei in den folgenden Sicherungen nicht lesbar, obwohl openPrax Erfolg
+  meldete. Neue Dateien sind davon nicht mehr betroffen. Haben Sie schon einmal
+  eine Sicherung wiederhergestellt, prüfen Sie die jetzige mit „Wiederherstellung
+  testen“ oder sichern Sie einmal in einen neuen, leeren Ordner.
 
 ### Sicherheit
+- **PDF-Dateien:** Eine absichtlich verformte PDF-Datei konnte openPrax beim
+  Hinzufügen für lange Zeit anhalten. Jetzt bricht das Lesen ab.
 - **Linux:** Die Bibliothek zbus ist aktualisiert (RUSTSEC-2026-0752). Die
   Verbindung zu Hilfsmitteln wie einem Bildschirmleser hätte hängen bleiben
   können. Dass openPrax davon betroffen war, ist nicht nachgewiesen.

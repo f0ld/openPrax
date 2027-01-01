@@ -1,10 +1,11 @@
 # Threat model v3 (draft)
 
-STRIDE analysis of the single-workstation setup (Phases 1–6). First version
+STRIDE analysis of the single-workstation setup (Phases 1–7). First version
 P0-08; reviewed for the Phase 3 changes (installers, update search, importers,
 background jobs) on 2026-12-23 (P3-25), for billing and bank data (P4-20) and
 for prescriptions and products (P6-19) on 2026-12-24, for the finished calendar
-(P5-25) on 2026-12-27. Review each phase.
+(P5-25) on 2026-12-27, for accounting and statistics (P7-28) on 2026-12-31.
+Review each phase.
 
 ## Assets
 
@@ -128,6 +129,25 @@ Reviewed with the finished pages on 2026-12-24 (P6-19).
 | T60 | R/T | The sale of products turns into a cash register | No cash anywhere; no field „bar bezahlt“; the database repeats it (REQ-KASSE-1) | Done by design |
 | T61 | – | Slow drift into a medical device | A test for REQ-RX-5, ADR-013, the table of what is allowed in the specification of phase 6 | Done; feature requests get a no |
 | T62 | I | Names of patients in the product list survive a deletion | The help of the field and the Verfahrensdokumentation say so; products are outside the record on purpose. For the same reason an unsaved product form may wait in memory over a lock, for the same account only | Up to the practice; free text cannot be checked |
+
+### Accounting and statistics (P7-01, reviewed with P7-28)
+
+Every measure was looked up in the code for the review.
+
+| # | STRIDE | Threat | Mitigation | Status |
+| --- | --- | --- | --- | --- |
+| T63 | D/E | A crafted e-invoice or PDF attacks the reader | Safe Rust; a DTD or an unknown entity ends the reading; limits for size, depth and number of elements; fuzz target `einvoice`. A file that cannot be read is still kept as a receipt. Invoices inside a PDF are found with limits for unpacked streams, fuzz target `pdf_embedded` | Done (P7-12, P7-13) |
+| T64 | S/T | A forged bill: XML and picture differ, or the bank account was exchanged | openPrax pays nothing. The data of the XML are shown readably, with a warning if its total is not on the pages of the PDF (`PICTURE_WARNING`). A changed IBAN of a known payee is **not** noticed, because IBANs are not stored | Done; residue: forged bills have to be noticed by people |
+| T65 | T/R | Expenses are changed, back-dated or invented | Append-only with running numbers for receipts, day of entry next to the day of payment, reversal compared by the database, lock, audit chain. The page of the year names bookings without a receipt. After an export for DATEV, what is entered later for that period is listed | Done (P7-06 to P7-08, P7-18, P7-22) |
+| T66 | I | Private debits and wages become visible to staff | Wages and withdrawals are masked in the session, with their receipts; nothing unbooked is stored. Debits are on a second side of the statement, only for `RecordExpenses`; a draft of a booking belongs to whoever typed it | Done (P7-08, P7-15). Residue: whoever reads the bank statement sees the names of all debits, and a payslip can be seen until it is booked |
+| T67 | D | Originals are thrown away although the scan is unreadable | The receipt is shown as soon as it is added; backups include receipts. The Verfahrensdokumentation has a working instruction for scanning: compare first, keep the paper until the receipt is booked and backed up | Done (P7-10, P7-27); what is thrown away is decided by people |
+| T68 | T | Wrong tax figures through an outdated table or an error in the program | Tables per year, tested against figures taken from the forms; no line numbers for unknown years; no figure for cases that are not covered; property tests for every split. A closed year keeps its sheet as it was; every sheet says „Vorschau, nicht geprüft“. The tests compare the register of the assets with the lines of the form | Done in the program (P7-02 to P7-04, P7-20, P7-21); a tax adviser has checked nothing yet |
+| T69 | I | Receipts contain data of patients (laboratory bills) | Encrypted like attachments, readable only with `RecordExpenses`. Hint when adding and before a receipt is exported; in the audit data the files are a choice of its own, off at first | Done (P7-07, P7-10, P7-22). Residue: the names stay readable for Abrechnung, and a file taken from the receipt folder is deleted there, not overwritten |
+| T70 | I | Exported year data lies unencrypted on the disk | Log entry before writing, hint in the dialog, never over another file; bookings have no field for a patient. The accounting can be exported only by the Inhaber | Done (P7-20 to P7-22, P7-25). Residue: free text can name anybody; printing is not logged |
+| T71 | I | Statistics reveal individuals | REQ-STAT-1 to -3; no filter by features of patients. Paper and files get only what the `published` functions let out: no figure about fewer than 5 people, none that can be computed from others, and hidden services in alphabetical order | Done (P7-24, P7-25). Residue (A-97): totals of a month with one invoice show its amount, the title of a service can name somebody, and two files of the same year from different days can be compared |
+| T72 | R | openPrax is used as a cash register through a free-text field | No way „bar“, and the database refuses it. The pages do not offer or mention cash (test `nothing_about_cash_on_the_pages`); only totals of months that are over, without any text (P7-26). The Verfahrensdokumentation says so and that single cash payments belong in no text field | Done (P7-26, P7-27); text cannot be prevented completely |
+| T73 | T/E | Text from bills acts as code in PDF, CSV or DATEV | Text of an e-invoice is cut to length and freed of control characters. Typst gets text only as data; cells of the CSV files that begin like a formula are escaped (tested for year sheet and statistics); the texts for DATEV begin with the number of the booking | Done (P7-12, P7-20, P7-22, P7-25). Residue: the tables of the audit data hold texts as they were entered, because that is what an audit asks for; they are made for the software of the auditors, not for a spreadsheet |
+| T74 | D | Deleting a tax year or a record removes files still used elsewhere | The database refuses to delete a file that is still in `blob_use`; tested with one file as attachment and as receipt, for records and for tax years. A year can be deleted only when it is locked and its retention is over, and stays locked afterwards | Done (P7-06, P7-23) |
 
 ## Open points
 

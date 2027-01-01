@@ -102,7 +102,7 @@ export component LongCheckBox inherits HorizontalLayout {
             root.toggled();
         }
         VerticalLayout {
-            Text { text: root.text; wrap: word-wrap; accessible-role: none; }
+            Text { height: self.preferred-height; text: root.text; wrap: word-wrap; accessible-role: none; }
         }
     }
 }

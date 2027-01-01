@@ -61,8 +61,8 @@ component FileList inherits VerticalLayout {
             padding: 6px;
             spacing: 2px;
             Text { text: f.name; font-weight: 700; overflow: elide; accessible-role: none; }
-            if f.state == 1: ErrorText { text: f.detail; accessible-role: none; }
-            if f.state != 1: Hint { text: f.detail; accessible-role: none; }
+            if f.state == 1: ErrorText { height: self.preferred-height; text: f.detail; accessible-role: none; }
+            if f.state != 1: Hint { height: self.preferred-height; text: f.detail; accessible-role: none; }
         }
     }
 }
@@ -73,9 +73,9 @@ export component RecordFilesPart inherits VerticalLayout {
     in property <length> page-width;
     property <bool> chosen: RecordFiles.file >= 0 && RecordFiles.file < RecordFiles.files.length;
     spacing: 12px;
-    if RecordFiles.progress != "": Text { text: RecordFiles.progress; wrap: word-wrap; accessible-role: text; }
+    if RecordFiles.progress != "": Text { height: self.preferred-height; text: RecordFiles.progress; wrap: word-wrap; accessible-role: text; }
     if RecordFiles.files.length > 0: Text { text: "Prüfung"; font-weight: 700; font-size: 1.1rem; }
-    if RecordFiles.summary != "": Text { text: RecordFiles.summary; wrap: word-wrap; }
+    if RecordFiles.summary != "": Text { height: self.preferred-height; text: RecordFiles.summary; wrap: word-wrap; }
     if RecordFiles.files.length > 0 && RecordFiles.files.length <= 5: FileList { }
     // A long list scrolls by itself, so that the chosen file stays in view.
     if RecordFiles.files.length > 5: ScrollView {
@@ -84,7 +84,7 @@ export component RecordFilesPart inherits VerticalLayout {
     }
     if root.chosen: VerticalLayout {
         spacing: 8px;
-        if RecordFiles.files.length > 1: Text { text: RecordFiles.files[RecordFiles.file].name; font-weight: 700; font-size: 1.1rem; wrap: word-wrap; }
+        if RecordFiles.files.length > 1: Text { height: self.preferred-height; text: RecordFiles.files[RecordFiles.file].name; font-weight: 700; font-size: 1.1rem; wrap: word-wrap; }
         if RecordFiles.can-choose: HorizontalLayout {
             alignment: start;
             ComboBox {
@@ -105,8 +105,8 @@ export component RecordFilesPart inherits VerticalLayout {
                 accepted => { RecordFiles.search(self.text); }
             }
         }
-        if RecordFiles.problem != "": ErrorText { text: RecordFiles.problem; }
-        if RecordFiles.remarks != "": Hint { text: RecordFiles.remarks; }
+        if RecordFiles.problem != "": ErrorText { height: self.preferred-height; text: RecordFiles.problem; }
+        if RecordFiles.remarks != "": Hint { height: self.preferred-height; text: RecordFiles.remarks; }
     }
     if RecordFiles.files.length > 0: HorizontalLayout {
         alignment: start;

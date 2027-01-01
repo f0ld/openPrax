@@ -192,7 +192,8 @@ pub struct Totals {
 /// The tax contained in a gross amount, rounded to the nearest cent, halves
 /// away from zero. A cancellation therefore gives exactly the same numbers
 /// with the opposite sign.
-fn contained_tax(gross: Cents, percent: u8) -> Cents {
+#[must_use]
+pub fn contained_tax(gross: Cents, percent: u8) -> Cents {
     let p = i128::from(percent);
     let doubled = 2 * i128::from(gross.0) * p;
     let base = 100 + p;

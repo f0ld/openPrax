@@ -11,9 +11,16 @@
   SHA-256 is bound as associated data, so swapping files is detected.
 - The data key is sealed under the master key and stored in the `blob` row.
 - **Deviation from spec 5.3:** the file on disk is named by
-  `SHA-256("openprax/blob-name/v1" ‖ MK ‖ sha256)`, not by the plain SHA-256.
-  A plain content hash as file name would let anyone holding a known file
-  confirm that the practice stores it.
+  `SHA-256("openprax/blob-name/v2" ‖ MK ‖ DK ‖ sha256)`, not by the plain
+  SHA-256. A plain content hash as file name would let anyone holding a known
+  file confirm that the practice stores it.
+- The data key (DK) is part of the name since 1 January 2027. Before (`v1`,
+  without it), a file that was added again after an older backup had been
+  restored got another key but the same name. The target already had a file of
+  that name, so the next backup kept the old one, which the new key does not
+  open. Names are stored in the `blob` row, so files with a `v1` name stay
+  valid. Only a full check (`BlobCheck::All`) finds a target that was affected;
+  a backup into an empty folder heals it.
 
 ## Backups (P1-09, P1-10)
 

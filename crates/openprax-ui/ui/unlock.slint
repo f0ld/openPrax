@@ -25,8 +25,8 @@ export component UnlockScreen inherits Rectangle {
             alignment: center;
             width: min(380px, root.width - 48px);
             spacing: 14px;
-            Heading { text: "openPrax"; horizontal-alignment: center; }
-            Hint { text: root.practice-name; horizontal-alignment: center; }
+            Heading { height: self.preferred-height; text: "openPrax"; horizontal-alignment: center; }
+            Hint { height: self.preferred-height; text: root.practice-name; horizontal-alignment: center; }
             login-field := Field { label: "Anmeldename"; text <=> root.login; enabled: !root.busy; }
             password-field := Field {
                 label: "Passwort";
@@ -35,7 +35,7 @@ export component UnlockScreen inherits Rectangle {
                 enabled: !root.busy;
                 accepted => { root.unlock(); }
             }
-            if root.error != "": ErrorText { text: root.error; }
+            if root.error != "": ErrorText { height: self.preferred-height; text: root.error; }
             Button {
                 text: root.busy ? "Wird entsperrt …" : "Entsperren";
                 primary: true;

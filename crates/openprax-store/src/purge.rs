@@ -44,7 +44,7 @@ fn ids(tx: &Transaction<'_>, sql: &str, id: PatientId) -> Result<Vec<String>, St
 
 /// Deletes the rows `sql` selects (one text key each) from `table`, with a
 /// purge event per row.
-fn purge_rows(
+pub(crate) fn purge_rows(
     tx: &Transaction<'_>,
     actor: UserId,
     table: &str,
@@ -214,8 +214,19 @@ fn remove_attachments(
         &attachments,
         "DELETE FROM attachment WHERE id = ?1",
     )?;
+    let files = remove_unused_blobs(tx, actor, &shas)?;
+    Ok((attachments.len(), files))
+}
+
+/// Removes those of `shas` that nothing uses any more, with their keys. Returns
+/// the names of their files, for [`remove_files`] after the transaction.
+pub(crate) fn remove_unused_blobs(
+    tx: &Transaction<'_>,
+    actor: UserId,
+    shas: &[String],
+) -> Result<Vec<String>, StoreError> {
     let mut files = Vec::new();
-    for sha in &shas {
+    for sha in shas {
         let still_used: bool = tx.query_row(
             "SELECT EXISTS (SELECT 1 FROM blob_use WHERE sha256 = ?1)",
             [sha],
@@ -231,7 +242,22 @@ fn remove_attachments(
             files.push(name);
         }
     }
-    Ok((attachments.len(), files))
+    Ok(files)
+}
+
+/// The rows (and the blob keys) are gone; now the encrypted files.
+pub(crate) fn remove_files(store: &Store, files: Vec<String>) -> Result<(), StoreError> {
+    let dir = store.data_dir().attachments();
+    for name in files {
+        if let Err(e) = fs::remove_file(blob_path(&dir, &name)) {
+            tracing::warn!(error = %e, "Anhangsdatei nach Löschung nicht entfernt");
+        }
+    }
+    // Move the freed (zeroed) pages out of the WAL into the database.
+    store
+        .conn()
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+    Ok(())
 }
 
 /// The versions of the master data, and of whether the patient has died.
@@ -394,7 +420,6 @@ impl Store {
             return Err(StoreError::Invalid(why.into()));
         }
         let retain_until = info.retain_until.expect("Löschbar has a deadline");
-        let attachments_dir = self.data_dir().attachments();
         let (report, files) = self.write(Some(actor), |tx| {
             let patient_no: u32 = tx.query_row(
                 "SELECT patient_no FROM patient WHERE id = ?1",
@@ -428,16 +453,7 @@ impl Store {
                 files,
             ))
         })?;
-        // The rows (and the blob keys) are gone; now the encrypted files.
-        for name in files {
-            let path = blob_path(&attachments_dir, &name);
-            if let Err(e) = fs::remove_file(&path) {
-                tracing::warn!(error = %e, "Anhangsdatei nach Löschung nicht entfernt");
-            }
-        }
-        // Move the freed (zeroed) pages out of the WAL into the database.
-        self.conn()
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        remove_files(self, files)?;
         tracing::info!(
             patient_no = report.patient_no,
             "Akte nach Fristablauf gelöscht"

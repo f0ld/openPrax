@@ -21,6 +21,8 @@ on:
       - crates/openprax-app/src/soliprax_disclosure.rs
       - crates/openprax-app/src/patient_file.rs
       - crates/openprax-app/src/camt.rs
+      - crates/openprax-app/src/einvoice.rs
+      - crates/openprax-docs/src/pdf_files.rs
       - crates/openprax-app/src/fee_csv.rs
       - crates/openprax-app/src/product_csv.rs
       - crates/openprax-app/src/rtf.rs

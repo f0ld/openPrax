@@ -76,5 +76,13 @@ identifiers, issues and docs use the English one.
 | Berufsbezeichnung | profession, `user_profession` | Per account, else the one of the practice |
 | Zurückziehen (eines Rezepts) | withdrawal, `prescription_withdrawal` | The sheet stays readable |
 | Kassenbuch | cash book | Phase 7 |
-| EÜR | `Eur` (Einnahmen-Überschuss-Rechnung) | Phase 7 |
+| EÜR | module `euer` (Einnahmenüberschussrechnung) | Phase 7; lines and categories as data of the form |
+| Beleg | receipt, `Receipt` | The file as it came in, with a running number |
+| Eigenbeleg | own receipt, `OwnReceipt` | Written by the practice, because there is no bill |
+| Buchung | booking, `BookingData`, `StoredBooking`; in the calendar `Booking` | An expense or other income, never a payment of an invoice |
+| Storno einer Buchung | reversal, `reverse_booking` | A second booking with the opposite amounts |
+| Anlage (Gegenstand) | asset, `AssetData` | What is written off over years; the form is „Anlage EÜR“ |
+| Abschreibung (AfA) | depreciation, `Schedule` | Computed, never stored |
+| Sammelposten, GWG | `AssetKind::Pool`, `AssetKind::LowValue` | § 6 Abs. 2, 2a EStG |
+| E-Rechnung | `EInvoice` | UBL or CII; the XML is the bill |
 | Verfahrensdokumentation | procedure documentation | GoBD template (REQ-GOBD-5) |

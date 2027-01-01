@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use jiff::civil::Date;
 use openprax_app::{
-    AppError, BankImport, BillingSettings, Closing, FeeList, FeeListInfo, Fit, Invoice,
+    AppError, BankEntry, BankImport, BillingSettings, Closing, FeeList, FeeListInfo, Fit, Invoice,
     InvoiceDraft, InvoiceFilter, InvoiceKind, InvoicePreview, InvoiceView, MAX_FEE_LIST_NAME_LEN,
     NewPayment, Part, PerformedService, PracticeInfo, Service, ServiceData, Session, Unbilled,
     preview, today,
@@ -18,11 +18,12 @@ use openprax_domain::search::parse_german_date;
 use openprax_domain::{Cents, PatientId, Permission};
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 
+use crate::form_ui::Payment;
 use crate::patients_ui::local_day;
 use crate::services_ui::{fee_range, german, rank};
 use crate::{
     AppWindow, BankRow, Billing, ChoiceRow, FeeListRow, InvoiceRow, PaymentRow, Phase, PriceRow,
-    SumLine, UnbilledRow, export_ui, patients_ui, with_app,
+    SumLine, UnbilledRow, bank_debits_ui, export_ui, patients_ui, with_app,
 };
 
 /// Longest side of a page image in pixels.
@@ -57,6 +58,17 @@ struct Statement {
     shown: Vec<usize>,
 }
 
+impl Statement {
+    /// What was chosen for this entry, if nothing about it has changed since.
+    fn chosen_before(&self, entry: &BankEntry, choices: &[Vec<Part>]) -> Option<(bool, usize)> {
+        let at = self.import.entries.iter().position(|e| e == entry)?;
+        let (chosen, choice) = self.picks[at];
+        let parts = self.choices[at].get(choice)?;
+        let now = choices.iter().position(|c| c == parts)?;
+        Some((chosen, now))
+    }
+}
+
 #[derive(Default)]
 pub struct BillingState {
     statement: Option<Statement>,
@@ -82,6 +94,8 @@ pub struct BillingState {
     shown_reminder: Option<u8>,
     page_gen: u64,
     timer: slint::Timer,
+    /// The tab „Für die Steuer“.
+    pub export: export_ui::BookAccounts,
 }
 
 pub fn with_session<R>(f: impl FnOnce(&mut Session, &mut BillingState) -> R) -> Option<R> {
@@ -181,6 +195,8 @@ pub fn wire(ui: &AppWindow) {
     on!(on_bank_changed, bank_changed);
     on!(on_bank_filter, show_statement);
     on!(on_bank_book, book_statement);
+    on!(on_bank_other_income, other_income, i);
+    on!(on_debit_book, bank_debits_ui::book, i);
 
     on!(on_price_start, price_start, i);
     on!(on_price_changed, price_hint);
@@ -278,6 +294,7 @@ pub fn clear(ui: &AppWindow) {
         Billing::set_bank_path,
         Billing::set_bank_warning,
         Billing::set_bank_button,
+        Billing::set_debit_summary,
     ] {
         set(&b, SharedString::new());
     }
@@ -289,6 +306,9 @@ pub fn clear(ui: &AppWindow) {
     b.set_bank_loaded(false);
     b.set_bank_show_others(false);
     b.set_bank_rows(ModelRc::default());
+    b.set_bank_side(0);
+    b.set_debits_allowed(false);
+    b.set_debit_rows(ModelRc::default());
     b.set_rows(ModelRc::default());
     b.set_unbilled(ModelRc::default());
     b.set_services(ModelRc::default());
@@ -536,7 +556,7 @@ fn read_statement(ui: &AppWindow) {
     let path = b.get_bank_path().trim().to_owned();
     b.set_bank_loaded(false);
     b.set_bank_warning("".into());
-    with_app(|app| app.billing.statement = None);
+    let before = with_app(|app| app.billing.statement.take());
     if path.is_empty() {
         return message(ui, "Bitte die Datei des Kontoauszugs auswählen.", true);
     }
@@ -586,7 +606,11 @@ fn read_statement(ui: &AppWindow) {
     let picks = import
         .entries
         .iter()
-        .map(|e| (e.fit == Fit::Sure, usize::from(!e.parts.is_empty())))
+        .zip(&choices)
+        .map(|(e, choices)| {
+            let same = before.as_ref().and_then(|b| b.chosen_before(e, choices));
+            same.unwrap_or((e.fit == Fit::Sure, usize::from(!e.parts.is_empty())))
+        })
         .collect();
     let count_of = |fit| import.entries.iter().filter(|e| e.fit == fit).count();
     b.set_bank_others(count(count_of(Fit::Nothing)));
@@ -599,8 +623,65 @@ fn read_statement(ui: &AppWindow) {
             shown: Vec::new(),
         });
     });
+    show_debits(ui);
     b.set_bank_loaded(true);
     show_statement(ui);
+}
+
+/// Looks at the statement that is being checked.
+pub fn with_statement<R>(f: impl FnOnce(&BankImport) -> Option<R>) -> Option<R> {
+    with_app(|app| f(&app.billing.statement.as_ref()?.import))
+}
+
+/// The other side of the statement, for those who enter expenses.
+fn show_debits(ui: &AppWindow) {
+    let b = ui.global::<Billing>();
+    let shown = with_statement(|import| {
+        let debits = import.paid_out.as_ref()?;
+        Some((
+            bank_debits_ui::rows(debits),
+            bank_debits_ui::summary(debits),
+        ))
+    });
+    b.set_debits_allowed(shown.is_some());
+    let (rows, summary) = shown.unwrap_or_default();
+    b.set_debit_rows(model(rows));
+    b.set_debit_summary(summary.into());
+}
+
+/// Books an entry that is no payment of an invoice.
+fn other_income(ui: &AppWindow, i: i32) {
+    let payment = with_app(|app| {
+        let st = app.billing.statement.as_ref()?;
+        let n = *st.shown.get(usize::try_from(i).ok()?)?;
+        let credit = &st.import.entries.get(n)?.credit;
+        Some(Payment {
+            day: credit.day,
+            entry: credit.entry_ref()?,
+            receipt: None,
+        })
+    });
+    if let Some(payment) = payment {
+        bank_debits_ui::open(ui, &payment);
+    }
+}
+
+/// Something was booked and the statement was read again.
+pub fn said_after_reading(ui: &AppWindow, said: &str) {
+    if said.is_empty() {
+        return;
+    }
+    let b = ui.global::<Billing>();
+    // It is booked, even if the file is gone by now.
+    let text = if b.get_message_is_error() {
+        format!(
+            "{said} Der Auszug ließ sich nicht noch einmal lesen: {}",
+            b.get_message()
+        )
+    } else {
+        said.to_owned()
+    };
+    message(ui, text, false);
 }
 
 /// Back on the tab: invoices may have changed, so the file is read again.
@@ -626,9 +707,15 @@ fn statement_summary(import: &BankImport) -> String {
             count_of(Fit::Nothing)
         ),
     };
+    // For those who can book them they have a list of their own.
+    let debits = if import.paid_out.is_some() {
+        0
+    } else {
+        import.debits
+    };
     let left_out: Vec<String> = [
         (import.booked, "schon gebucht", "schon gebucht"),
-        (import.debits, "Abbuchung", "Abbuchungen"),
+        (debits, "Abbuchung", "Abbuchungen"),
         (import.returned, "Rückgabe der Bank", "Rückgaben der Bank"),
         (import.foreign, "in fremder Währung", "in fremder Währung"),
         (
@@ -720,6 +807,7 @@ fn show_statement(ui: &AppWindow) {
                     chosen: st.picks[n].0,
                     choices: model(labels),
                     choice: count(st.picks[n].1),
+                    other: st.import.paid_out.is_some() && c.entry_ref().is_some(),
                 }
             })
             .collect()
@@ -790,17 +878,7 @@ fn book_statement(ui: &AppWindow) {
             } else {
                 format!("{n} Zahlungen über zusammen {sum} gebucht.")
             };
-            let b = ui.global::<Billing>();
-            // The payments are booked, even if the file is gone by now.
-            let text = if b.get_message_is_error() {
-                format!(
-                    "{text} Der Auszug ließ sich nicht noch einmal lesen: {}",
-                    b.get_message()
-                )
-            } else {
-                text
-            };
-            message(ui, text, false);
+            said_after_reading(ui, &text);
         }
         Some(Err(e)) => message(ui, e.to_string(), true),
         None => {}
@@ -1203,7 +1281,7 @@ fn issue(ui: &AppWindow) {
 // --- One invoice ------------------------------------------------------------
 
 /// Shows an invoice; the document is read again only if another one is open.
-fn open(ui: &AppWindow, id: &str) {
+pub fn open(ui: &AppWindow, id: &str) {
     leave_form(ui);
     let result = with_session(|s, state| {
         let v = s.invoice(id)?;

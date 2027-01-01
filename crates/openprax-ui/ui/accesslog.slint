@@ -24,8 +24,9 @@ export global AccessLog {
 export component AccessLogPage inherits VerticalLayout {
     padding: 24px;
     spacing: 12px;
-    Heading { text: "Zugriffsprotokoll"; }
+    Heading { height: self.preferred-height; text: "Zugriffsprotokoll"; }
     Hint {
+        height: self.preferred-height;
         text: "Wer hat wann welche Akte geöffnet, Anhänge angesehen oder exportiert (Art. 5 Abs. 2, Art. 32 DSGVO). Das Protokoll kann nicht geändert werden.";
     }
     HorizontalLayout {
@@ -47,7 +48,7 @@ export component AccessLogPage inherits VerticalLayout {
         }
         Button { text: "Anzeigen"; clicked => { AccessLog.load(); } }
     }
-    Hint { text: AccessLog.status; }
+    Hint { height: self.preferred-height; text: AccessLog.status; }
     list := ScrollView {
         vertical-stretch: 1;
         VerticalLayout {

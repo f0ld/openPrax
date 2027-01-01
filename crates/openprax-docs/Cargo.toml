@@ -19,6 +19,7 @@ typst-pdf.workspace = true
 typst-layout.workspace = true
 typst-assets.workspace = true
 hayro.workspace = true
+miniz_oxide.workspace = true
 qrcodegen.workspace = true
 
 [dev-dependencies]

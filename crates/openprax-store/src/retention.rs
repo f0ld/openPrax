@@ -102,7 +102,7 @@ pub fn today() -> Date {
     Timestamp::now().to_zoned(TimeZone::system()).date()
 }
 
-fn local_date(ts: &str) -> Option<Date> {
+pub(crate) fn local_date(ts: &str) -> Option<Date> {
     ts.parse::<Timestamp>()
         .ok()
         .map(|t| t.to_zoned(TimeZone::system()).date())

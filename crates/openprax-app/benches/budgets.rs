@@ -20,7 +20,7 @@ use jiff::ToSpan;
 use jiff::civil::date;
 use openprax_app::{
     BackupTrigger, BillingSettings, Cancel, DatevSettings, InvoiceFilter, LedgerExport, NewPayment,
-    PerformedData, Session, SetupRequest, setup_practice, today,
+    PerformedData, Session, SetupRequest, StatisticsFile, setup_practice, today,
 };
 use openprax_crypto::KdfParams;
 use openprax_domain::billing::{PaymentWay, VatKind};
@@ -185,7 +185,7 @@ fn billing(
     s: &mut Session,
     ids: &[PatientId],
     dir: &std::path::Path,
-    check: &mut impl FnMut(&'static str, Option<u64>, Duration),
+    check: &mut impl FnMut(&str, Option<u64>, Duration),
 ) {
     let open = InvoiceFilter {
         only_open: true,
@@ -258,6 +258,8 @@ fn billing(
     let audit = LedgerExport::Audit {
         names: true,
         services: true,
+        accounting: true,
+        files: true,
     };
     let mut n = 0;
     let mut export = |s: &mut Session, from, to, what: &LedgerExport| {
@@ -283,6 +285,36 @@ fn billing(
     let start = today().checked_sub(11.years()).unwrap();
     let m = export(s, start, today(), &audit);
     check("Audit data of ten years (100,000)", None, m);
+    figures(s, last_year, check);
+}
+
+/// The pages that sum up a year of invoices and payments.
+fn figures(s: &Session, last_year: i16, check: &mut impl FnMut(&str, Option<u64>, Duration)) {
+    let mut payments = 0;
+    let m = measure(3, || {
+        let sheet = s.year_sheet(last_year, today()).unwrap();
+        payments = sheet.income_without_line.len();
+    });
+    check(&format!("Year sheet ({payments} payments)"), Some(1_000), m);
+    let m = measure(3, || {
+        std::hint::black_box(s.billing_statistics(last_year, today()).unwrap());
+    });
+    check("Statistics on billing", None, m);
+    let m = measure(3, || {
+        std::hint::black_box(s.practice_statistics(last_year, today()).unwrap());
+    });
+    check("Statistics on the practice", None, m);
+    let m = measure(3, || {
+        std::hint::black_box(s.statistics_report(last_year, today()).unwrap());
+    });
+    // Section 8 of the specification says 1 s on the reference laptop. The
+    // machines of the CI need up to 1.8 times as long.
+    check("Page of the statistics, two years", Some(1_800), m);
+    let m = measure(3, || {
+        let pdf = s.statistics_file(last_year, StatisticsFile::Pdf, today());
+        std::hint::black_box(pdf.unwrap());
+    });
+    check("Statistics as PDF", Some(2_000), m);
 }
 
 #[allow(clippy::too_many_lines)] // a linear script
@@ -367,7 +399,7 @@ fn main() {
 
     let mut failed = false;
     println!("\n{:<44} {:>12} {:>10}", "Metric", "Median", "Budget");
-    let mut check = |name, budget: Option<u64>, median: Duration| {
+    let mut check = |name: &str, budget: Option<u64>, median: Duration| {
         let over = budget.is_some_and(|b| median > Duration::from_millis(b));
         failed |= over;
         println!(

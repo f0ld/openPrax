@@ -752,6 +752,36 @@ fn absurd_payments_are_refused() {
     assert_eq!(fx.get(&id).paid.0, 2 * MAX_AMOUNT.0);
 }
 
+/// Its day is locked: the way that is left is named, and it works.
+#[test]
+fn a_payment_of_a_locked_year_does_not_move() {
+    let mut fx = setup();
+    let year = today().year() - 1;
+    let wrong = fx.invoice(5000).id;
+    let pay = |day, amount| NewPayment {
+        day,
+        amount: Cents(amount),
+        way: PaymentWay::Transfer,
+        reference: String::new(),
+        bank_key: String::new(),
+    };
+    let old = pay(date(year, 12, 20), 5000);
+    let payment = fx.store.add_payment(fx.user, &wrong, &old).unwrap();
+    fx.store.lock_books(fx.user, date(year, 12, 31)).unwrap();
+    fx.cancel(&wrong).unwrap();
+    let right = fx.invoice(5000).id;
+    let e = fx
+        .store
+        .move_payment(fx.user, &payment, &right)
+        .unwrap_err();
+    assert!(e.to_string().contains("Rückzahlung"), "{e}");
+    for (invoice, amount) in [(&wrong, -5000), (&right, 5000)] {
+        let p = pay(today(), amount);
+        fx.store.add_payment(fx.user, invoice, &p).unwrap();
+        assert_eq!(fx.get(invoice).open(), Cents::ZERO);
+    }
+}
+
 /// After a cancellation the money goes to the corrected invoice.
 #[test]
 fn a_payment_moves_to_another_invoice() {

@@ -34,7 +34,9 @@ use crate::{
     Records, Session, Svc, Updates, with_app,
 };
 
+mod accounting;
 mod calendar;
+mod cut_off;
 mod fee_lists;
 mod patient_list;
 
@@ -281,7 +283,9 @@ fn workflows_of_spec_7_2() {
         search_everything(&ui).await;
         import_from_access(&ui);
         calendar::all(&ui).await;
+        accounting::all(&ui, &dir).await;
         the_bar_stays_in_the_window(&ui).await;
+        cut_off::nowhere(&ui).await;
         import_from_soliprax(&ui, &dir);
         records_from_soliprax(&ui, &dir).await;
         crate::e2e_rx::workflows(&ui, &dir).await;
@@ -1092,7 +1096,7 @@ fn bank_statement(ui: &AppWindow, dir: &Path) {
     assert!(!b.get_message_is_error(), "{}", b.get_message());
     assert_eq!(b.get_bank_warning(), "");
     assert_eq!(b.get_bank_rows().row_count(), 1, "the other one is hidden");
-    assert!(b.get_summary().contains("1 Abbuchung."));
+    assert_eq!(b.get_debit_summary(), "1 Abbuchung.");
     press(ui, "Auch Eingänge ohne passende Rechnung zeigen (1)");
     assert_eq!(b.get_bank_rows().row_count(), 2);
 

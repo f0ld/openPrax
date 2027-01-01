@@ -94,7 +94,7 @@ export component DiagnosisPanel inherits VerticalLayout {
         HorizontalLayout {
             spacing: 8px;
             Text { text: d.code == "" ? "Freitext" : d.code; width: 5rem; font-weight: 700; }
-            Text { text: d.text; horizontal-stretch: 1; wrap: word-wrap; }
+            Text { height: self.preferred-height; text: d.text; horizontal-stretch: 1; wrap: word-wrap; }
         }
         HorizontalLayout {
             spacing: 8px;
@@ -116,7 +116,7 @@ export component DiagnosisPanel inherits VerticalLayout {
             Button { text: "Entfernen"; clicked => { Dx.remove(i); } }
         }
     }
-    if Dx.error != "": ErrorText { text: Dx.error; }
+    if Dx.error != "": ErrorText { height: self.preferred-height; text: Dx.error; }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
@@ -129,7 +129,7 @@ export component IcdImportSettings inherits GroupBox {
     title: "ICD-10-GM-Katalog";
     VerticalLayout {
         spacing: 8px;
-        Hint { text: "Laden Sie die ICD-10-GM bei BfArM herunter und wählen Sie die Datei aus (ClaML-XML, CSV oder TXT). Aktuell: " + Dx.catalog; }
+        Hint { height: self.preferred-height; text: "Laden Sie die ICD-10-GM bei BfArM herunter und wählen Sie die Datei aus (ClaML-XML, CSV oder TXT). Aktuell: " + Dx.catalog; }
         HorizontalLayout {
             spacing: 8px;
             PathInput {
@@ -143,6 +143,6 @@ export component IcdImportSettings inherits GroupBox {
             }
             Button { text: "Importieren"; horizontal-stretch: 0; clicked => { Dx.import(); } }
         }
-        if Dx.import-status != "": Text { text: Dx.import-status; wrap: word-wrap; }
+        if Dx.import-status != "": Text { height: self.preferred-height; text: Dx.import-status; wrap: word-wrap; }
     }
 }

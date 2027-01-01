@@ -1,1 +1,1 @@
-doc-valid-idents = ["SQLCipher", "CalDAV", "SQLite", "UUIDv7", "GebüH", "ICD-10-GM", "PStG", "BGB", "DSGVO", "BfArM", "ClaML", "UStG", "UStDV", "UStAE", "BBhV", "UrhG", "PAngV", "GoBD", "KassenSichV", "..", ]
+doc-valid-idents = ["SQLCipher", "CalDAV", "SQLite", "UUIDv7", "GebüH", "ICD-10-GM", "PStG", "BGB", "DSGVO", "BfArM", "ClaML", "UStG", "UStDV", "UStAE", "BBhV", "UrhG", "PAngV", "GoBD", "KassenSichV", "..", "EStG", "EStR", "EStH", "EStDV", "AfA", "XRechnung", "ZUGFeRD", ]

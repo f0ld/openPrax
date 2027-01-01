@@ -29,11 +29,15 @@
   sich über „Exportieren“ öffnen.
 - **Eigenes Passwort ändern** geht noch nicht selbst; der Praxisinhaber setzt
   es unter „Benutzer“ zurück.
+- **Mausrad über einer Auswahlliste:** Gleich nach dem Auswählen wechselt das
+  Mausrad den Eintrag, statt die Seite zu bewegen, solange der Zeiger auf der
+  Liste steht. Bitte vor dem Weiterscrollen den Zeiger zur Seite nehmen.
 - **Schriftgröße 200 % auf kleinen Bildschirmen** (etwa 1280 × 800): Ist in
   der Karteikarte die Anhangvorschau mit Export-Bestätigung offen, ist der
   untere Rand von „Speichern“ knapp abgeschnitten; in der schmalen linken
-  Spalte werden lange Knopfbeschriftungen gekürzt. Ein größeres Fenster
-  behebt beides.
+  Spalte werden lange Knopfbeschriftungen gekürzt. „Diagnosen erfassen“ ist
+  breiter als das Fenster, und die Knöpfe darunter sind nicht zu sehen;
+  Strg+Enter speichert trotzdem. Ein größeres Fenster behebt alles.
 - **Screenreader** sind angebunden, aber noch nicht mit Betroffenen getestet.
 
 ## Sicherheit
@@ -97,6 +101,50 @@
   E-Rechnung vorgeschrieben.
 - **Rechnungen aus dem vorigen Programm** werden nicht übernommen. Sie müssen
   dort oder als PDF weiter aufbewahrt werden.
+
+## Buchhaltung (Vorschau)
+
+- Niemand hat die Buchhaltung fachlich geprüft. Sie ersetzt keine
+  Steuerberatung, und openPrax sendet nichts an das Finanzamt.
+- Solange die Fragen zum Jahr (Reiter „Jahr“) nicht beantwortet sind, bucht
+  openPrax ohne Abzug von Vorsteuer, und der Sammelposten lässt sich nicht
+  wählen.
+- Der Verkauf einer Anlage (Kategorie „Verkauf einer Anlage“) wird nicht mit
+  der Anlage im Verzeichnis verknüpft. Den Abgang tragen Sie dort selbst ein.
+- Das Drucken der Ausfüllhilfe steht nicht im Zugriffsprotokoll, das
+  Speichern schon.
+- Der Buchungsstapel für DATEV enthält keine Abschreibungen, Pauschalen und
+  anderen Angaben zum ganzen Jahr. Sie stehen in der Ausfüllhilfe.
+- Die Anlage EÜR für 2027 gibt es noch nicht. Bis openPrax sie kennt, stehen
+  auf der Seite „Jahr“ für 2027 nur die Kennzahlen, keine Zeilennummern.
+- Mehrere Stücke in einer Anlage lassen sich nur zusammen verkaufen oder
+  ausmustern. Was einzeln gehen kann, bitte einzeln erfassen.
+- Wird eine Buchung zu einer Anlage zurückgenommen und mit einem anderen Betrag
+  neu erfasst, bleiben die Kosten im Verzeichnis, wie sie waren. Die Seite „Jahr“
+  weist darauf hin; ändern müssen Sie sie unter „Anlagen“.
+- Mit einer Akte löscht openPrax nach Ablauf der Frist auch die Zahlungen der
+  Person. Ist das Jahr dieser Zahlungen dann noch nicht abgeschlossen, fehlen
+  sie in seinen Summen. Bitte jedes Jahr abschließen.
+- Eigenbeleg, neue Anlage und „Beträge zum Jahr“ werden nicht zwischengespeichert:
+  Was noch nicht eingetragen ist, geht beim Sperren oder beim Wechsel des
+  Reiters verloren. Beim Buchen bleiben die Eingaben erhalten.
+- Zu einer Buchung gehört in der Oberfläche höchstens ein Beleg.
+- Ein Geschenk je Zeile: für mehrere Empfänger je eine Zeile anlegen.
+- Dateien im Beleg-Ordner übernimmt openPrax erst, wenn Sie es sagen, und
+  löscht sie dann dort. Gelöscht heißt nicht überschrieben.
+- Eine E-Rechnung sagt nicht, wann gezahlt wurde: Der Tag der Zahlung bleibt
+  leer. Ist auf ihr ein Teil abgezogen (zum Beispiel Pfand), tragen Sie die
+  Beträge selbst ein.
+
+## Auswertung
+
+- Monatssummen der Einnahmen und Rechnungen und die offenen Posten werden auch
+  in Datei und Ausdruck vollständig ausgegeben, auch wenn nur eine Rechnung
+  dahintersteht. Geben Sie sie bei sehr wenigen Rechnungen nicht weiter.
+- Die Namen der Leistungen stehen so in Datei und Ausdruck, wie sie auf den
+  Rechnungen stehen. Ein Name einer Person darin kommt also mit.
+- Die Auswertung wird beim Öffnen berechnet; bei sehr großen Beständen dauert
+  das spürbar.
 
 ## Kalender
 

@@ -9,17 +9,23 @@ use std::sync::{Arc, Mutex};
 
 use openprax_app::product_csv::guess_columns;
 use openprax_app::{
-    AppointmentData, AppointmentRef, BillingSettings, CalendarLink, ContactData, DataDir,
-    DayListOptions, LedgerExport, ListOrder, NewAttendee, PatientList, PerformedData,
-    PracticeDetails, PracticeInfo, ResourceData, ResourceKind, Sale, Session, SetupRequest,
-    StatusFilter, setup_practice, today,
+    Added, AppointmentData, AppointmentRef, BillingSettings, BookedAsset, CalendarLink,
+    ContactData, DataDir, DayListOptions, LedgerExport, ListOrder, NewAttendee, NewBooking,
+    PatientList, PerformedData, PracticeDetails, PracticeInfo, ResourceData, ResourceKind, Sale,
+    Session, SetupRequest, StatusFilter, setup_practice, today,
 };
+use openprax_catalogs::euer;
 use openprax_crypto::KdfParams;
+use openprax_domain::accounting::AssetKind;
+use openprax_domain::assets::{AssetData, DisposalKind};
 use openprax_domain::billing::VatKind;
+use openprax_domain::booking::{BookingData, BookingWay, GiftTo, LineData};
 use openprax_domain::calendar::{AppointmentState, TimeRange};
+use openprax_domain::depreciation::Method;
 use openprax_domain::patient::MasterData;
 use openprax_domain::prescription::{SheetDraft, SheetItem};
 use openprax_domain::product::{ProductData, SalePrice, Supply};
+use openprax_domain::tax_year::YearAnswers;
 use openprax_domain::{Cents, PatientId, Role};
 use tempfile::TempDir;
 
@@ -95,6 +101,8 @@ fn treat_and_bill(s: &mut Session, dir: &std::path::Path) {
     let everything = LedgerExport::Audit {
         names: true,
         services: true,
+        accounting: true,
+        files: true,
     };
     s.export_ledger(today(), today(), &everything, &dir.join("pruefung.zip"))
         .unwrap();
@@ -212,6 +220,81 @@ fn prescribe(s: &mut Session, patient: PatientId) {
     s.withdraw_sheet(&sheet.id, "Allergie bekannt").unwrap();
 }
 
+/// Wages with their receipt, an asset, a gift; also what is refused.
+fn keep_books(s: &mut Session) {
+    let day = jiff::civil::date(2026, 5, 4);
+    let slip = s
+        .add_receipt("Lohn-Gundula.pdf", b"%PDF-1.7 Lohn", true, day)
+        .unwrap();
+    let Added::New(slip) = slip else {
+        panic!("new")
+    };
+    s.open_receipt(&slip.id).unwrap();
+    let bill = include_bytes!("fixtures/einvoice/ubl-invoice.xml");
+    for data in [&bill[..], &bill[..bill.len() / 2]] {
+        let Added::New(r) = s.add_receipt("Rechnung.xml", data, false, day).unwrap() else {
+            panic!("new")
+        };
+        let readable = s.receipt_einvoice(&r.id).is_ok();
+        assert_eq!(readable, data.len() == bill.len());
+    }
+    let line = |key: &str, cents| {
+        let answers = YearAnswers::default();
+        let category = euer::category(key).unwrap();
+        LineData::new(category, Cents(cents), 0, 0, &answers)
+    };
+    let mut data = BookingData {
+        day,
+        recurrence: None,
+        party: "Gundula Gehalt".into(),
+        text: "Lohn Mai".into(),
+        way: BookingWay::Transfer,
+        bank: None,
+        lines: vec![line("staff", 52_000)],
+    };
+    let book = |s: &mut Session, data: &BookingData, receipts: &[String], assets: &[_]| {
+        s.add_booking(&NewBooking {
+            data,
+            receipts,
+            assets,
+            draft: None,
+        })
+    };
+    s.save_booking_draft(None, Some(&slip.id), "Gundula Gehalt")
+        .unwrap();
+    let wages = book(s, &data, std::slice::from_ref(&slip.id), &[]).unwrap();
+    assert!(s.discard_receipt(&slip.id, "Gundula").is_err(), "booked");
+    s.reverse_booking(&wages.id, "falscher Monat", false)
+        .unwrap();
+    s.last_booking_with("Gundula Gehalt").unwrap();
+
+    data.lines = vec![line("gifts", 4_000)];
+    data.lines[0].details.gifts = vec![GiftTo {
+        recipient: "Doktor Dankbar".into(),
+        amount: Cents(3_000),
+    }];
+    assert!(book(s, &data, &[], &[]).is_err(), "sums differ");
+    data.lines = vec![line("asset", 120_000)];
+    let car = AssetData {
+        name: "Kleinwagen FR-GG 123".into(),
+        note: String::new(),
+        kind: AssetKind::Car,
+        electric: false,
+        acquired_on: day,
+        cost: Cents(120_000),
+        net: Cents(120_000),
+        pieces: 1,
+        method: Method::Linear { months: 72 },
+        opening: None,
+    };
+    let bought = book(s, &data, &[], &[(0, BookedAsset::New(car))]).unwrap();
+    let asset = &bought.assets[0].1;
+    assert!(s.void_asset(asset, "Irrtum").is_err(), "paid");
+    s.dispose_asset(asset, day, DisposalKind::Sold, "an Karla Käuferin")
+        .unwrap();
+    s.year_bookings(2026).unwrap();
+}
+
 /// A batch that was applied and sold, the search for it, and the product list
 /// as a file; also what is refused.
 fn apply_and_sell(s: &mut Session, patient: PatientId, dir: &std::path::Path) {
@@ -299,6 +382,14 @@ fn no_personal_data_in_logs() {
         "passwort-des-anbieters",
         "0761 99887",
         "Hintereingang",
+        // Accounting
+        "Gundula",
+        "52000",
+        "Dankbar",
+        "Kleinwagen",
+        "Musterversand",
+        "2026-4711",
+        "Käuferin",
     ];
     let capture = Capture::default();
     let writer = capture.clone();
@@ -336,6 +427,7 @@ fn no_personal_data_in_logs() {
         .unwrap();
         treat_and_bill(&mut s, tmp.path());
         plan(&mut s);
+        keep_books(&mut s);
         let report = s.backup(&tmp.path().join("usb")).unwrap();
         s.test_restore(&report.path).unwrap();
         let _ = s.lock();

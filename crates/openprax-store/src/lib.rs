@@ -7,9 +7,13 @@
 
 pub mod access;
 pub mod appointments;
+pub mod assets;
 pub mod attachments;
 pub mod audit;
 pub mod backup;
+pub mod book_purge;
+pub mod bookings;
+pub mod books;
 pub mod calendar;
 pub mod calendar_link;
 pub mod consents;
@@ -36,11 +40,15 @@ pub mod prescriptions;
 pub mod product_use;
 pub mod products;
 pub mod purge;
+pub mod receipts;
 pub mod retention;
 pub mod services;
 pub mod snippets;
+pub mod statistics;
 mod store;
 pub mod users;
+pub mod year_close;
+pub mod year_items;
 
 pub use datadir::DataDir;
 pub use error::StoreError;
