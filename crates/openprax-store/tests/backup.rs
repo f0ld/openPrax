@@ -306,3 +306,37 @@ fn foreign_and_damaged_backups_are_unreadable_not_mismatched() {
     assert_eq!(report.unreadable, vec![foreign, damaged]);
     assert_eq!((report.matching, report.is_ok()), (1, true));
 }
+
+/// A file gets a new data key each time it is added, but always the same file
+/// name. A backup must not take the old file in the target for the new one.
+#[test]
+fn a_file_added_again_after_a_restore_is_in_the_next_backup() {
+    const BILL: &[u8] = b"%PDF-1.7 Rechnung";
+    let mut fx = setup();
+    let target = fx.tmp.path().join("usb");
+
+    // The backup that is restored later. Restored here already, because two
+    // backups of one day replace each other; on two days they would not.
+    let first = fx.store.backup(None, &target).unwrap().path;
+    let dir = DataDir::new(fx.tmp.path().join("neuer-rechner"));
+    let (mut restored, problems) = restore(&first, Unlock::Key(&fx.key), &dir).unwrap();
+    assert!(problems.is_empty(), "{problems:?}");
+
+    // The old computer added a bill and backed it up.
+    fx.store.put_blob(None, BILL).unwrap();
+    assert_eq!(fx.store.backup(None, &target).unwrap().blobs_copied, 1);
+
+    // The new one does not know it, so it is added again.
+    let sha = restored.put_blob(None, BILL).unwrap();
+    assert_eq!(restored.get_blob(&sha).unwrap(), BILL);
+
+    let report = restored.backup(None, &target).unwrap();
+    assert!(report.is_ok(), "{:?}", report.problems);
+    let check = verify_backup(&report.path, Unlock::Key(&fx.key), BlobCheck::All).unwrap();
+    assert_eq!(check.problems, Vec::<String>::new());
+
+    // What the practice would have after the next broken disk.
+    let last = DataDir::new(fx.tmp.path().join("dritter-rechner"));
+    let (again, _) = restore(&report.path, Unlock::Key(&fx.key), &last).unwrap();
+    assert_eq!(again.get_blob(&sha).unwrap(), BILL);
+}

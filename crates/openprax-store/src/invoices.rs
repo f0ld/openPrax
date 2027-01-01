@@ -1024,6 +1024,19 @@ impl Store {
     ) -> Result<(), StoreError> {
         self.write(Some(actor), |tx| {
             let to = real_invoice(tx, to_invoice)?;
+            let locked: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM payment WHERE id = ?1 \
+                 AND day <= (SELECT day FROM locked_until))",
+                [payment_id],
+                |r| r.get(0),
+            )?;
+            if locked {
+                return Err(invalid(
+                    "Der Tag dieser Zahlung ist festgeschrieben, deshalb lässt sie sich nicht \
+                     übertragen. Bitte stattdessen mit dem heutigen Datum auf der alten Rechnung \
+                     eine Rückzahlung und auf der neuen eine Zahlung erfassen.",
+                ));
+            }
             let (from, old, bank_key) = reverse(tx, actor, payment_id)?;
             if from.patient_id != to.patient_id || from.id == to.id {
                 return Err(invalid(
