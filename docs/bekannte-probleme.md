@@ -29,6 +29,9 @@
   sich über „Exportieren“ öffnen.
 - **Eigenes Passwort ändern** geht noch nicht selbst; der Praxisinhaber setzt
   es unter „Benutzer“ zurück.
+- **Mausrad über einer Auswahlliste:** Gleich nach dem Auswählen wechselt das
+  Mausrad den Eintrag, statt die Seite zu bewegen, solange der Zeiger auf der
+  Liste steht. Bitte vor dem Weiterscrollen den Zeiger zur Seite nehmen.
 - **Schriftgröße 200 % auf kleinen Bildschirmen** (etwa 1280 × 800): Ist in
   der Karteikarte die Anhangvorschau mit Export-Bestätigung offen, ist der
   untere Rand von „Speichern“ knapp abgeschnitten; in der schmalen linken
@@ -113,6 +116,17 @@
   anderen Angaben zum ganzen Jahr. Sie stehen in der Ausfüllhilfe.
 - Die Anlage EÜR für 2027 gibt es noch nicht. Bis openPrax sie kennt, stehen
   auf der Seite „Jahr“ für 2027 nur die Kennzahlen, keine Zeilennummern.
+- Mehrere Stücke in einer Anlage lassen sich nur zusammen verkaufen oder
+  ausmustern. Was einzeln gehen kann, bitte einzeln erfassen.
+- Wird eine Buchung zu einer Anlage zurückgenommen und mit einem anderen Betrag
+  neu erfasst, bleiben die Kosten im Verzeichnis, wie sie waren. Die Seite „Jahr“
+  weist darauf hin; ändern müssen Sie sie unter „Anlagen“.
+- Mit einer Akte löscht openPrax nach Ablauf der Frist auch die Zahlungen der
+  Person. Ist das Jahr dieser Zahlungen dann noch nicht abgeschlossen, fehlen
+  sie in seinen Summen. Bitte jedes Jahr abschließen.
+- Eigenbeleg, neue Anlage und „Beträge zum Jahr“ werden nicht zwischengespeichert:
+  Was noch nicht eingetragen ist, geht beim Sperren oder beim Wechsel des
+  Reiters verloren. Beim Buchen bleiben die Eingaben erhalten.
 - Zu einer Buchung gehört in der Oberfläche höchstens ein Beleg.
 - Ein Geschenk je Zeile: für mehrere Empfänger je eine Zeile anlegen.
 - Dateien im Beleg-Ordner übernimmt openPrax erst, wenn Sie es sagen, und

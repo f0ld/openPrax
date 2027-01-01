@@ -74,8 +74,21 @@ Vorabversion (nur Testdaten). Buchhaltung als Vorschau, Auswertung, zwei
 - **Produktliste einlesen:** Ein Preis über 10.000 € wird jetzt schon beim
   Vergleich mit seiner Zeile genannt, und die übrigen Zeilen lassen sich
   einlesen. Bisher brach erst das Speichern ab, und nichts wurde übernommen.
+  Ein Einnahmehinweis, der nur aus Steuerzeichen besteht, gilt als leer.
+- **Ende der Seite erreichbar:** Bei großer Schrift oder schmalem Fenster ließen
+  sich „Start“, „Einstellungen“, „Datenschutz“, „Preisliste“ und die Anleitung
+  zum Import nicht ganz nach unten scrollen; Knöpfe am Ende waren mit Maus und
+  Tastatur nicht zu erreichen.
+- **Datensicherung:** Wurde eine ältere Sicherung wiederhergestellt und danach
+  eine Datei noch einmal hinzugefügt, die schon im Sicherungsziel lag, war diese
+  Datei in den folgenden Sicherungen nicht lesbar, obwohl openPrax Erfolg
+  meldete. Neue Dateien sind davon nicht mehr betroffen. Haben Sie schon einmal
+  eine Sicherung wiederhergestellt, prüfen Sie die jetzige mit „Wiederherstellung
+  testen“ oder sichern Sie einmal in einen neuen, leeren Ordner.
 
 ### Sicherheit
+- **PDF-Dateien:** Eine absichtlich verformte PDF-Datei konnte openPrax beim
+  Hinzufügen für lange Zeit anhalten. Jetzt bricht das Lesen ab.
 - **Linux:** Die Bibliothek zbus ist aktualisiert (RUSTSEC-2026-0752). Die
   Verbindung zu Hilfsmitteln wie einem Bildschirmleser hätte hängen bleiben
   können. Dass openPrax davon betroffen war, ist nicht nachgewiesen.
