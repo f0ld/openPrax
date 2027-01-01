@@ -21,6 +21,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
   Vergleich mit seiner Zeile genannt, und die übrigen Zeilen lassen sich
   einlesen. Bisher brach erst das Speichern ab, und nichts wurde übernommen.
 
+### Sicherheit
+- **Linux:** Die Bibliothek zbus ist aktualisiert (RUSTSEC-2026-0752). Die
+  Verbindung zu Hilfsmitteln wie einem Bildschirmleser hätte hängen bleiben
+  können. Dass openPrax davon betroffen war, ist nicht nachgewiesen.
+
 ## [0.1.0-alpha.7] – 2026-12-31
 
 Vorabversion (nur Testdaten). Aus den Rückmeldungen der ersten Praxen.
