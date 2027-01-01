@@ -36,6 +36,7 @@ use crate::{
 
 mod accounting;
 mod calendar;
+mod cut_off;
 mod fee_lists;
 mod patient_list;
 
@@ -284,6 +285,7 @@ fn workflows_of_spec_7_2() {
         calendar::all(&ui).await;
         accounting::all(&ui, &dir).await;
         the_bar_stays_in_the_window(&ui).await;
+        cut_off::nowhere(&ui).await;
         import_from_soliprax(&ui, &dir);
         records_from_soliprax(&ui, &dir).await;
         crate::e2e_rx::workflows(&ui, &dir).await;

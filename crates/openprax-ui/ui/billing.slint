@@ -330,8 +330,8 @@ component Side inherits TabLook {
 }
 
 component Message inherits VerticalLayout {
-    if Billing.message != "" && Billing.message-is-error: ErrorText { text: Billing.message; }
-    if Billing.message != "" && !Billing.message-is-error: Text { text: Billing.message; wrap: word-wrap; }
+    if Billing.message != "" && Billing.message-is-error: ErrorText { height: self.preferred-height; text: Billing.message; }
+    if Billing.message != "" && !Billing.message-is-error: Text { height: self.preferred-height; text: Billing.message; wrap: word-wrap; }
 }
 
 /// The document as it will be printed, next to the form.
@@ -385,7 +385,7 @@ component InvoiceList inherits VerticalLayout {
             selected => { Billing.refresh(); }
         }
     }
-    Hint { text: Billing.summary; }
+    Hint { height: self.preferred-height; text: Billing.summary; }
     ListView {
         vertical-stretch: 1;
         for r[i] in Billing.rows: row := Pressable {
@@ -411,8 +411,8 @@ component InvoiceList inherits VerticalLayout {
                     if r.alert && !Screen.narrow: ErrorText { text: r.state; wrap: no-wrap; }
                     if !r.alert && !Screen.narrow: Hint { text: r.state; wrap: no-wrap; }
                 }
-                if r.alert && Screen.narrow: ErrorText { text: r.state; }
-                if !r.alert && Screen.narrow: Hint { text: r.state; }
+                if r.alert && Screen.narrow: ErrorText { height: self.preferred-height; text: r.state; }
+                if !r.alert && Screen.narrow: Hint { height: self.preferred-height; text: r.state; }
             }
         }
     }
@@ -420,7 +420,7 @@ component InvoiceList inherits VerticalLayout {
 
 component UnbilledList inherits VerticalLayout {
     spacing: 10px;
-    Hint { text: Billing.summary; }
+    Hint { height: self.preferred-height; text: Billing.summary; }
     ListView {
         vertical-stretch: 1;
         for r[i] in Billing.unbilled: row := Pressable {
@@ -440,7 +440,7 @@ component UnbilledList inherits VerticalLayout {
                     Text { text: r.patient; font-weight: 700; horizontal-stretch: 1; overflow: elide; }
                     Text { text: r.sum; font-weight: 600; }
                 }
-                Hint { text: r.info; }
+                Hint { height: self.preferred-height; text: r.info; }
             }
         }
     }
@@ -451,8 +451,8 @@ component BankTab inherits VerticalLayout {
     property <bool> received: Billing.bank-loaded && (Billing.bank-side == 0 || !Billing.debits-allowed);
     property <bool> paid: Billing.bank-loaded && !root.received;
     spacing: 10px;
-    if !Billing.bank-loaded: Hint { text: "Exportieren Sie den Kontoauszug im Online-Banking im Format CAMT (XML oder ZIP). openPrax sucht die passenden Rechnungen, gebucht wird erst nach Ihrer Prüfung. Der Auszug selbst wird nicht gespeichert."; }
-    if !Billing.bank-loaded && Billing.export-owner: Hint { text: "Auf dem Auszug stehen auch Abbuchungen wie Löhne mit Namen und Betrag. Wer Ausgaben bucht, sieht sie beim Einlesen. Soll das nicht sein, lesen Sie Auszüge nur selbst ein."; }
+    if !Billing.bank-loaded: Hint { height: self.preferred-height; text: "Exportieren Sie den Kontoauszug im Online-Banking im Format CAMT (XML oder ZIP). openPrax sucht die passenden Rechnungen, gebucht wird erst nach Ihrer Prüfung. Der Auszug selbst wird nicht gespeichert."; }
+    if !Billing.bank-loaded && Billing.export-owner: Hint { height: self.preferred-height; text: "Auf dem Auszug stehen auch Abbuchungen wie Löhne mit Namen und Betrag. Wer Ausgaben bucht, sieht sie beim Einlesen. Soll das nicht sein, lesen Sie Auszüge nur selbst ein."; }
     if !Billing.bank-loaded: HorizontalLayout {
         spacing: 8px;
         PathInput {
@@ -469,14 +469,14 @@ component BankTab inherits VerticalLayout {
             Button { text: "Einlesen"; clicked => { Billing.bank-read(); } }
         }
     }
-    if Billing.bank-warning != "": ErrorText { text: Billing.bank-warning; }
+    if Billing.bank-warning != "": ErrorText { height: self.preferred-height; text: Billing.bank-warning; }
     if Billing.bank-loaded && Billing.debits-allowed: HorizontalLayout {
         alignment: start;
         spacing: 4px;
         Side { side: 0; text: "Zahlungseingänge"; }
         Side { side: 1; text: "Abbuchungen (" + Billing.debit-rows.length + ")"; }
     }
-    if root.paid: Hint { text: Billing.debit-summary + " Was privat ist, lassen Sie stehen: openPrax speichert nur, was Sie buchen."; }
+    if root.paid: Hint { height: self.preferred-height; text: Billing.debit-summary + " Was privat ist, lassen Sie stehen: openPrax speichert nur, was Sie buchen."; }
     if root.paid: ListView {
         vertical-stretch: 1;
         for d[i] in Billing.debit-rows: VerticalLayout {
@@ -488,9 +488,9 @@ component BankTab inherits VerticalLayout {
                 Text { text: d.payee; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
                 Text { text: d.amount; font-weight: 600; vertical-alignment: center; }
             }
-            Hint { text: d.info; }
-            if d.note != "" && d.check: Text { text: "Bitte prüfen: " + d.note; wrap: word-wrap; }
-            if d.note != "" && !d.check: Hint { text: d.note; }
+            Hint { height: self.preferred-height; text: d.info; }
+            if d.note != "" && d.check: Text { height: self.preferred-height; text: "Bitte prüfen: " + d.note; wrap: word-wrap; }
+            if d.note != "" && !d.check: Hint { height: self.preferred-height; text: d.note; }
             HorizontalLayout {
                 alignment: start;
                 Button {
@@ -501,7 +501,7 @@ component BankTab inherits VerticalLayout {
             }
         }
     }
-    if root.received: Hint { text: Billing.summary; }
+    if root.received: Hint { height: self.preferred-height; text: Billing.summary; }
     if root.received && Billing.bank-others > 0: Switch {
         text: Screen.narrow ? "Auch ohne passende Rechnung (" + Billing.bank-others + ")" : "Auch Eingänge ohne passende Rechnung zeigen (" + Billing.bank-others + ")";
         checked <=> Billing.bank-show-others;
@@ -528,9 +528,9 @@ component BankTab inherits VerticalLayout {
             VerticalLayout {
                 padding-left: 28px; // below the name
                 spacing: 4px;
-                Hint { text: r.info; }
-                if r.note != "" && r.check: Text { text: "Bitte prüfen: " + r.note; wrap: word-wrap; }
-                if r.note != "" && !r.check: Hint { text: r.note; }
+                Hint { height: self.preferred-height; text: r.info; }
+                if r.note != "" && r.check: Text { height: self.preferred-height; text: "Bitte prüfen: " + r.note; wrap: word-wrap; }
+                if r.note != "" && !r.check: Hint { height: self.preferred-height; text: r.note; }
                 ComboBox {
                     model: r.choices;
                     current-index <=> r.choice;
@@ -564,7 +564,7 @@ component AccountInput inherits HorizontalLayout {
     in property <string> label;
     in-out property <string> account;
     spacing: 8px;
-    Text { text: root.label; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; accessible-role: none; }
+    VerticalLayout { alignment: center; horizontal-stretch: 1; Text { height: self.preferred-height; text: root.label; wrap: word-wrap; accessible-role: none; } }
     LineEdit {
         width: 7rem;
         horizontal-stretch: 0;
@@ -577,7 +577,7 @@ component DatevForm inherits GroupBox {
     title: "Angaben für DATEV";
     VerticalLayout {
         spacing: 8px;
-        Hint { text: "Diese Angaben kommen von Ihrer Steuerberatung. Die Konten sind nur ein Vorschlag, bitte stimmen Sie sie vor der ersten Übergabe ab."; }
+        Hint { height: self.preferred-height; text: "Diese Angaben kommen von Ihrer Steuerberatung. Die Konten sind nur ein Vorschlag, bitte stimmen Sie sie vor der ersten Übergabe ab."; }
         HorizontalLayout {
             spacing: 8px;
             Field { label: "Beraternummer"; text <=> Billing.datev-consultant; horizontal-stretch: 1; }
@@ -590,11 +590,12 @@ component DatevForm inherits GroupBox {
             accessible-label: "Was gebucht wird";
         }
         Hint {
+            height: self.preferred-height;
             text: Billing.datev-mode == 0
                 ? "Für die Einnahmenüberschussrechnung: Einnahmen zählen am Tag des Geldeingangs. Das ist der Normalfall in einer Praxis."
                 : "Für die Bilanz: Rechnungen werden als Forderung gebucht, Zahlungen dagegen.";
         }
-        Hint { text: "Bucht Ihre Steuerberatung schon nach den Kontoauszügen, würden die Zahlungen doppelt gebucht. Bitte vorher fragen."; }
+        Hint { height: self.preferred-height; text: "Bucht Ihre Steuerberatung schon nach den Kontoauszügen, würden die Zahlungen doppelt gebucht. Bitte vorher fragen."; }
         Text { text: "Kontenrahmen"; }
         ComboBox {
             model: ["SKR03", "SKR04"];
@@ -608,8 +609,9 @@ component DatevForm inherits GroupBox {
             checked <=> Billing.datev-books;
             toggled => { Billing.export-changed(); }
         }
-        if Billing.export-owner && Billing.datev-books: Hint { text: "Name und Text der Buchungen stehen dabei. Nicht enthalten sind Abschreibungen, Pauschalen und andere Angaben zum ganzen Jahr. Sie stehen in der Ausfüllhilfe unter „Buchhaltung“, „Jahr“."; }
+        if Billing.export-owner && Billing.datev-books: Hint { height: self.preferred-height; text: "Name und Text der Buchungen stehen dabei. Nicht enthalten sind Abschreibungen, Pauschalen und andere Angaben zum ganzen Jahr. Sie stehen in der Ausfüllhilfe unter „Buchhaltung“, „Jahr“."; }
         if Billing.export-owner && Billing.datev-books: Hint {
+            height: self.preferred-height;
             text: Billing.datev-book-accounts.length > 0
                 ? "Diese Konten braucht der gewählte Zeitraum, oder sie sind schon eingetragen. openPrax schlägt hier nichts vor: Fragen Sie Ihre Steuerberatung nach den Nummern."
                 : "In diesem Zeitraum ist in der Buchhaltung nichts gebucht.";
@@ -635,6 +637,7 @@ component ExportTab inherits ScrollView {
             selected => { Billing.export-changed(); }
         }
         Hint {
+            height: self.preferred-height;
             text: Billing.export-kind == 0 ? "Alle Rechnungen und Stornorechnungen mit Beträgen, Umsatzsteuer und Stand. Öffnet sich in Excel oder LibreOffice."
                 : Billing.export-kind == 1 ? "Alle Zahlungen, aufgeteilt nach Umsatzsteuer: die Einnahmen des Zeitraums. Öffnet sich in Excel oder LibreOffice."
                 : Billing.export-kind == 2 ? "Fertige Buchungen für das Programm Ihrer Steuerberatung. Zahlungen auf Rechnungen stehen ohne Namen darin."
@@ -665,7 +668,7 @@ component ExportTab inherits ScrollView {
             text: "Mit den Bezeichnungen der Leistungen";
             checked <=> Billing.export-services;
         }
-        if Billing.export-kind == 3: Hint { text: "Bezeichnungen von Leistungen sagen etwas über die Gesundheit aus. Geben Sie sie nur weiter, wenn die Prüfung sie braucht. Diagnosen sind nie enthalten; auf gespeicherten Rechnungen stehen sie und sollten vor der Weitergabe geschwärzt werden."; }
+        if Billing.export-kind == 3: Hint { height: self.preferred-height; text: "Bezeichnungen von Leistungen sagen etwas über die Gesundheit aus. Geben Sie sie nur weiter, wenn die Prüfung sie braucht. Diagnosen sind nie enthalten; auf gespeicherten Rechnungen stehen sie und sollten vor der Weitergabe geschwärzt werden."; }
         if Billing.export-kind == 3 && Billing.export-owner: LongCheckBox {
             text: "Mit Buchungen, Belegliste und Anlagen aus der Buchhaltung";
             checked <=> Billing.export-books;
@@ -674,11 +677,11 @@ component ExportTab inherits ScrollView {
             text: "Mit den Dateien der Belege";
             checked <=> Billing.export-files;
         }
-        if Billing.export-kind == 3 && Billing.export-owner && Billing.export-books: Hint { text: "Dabei sind auch die Namen von Geschäftspartnern, Bewirteten und Beschenkten, private Anteile nur als Betrag. Angaben zum Jahr wie Pauschalen sind nur dabei, wenn ein ganzes Jahr gewählt ist. Belegdateien gehen so hinaus, wie sie aufgenommen wurden; auf Laborrechnungen können Namen von Patienten stehen."; }
-        if Billing.export-kind == 3 && !Billing.export-owner: Hint { text: "Ausgaben, Belege und Anlagen aus der Buchhaltung kann nur der Inhaber beilegen. Diese Datei enthält sie nicht."; }
+        if Billing.export-kind == 3 && Billing.export-owner && Billing.export-books: Hint { height: self.preferred-height; text: "Dabei sind auch die Namen von Geschäftspartnern, Bewirteten und Beschenkten, private Anteile nur als Betrag. Angaben zum Jahr wie Pauschalen sind nur dabei, wenn ein ganzes Jahr gewählt ist. Belegdateien gehen so hinaus, wie sie aufgenommen wurden; auf Laborrechnungen können Namen von Patienten stehen."; }
+        if Billing.export-kind == 3 && !Billing.export-owner: Hint { height: self.preferred-height; text: "Ausgaben, Belege und Anlagen aus der Buchhaltung kann nur der Inhaber beilegen. Diese Datei enthält sie nicht."; }
         if Billing.export-kind == 2: DatevForm { }
-        if Billing.export-late != "": ErrorText { text: Billing.export-late; }
-        ErrorText { text: "Die gespeicherte Datei ist nicht verschlüsselt. Das Speichern wird protokolliert."; }
+        if Billing.export-late != "": ErrorText { height: self.preferred-height; text: Billing.export-late; }
+        ErrorText { height: self.preferred-height; text: "Die gespeicherte Datei ist nicht verschlüsselt. Das Speichern wird protokolliert."; }
         PathInput {
             kind: PathKind.save-file;
             text <=> Billing.export-path;
@@ -690,8 +693,8 @@ component ExportTab inherits ScrollView {
             Button { text: "Speichern"; primary: true; clicked => { Billing.export-save(); } }
         }
         // Next to the button: the top of the page may be out of sight.
-        if Billing.message != "" && !Billing.message-is-error: Text { text: Billing.message; wrap: word-wrap; }
-        if Billing.message != "" && Billing.message-is-error: ErrorText { text: Billing.message; }
+        if Billing.message != "" && !Billing.message-is-error: Text { height: self.preferred-height; text: Billing.message; wrap: word-wrap; }
+        if Billing.message != "" && Billing.message-is-error: ErrorText { height: self.preferred-height; text: Billing.message; }
     }
 }
 
@@ -720,10 +723,10 @@ component PriceForm inherits GroupBox {
                 accessible-label: "Umsatzsteuer";
             }
         }
-        if Billing.price-vat > 0: Hint { text: "Für alles, was nicht der Heilung dient, zum Beispiel Vorträge oder den Verkauf von Tees."; }
+        if Billing.price-vat > 0: Hint { height: self.preferred-height; text: "Für alles, was nicht der Heilung dient, zum Beispiel Vorträge oder den Verkauf von Tees."; }
         if !Billing.price-new: CheckBox { text: "Zur Auswahl anbieten"; checked <=> Billing.price-active; }
-        if Billing.price-hint != "": Hint { text: Billing.price-hint; }
-        if Billing.price-error != "": ErrorText { text: Billing.price-error; }
+        if Billing.price-hint != "": Hint { height: self.preferred-height; text: Billing.price-hint; }
+        if Billing.price-error != "": ErrorText { height: self.preferred-height; text: Billing.price-error; }
         HorizontalLayout {
             spacing: 8px;
             alignment: end;
@@ -739,9 +742,10 @@ component OwnList inherits VerticalLayout {
     in property <FeeListRow> list;
     property <bool> editing: Billing.list-edit == root.index;
     spacing: 4px;
-    Text { text: root.list.name; font-weight: 700; wrap: word-wrap; }
-    Hint { text: root.list.info; font-size: 0.85rem; }
+    Text { height: self.preferred-height; text: root.list.name; font-weight: 700; wrap: word-wrap; }
+    Hint { height: self.preferred-height; text: root.list.info; font-size: 0.85rem; }
     if !root.editing: FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         Button { text: "Umbenennen"; accessible-label: "Umbenennen: " + root.list.name; clicked => { Billing.list-edit-start(root.index, "rename"); } }
         Button { text: "Neu einlesen …"; accessible-label: "Neu einlesen: " + root.list.name; clicked => { Billing.list-edit-start(root.index, "replace"); } }
@@ -764,7 +768,7 @@ component OwnList inherits VerticalLayout {
     }
     if root.editing && Billing.list-action == "replace": VerticalLayout {
         spacing: 4px;
-        Hint { text: "Der Inhalt wird durch die neue Datei ersetzt, der Name bleibt."; }
+        Hint { height: self.preferred-height; text: "Der Inhalt wird durch die neue Datei ersetzt, der Name bleibt."; }
         PathInput {
             text <=> Billing.list-path;
             dialog-title: "Neue Fassung wählen";
@@ -782,7 +786,7 @@ component OwnList inherits VerticalLayout {
     }
     if root.editing && Billing.list-action == "delete": VerticalLayout {
         spacing: 4px;
-        Text { text: "„" + root.list.name + "“ wirklich löschen? Erfasste Leistungen, Rechnungen und Ihre Preisliste bleiben, wie sie sind."; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: "„" + root.list.name + "“ wirklich löschen? Erfasste Leistungen, Rechnungen und Ihre Preisliste bleiben, wie sie sind."; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 8px;
             alignment: end;
@@ -790,14 +794,14 @@ component OwnList inherits VerticalLayout {
             Button { text: "Verzeichnis löschen"; clicked => { Billing.list-delete(); } }
         }
     }
-    if root.editing && Billing.list-error != "": ErrorText { text: Billing.list-error; }
+    if root.editing && Billing.list-error != "": ErrorText { height: self.preferred-height; text: Billing.list-error; }
 }
 
 component OwnLists inherits GroupBox {
     title: "Eigene Gebührenverzeichnisse";
     VerticalLayout {
         spacing: 12px;
-        Hint { text: "Sie können mehrere Verzeichnisse einlesen, zum Beispiel eines je Versicherung und eines mit eigenen Ziffern. Beim Erfassen wählen Sie, aus welchem die Preise kommen. Das GebüH darf openPrax nicht mitliefern; haben Sie es als Tabelle, können Sie es als CSV-Datei einlesen. Gebraucht werden die Spalten Ziffer, Leistung und Betrag bis; möglich sind auch Betrag von, Gruppe und Hinweis. Die Ziffer darf leer bleiben."; }
+        Hint { height: self.preferred-height; text: "Sie können mehrere Verzeichnisse einlesen, zum Beispiel eines je Versicherung und eines mit eigenen Ziffern. Beim Erfassen wählen Sie, aus welchem die Preise kommen. Das GebüH darf openPrax nicht mitliefern; haben Sie es als Tabelle, können Sie es als CSV-Datei einlesen. Gebraucht werden die Spalten Ziffer, Leistung und Betrag bis; möglich sind auch Betrag von, Gruppe und Hinweis. Die Ziffer darf leer bleiben."; }
         for l[i] in Billing.own-lists: OwnList { index: i; list: l; }
         VerticalLayout {
             spacing: 8px;
@@ -818,7 +822,7 @@ component OwnLists inherits GroupBox {
             }
             if Billing.import-conflict != "": VerticalLayout {
                 spacing: 4px;
-                Text { text: "Ein Verzeichnis „" + Billing.import-conflict + "“ gibt es schon. Soll diese Datei seinen Inhalt ersetzen? Sonst geben Sie einen anderen Namen ein."; wrap: word-wrap; }
+                Text { height: self.preferred-height; text: "Ein Verzeichnis „" + Billing.import-conflict + "“ gibt es schon. Soll diese Datei seinen Inhalt ersetzen? Sonst geben Sie einen anderen Namen ein."; wrap: word-wrap; }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
@@ -826,7 +830,7 @@ component OwnLists inherits GroupBox {
                     Button { text: "Nicht ersetzen"; clicked => { Billing.import-conflict = ""; } }
                 }
             }
-            if Billing.import-status != "": Text { text: Billing.import-status; wrap: word-wrap; }
+            if Billing.import-status != "": Text { height: self.preferred-height; text: Billing.import-status; wrap: word-wrap; }
         }
     }
 }
@@ -836,17 +840,18 @@ component PriceList inherits ScrollView {
         padding-right: 18px;
         spacing: 12px;
         alignment: start;
-        Hint { text: "Ihre Leistungen und Preise. Eine Änderung gilt nur für neue Einträge; erfasste Leistungen und Rechnungen bleiben, wie sie sind."; }
+        Hint { height: self.preferred-height; text: "Ihre Leistungen und Preise. Eine Änderung gilt nur für neue Einträge; erfasste Leistungen und Rechnungen bleiben, wie sie sind."; }
         if Billing.price-open: PriceForm { }
         if !Billing.price-open: FlexboxLayout {
+            height: self.preferred-height;
             spacing: 12px;
             cross-axis-alignment: center;
             Button { text: "Neue Leistung"; primary: true; clicked => { Billing.price-start(-1); } }
             if Billing.prices.length > 0: Button { text: "Preisliste drucken"; clicked => { Billing.print-prices(); } }
             CheckBox { text: "Auch nicht mehr angebotene zeigen"; checked <=> Billing.price-inactive; toggled => { Billing.refresh(); } }
         }
-        if !Billing.price-open && Billing.prices.length > 0: Hint { text: "Ein Preisverzeichnis Ihrer wesentlichen Leistungen gehört in die Praxisräume (§ 12 PAngV)."; }
-        if Billing.prices.length == 0: Hint { text: "Noch leer. Übernehmen Sie unten Leistungen aus einem Verzeichnis oder legen Sie eigene an."; }
+        if !Billing.price-open && Billing.prices.length > 0: Hint { height: self.preferred-height; text: "Ein Preisverzeichnis Ihrer wesentlichen Leistungen gehört in die Praxisräume (§ 12 PAngV)."; }
+        if Billing.prices.length == 0: Hint { height: self.preferred-height; text: "Noch leer. Übernehmen Sie unten Leistungen aus einem Verzeichnis oder legen Sie eigene an."; }
         for p[i] in Billing.prices: row := Pressable {
             height: price-text.preferred-height;
             accessible-role: list-item;
@@ -862,8 +867,8 @@ component PriceList inherits ScrollView {
                 Text { text: p.number; min-width: Screen.narrow ? 2.5rem : 4rem; font-weight: 700; }
                 VerticalLayout {
                     horizontal-stretch: 1;
-                    Text { text: p.title; wrap: word-wrap; color: p.active ? Palette.foreground : Palette.foreground.with-alpha(0.7); }
-                    if p.info != "": Hint { text: p.info; font-size: 0.85rem; }
+                    Text { height: self.preferred-height; text: p.title; wrap: word-wrap; color: p.active ? Palette.foreground : Palette.foreground.with-alpha(0.7); }
+                    if p.info != "": Hint { height: self.preferred-height; text: p.info; font-size: 0.85rem; }
                 }
                 Text { text: p.fee; font-weight: 600; }
             }
@@ -887,7 +892,7 @@ component PriceList inherits ScrollView {
                         edited => { Billing.list-search(); }
                     }
                 }
-                Hint { text: Billing.list-info; }
+                Hint { height: self.preferred-height; text: Billing.list-info; }
                 if Billing.list-rows.length > 0: ListView {
                     height: 14rem;
                     for f[i] in Billing.list-rows: fee-row := Pressable {
@@ -906,8 +911,8 @@ component PriceList inherits ScrollView {
                             Text { text: f.number; min-width: Screen.narrow ? 2.5rem : 4rem; font-weight: 700; }
                             VerticalLayout {
                                 horizontal-stretch: 1;
-                                Text { text: f.title; wrap: word-wrap; }
-                                if f.info != "": Hint { text: f.info; font-size: 0.85rem; }
+                                Text { height: self.preferred-height; text: f.title; wrap: word-wrap; }
+                                if f.info != "": Hint { height: self.preferred-height; text: f.info; font-size: 0.85rem; }
                             }
                             Text { text: f.fee; }
                         }
@@ -924,7 +929,7 @@ component BillingSettings inherits GroupBox {
     title: "Angaben auf Rechnungen";
     VerticalLayout {
         spacing: 8px;
-        Hint { text: "Diese Angaben stehen auf jeder neuen Rechnung. Ohne Anschrift und Steuernummer lässt sich keine Rechnung ausstellen."; }
+        Hint { height: self.preferred-height; text: "Diese Angaben stehen auf jeder neuen Rechnung. Ohne Anschrift und Steuernummer lässt sich keine Rechnung ausstellen."; }
         Field { label: "Anschrift der Praxis (Straße, PLZ Ort)"; text <=> Billing.address; }
         HorizontalLayout {
             spacing: 8px;
@@ -943,7 +948,7 @@ component BillingSettings inherits GroupBox {
             Field { label: "Seit (leer: von Anfang an)"; text <=> Billing.small-business-from; placeholder: "TT.MM.JJJJ"; horizontal-stretch: 1; }
             Field { label: "Bis einschließlich (leer: weiterhin)"; text <=> Billing.small-business-until; placeholder: "TT.MM.JJJJ"; horizontal-stretch: 1; }
         }
-        Hint { text: "Heilbehandlungen sind immer steuerfrei. Der Schalter wirkt nur auf Leistungen mit Umsatzsteuer, zum Beispiel Vorträge oder Verkauf. Es zählt der Tag der Leistung. Endet die Regelung, tragen Sie bitte das letzte Datum ein, statt den Schalter auszuschalten: Sonst käme auf frühere Leistungen, die noch nicht abgerechnet sind, Umsatzsteuer."; }
+        Hint { height: self.preferred-height; text: "Heilbehandlungen sind immer steuerfrei. Der Schalter wirkt nur auf Leistungen mit Umsatzsteuer, zum Beispiel Vorträge oder Verkauf. Es zählt der Tag der Leistung. Endet die Regelung, tragen Sie bitte das letzte Datum ein, statt den Schalter auszuschalten: Sonst käme auf frühere Leistungen, die noch nicht abgerechnet sind, Umsatzsteuer."; }
         HorizontalLayout {
             spacing: 8px;
             Text { text: "Rechnungen zahlbar in (Tagen)"; vertical-alignment: center; }
@@ -959,10 +964,10 @@ component BillingSettings inherits GroupBox {
             SpinBox { minimum: 1; maximum: 90; value <=> Billing.reminder-days; accessible-label: "Mahnungen zahlbar in Tagen"; }
         }
         Field { label: "Mahnkosten ab der zweiten Mahnung (€)"; text <=> Billing.reminder-fee; }
-        Hint { text: "Erlaubt sind nur Kosten für Papier, Druck und Porto, keine Arbeitszeit (BGH VIII ZR 95/18). Die erste Erinnerung ist immer kostenlos."; }
+        Hint { height: self.preferred-height; text: "Erlaubt sind nur Kosten für Papier, Druck und Porto, keine Arbeitszeit (BGH VIII ZR 95/18). Die erste Erinnerung ist immer kostenlos."; }
         if Billing.bank-confirm: VerticalLayout {
             spacing: 4px;
-            Text { text: "Die Bankverbindung ändert sich. Dorthin überweisen Ihre Patientinnen und Patienten. Bitte bestätigen Sie das mit Ihrem Passwort und speichern Sie noch einmal."; wrap: word-wrap; accessible-live-region: polite; }
+            Text { height: self.preferred-height; text: "Die Bankverbindung ändert sich. Dorthin überweisen Ihre Patientinnen und Patienten. Bitte bestätigen Sie das mit Ihrem Passwort und speichern Sie noch einmal."; wrap: word-wrap; accessible-live-region: polite; }
             Field {
                 label: "Ihr Passwort";
                 password: true;
@@ -986,10 +991,10 @@ component BillingSettings inherits GroupBox {
                 Button { text: "Festlegen"; clicked => { Billing.save-number(); } }
             }
         }
-        Hint { text: "Nur nötig, wenn Sie während des Jahres von einem anderen Programm wechseln, wenn nach einer Wiederherstellung schon verschickte Rechnungen fehlen oder wenn eine Rechnung wegen einer falsch gestellten Uhr ein falsches Datum hat. Zurück geht es nicht: Jede Nummer gibt es nur einmal. Der Grund steht später in den Daten für die Betriebsprüfung."; }
-        if Billing.number-hints != "": ErrorText { text: Billing.number-hints; }
-        if Billing.settings-status != "" && Billing.settings-error: ErrorText { text: Billing.settings-status; }
-        if Billing.settings-status != "" && !Billing.settings-error: Text { text: Billing.settings-status; wrap: word-wrap; }
+        Hint { height: self.preferred-height; text: "Nur nötig, wenn Sie während des Jahres von einem anderen Programm wechseln, wenn nach einer Wiederherstellung schon verschickte Rechnungen fehlen oder wenn eine Rechnung wegen einer falsch gestellten Uhr ein falsches Datum hat. Zurück geht es nicht: Jede Nummer gibt es nur einmal. Der Grund steht später in den Daten für die Betriebsprüfung."; }
+        if Billing.number-hints != "": ErrorText { height: self.preferred-height; text: Billing.number-hints; }
+        if Billing.settings-status != "" && Billing.settings-error: ErrorText { height: self.preferred-height; text: Billing.settings-status; }
+        if Billing.settings-status != "" && !Billing.settings-error: Text { height: self.preferred-height; text: Billing.settings-status; wrap: word-wrap; }
     }
 }
 
@@ -999,6 +1004,7 @@ export component BillingPage inherits VerticalLayout {
     spacing: 10px;
     // Wraps at large font sizes (P3-09).
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 4px;
         accessible-role: tab-list;
         Tab { name: "open"; text: "Offen"; }
@@ -1037,11 +1043,11 @@ export component InvoiceEditPage inherits HorizontalLayout {
                 padding-right: 20px;
                 spacing: 10px;
                 alignment: start;
-                Heading { text: "Rechnung schreiben"; }
-                Text { text: Billing.patient; font-weight: 600; wrap: word-wrap; }
-                if Billing.draft-info != "": Hint { text: Billing.draft-info; }
-                if Billing.iban-warning != "": ErrorText { text: Billing.iban-warning; }
-                if Billing.hints != "": Hint { text: Billing.hints; }
+                Heading { height: self.preferred-height; text: "Rechnung schreiben"; }
+                Text { height: self.preferred-height; text: Billing.patient; font-weight: 600; wrap: word-wrap; }
+                if Billing.draft-info != "": Hint { height: self.preferred-height; text: Billing.draft-info; }
+                if Billing.iban-warning != "": ErrorText { height: self.preferred-height; text: Billing.iban-warning; }
+                if Billing.hints != "": Hint { height: self.preferred-height; text: Billing.hints; }
                 Text { text: "Empfänger"; }
                 TextEdit {
                     height: 6rem;
@@ -1051,7 +1057,7 @@ export component InvoiceEditPage inherits HorizontalLayout {
                     edited => { Billing.changed(); }
                 }
                 Text { text: "Leistungen"; font-weight: 700; }
-                if Billing.services.length == 0: Hint { text: "Es gibt keine Leistungen, die noch nicht auf einer Rechnung stehen."; }
+                if Billing.services.length == 0: Hint { height: self.preferred-height; text: "Es gibt keine Leistungen, die noch nicht auf einer Rechnung stehen."; }
                 for s[i] in Billing.services: VerticalLayout {
                     LongCheckBox {
                         text: s.text;
@@ -1061,11 +1067,11 @@ export component InvoiceEditPage inherits HorizontalLayout {
                     }
                     HorizontalLayout {
                         padding-left: 28px;
-                        Hint { text: s.info; font-size: 0.85rem; }
+                        Hint { height: self.preferred-height; text: s.info; font-size: 0.85rem; }
                     }
                 }
                 Text { text: "Diagnosen auf der Rechnung"; font-weight: 700; }
-                Hint { text: "Versicherungen und die Beihilfe brauchen eine Diagnose. Wer selbst zahlt, möchte sie oft nicht auf der Rechnung haben."; }
+                Hint { height: self.preferred-height; text: "Versicherungen und die Beihilfe brauchen eine Diagnose. Wer selbst zahlt, möchte sie oft nicht auf der Rechnung haben."; }
                 for d[i] in Billing.diagnoses: LongCheckBox {
                     text: d.text;
                     checked: d.chosen;
@@ -1118,8 +1124,9 @@ export component InvoiceEditPage inherits HorizontalLayout {
             padding-left: 16px;
             spacing: 8px;
             Text { text: "Rechnungsbetrag " + Billing.total; font-weight: 700; font-size: 1.1rem; }
-            if Billing.error != "": ErrorText { text: Billing.error; }
+            if Billing.error != "": ErrorText { height: self.preferred-height; text: Billing.error; }
             if !Billing.confirm-issue: FlexboxLayout {
+                height: self.preferred-height;
                 spacing: 8px;
                 cross-axis-alignment: start;
                 Button { text: "Rechnung ausstellen …"; primary: true; enabled: Billing.error == ""; clicked => { Billing.confirm-issue = true; } }
@@ -1127,8 +1134,9 @@ export component InvoiceEditPage inherits HorizontalLayout {
                 Button { text: "Verwerfen"; clicked => { Billing.discard-draft(); } }
                 if Screen.narrow: Button { text: "Vorschau"; clicked => { Billing.show-document = true; } }
             }
-            if Billing.confirm-issue: Text { text: "Die Rechnung bekommt eine Nummer und lässt sich danach nicht mehr ändern, nur noch stornieren."; wrap: word-wrap; }
+            if Billing.confirm-issue: Text { height: self.preferred-height; text: "Die Rechnung bekommt eine Nummer und lässt sich danach nicht mehr ändern, nur noch stornieren."; wrap: word-wrap; }
             if Billing.confirm-issue: FlexboxLayout {
+                height: self.preferred-height;
                 spacing: 8px;
                 cross-axis-alignment: start;
                 Button { text: "Jetzt ausstellen"; primary: true; clicked => { Billing.issue(); } }
@@ -1159,7 +1167,7 @@ component PayForm inherits GroupBox {
             }
         }
         Field { label: "Verwendungszweck oder Beleg (optional)"; text <=> Billing.pay-reference; accepted => { Billing.pay(); } }
-        Hint { text: "Barzahlungen lassen sich in openPrax nicht erfassen: Das Programm wäre sonst eine elektronische Kasse und bräuchte eine technische Sicherheitseinrichtung (§ 146a AO). Tragen Sie Bargeld in Ihr Kassenbuch ein und wählen Sie hier „Erledigt“."; }
+        Hint { height: self.preferred-height; text: "Barzahlungen lassen sich in openPrax nicht erfassen: Das Programm wäre sonst eine elektronische Kasse und bräuchte eine technische Sicherheitseinrichtung (§ 146a AO). Tragen Sie Bargeld in Ihr Kassenbuch ein und wählen Sie hier „Erledigt“."; }
         HorizontalLayout {
             spacing: 8px;
             alignment: end;
@@ -1173,7 +1181,7 @@ component CloseForm inherits GroupBox {
     title: "Rechnung als erledigt markieren";
     VerticalLayout {
         spacing: 8px;
-        Hint { text: "openPrax wartet dann nicht mehr auf Geld. Das ist kein Beleg über eine Zahlung; Bargeld gehört in Ihr Kassenbuch."; }
+        Hint { height: self.preferred-height; text: "openPrax wartet dann nicht mehr auf Geld. Das ist kein Beleg über eine Zahlung; Bargeld gehört in Ihr Kassenbuch."; }
         CheckBox { text: "Den offenen Betrag erlassen"; checked <=> Billing.waive; }
         if Billing.waive: Field { label: "Grund"; text <=> Billing.waive-reason; }
         HorizontalLayout {
@@ -1189,11 +1197,11 @@ component RemindForm inherits GroupBox {
     title: Billing.remind-title;
     VerticalLayout {
         spacing: 8px;
-        if Billing.iban-warning != "": ErrorText { text: Billing.iban-warning; }
+        if Billing.iban-warning != "": ErrorText { height: self.preferred-height; text: Billing.iban-warning; }
         Field { label: "Neues Zahlungsziel"; text <=> Billing.remind-due; }
         if Billing.remind-has-fee: Field { label: "Mahnkosten (€), nur Papier und Porto"; text <=> Billing.remind-fee; }
         if Billing.remind-interest-text != "": CheckBox { text: Billing.remind-interest-text; checked <=> Billing.remind-interest; }
-        Hint { text: "Bitte prüfen Sie vorher, ob inzwischen Geld eingegangen ist."; }
+        Hint { height: self.preferred-height; text: "Bitte prüfen Sie vorher, ob inzwischen Geld eingegangen ist."; }
         HorizontalLayout {
             spacing: 8px;
             alignment: end;
@@ -1207,7 +1215,7 @@ component CancelForm inherits GroupBox {
     title: "Rechnung stornieren?";
     VerticalLayout {
         spacing: 8px;
-        Text { text: "openPrax erstellt eine Stornorechnung mit eigener Nummer. Die alte Rechnung bleibt erhalten, ihre Leistungen lassen sich ändern und neu abrechnen."; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: "openPrax erstellt eine Stornorechnung mit eigener Nummer. Die alte Rechnung bleibt erhalten, ihre Leistungen lassen sich ändern und neu abrechnen."; wrap: word-wrap; }
         CheckBox { text: "Gleich einen neuen Entwurf anlegen"; checked <=> Billing.cancel-again; }
         HorizontalLayout {
             spacing: 8px;
@@ -1222,7 +1230,7 @@ component UndoForm inherits GroupBox {
     title: "Zahlung zurücknehmen?";
     VerticalLayout {
         spacing: 8px;
-        Text { text: "Die Zahlung bleibt sichtbar und wird durch eine Gegenbuchung aufgehoben."; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: "Die Zahlung bleibt sichtbar. Eine Gegenbuchung hebt sie auf."; wrap: word-wrap; }
         if Billing.move-targets.length > 1: HorizontalLayout {
             spacing: 8px;
             Text { text: "Danach"; vertical-alignment: center; horizontal-stretch: 0; }
@@ -1245,7 +1253,7 @@ component SaveForm inherits GroupBox {
     title: Billing.save-title;
     VerticalLayout {
         spacing: 8px;
-        ErrorText { text: "Die gespeicherte Datei ist nicht verschlüsselt. Das Speichern wird protokolliert."; }
+        ErrorText { height: self.preferred-height; text: "Die gespeicherte Datei ist nicht verschlüsselt. Das Speichern wird protokolliert."; }
         PathInput {
             kind: PathKind.save-file;
             text <=> Billing.save-path;
@@ -1274,19 +1282,20 @@ export component InvoicePage inherits HorizontalLayout {
             spacing: 10px;
             alignment: start;
             FlexboxLayout {
+                height: self.preferred-height;
                 spacing: 8px;
                 cross-axis-alignment: start;
                 Button { text: "← Rechnungen"; clicked => { Billing.back(); } }
                 Button { text: "Karteikarte"; clicked => { Billing.open-card(); } }
                 if Screen.narrow: Button { text: "Beleg ansehen"; clicked => { Billing.show-document = true; } }
             }
-            Heading { text: Billing.title; }
-            if Billing.state-alert: ErrorText { text: Billing.state; font-weight: 700; }
-            if !Billing.state-alert: Text { text: Billing.state; font-weight: 700; wrap: word-wrap; }
-            Hint { text: Billing.facts; }
+            Heading { height: self.preferred-height; text: Billing.title; }
+            if Billing.state-alert: ErrorText { height: self.preferred-height; text: Billing.state; font-weight: 700; }
+            if !Billing.state-alert: Text { height: self.preferred-height; text: Billing.state; font-weight: 700; wrap: word-wrap; }
+            Hint { height: self.preferred-height; text: Billing.facts; }
             for s in Billing.sums: HorizontalLayout {
                 spacing: 8px;
-                Text { text: s.label; horizontal-stretch: 1; wrap: word-wrap; }
+                Text { height: self.preferred-height; text: s.label; horizontal-stretch: 1; wrap: word-wrap; }
                 Text { text: s.amount; font-weight: 600; }
             }
             if Billing.message != "": Message { }
@@ -1302,7 +1311,7 @@ export component InvoicePage inherits HorizontalLayout {
                 Button { text: "Drucken (PDF öffnen)"; clicked => { Billing.print(); } }
                 Button { text: "PDF speichern …"; clicked => { Billing.start("save"); } }
                 if Billing.is-open: Button { text: "Zahlungserinnerung oder Mahnung"; enabled: Billing.remind-info == ""; clicked => { Billing.start("remind"); } }
-                if Billing.is-open && Billing.remind-info != "": Hint { text: Billing.remind-info; font-size: 0.85rem; }
+                if Billing.is-open && Billing.remind-info != "": Hint { height: self.preferred-height; text: Billing.remind-info; font-size: 0.85rem; }
                 if Billing.is-open: Button { text: "Erledigt …"; clicked => { Billing.start("close"); } }
                 if Billing.is-closed: Button { text: "Wieder öffnen"; clicked => { Billing.reopen(); } }
                 if Billing.can-cancel: Button { text: "Stornieren …"; clicked => { Billing.start("cancel"); } }
@@ -1310,14 +1319,14 @@ export component InvoicePage inherits HorizontalLayout {
             if Billing.payments.length > 0: Text { text: "Zahlungen"; font-weight: 700; }
             for p[i] in Billing.payments: HorizontalLayout {
                 spacing: 8px;
-                Text { text: p.text; horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
+                VerticalLayout { alignment: center; horizontal-stretch: 1; Text { height: self.preferred-height; text: p.text; wrap: word-wrap; } }
                 Text { text: p.amount; vertical-alignment: center; }
                 if p.can-undo: Button { text: "Zurücknehmen"; accessible-label: "Zahlung zurücknehmen: " + p.text; clicked => { Billing.start-undo(i); } }
             }
             if Billing.reminders.length > 0: Text { text: "Schreiben"; font-weight: 700; }
             for r[i] in Billing.reminders: HorizontalLayout {
                 spacing: 8px;
-                Text { text: r; horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
+                VerticalLayout { alignment: center; horizontal-stretch: 1; Text { height: self.preferred-height; text: r; wrap: word-wrap; } }
                 Button { text: "Anzeigen"; accessible-label: "Anzeigen: " + r; clicked => { Billing.show-reminder(i); } }
             }
             if Billing.reminders.length > 0: HorizontalLayout {

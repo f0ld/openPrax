@@ -44,13 +44,13 @@ export global Updates {
 /// The new version and how to get it, on the start page and in the settings.
 export component UpdateNotice inherits VerticalLayout {
     spacing: 8px;
-    Text { text: Updates.found; font-weight: 700; wrap: word-wrap; }
-    if Updates.security: ErrorText { text: "Schließt eine Sicherheitslücke. Bitte bald einspielen."; }
-    if Updates.summary != "": Text { text: Updates.summary; wrap: word-wrap; }
-    if Updates.installs == 2: Hint { text: "openPrax lädt die neue Version, prüft ihre Echtheit, sichert die Praxis und startet neu. Das dauert meist weniger als eine Minute."; }
-    if Updates.installs == 1: Hint { text: "openPrax lädt die neue Version, prüft ihre Echtheit und öffnet sie zum Installieren. Danach openPrax bitte schließen und neu starten."; }
-    if Updates.installs == 0: Hint { text: "Bitte vorher sichern. Nach dem Herunterladen können Sie prüfen, ob die Datei wirklich von openPrax stammt."; }
-    if Updates.installs > 0 && !Updates.can-change: Hint { text: "Einspielen kann sie, wer die Praxis in openPrax verwaltet (Rolle Inhaber)."; }
+    Text { height: self.preferred-height; text: Updates.found; font-weight: 700; wrap: word-wrap; }
+    if Updates.security: ErrorText { height: self.preferred-height; text: "Schließt eine Sicherheitslücke. Bitte bald einspielen."; }
+    if Updates.summary != "": Text { height: self.preferred-height; text: Updates.summary; wrap: word-wrap; }
+    if Updates.installs == 2: Hint { height: self.preferred-height; text: "openPrax lädt die neue Version, prüft ihre Echtheit, sichert die Praxis und startet neu. Das dauert meist weniger als eine Minute."; }
+    if Updates.installs == 1: Hint { height: self.preferred-height; text: "openPrax lädt die neue Version, prüft ihre Echtheit und öffnet sie zum Installieren. Danach openPrax bitte schließen und neu starten."; }
+    if Updates.installs == 0: Hint { height: self.preferred-height; text: "Bitte vorher sichern. Nach dem Herunterladen können Sie prüfen, ob die Datei wirklich von openPrax stammt."; }
+    if Updates.installs > 0 && !Updates.can-change: Hint { height: self.preferred-height; text: "Einspielen kann sie, wer die Praxis in openPrax verwaltet (Rolle Inhaber)."; }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
@@ -70,17 +70,17 @@ export component UpdateNotice inherits VerticalLayout {
             }
         }
     }
-    if Updates.loading && Updates.installs == 1: Text { text: Updates.progress-text; wrap: word-wrap; }
-    if Updates.file-status != "" && Updates.file-ok: Text { text: Updates.file-status; wrap: word-wrap; }
-    if Updates.file-status != "" && !Updates.file-ok: ErrorText { text: Updates.file-status; }
+    if Updates.loading && Updates.installs == 1: Text { height: self.preferred-height; text: Updates.progress-text; wrap: word-wrap; }
+    if Updates.file-status != "" && Updates.file-ok: Text { height: self.preferred-height; text: Updates.file-status; wrap: word-wrap; }
+    if Updates.file-status != "" && !Updates.file-ok: ErrorText { height: self.preferred-height; text: Updates.file-status; }
 }
 
 /// Asked once on the start page. Both answers weigh the same: going online is
 /// the practice's choice.
 export component UpdateQuestion inherits VerticalLayout {
     spacing: 8px;
-    Text { text: "Soll openPrax einmal pro Woche nachsehen, ob es eine neue Version gibt?"; wrap: word-wrap; }
-    Hint { text: "Neue Versionen beheben Fehler und Sicherheitslücken. Installiert wird erst nach Ihrem Klick. Beim Nachsehen erfährt GitHub die Internetadresse (IP) Ihres Anschlusses, aber nichts über Ihre Praxis oder Ihre Patienten. In den Einstellungen lässt sich das jederzeit ändern."; }
+    Text { height: self.preferred-height; text: "Soll openPrax einmal pro Woche nachsehen, ob es eine neue Version gibt?"; wrap: word-wrap; }
+    Hint { height: self.preferred-height; text: "Neue Versionen beheben Fehler und Sicherheitslücken. Installiert wird erst nach Ihrem Klick. Beim Nachsehen erfährt GitHub die Internetadresse (IP) Ihres Anschlusses, aber nichts über Ihre Praxis oder Ihre Patienten. In den Einstellungen lässt sich das jederzeit ändern."; }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
@@ -99,13 +99,13 @@ export component UpdateSettings inherits GroupBox {
             checked <=> Updates.enabled;
             toggled => { Updates.toggled(); }
         }
-        Hint { text: "Dabei ruft openPrax eine kleine Datei von GitHub ab. GitHub erfährt die Internetadresse (IP) Ihres Anschlusses, aber nichts über Ihre Praxis oder Ihre Patienten. Installiert wird eine neue Version erst, wenn Sie auf der Startseite darauf klicken."; }
+        Hint { height: self.preferred-height; text: "Dabei ruft openPrax eine kleine Datei von GitHub ab. GitHub erfährt die Internetadresse (IP) Ihres Anschlusses, aber nichts über Ihre Praxis oder Ihre Patienten. Installiert wird eine neue Version erst, wenn Sie auf der Startseite darauf klicken."; }
         HorizontalLayout {
             alignment: start;
             Button { text: "Jetzt suchen"; enabled: Updates.can-change && !Updates.busy; clicked => { Updates.check(); } }
         }
-        if Updates.status != "" && !Updates.status-is-error: Text { text: Updates.status; wrap: word-wrap; }
-        if Updates.status != "" && Updates.status-is-error: ErrorText { text: Updates.status; }
+        if Updates.status != "" && !Updates.status-is-error: Text { height: self.preferred-height; text: Updates.status; wrap: word-wrap; }
+        if Updates.status != "" && Updates.status-is-error: ErrorText { height: self.preferred-height; text: Updates.status; }
         if Updates.found != "": UpdateNotice { }
     }
 }

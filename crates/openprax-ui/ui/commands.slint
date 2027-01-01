@@ -93,7 +93,7 @@ export component CommandPalette inherits FocusScope {
                     Hint { text: r.shortcut; vertical-alignment: center; }
                 }
             }
-            if Commands.rows.length == 0: Hint { text: "Nichts gefunden."; }
+            if Commands.rows.length == 0: Hint { height: self.preferred-height; text: "Nichts gefunden."; }
         }
     }
 }
@@ -135,7 +135,7 @@ export component ShortcutHelp inherits FocusScope {
                         accessible-role: list-item;
                         accessible-label: s.keys + ": " + s.action;
                         Text { text: s.keys; font-weight: 700; width: 11rem; }
-                        Text { text: s.action; wrap: word-wrap; horizontal-stretch: 1; }
+                        Text { height: self.preferred-height; text: s.action; wrap: word-wrap; horizontal-stretch: 1; }
                     }
                 }
             }

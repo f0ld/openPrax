@@ -259,7 +259,7 @@ export component PatientsPage inherits FocusScope {
                 selected => { Patients.filter-changed(); }
             }
         }
-        Hint { text: Patients.status; accessible-live-region: polite; }
+        Hint { height: self.preferred-height; text: Patients.status; accessible-live-region: polite; }
         list := ListView {
             // Back from a card: to the selected row, once the height is known.
             changed visible-height => { root.keep-visible(); }
@@ -303,8 +303,8 @@ export component PatientFormPage inherits ScrollView {
         padding: 24px;
         spacing: 12px;
         alignment: start;
-        Heading { text: Patients.editing ? "Stammdaten bearbeiten" : "Neuer Patient"; }
-        Hint { text: "Pflichtfelder: Nachname, Vorname, Geburtsdatum. Alle Änderungen werden mit Datum gespeichert; frühere Stände bleiben erhalten."; }
+        Heading { height: self.preferred-height; text: Patients.editing ? "Stammdaten bearbeiten" : "Neuer Patient"; }
+        Hint { height: self.preferred-height; text: "Pflichtfelder: Nachname, Vorname, Geburtsdatum. Alle Änderungen werden mit Datum gespeichert; frühere Stände bleiben erhalten."; }
         FormRow {
             surname := Field { label: "Nachname *"; text <=> Patients.form.surname; }
             Field { label: "Vorname(n) *"; text <=> Patients.form.given; }
@@ -343,13 +343,13 @@ export component PatientFormPage inherits ScrollView {
         Field { label: "Warnhinweise (Allergien, Unverträglichkeiten)"; text <=> Patients.form.warnings; }
         Field { label: "Notizen"; text <=> Patients.form.notes; }
         if Patients.editing: LongCheckBox { text: "Verstorben"; checked <=> Patients.form.deceased; }
-        if Patients.editing && Patients.form.deceased && Patients.coming-note != "": Text { text: Patients.coming-note; wrap: word-wrap; font-weight: 600; }
+        if Patients.editing && Patients.form.deceased && Patients.coming-note != "": Text { height: self.preferred-height; text: Patients.coming-note; wrap: word-wrap; font-weight: 600; }
         if Patients.editing: Field { label: "Grund der Änderung (optional)"; text <=> Patients.form.reason; }
 
-        if Patients.form-error != "": ErrorText { text: Patients.form-error; }
+        if Patients.form-error != "": ErrorText { height: self.preferred-height; text: Patients.form-error; }
         if Patients.duplicates.length > 0: VerticalLayout {
             spacing: 4px;
-            ErrorText { text: "Mögliche Doppelanlage – diese Patienten haben denselben Namen, und das Geburtsdatum ist gleich oder fehlt:"; }
+            ErrorText { height: self.preferred-height; text: "Mögliche Doppelanlage – diese Patienten haben denselben Namen, und das Geburtsdatum ist gleich oder fehlt:"; }
             for d in Patients.duplicates: Text { text: "• " + d; }
         }
         HorizontalLayout {
@@ -426,7 +426,7 @@ export global CardKeys {
 /// The day new entries get, in words, or why it is none.
 component EntryDay inherits VerticalLayout {
     alignment: center;
-    if Patients.entry-day-error != "": ErrorText { text: Patients.entry-day-error; }
+    if Patients.entry-day-error != "": ErrorText { height: self.preferred-height; text: Patients.entry-day-error; }
     if Patients.entry-day-error == "": Text {
         text: Patients.entry-about;
         font-weight: 600;
@@ -471,8 +471,8 @@ export component CardPage inherits FocusScope {
                 VerticalLayout {
                     horizontal-stretch: 1;
                     Text { text: Patients.card-name; font-size: 1.3rem; font-weight: 700; }
-                    Hint { text: Patients.card-facts; }
-                    if Patients.card-status != "": Text { text: Patients.card-status; font-weight: 600; wrap: word-wrap; }
+                    Hint { height: self.preferred-height; text: Patients.card-facts; }
+                    if Patients.card-status != "": Text { height: self.preferred-height; text: Patients.card-status; font-weight: 600; wrap: word-wrap; }
                 }
             }
         }
@@ -513,7 +513,7 @@ export component CardPage inherits FocusScope {
                             Text { text: "Scan-Eingang (" + Patients.scan-files.length + ")"; font-weight: 700; }
                             for f[i] in Patients.scan-files: VerticalLayout {
                                 spacing: 2px;
-                                Text { text: f; wrap: word-wrap; }
+                                Text { height: self.preferred-height; text: f; wrap: word-wrap; }
                                 HorizontalLayout {
                                     alignment: start;
                                     Button { text: "Diesem Patienten zuordnen"; clicked => { Patients.assign-scan(i); } }
@@ -522,7 +522,7 @@ export component CardPage inherits FocusScope {
                         }
                     }
                     Text { text: "Stammdaten"; font-weight: 700; }
-                    for line in Patients.card-master: Text { text: line; wrap: word-wrap; }
+                    for line in Patients.card-master: Text { height: self.preferred-height; text: line; wrap: word-wrap; }
                     if root.can-edit: Button { text: "Bearbeiten"; clicked => { Patients.edit(); } }
                     if CardAppointments.allowed: AppointmentsPanel { }
                     if Svc.allowed: ServicesOverview { can-record: root.can-record; }
@@ -546,12 +546,12 @@ export component CardPage inherits FocusScope {
                             att-text := VerticalLayout {
                                 padding: 4px;
                                 Text { text: a.name; color: Palette.accent-background; overflow: elide; }
-                                Hint { text: a.info; font-size: 0.85rem; }
+                                Hint { height: self.preferred-height; text: a.info; font-size: 0.85rem; }
                             }
                         }
                         if root.can-correct: VerticalLayout {
                             spacing: 4px;
-                            Hint { text: "Datei auf das Fenster ziehen oder auswählen:"; font-size: 0.85rem; }
+                            Hint { height: self.preferred-height; text: "Datei auf das Fenster ziehen oder auswählen:"; font-size: 0.85rem; }
                             PathInput {
                                 text <=> Patients.attach-path;
                                 dialog-title: "Datei anhängen";
@@ -562,7 +562,7 @@ export component CardPage inherits FocusScope {
                             }
                             Button { text: "Anhängen"; clicked => { Patients.attach-from-path(); } }
                         }
-                        if Patients.attach-status != "": Hint { text: Patients.attach-status; font-size: 0.85rem; }
+                        if Patients.attach-status != "": Hint { height: self.preferred-height; text: Patients.attach-status; font-size: 0.85rem; }
                     }
                 }
             }
@@ -573,6 +573,7 @@ export component CardPage inherits FocusScope {
                 padding: 8px;
                 spacing: 8px;
                 if !Patients.clinical-allowed: Hint {
+                    height: self.preferred-height;
                     text: "Medizinische Einträge sind für Ihre Rolle nicht sichtbar.";
                 }
                 if Patients.more-entries: Button { text: "Ältere Einträge laden"; clicked => { Patients.load-older(); } }
@@ -604,12 +605,12 @@ export component CardPage inherits FocusScope {
                                 Text { text: e.kind; font-weight: 700; color: Palette.color-scheme == ColorScheme.dark ? #8ecae6 : #1d4e6e; }
                                 Text { text: e.author; color: Palette.foreground.with-alpha(0.7); horizontal-stretch: 1; overflow: elide; }
                             }
-                            Text { text: e.body; wrap: word-wrap; }
-                            if e.note != "": Hint { text: e.note; font-size: 0.85rem; }
+                            Text { height: self.preferred-height; text: e.body; wrap: word-wrap; }
+                            if e.note != "": Hint { height: self.preferred-height; text: e.note; font-size: 0.85rem; }
                         }
                     }
                 }
-                if Patients.card-error != "": ErrorText { text: Patients.card-error; }
+                if Patients.card-error != "": ErrorText { height: self.preferred-height; text: Patients.card-error; }
                 SheetNotice { }
                 // The open preview takes most of the column; the timeline stays visible above.
                 if Patients.preview-open: VerticalLayout {
@@ -671,6 +672,7 @@ export component CardPage inherits FocusScope {
                     if Patients.export-confirm: VerticalLayout {
                         spacing: 6px;
                         ErrorText {
+                            height: self.preferred-height;
                             text: "Die exportierte Kopie ist NICHT verschlüsselt und unterliegt nicht mehr dem Schutz von openPrax. Der Export wird protokolliert.";
                         }
                         HorizontalLayout {
@@ -680,7 +682,7 @@ export component CardPage inherits FocusScope {
                             Button { text: "Ja, exportieren"; primary: true; clicked => { Patients.export-attachment(true); } }
                         }
                     }
-                    if Patients.export-status != "": Hint { text: Patients.export-status; }
+                    if Patients.export-status != "": Hint { height: self.preferred-height; text: Patients.export-status; }
                 }
                 // Documented later: the day the entry is about.
                 if Patients.clinical-allowed && root.can-correct && !Patients.preview-open && !Svc.open && Used.open == "" && Patients.selected-entry < 0: VerticalLayout {
@@ -721,7 +723,7 @@ export component CardPage inherits FocusScope {
                 if Patients.selected-entry >= 0 && !Patients.show-history && !Dx.open && !Svc.open && Used.open == "": VerticalLayout {
                     spacing: 6px;
                     vertical-stretch: 0;
-                    Text { text: "Eintrag korrigieren – das Original bleibt erhalten und ist im Verlauf sichtbar."; font-weight: 700; wrap: word-wrap; }
+                    Text { height: self.preferred-height; text: "Eintrag korrigieren – das Original bleibt erhalten und ist im Verlauf sichtbar."; font-weight: 700; wrap: word-wrap; }
                     TextEdit {
                         height: 6rem;
                         text <=> Patients.edit-text;
@@ -764,9 +766,9 @@ export component CardPage inherits FocusScope {
                             alignment: start;
                             for h in Patients.history: VerticalLayout {
                                 spacing: 2px;
-                                Text { text: h.title; font-weight: 600; wrap: word-wrap; }
-                                Text { text: h.body; wrap: word-wrap; }
-                                if h.diff != "": Hint { text: "Änderung: " + h.diff; }
+                                Text { height: self.preferred-height; text: h.title; font-weight: 600; wrap: word-wrap; }
+                                Text { height: self.preferred-height; text: h.body; wrap: word-wrap; }
+                                if h.diff != "": Hint { height: self.preferred-height; text: "Änderung: " + h.diff; }
                             }
                         }
                     }
@@ -816,7 +818,7 @@ export component FulltextPage inherits FocusScope {
             accessible-label: "Volltextsuche";
             edited(text) => { Patients.ft-search(text); }
         }
-        Hint { text: Patients.ft-status; }
+        Hint { height: self.preferred-height; text: Patients.ft-status; }
         ListView {
             for r[i] in Patients.ft-rows: hit := Pressable {
                 accessible-role: list-item;
@@ -832,9 +834,9 @@ export component FulltextPage inherits FocusScope {
                     HorizontalLayout {
                         spacing: 10px;
                         Text { text: r.patient; font-weight: 700; }
-                        Hint { text: r.meta; horizontal-stretch: 1; }
+                        Hint { height: self.preferred-height; text: r.meta; horizontal-stretch: 1; }
                     }
-                    Text { text: r.snippet; wrap: word-wrap; }
+                    Text { height: self.preferred-height; text: r.snippet; wrap: word-wrap; }
                 }
             }
         }

@@ -120,8 +120,8 @@ export global Products {
 }
 
 component Message inherits VerticalLayout {
-    if Products.message != "" && Products.message-is-error: ErrorText { text: Products.message; }
-    if Products.message != "" && !Products.message-is-error: Text { text: Products.message; wrap: word-wrap; font-weight: 700; }
+    if Products.message != "" && Products.message-is-error: ErrorText { height: self.preferred-height; text: Products.message; }
+    if Products.message != "" && !Products.message-is-error: Text { height: self.preferred-height; text: Products.message; wrap: word-wrap; font-weight: 700; }
 }
 
 component ProductList inherits VerticalLayout {
@@ -137,12 +137,13 @@ component ProductList inherits VerticalLayout {
         accepted => { if (Products.rows.length > 0) { Products.open(0); } }
     }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 12px;
         cross-axis-alignment: center;
         CheckBox { text: "Nur aktive"; checked <=> Products.only-active; toggled => { Products.refresh(); } }
         CheckBox { text: "Abgabe unbekannt"; checked <=> Products.only-unknown; toggled => { Products.refresh(); } }
     }
-    Hint { text: Products.summary; }
+    Hint { height: self.preferred-height; text: Products.summary; }
     ListView {
         vertical-stretch: 1;
         // Rows of the same height, so that a long list stays quick.
@@ -177,7 +178,7 @@ component ProductList inherits VerticalLayout {
 
 component PriceFields inherits VerticalLayout {
     spacing: 8px;
-    if Products.no-price != "": Hint { text: "Verkaufspreis: " + Products.no-price; }
+    if Products.no-price != "": Hint { height: self.preferred-height; text: "Verkaufspreis: " + Products.no-price; }
     if Products.no-price == "": HorizontalLayout {
         spacing: 8px;
         Field {
@@ -197,7 +198,7 @@ component PriceFields inherits VerticalLayout {
             }
         }
     }
-    if Products.no-price == "": Hint { text: "Preis mit Umsatzsteuer; leer heißt nicht verkauft. Welcher Steuersatz gilt, klären Sie bitte mit Ihrer Steuerberatung."; }
+    if Products.no-price == "": Hint { height: self.preferred-height; text: "Preis mit Umsatzsteuer; leer heißt nicht verkauft. Welcher Steuersatz gilt, klären Sie bitte mit Ihrer Steuerberatung."; }
 }
 
 component ProductForm inherits VerticalLayout {
@@ -212,7 +213,7 @@ component ProductForm inherits VerticalLayout {
             spacing: 10px;
             alignment: start;
             Text { text: Products.form-new ? "Neues Produkt" : Products.can-edit ? "Produkt ändern" : "Produkt"; font-weight: 700; font-size: 1.1rem; }
-            if !Products.can-edit: Hint { text: "Mit Ihrer Rolle können Sie nur den Preis ändern."; }
+            if !Products.can-edit: Hint { height: self.preferred-height; text: "Mit Ihrer Rolle können Sie nur den Preis ändern."; }
             Field {
                 label: "Name *";
                 text <=> Products.name;
@@ -240,7 +241,7 @@ component ProductForm inherits VerticalLayout {
                     selected => { Products.form-edited(); }
                 }
             }
-            if Products.form-hint != "": Hint { text: Products.form-hint; }
+            if Products.form-hint != "": Hint { height: self.preferred-height; text: Products.form-hint; }
             VerticalLayout {
                 spacing: 4px;
                 Text { text: "Üblicher Einnahmetext"; }
@@ -251,7 +252,7 @@ component ProductForm inherits VerticalLayout {
                     wrap: word-wrap;
                     accessible-label: "Üblicher Einnahmetext";
                 }
-                Hint { text: "Steht als Vorschlag auf dem Rezept und lässt sich dort ändern. Bitte keine Patientennamen eintragen: Die Liste gehört zu keiner Karteikarte und wird mit keiner gelöscht."; }
+                Hint { height: self.preferred-height; text: "Steht als Vorschlag auf dem Rezept und lässt sich dort ändern. Bitte keine Patientennamen eintragen: Die Liste gehört zu keiner Karteikarte und wird mit keiner gelöscht."; }
             }
             if Products.can-price: PriceFields { }
             if !Products.form-new && Products.can-edit: CheckBox { text: "Wird angeboten"; checked <=> Products.active; }
@@ -261,7 +262,7 @@ component ProductForm inherits VerticalLayout {
             }
             if Products.history-open: VerticalLayout {
                 spacing: 6px;
-                for line in Products.history: Hint { text: line; }
+                for line in Products.history: Hint { height: self.preferred-height; text: line; }
             }
         }
     }
@@ -269,8 +270,9 @@ component ProductForm inherits VerticalLayout {
     VerticalLayout {
         padding: 12px;
         spacing: 8px;
-        if Products.form-error != "": ErrorText { text: Products.form-error; }
+        if Products.form-error != "": ErrorText { height: self.preferred-height; text: Products.form-error; }
         FlexboxLayout {
+            height: self.preferred-height;
             spacing: 8px;
             Button { text: Screen.narrow ? "Speichern" : "Speichern (Strg+Enter)"; primary: true; clicked => { Products.save(); } }
             Button { text: Screen.narrow ? "Abbrechen" : "Abbrechen (Esc)"; clicked => { Products.close-form(); } }
@@ -283,7 +285,7 @@ component ToolHeading inherits HorizontalLayout {
     in property <string> text;
     spacing: 12px;
     Button { text: "← Liste"; accessible-label: "Zurück zur Produktliste"; horizontal-stretch: 0; clicked => { Products.show("list"); } }
-    Text { text: root.text; font-weight: 700; font-size: 1.1rem; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+    VerticalLayout { alignment: center; horizontal-stretch: 1; Text { height: self.preferred-height; text: root.text; font-weight: 700; font-size: 1.1rem; wrap: word-wrap; } }
 }
 
 component ImportView inherits ScrollView {
@@ -292,7 +294,7 @@ component ImportView inherits ScrollView {
         spacing: 12px;
         alignment: start;
         ToolHeading { text: "Produktliste importieren"; }
-        Hint { text: "Liest eine Tabelle als CSV-Datei. Die erste Zeile enthält die Namen der Spalten. Vor dem Speichern sehen Sie, was sich ändert. Leere Felder ändern nichts. Importieren Sie nur Listen, die Sie nutzen dürfen."; }
+        Hint { height: self.preferred-height; text: "Liest eine Tabelle als CSV-Datei. Die erste Zeile enthält die Namen der Spalten. Vor dem Speichern sehen Sie, was sich ändert. Leere Felder ändern nichts. Importieren Sie nur Listen, die Sie nutzen dürfen."; }
         HorizontalLayout {
             spacing: 8px;
             PathInput {
@@ -307,11 +309,11 @@ component ImportView inherits ScrollView {
             Button { text: "Lesen"; horizontal-stretch: 0; clicked => { Products.read-file(); } }
         }
         Message { }
-        if Products.file-info != "": Hint { text: Products.file-info; }
+        if Products.file-info != "": Hint { height: self.preferred-height; text: Products.file-info; }
         if Products.columns.length > 0: Text { text: "Spalten zuordnen"; font-weight: 700; }
         for c[i] in Products.columns: VerticalLayout {
             spacing: 2px;
-            if Screen.narrow: Text { text: c.header; font-weight: 700; wrap: word-wrap; }
+            if Screen.narrow: Text { height: self.preferred-height; text: c.header; font-weight: 700; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 12px;
                 if !Screen.narrow: Text { text: c.header; width: 12rem; vertical-alignment: center; overflow: elide; font-weight: 700; }
@@ -326,11 +328,11 @@ component ImportView inherits ScrollView {
             }
         }
         if Products.plan != "": Text { text: "Was sich ändert"; font-weight: 700; }
-        if Products.plan != "": Text { text: Products.plan; wrap: word-wrap; }
-        if Products.plan-notes != "": Hint { text: Products.plan-notes; }
-        if Products.plan-errors != "": ErrorText { text: Products.plan-errors; }
-        if Products.questions.length > 0: Text { text: "Diese Angaben stehen anders in Ihrer Liste. Angekreuzte werden ersetzt:"; font-weight: 700; wrap: word-wrap; }
-        if Products.questions-more != "": Text { text: Products.questions-more; wrap: word-wrap; }
+        if Products.plan != "": Text { height: self.preferred-height; text: Products.plan; wrap: word-wrap; }
+        if Products.plan-notes != "": Hint { height: self.preferred-height; text: Products.plan-notes; }
+        if Products.plan-errors != "": ErrorText { height: self.preferred-height; text: Products.plan-errors; }
+        if Products.questions.length > 0: Text { height: self.preferred-height; text: "Diese Angaben stehen anders in Ihrer Liste. Angekreuzte werden ersetzt:"; font-weight: 700; wrap: word-wrap; }
+        if Products.questions-more != "": Text { height: self.preferred-height; text: Products.questions-more; wrap: word-wrap; }
         if Products.questions.length > 1: HorizontalLayout {
             alignment: start;
             Button { text: "Alle ankreuzen"; clicked => { Products.answer-all(); } }
@@ -343,9 +345,9 @@ component ImportView inherits ScrollView {
                 checked: q.yes;
                 toggled => { Products.answer(i, self.checked); }
             }
-            HorizontalLayout { padding-left: 28px; Hint { text: "Bisher: " + q.old; } }
-            HorizontalLayout { padding-left: 28px; Text { text: "Neu: " + q.new; wrap: word-wrap; } }
-            if q.warning != "": HorizontalLayout { padding-left: 28px; ErrorText { text: q.warning; } }
+            HorizontalLayout { padding-left: 28px; Hint { height: self.preferred-height; text: "Bisher: " + q.old; } }
+            HorizontalLayout { padding-left: 28px; Text { height: self.preferred-height; text: "Neu: " + q.new; wrap: word-wrap; } }
+            if q.warning != "": HorizontalLayout { padding-left: 28px; ErrorText { height: self.preferred-height; text: q.warning; } }
         }
         if Products.plan != "": HorizontalLayout {
             alignment: start;
@@ -360,7 +362,7 @@ component ExportView inherits ScrollView {
         spacing: 12px;
         alignment: start;
         ToolHeading { text: "Produktliste exportieren"; }
-        Hint { text: "Schreibt alle Produkte, die Sie anbieten, in eine CSV-Datei. Sie lässt sich mit einer Tabellenkalkulation öffnen und wieder importieren."; }
+        Hint { height: self.preferred-height; text: "Schreibt alle Produkte, die Sie anbieten, in eine CSV-Datei. Sie lässt sich mit einer Tabellenkalkulation öffnen und wieder importieren."; }
         PathInput {
             kind: PathKind.save-file;
             text <=> Products.file;
@@ -381,7 +383,7 @@ component ExportView inherits ScrollView {
 component BatchView inherits VerticalLayout {
     spacing: 12px;
     ToolHeading { text: "Wer hat etwas aus dieser Charge bekommen?"; }
-    Hint { text: "Für einen Rückruf. openPrax sucht in verkauften Produkten und in den Texten der Karteikarten. Groß- und Kleinschreibung, Leerzeichen und Bindestriche spielen keine Rolle. Die Suche wird protokolliert."; }
+    Hint { height: self.preferred-height; text: "Für einen Rückruf. openPrax sucht in verkauften Produkten und in den Texten der Karteikarten. Groß- und Kleinschreibung, Leerzeichen und Bindestriche spielen keine Rolle. Die Suche wird protokolliert."; }
     HorizontalLayout {
         spacing: 8px;
         LineEdit {
@@ -394,10 +396,10 @@ component BatchView inherits VerticalLayout {
         Button { text: "Suchen"; primary: true; horizontal-stretch: 0; clicked => { Products.search-batch(); } }
     }
     Message { }
-    if Products.batch-info != "": Text { text: Products.batch-info; wrap: word-wrap; }
+    if Products.batch-info != "": Text { height: self.preferred-height; text: Products.batch-info; wrap: word-wrap; }
     if Products.batch-more != "": HorizontalLayout {
         spacing: 12px;
-        Text { text: Products.batch-more; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        VerticalLayout { alignment: center; horizontal-stretch: 1; Text { height: self.preferred-height; text: Products.batch-more; wrap: word-wrap; } }
         Button { text: "Alle zeigen"; accessible-label: "Alle Fundstellen zeigen"; horizontal-stretch: 0; clicked => { Products.show-all-hits(); } }
     }
     ListView {
@@ -414,9 +416,9 @@ component BatchView inherits VerticalLayout {
                 padding: 8px;
                 padding-right: 18px;
                 spacing: 2px;
-                Text { text: h.patient; font-weight: 700; wrap: word-wrap; }
-                Hint { text: h.info; }
-                Text { text: h.text; wrap: word-wrap; }
+                Text { height: self.preferred-height; text: h.patient; font-weight: 700; wrap: word-wrap; }
+                Hint { height: self.preferred-height; text: h.info; }
+                Text { height: self.preferred-height; text: h.text; wrap: word-wrap; }
             }
         }
     }
@@ -434,12 +436,12 @@ component SellingView inherits ScrollView {
             toggled => { Products.set-selling(self.checked); }
         }
         Message { }
-        Text { text: "Eingeschaltet können Sie in der Produktliste Preise eintragen und auf der Karteikarte Verkäufe erfassen. Sie erscheinen mit Umsatzsteuer auf der Rechnung."; wrap: word-wrap; }
-        Text { text: "Bitte klären Sie vorher mit Ihrer Steuerberatung:"; font-weight: 700; wrap: word-wrap; }
-        Hint { text: "• Ein Verkauf ist keine Heilbehandlung. Er ist umsatzsteuerpflichtig, außer Sie sind Kleinunternehmer."; }
-        Hint { text: "• Der Handel mit Waren ist ein Gewerbe und meist anzumelden. In einer Gemeinschaftspraxis kann er alle Einkünfte gewerblich machen."; }
-        Hint { text: "• Apothekenpflichtige und verschreibungspflichtige Arzneimittel dürfen Sie nicht verkaufen (§ 43 AMG). Für sie nimmt openPrax keinen Preis an. Für frei verkäufliche brauchen Sie einen Sachkundenachweis (§ 50 AMG)."; }
-        Hint { text: "Barzahlungen erfasst openPrax nicht."; }
+        Text { height: self.preferred-height; text: "Eingeschaltet können Sie in der Produktliste Preise eintragen und auf der Karteikarte Verkäufe erfassen. Sie erscheinen mit Umsatzsteuer auf der Rechnung."; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: "Bitte klären Sie vorher mit Ihrer Steuerberatung:"; font-weight: 700; wrap: word-wrap; }
+        Hint { height: self.preferred-height; text: "• Ein Verkauf ist keine Heilbehandlung. Er ist umsatzsteuerpflichtig, außer Sie sind Kleinunternehmer."; }
+        Hint { height: self.preferred-height; text: "• Der Handel mit Waren ist ein Gewerbe und meist anzumelden. In einer Gemeinschaftspraxis kann er alle Einkünfte gewerblich machen."; }
+        Hint { height: self.preferred-height; text: "• Apothekenpflichtige und verschreibungspflichtige Arzneimittel dürfen Sie nicht verkaufen (§ 43 AMG). Für sie nimmt openPrax keinen Preis an. Für frei verkäufliche brauchen Sie einen Sachkundenachweis (§ 50 AMG)."; }
+        Hint { height: self.preferred-height; text: "Barzahlungen erfasst openPrax nicht."; }
     }
 }
 
@@ -463,8 +465,9 @@ export component ProductsPage inherits FocusScope {
     VerticalLayout {
         padding: Screen.narrow ? 12px : 24px;
         spacing: 12px;
-        if Products.view == "list" && !(Screen.narrow && Products.form-open): Heading { text: "Produkte"; }
+        if Products.view == "list" && !(Screen.narrow && Products.form-open): Heading { height: self.preferred-height; text: "Produkte"; }
         if Products.view == "list" && !(Screen.narrow && Products.form-open): FlexboxLayout {
+            height: self.preferred-height;
             spacing: 8px;
             if Products.can-edit: Button { text: "Neues Produkt"; primary: true; clicked => { Products.start-new(); } }
             if Products.can-manage: Button { text: "Importieren …"; clicked => { Products.show("import"); } }

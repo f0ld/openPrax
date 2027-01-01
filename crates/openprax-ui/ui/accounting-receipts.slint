@@ -160,7 +160,7 @@ component ReceiptList inherits VerticalLayout {
                 spacing: 2px;
                 Text { text: r.head; font-weight: 700; overflow: elide; preferred-width: 0px; }
                 Text { text: r.name; overflow: elide; preferred-width: 0px; }
-                if r.alert: ErrorText { text: r.state; wrap: no-wrap; overflow: elide; preferred-width: 0px; }
+                if r.alert: ErrorText { height: self.preferred-height; text: r.state; wrap: no-wrap; overflow: elide; preferred-width: 0px; }
                 if !r.alert: Text { text: r.state; color: Palette.foreground.with-alpha(0.7); overflow: elide; preferred-width: 0px; }
             }
         }
@@ -179,6 +179,7 @@ component OwnForm inherits VerticalLayout {
     Input { label: "Warum gibt es keine Rechnung?"; text <=> Receipts.own-reason; }
     if Receipts.own-error != "": ErrorText { height: self.preferred-height; text: Receipts.own-error; accessible-live-region: polite; }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         Button { text: "Eigenbeleg anlegen"; primary: true; clicked => { Receipts.own-save(); } }
         Button { text: "Abbrechen"; clicked => { Receipts.own-cancel(); } }
@@ -209,6 +210,7 @@ component ReceiptView inherits VerticalLayout {
         Button { text: "›"; accessible-label: "Nächste Seite"; enabled: Receipts.page < Receipts.pages; clicked => { Receipts.goto-page(Receipts.page + 1); } }
     }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         if Receipts.state == "new" && !Form.open: Button { text: "Diesen Beleg buchen"; primary: true; clicked => { Receipts.book-this(); } }
         if Receipts.state == "new" && !Receipts.discarding: Button { text: "Aussortieren"; clicked => { Receipts.start-discard(); } }
@@ -225,6 +227,7 @@ component ReceiptView inherits VerticalLayout {
             accepted => { Receipts.discard(); }
         }
         FlexboxLayout {
+            height: self.preferred-height;
             spacing: 8px;
             Button { text: "Jetzt aussortieren"; clicked => { Receipts.discard(); } }
             Button { text: "Nicht aussortieren"; clicked => { Receipts.cancel-discard(); } }

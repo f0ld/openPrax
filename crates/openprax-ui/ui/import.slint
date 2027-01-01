@@ -50,7 +50,7 @@ export component ImportSettings inherits GroupBox {
     title: "Patienten und Karteikarten importieren";
     VerticalLayout {
         spacing: 8px;
-        Hint { text: "Stammdaten aus SoliPrax (Export „Patientendaten.xls“), einer anderen Excel- oder CSV-Datei oder einer Access-Datenbank (.mdb, .accdb) übernehmen. Danach die Karteikarten aus SoliPrax."; }
+        Hint { height: self.preferred-height; text: "Stammdaten aus SoliPrax (Export „Patientendaten.xls“), einer anderen Excel- oder CSV-Datei oder einer Access-Datenbank (.mdb, .accdb) übernehmen. Danach die Karteikarten aus SoliPrax."; }
         HorizontalLayout {
             alignment: start;
             Button { text: "Import öffnen"; clicked => { Import.open-page(); } }
@@ -65,7 +65,7 @@ component GuideStep inherits HorizontalLayout {
     accessible-role: list-item;
     accessible-label: root.number + ". " + root.text;
     Text { text: root.number + "."; width: 1.5rem; font-weight: 700; accessible-role: none; }
-    Text { text: root.text; wrap: word-wrap; horizontal-stretch: 1; accessible-role: none; }
+    Text { height: self.preferred-height; text: root.text; wrap: word-wrap; horizontal-stretch: 1; accessible-role: none; }
 }
 
 /// How to move from SoliPrax. The name only says whose files these are.
@@ -77,7 +77,7 @@ component SoliPraxGuide inherits VerticalLayout {
     GuideStep { number: "3"; text: "In SoliPrax für jeden Patienten zwei Dateien in einen gemeinsamen Ordner speichern: die Patientenakte als .rps-Datei (Journal mit Datum) und die Auskunft nach DSGVO als PDF (Anamnese, Befunde, Therapien, Medikation, Dauerdiagnose). Vollständig ist die Karteikarte nur mit beiden."; }
     GuideStep { number: "4"; text: "Hier „Ordner mit Karteikarten wählen“. openPrax zeigt, zu wem jede Datei gehört und was neu ist. Erst nach Ihrer Bestätigung wird gespeichert. Was schon da ist, bleibt unverändert und kommt nicht doppelt."; }
     GuideStep { number: "5"; text: "Einige Karteikarten mit SoliPrax vergleichen. Danach die exportierten Dateien löschen, auch aus dem Papierkorb: Sie sind nicht verschlüsselt. Leistungen, Rechnungen, Anhänge und Bilder kommen nicht mit; SoliPrax muss dafür lesbar bleiben."; }
-    Hint { text: "SoliPrax ist das Programm eines anderen Herstellers. openPrax ist davon unabhängig und nicht mit ihm verbunden."; }
+    Hint { height: self.preferred-height; text: "SoliPrax ist das Programm eines anderen Herstellers. openPrax ist davon unabhängig und nicht mit ihm verbunden."; }
 }
 
 export component ImportPage inherits ScrollView {
@@ -87,7 +87,7 @@ export component ImportPage inherits ScrollView {
         padding: 24px;
         spacing: 12px;
         alignment: start;
-        Heading { text: "Patienten und Karteikarten importieren"; }
+        Heading { height: self.preferred-height; text: "Patienten und Karteikarten importieren"; }
         HorizontalLayout {
             alignment: start;
             Button {
@@ -96,7 +96,7 @@ export component ImportPage inherits ScrollView {
             }
         }
         if root.show-guide: SoliPraxGuide { }
-        Hint { text: "Andere Excel- und CSV-Dateien: Die erste Zeile enthält die Spaltennamen, Trennzeichen und Zeichensatz werden erkannt. Access: Die Datei wird nur gelesen; bitte das andere Programm vorher schließen oder eine Kopie verwenden. Aus diesen Dateien werden nur Stammdaten übernommen. Alles wird geprüft und angezeigt, bevor etwas gespeichert wird."; }
+        Hint { height: self.preferred-height; text: "Andere Excel- und CSV-Dateien: Die erste Zeile enthält die Spaltennamen, Trennzeichen und Zeichensatz werden erkannt. Access: Die Datei wird nur gelesen; bitte das andere Programm vorher schließen oder eine Kopie verwenden. Aus diesen Dateien werden nur Stammdaten übernommen. Alles wird geprüft und angezeigt, bevor etwas gespeichert wird."; }
         HorizontalLayout {
             spacing: 8px;
             PathInput {
@@ -134,8 +134,8 @@ export component ImportPage inherits ScrollView {
             }
             Button { text: "Öffnen"; horizontal-stretch: 0; clicked => { Import.load(); } }
         }
-        if Import.error != "": ErrorText { text: Import.error; }
-        if Import.done != "": Text { text: Import.done; font-weight: 700; wrap: word-wrap; }
+        if Import.error != "": ErrorText { height: self.preferred-height; text: Import.error; }
+        if Import.done != "": Text { height: self.preferred-height; text: Import.done; font-weight: 700; wrap: word-wrap; }
         if Import.tables.length > 0: HorizontalLayout {
             spacing: 12px;
             alignment: start;
@@ -148,7 +148,7 @@ export component ImportPage inherits ScrollView {
                 selected => { Import.select-table(self.current-index); }
             }
         }
-        if Import.file-info != "": Hint { text: Import.file-info; }
+        if Import.file-info != "": Hint { height: self.preferred-height; text: Import.file-info; }
         if RecordFiles.files.length > 0 || RecordFiles.progress != "": RecordFilesPart { page-width: root.visible-width - 48px; }
 
         if Import.columns.length > 0: Text { text: "Spalten zuordnen"; font-weight: 700; font-size: 1.1rem; }
@@ -167,7 +167,7 @@ export component ImportPage inherits ScrollView {
         }
 
         if Import.loaded: Text { text: "Prüfung"; font-weight: 700; font-size: 1.1rem; }
-        if Import.summary != "": Text { text: Import.summary; wrap: word-wrap; }
+        if Import.summary != "": Text { height: self.preferred-height; text: Import.summary; wrap: word-wrap; }
         for r in Import.rows: HorizontalLayout {
             spacing: 12px;
             accessible-role: list-item;

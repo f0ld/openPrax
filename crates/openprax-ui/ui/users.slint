@@ -65,7 +65,7 @@ component PromoteForm inherits VerticalLayout {
     in property <string> name;
     spacing: 8px;
     padding-left: 12px;
-    Text { text: root.name + " darf danach alles, auch die Bankverbindung ändern und Benutzer verwalten. Bitte bestätigen Sie das mit Ihrem Passwort."; wrap: word-wrap; }
+    Text { height: self.preferred-height; text: root.name + " darf danach alles, auch die Bankverbindung ändern und Benutzer verwalten. Bitte bestätigen Sie das mit Ihrem Passwort."; wrap: word-wrap; }
     OwnPassword {
         init => { self.focus(); }
         accepted => { Users.promote-now(); }
@@ -115,8 +115,8 @@ component EditForm inherits VerticalLayout {
         text <=> Users.edit-profession;
         accepted => { Users.save-edit(); }
     }
-    Hint { text: "Ein neuer Name steht auch an früheren Einträgen dieser Person. Der alte bleibt vermerkt. Ausgestellte Blätter und Rechnungen bleiben, wie sie gedruckt wurden."; }
-    if Users.former-names != "": Hint { text: "Frühere Namen:\n" + Users.former-names; }
+    Hint { height: self.preferred-height; text: "Ein neuer Name steht auch an früheren Einträgen dieser Person. Der alte bleibt vermerkt. Ausgestellte Blätter und Rechnungen bleiben, wie sie gedruckt wurden."; }
+    if Users.former-names != "": Hint { height: self.preferred-height; text: "Frühere Namen:\n" + Users.former-names; }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
@@ -130,22 +130,24 @@ export component UsersPage inherits ScrollView {
         padding: 24px;
         spacing: 12px;
         alignment: start;
-        Heading { text: "Benutzer"; }
+        Heading { height: self.preferred-height; text: "Benutzer"; }
         Hint {
+            height: self.preferred-height;
             text: "Jede Person meldet sich mit eigenem Namen und Passwort an; das Zugriffsprotokoll zeigt, wer was geöffnet hat. Inhaber: alles, auch Benutzer und Löschungen. Therapeut: Karteikarten lesen und schreiben. Empfang: nur Stammdaten. Abrechnung: Stammdaten und Rechnungen.";
         }
-        if Users.status != "" && Users.status-is-error: ErrorText { text: Users.status; }
-        if Users.status != "" && !Users.status-is-error: Text { text: Users.status; wrap: word-wrap; font-weight: 700; }
+        if Users.status != "" && Users.status-is-error: ErrorText { height: self.preferred-height; text: Users.status; }
+        if Users.status != "" && !Users.status-is-error: Text { height: self.preferred-height; text: Users.status; wrap: word-wrap; font-weight: 700; }
 
         for u[i] in Users.rows: VerticalLayout {
             spacing: 6px;
             VerticalLayout {
                 accessible-role: list-item;
                 accessible-label: u.name + ", " + u.login + (u.profession == "" ? "" : ", " + u.profession) + (u.active ? "" : ", deaktiviert");
-                Text { text: u.name + (u.is-me ? " (Sie)" : ""); font-weight: 700; wrap: word-wrap; }
-                Hint { text: u.login + (u.profession == "" ? "" : " · " + u.profession) + (u.active ? "" : " · deaktiviert"); }
+                Text { height: self.preferred-height; text: u.name + (u.is-me ? " (Sie)" : ""); font-weight: 700; wrap: word-wrap; }
+                Hint { height: self.preferred-height; text: u.login + (u.profession == "" ? "" : " · " + u.profession) + (u.active ? "" : " · deaktiviert"); }
             }
             FlexboxLayout {
+                height: self.preferred-height;
                 spacing: 8px;
                 cross-axis-alignment: start;
                 ComboBox {
@@ -217,7 +219,7 @@ export component UsersPage inherits ScrollView {
                     Field { label: "Passwort * (mindestens 10 Zeichen)"; text <=> Users.new-password; password: true; }
                     Field { label: "Passwort wiederholen *"; text <=> Users.new-password2; password: true; accepted => { Users.create(); } }
                 }
-                Hint { text: "Teilen Sie das Passwort persönlich mit, nicht per E-Mail."; }
+                Hint { height: self.preferred-height; text: "Teilen Sie das Passwort persönlich mit, nicht per E-Mail."; }
                 if Users.new-role == Users.inhaber: OwnPassword { accepted => { Users.create(); } }
                 HorizontalLayout {
                     alignment: start;

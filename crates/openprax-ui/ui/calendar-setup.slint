@@ -151,7 +151,7 @@ component Row inherits Pressable {
         padding-top: 4px;
         padding-bottom: 4px;
         Text { text: root.data.title; font-weight: 600; overflow: elide; preferred-width: 0px; }
-        Hint { text: root.data.info; font-size: 0.9rem; }
+        Hint { height: self.preferred-height; text: root.data.info; font-size: 0.9rem; }
     }
     if root.data.colour >= 0: Rectangle { x: 4px; y: 5px; width: 6px; height: parent.height - 10px; border-radius: 3px; background: Colours.text(root.data.colour); }
 }
@@ -168,8 +168,8 @@ component Buttons inherits HorizontalLayout {
 component Status inherits VerticalLayout {
     in property <string> text;
     in property <bool> error;
-    if root.text != "" && root.error: ErrorText { text: root.text; accessible-live-region: polite; }
-    if root.text != "" && !root.error: Text { text: root.text; wrap: word-wrap; accessible-live-region: polite; }
+    if root.text != "" && root.error: ErrorText { height: self.preferred-height; text: root.text; accessible-live-region: polite; }
+    if root.text != "" && !root.error: Text { height: self.preferred-height; text: root.text; wrap: word-wrap; accessible-live-region: polite; }
 }
 
 component ResourceForm inherits VerticalLayout {
@@ -187,9 +187,9 @@ component ResourceForm inherits VerticalLayout {
         ComboBox { model: CalendarSetup.users; current-index <=> CalendarSetup.resource-user; accessible-label: "Benutzer dazu"; }
     }
     ColourChoice { value <=> CalendarSetup.resource-colour; }
-    Hint { text: "Für Termine ohne eigene Terminart."; font-size: 0.9rem; }
+    Hint { height: self.preferred-height; text: "Für Termine ohne eigene Terminart."; font-size: 0.9rem; }
     if !CalendarSetup.resource-new: LongCheckBox { text: "Wird im Kalender angeboten"; checked <=> CalendarSetup.resource-active; }
-    ErrorText { visible: CalendarSetup.form-error != ""; text: CalendarSetup.form-error; }
+    ErrorText { height: self.preferred-height; visible: CalendarSetup.form-error != ""; text: CalendarSetup.form-error; }
     Buttons { save => { CalendarSetup.save-resource(); } }
 }
 
@@ -204,7 +204,7 @@ component Resources inherits GroupBox {
             Button { text: "↓"; accessible-label: "Nach hinten: " + r.title; enabled: r.down; clicked => { CalendarSetup.move-resource(i, 1); } }
         }
         // Moving up or down failed; a form shows its own error.
-        if CalendarSetup.form == "" && CalendarSetup.form-error != "": ErrorText { text: CalendarSetup.form-error; }
+        if CalendarSetup.form == "" && CalendarSetup.form-error != "": ErrorText { height: self.preferred-height; text: CalendarSetup.form-error; }
         if CalendarSetup.form == "resource": ResourceForm { }
         if CalendarSetup.form != "resource": HorizontalLayout {
             alignment: start;
@@ -217,14 +217,14 @@ component Hours inherits GroupBox {
     title: "Arbeitszeiten";
     VerticalLayout {
         spacing: 6px;
-        Hint { text: "Wer keine eigenen Zeiten hat, für den gelten die Öffnungszeiten der Praxis. Mehrere Zeiten am Tag mit Komma trennen, zum Beispiel „9-12, 14-18“. Leer heißt: kein Arbeitstag."; }
+        Hint { height: self.preferred-height; text: "Wer keine eigenen Zeiten hat, für den gelten die Öffnungszeiten der Praxis. Mehrere Zeiten am Tag mit Komma trennen, zum Beispiel „9-12, 14-18“. Leer heißt: kein Arbeitstag."; }
         ComboBox {
             model: CalendarSetup.hours-of;
             current-index <=> CalendarSetup.hours-index;
             accessible-label: "Arbeitszeiten von";
             selected => { CalendarSetup.choose-hours(); }
         }
-        if CalendarSetup.hours-info != "": Hint { text: CalendarSetup.hours-info; }
+        if CalendarSetup.hours-info != "": Hint { height: self.preferred-height; text: CalendarSetup.hours-info; }
         for h[i] in CalendarSetup.hours: HorizontalLayout {
             spacing: 8px;
             Text { text: h.day; width: 7rem; vertical-alignment: center; }
@@ -269,8 +269,8 @@ component AbsenceForm inherits VerticalLayout {
     from := Field { label: "Erster Tag"; text <=> CalendarSetup.absence-from; accepted => { CalendarSetup.save-absence(); } }
     Field { label: "Letzter Tag (leer: nur ein Tag)"; text <=> CalendarSetup.absence-to; accepted => { CalendarSetup.save-absence(); } }
     Field { label: "Uhrzeit, zum Beispiel „13-15“ (leer: ganztägig)"; text <=> CalendarSetup.absence-time; accepted => { CalendarSetup.save-absence(); } }
-    Hint { text: "Ein Grund wird nicht gespeichert: Er kann eine Krankheit verraten. Im Kalender steht „abwesend“."; }
-    ErrorText { visible: CalendarSetup.form-error != ""; text: CalendarSetup.form-error; }
+    Hint { height: self.preferred-height; text: "Ein Grund wird nicht gespeichert: Er kann eine Krankheit verraten. Im Kalender steht „abwesend“."; }
+    ErrorText { height: self.preferred-height; visible: CalendarSetup.form-error != ""; text: CalendarSetup.form-error; }
     Buttons { save => { CalendarSetup.save-absence(); } }
     if !CalendarSetup.absence-new: HorizontalLayout {
         alignment: start;
@@ -283,8 +283,8 @@ component Absences inherits GroupBox {
     VerticalLayout {
         spacing: 6px;
         for a[i] in CalendarSetup.absences: Row { data: a; activated => { CalendarSetup.start-absence(i); } }
-        if CalendarSetup.absences.length == 0: Hint { text: "Keine eingetragen."; }
-        if CalendarSetup.absence-status != "": Text { text: CalendarSetup.absence-status; wrap: word-wrap; font-weight: 600; }
+        if CalendarSetup.absences.length == 0: Hint { height: self.preferred-height; text: "Keine eingetragen."; }
+        if CalendarSetup.absence-status != "": Text { height: self.preferred-height; text: CalendarSetup.absence-status; wrap: word-wrap; font-weight: 600; }
         if CalendarSetup.form == "absence": AbsenceForm { }
         if CalendarSetup.form != "absence": HorizontalLayout {
             alignment: start;
@@ -297,10 +297,10 @@ component TypeForm inherits VerticalLayout {
     spacing: 8px;
     init => { title.focus(); }
     title := Field { label: "Bezeichnung, zum Beispiel „Erstgespräch“"; text <=> CalendarSetup.type-title; accepted => { CalendarSetup.save-type(); } }
-    Hint { text: "Bitte keine Krankheiten: Die Art steht im Kalender, den auch der Empfang sieht."; }
+    Hint { height: self.preferred-height; text: "Bitte keine Krankheiten: Die Art steht im Kalender, den auch der Empfang sieht."; }
     Field { label: "Dauer in Minuten"; text <=> CalendarSetup.type-minutes; accepted => { CalendarSetup.save-type(); } }
     ColourChoice { value <=> CalendarSetup.type-colour; }
-    Text { text: "Leistungen, die später vorgeschlagen werden"; wrap: word-wrap; }
+    Text { height: self.preferred-height; text: "Leistungen, die später vorgeschlagen werden"; wrap: word-wrap; }
     // Without a layout: a repeated one gets a wrong height for wrapped text.
     for s[i] in CalendarSetup.type-services: Rectangle {
         height: service.preferred-height + 4px + remove.preferred-height;
@@ -323,7 +323,7 @@ component TypeForm inherits VerticalLayout {
         hit-text := Text { x: 6px; width: parent.width - 12px; text: h; overflow: elide; accessible-role: none; }
     }
     if !CalendarSetup.type-new: LongCheckBox { text: "Wird beim Eintragen angeboten"; checked <=> CalendarSetup.type-active; }
-    ErrorText { visible: CalendarSetup.form-error != ""; text: CalendarSetup.form-error; }
+    ErrorText { height: self.preferred-height; visible: CalendarSetup.form-error != ""; text: CalendarSetup.form-error; }
     Buttons { save => { CalendarSetup.save-type(); } }
 }
 
@@ -332,7 +332,7 @@ component Types inherits GroupBox {
     VerticalLayout {
         spacing: 6px;
         for t[i] in CalendarSetup.types: Row { data: t; activated => { CalendarSetup.start-type(i); } }
-        if CalendarSetup.types.length == 0: Hint { text: "Noch keine. Terminarten sind freiwillig; sie sparen beim Eintragen die Angabe der Dauer."; }
+        if CalendarSetup.types.length == 0: Hint { height: self.preferred-height; text: "Noch keine. Terminarten sind freiwillig; sie sparen beim Eintragen die Angabe der Dauer."; }
         if CalendarSetup.form == "type": TypeForm { }
         if CalendarSetup.form != "type": HorizontalLayout {
             alignment: start;
@@ -345,22 +345,22 @@ component Rules inherits GroupBox {
     title: "Feiertage und Regeln";
     VerticalLayout {
         spacing: 8px;
-        Text { text: "Bundesland, für die Feiertage"; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: "Bundesland, für die Feiertage"; wrap: word-wrap; }
         ComboBox { model: CalendarSetup.states; current-index <=> CalendarSetup.state-index; accessible-label: "Bundesland"; selected => { CalendarSetup.state-chosen(); } }
-        if CalendarSetup.local-holidays.length > 0: Hint { text: "Nur in manchen Gemeinden Feiertag. Gilt das für Ihren Ort?"; }
+        if CalendarSetup.local-holidays.length > 0: Hint { height: self.preferred-height; text: "Nur in manchen Gemeinden Feiertag. Gilt das für Ihren Ort?"; }
         for h[i] in CalendarSetup.local-holidays: LongCheckBox { text: h.text; checked: h.on; toggled => { CalendarSetup.set-local(i, self.checked); } }
         Text { text: "Raster des Kalenders"; }
         ComboBox { model: CalendarSetup.grids; current-index <=> CalendarSetup.grid-index; accessible-label: "Raster des Kalenders"; }
         Field { label: "Absagefrist in Stunden (0: keine)"; text <=> CalendarSetup.notice; }
-        Hint { text: "Spätere Absagen zeigt der Kalender als „kurzfristig“. Rechtlich folgt daraus noch nichts."; }
-        Text { text: "Vergangene Termine löschen nach"; wrap: word-wrap; }
+        Hint { height: self.preferred-height; text: "Spätere Absagen zeigt der Kalender als „kurzfristig“. Rechtlich folgt daraus noch nichts."; }
+        Text { height: self.preferred-height; text: "Vergangene Termine löschen nach"; wrap: word-wrap; }
         ComboBox { model: CalendarSetup.months; current-index <=> CalendarSetup.months-index; accessible-label: "Vergangene Termine löschen nach"; selected => { CalendarSetup.months-chosen(); } }
-        Hint { text: "Termine gehören nicht zur Behandlungsakte und werden deshalb automatisch gelöscht. Was für die Behandlung wichtig ist, gehört in die Karteikarte."; }
-        if CalendarSetup.due != "": Text { text: CalendarSetup.due; wrap: word-wrap; font-weight: 600; }
+        Hint { height: self.preferred-height; text: "Termine gehören nicht zur Behandlungsakte und werden deshalb automatisch gelöscht. Was für die Behandlung wichtig ist, gehört in die Karteikarte."; }
+        if CalendarSetup.due != "": Text { height: self.preferred-height; text: CalendarSetup.due; wrap: word-wrap; font-weight: 600; }
         Field { label: "Zeitzone der Praxis (in Deutschland: Europe/Berlin)"; text <=> CalendarSetup.zone; }
         LongCheckBox { text: "Therapeuten sehen und ändern die Termine aller"; checked <=> CalendarSetup.therapists-see-all; }
-        Hint { text: "Ohne Haken sehen und ändern sie nur die Termine im eigenen Kalender; wer keinen hat, sieht keinen Termin. Verborgen werden nur Termine: Namen, Arbeitszeiten und Abwesenheiten der anderen sind nicht geheim, und dass eine Zeit, ein Raum oder eine Person mit Termin belegt ist, sagt openPrax weiterhin, ohne für wen und bei wem."; }
-        if !CalendarSetup.therapists-see-all && CalendarSetup.without-own != "": Text { text: CalendarSetup.without-own; wrap: word-wrap; font-weight: 600; }
+        Hint { height: self.preferred-height; text: "Ohne Haken sehen und ändern sie nur die Termine im eigenen Kalender; wer keinen hat, sieht keinen Termin. Verborgen werden nur Termine: Namen, Arbeitszeiten und Abwesenheiten der anderen sind nicht geheim, und dass eine Zeit, ein Raum oder eine Person mit Termin belegt ist, sagt openPrax weiterhin, ohne für wen und bei wem."; }
+        if !CalendarSetup.therapists-see-all && CalendarSetup.without-own != "": Text { height: self.preferred-height; text: CalendarSetup.without-own; wrap: word-wrap; font-weight: 600; }
         Status { text: CalendarSetup.rules-status; error: CalendarSetup.rules-error; }
         HorizontalLayout {
             alignment: start;
@@ -374,20 +374,21 @@ component FileNames inherits GroupBox {
     VerticalLayout {
         spacing: 8px;
         Text {
+            height: self.preferred-height;
             text: CalendarSetup.file-names
                 ? "Namen sind eingeschaltet: Die Kalenderdatei enthält die Namen der Personen mit Termin."
                 : "Namen sind ausgeschaltet: Die Kalenderdatei enthält nur Zeiten und das Wort „Belegt“.";
             font-weight: 600;
             wrap: word-wrap;
         }
-        Text { text: "Die Kalenderdatei ist für das Handy oder ein anderes Kalenderprogramm. Sie können einstellen, dass darin der Name der Person mit Termin steht, sonst nichts: keine Terminart, keine Notiz, keine Telefonnummer, kein Geburtsdatum."; wrap: word-wrap; }
-        ErrorText { text: "Bitte bedenken Sie:"; font-weight: 700; }
-        ErrorText { text: "• Die Datei ist nicht verschlüsselt."; }
-        ErrorText { text: "• Namen von Menschen mit einem Termin in einer Heilpraktikerpraxis sind Gesundheitsdaten."; }
-        ErrorText { text: "• Handys kopieren Kalender oft in eine Cloud (Apple, Google). Dafür kann ein Vertrag mit diesem Unternehmen nötig sein."; }
-        ErrorText { text: "• Wer die Datei oder das Handy öffnen kann, sieht die Namen."; }
-        Hint { text: "Gesperrte Akten und Sperrzeiten bleiben „Belegt“. „Namen verbergen“ gilt nur für den Bildschirm, nicht für die Datei. Im Zweifel lassen Sie sich von Ihrer oder Ihrem Datenschutzbeauftragten beraten."; }
-        Hint { text: "Schalten Sie die Namen wieder aus, schreibt openPrax eine Datei, die es aktuell hält, sofort ohne Namen neu. Kopien, die schon auf Handys oder in einer Cloud liegen, lassen sich nicht zurückholen."; }
+        Text { height: self.preferred-height; text: "Die Kalenderdatei ist für das Handy oder ein anderes Kalenderprogramm. Sie können einstellen, dass darin der Name der Person mit Termin steht, sonst nichts: keine Terminart, keine Notiz, keine Telefonnummer, kein Geburtsdatum."; wrap: word-wrap; }
+        ErrorText { height: self.preferred-height; text: "Bitte bedenken Sie:"; font-weight: 700; }
+        ErrorText { height: self.preferred-height; text: "• Die Datei ist nicht verschlüsselt."; }
+        ErrorText { height: self.preferred-height; text: "• Namen von Menschen mit einem Termin in einer Heilpraktikerpraxis sind Gesundheitsdaten."; }
+        ErrorText { height: self.preferred-height; text: "• Handys kopieren Kalender oft in eine Cloud (Apple, Google). Dafür kann ein Vertrag mit diesem Unternehmen nötig sein."; }
+        ErrorText { height: self.preferred-height; text: "• Wer die Datei oder das Handy öffnen kann, sieht die Namen."; }
+        Hint { height: self.preferred-height; text: "Gesperrte Akten und Sperrzeiten bleiben „Belegt“. „Namen verbergen“ gilt nur für den Bildschirm, nicht für die Datei. Im Zweifel lassen Sie sich von Ihrer oder Ihrem Datenschutzbeauftragten beraten."; }
+        Hint { height: self.preferred-height; text: "Schalten Sie die Namen wieder aus, schreibt openPrax eine Datei, die es aktuell hält, sofort ohne Namen neu. Kopien, die schon auf Handys oder in einer Cloud liegen, lassen sich nicht zurückholen."; }
         if !CalendarSetup.file-names: LongCheckBox {
             text: "Ich habe die Hinweise gelesen und möchte Namen in der Kalenderdatei.";
             checked <=> CalendarSetup.names-confirm;
@@ -415,7 +416,7 @@ export component CalendarSetupPage inherits ScrollView {
             back := Button { text: "← Kalender"; clicked => { CalendarSetup.back(); } }
         }
         init => { back.focus(); }
-        Heading { text: "Kalender einrichten"; }
+        Heading { height: self.preferred-height; text: "Kalender einrichten"; }
         Resources { }
         Hours { }
         Absences { }

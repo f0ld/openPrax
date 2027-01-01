@@ -144,6 +144,7 @@ component BookingView inherits VerticalLayout {
             }
         }
         FlexboxLayout {
+            height: self.preferred-height;
             spacing: 8px;
             Button { text: "Jetzt zurücknehmen"; clicked => { Journal.undo(); } }
             Button { text: "Nicht zurücknehmen"; clicked => { Journal.cancel-undo(); } }

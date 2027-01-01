@@ -134,7 +134,7 @@ component ItemView inherits VerticalLayout {
             clicked => { Rx.remove(root.index); }
         }
     }
-    if root.item.info != "": Hint { text: root.item.info; }
+    if root.item.info != "": Hint { height: self.preferred-height; text: root.item.info; }
     if root.item.kind != 0: LineEdit {
         text: root.item.name;
         placeholder-text: root.item.kind == 1 ? "Name, Form, Packung" : "Bezeichnung, zum Beispiel Salbe";
@@ -142,7 +142,7 @@ component ItemView inherits VerticalLayout {
         init => { if (root.item.focus) { self.focus(); } }
         edited(text) => { Rx.set-name(root.index, text); }
     }
-    if root.item.kind == 2: Text { text: "Zusammensetzung nach Art und Menge"; wrap: word-wrap; }
+    if root.item.kind == 2: Text { height: self.preferred-height; text: "Zusammensetzung nach Art und Menge"; wrap: word-wrap; }
     if root.item.kind == 2: TextEdit {
         height: 5rem;
         text: root.item.composition;
@@ -183,10 +183,10 @@ component ItemView inherits VerticalLayout {
             }
         }
     }
-    if root.item.refusal != "": ErrorText { text: root.item.refusal; }
-    if root.item.hint != "": Text { text: root.item.hint; wrap: word-wrap; }
-    if root.item.change != "": Text { text: root.item.change; wrap: word-wrap; font-weight: 600; }
-    if root.item.new-text != "": Hint { text: "Üblicher Einnahmetext ist jetzt: " + root.item.new-text; }
+    if root.item.refusal != "": ErrorText { height: self.preferred-height; text: root.item.refusal; }
+    if root.item.hint != "": Text { height: self.preferred-height; text: root.item.hint; wrap: word-wrap; }
+    if root.item.change != "": Text { height: self.preferred-height; text: root.item.change; wrap: word-wrap; font-weight: 600; }
+    if root.item.new-text != "": Hint { height: self.preferred-height; text: "Üblicher Einnahmetext ist jetzt: " + root.item.new-text; }
     if root.item.new-text != "": HorizontalLayout {
         alignment: start;
         Button {
@@ -227,7 +227,7 @@ component SearchBox inherits VerticalLayout {
             }
         }
     }
-    if Rx.hits-info != "": Hint { text: Rx.hits-info; }
+    if Rx.hits-info != "": Hint { height: self.preferred-height; text: Rx.hits-info; }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
@@ -247,7 +247,7 @@ component RxForm inherits ScrollView {
             alignment: start;
             Button { text: Screen.narrow ? "← Karteikarte" : "← Karteikarte (Esc)"; accessible-label: "Zurück zur Karteikarte"; clicked => { Rx.back(); } }
         }
-        Heading { text: (Rx.kind == 0 ? "Rezept für " : "Empfehlung für ") + Rx.title; }
+        Heading { height: self.preferred-height; text: (Rx.kind == 0 ? "Rezept für " : "Empfehlung für ") + Rx.title; }
         // As on the card, unchanged: openPrax draws no conclusions from it.
         if Rx.warnings != "": Rectangle {
             background: Palette.color-scheme == ColorScheme.dark ? #5c1a1a : #fde2e1;
@@ -255,6 +255,7 @@ component RxForm inherits ScrollView {
             VerticalLayout {
                 padding: 8px;
                 Text {
+                    height: self.preferred-height;
                     text: "⚠ " + Rx.warnings;
                     font-weight: 700;
                     color: Palette.color-scheme == ColorScheme.dark ? #ffb4ab : #8c1d18;
@@ -263,8 +264,8 @@ component RxForm inherits ScrollView {
                 }
             }
         }
-        if Rx.missing != "": ErrorText { text: Rx.missing; }
-        if Rx.info != "": Hint { text: Rx.info; }
+        if Rx.missing != "": ErrorText { height: self.preferred-height; text: Rx.missing; }
+        if Rx.info != "": Hint { height: self.preferred-height; text: Rx.info; }
         HorizontalLayout {
             spacing: 8px;
             Text { text: "Blatt"; vertical-alignment: center; horizontal-stretch: 0; }
@@ -275,7 +276,7 @@ component RxForm inherits ScrollView {
                 selected => { Rx.changed(); }
             }
         }
-        if Rx.kind == 1: Hint { text: "Eine Empfehlung ist für die Patientin oder den Patienten. Die Apotheke muss sie nicht beachten."; }
+        if Rx.kind == 1: Hint { height: self.preferred-height; text: "Eine Empfehlung ist für die Patientin oder den Patienten. Die Apotheke muss sie nicht beachten."; }
         if Rx.earlier.length > 0: VerticalLayout {
             spacing: 4px;
             Text { text: "Früheres Blatt übernehmen"; font-weight: 700; }
@@ -316,7 +317,7 @@ component RxForm inherits ScrollView {
             checked <=> Rx.with-address;
             toggled => { Rx.changed(); }
         }
-        Hint { text: Rx.signer; }
+        Hint { height: self.preferred-height; text: Rx.signer; }
     }
 }
 
@@ -357,11 +358,12 @@ component RxFooter inherits VerticalLayout {
     padding: 12px;
     padding-left: 16px;
     spacing: 8px;
-    if Rx.error != "": ErrorText { text: Rx.error; }
-    if Rx.error == "" && Rx.status != "": Text { text: Rx.status; wrap: word-wrap; }
-    if Rx.confirm != "": Text { text: Rx.confirm; wrap: word-wrap; font-weight: 600; }
+    if Rx.error != "": ErrorText { height: self.preferred-height; text: Rx.error; }
+    if Rx.error == "" && Rx.status != "": Text { height: self.preferred-height; text: Rx.status; wrap: word-wrap; }
+    if Rx.confirm != "": Text { height: self.preferred-height; text: Rx.confirm; wrap: word-wrap; font-weight: 600; }
     // Not inside an `if`: there it would keep room for a second line.
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         cross-axis-alignment: start;
         if Rx.confirm != "": Button { text: Screen.narrow ? "Trotzdem drucken" : "Trotzdem ausstellen und drucken (Strg+Enter)"; primary: true; clicked => { Rx.issue(true); } }
@@ -429,7 +431,7 @@ export component SheetsOverview inherits VerticalLayout {
     spacing: 4px;
     padding-top: 12px;
     Text { text: "Rezepte"; font-weight: 700; }
-    if Sheets.rows-info != "": Hint { text: Sheets.rows-info; font-size: 0.85rem; }
+    if Sheets.rows-info != "": Hint { height: self.preferred-height; text: Sheets.rows-info; font-size: 0.85rem; }
     for s[i] in Sheets.rows: VerticalLayout {
         spacing: 4px;
         row := Pressable {
@@ -445,7 +447,7 @@ export component SheetsOverview inherits VerticalLayout {
             row-text := VerticalLayout {
                 padding: 3px;
                 Text { text: s.title; overflow: elide; preferred-width: 0px; }
-                Hint { text: s.info; font-size: 0.85rem; }
+                Hint { height: self.preferred-height; text: s.info; font-size: 0.85rem; }
             }
         }
         if Sheets.selected == i && !Sheets.withdrawing: VerticalLayout {
@@ -456,7 +458,7 @@ export component SheetsOverview inherits VerticalLayout {
         }
         if Sheets.selected == i && Sheets.withdrawing: VerticalLayout {
             spacing: 4px;
-            Text { text: "Das wird auf der Karteikarte vermerkt. Das Blatt selbst bleibt gültig, bis Sie es zurückbekommen."; wrap: word-wrap; }
+            Text { height: self.preferred-height; text: "Das wird auf der Karteikarte vermerkt. Das Blatt selbst bleibt gültig, bis Sie es zurückbekommen."; wrap: word-wrap; }
             LineEdit {
                 text <=> Sheets.reason;
                 placeholder-text: "Grund";
@@ -468,8 +470,8 @@ export component SheetsOverview inherits VerticalLayout {
             Button { text: "Abbrechen"; clicked => { Sheets.withdrawing = false; } }
         }
     }
-    if Sheets.status != "" && Sheets.status-is-error: ErrorText { text: Sheets.status; }
-    if Sheets.status != "" && !Sheets.status-is-error: Hint { text: Sheets.status; font-size: 0.85rem; }
+    if Sheets.status != "" && Sheets.status-is-error: ErrorText { height: self.preferred-height; text: Sheets.status; }
+    if Sheets.status != "" && !Sheets.status-is-error: Hint { height: self.preferred-height; text: Sheets.status; font-size: 0.85rem; }
     if Sheets.has-more: HorizontalLayout {
         alignment: start;
         Button { text: Sheets.show-all ? "Nur die letzten zeigen" : "Alle anzeigen"; accessible-label: Sheets.show-all ? "Nur die letzten Rezepte zeigen" : "Alle Rezepte anzeigen"; clicked => { Sheets.toggle-all(); } }
@@ -482,6 +484,6 @@ export component SheetsOverview inherits VerticalLayout {
 export component SheetNotice inherits VerticalLayout {
     // A long line must not take the room of the column beside it.
     preferred-width: 0px;
-    if Sheets.notice != "" && Sheets.notice-is-error: ErrorText { text: Sheets.notice; }
-    if Sheets.notice != "" && !Sheets.notice-is-error: Text { text: Sheets.notice; wrap: word-wrap; font-weight: 600; }
+    if Sheets.notice != "" && Sheets.notice-is-error: ErrorText { height: self.preferred-height; text: Sheets.notice; }
+    if Sheets.notice != "" && !Sheets.notice-is-error: Text { height: self.preferred-height; text: Sheets.notice; wrap: word-wrap; font-weight: 600; }
 }

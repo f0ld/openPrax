@@ -170,6 +170,7 @@ component Files inherits VerticalLayout {
     Text { height: self.preferred-height; text: "Zieldatei"; accessible-role: none; }
     PathInput { kind: PathKind.save-file; text <=> Stats.path; stacked: true; dialog-title: "Speichern unter"; label: "Zieldatei"; }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         Button { text: "Speichern"; clicked => { Stats.save-file(); } }
         Button { text: "Auswertung drucken"; clicked => { Stats.print(); } }
@@ -194,7 +195,7 @@ export component StatisticsPage inherits FocusScope {
     VerticalLayout {
         padding: Screen.narrow ? 8px : 16px;
         spacing: 8px;
-        if !Screen.narrow: Heading { text: "Auswertung"; }
+        if !Screen.narrow: Heading { height: self.preferred-height; text: "Auswertung"; }
         if Stats.message != "": ErrorText { height: self.preferred-height; text: Stats.message; accessible-live-region: polite; }
         if Stats.years.length == 0: Line { height: self.preferred-height; text: "Noch gibt es nichts auszuwerten: Es sind weder Leistungen noch Rechnungen, Zahlungen oder Buchungen erfasst."; }
         scroll := ScrollView {
@@ -221,6 +222,7 @@ export component StatisticsPage inherits FocusScope {
                         }
                     }
                     FlexboxLayout {
+                        height: self.preferred-height;
                         spacing: 4px;
                         Section { name: "income"; text: "Einnahmen"; }
                         Section { name: "invoices"; text: "Ausgestellte Rechnungen"; }

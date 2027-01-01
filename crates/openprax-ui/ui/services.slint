@@ -82,7 +82,7 @@ export component ServicesPanel inherits VerticalLayout {
     spacing: 6px;
     property <string> title: Svc.planning ? "Kosteninformation" : Svc.editing ? "Leistung ändern" : "Leistungen erfassen";
     if Screen.narrow != Svc.planning: Text { text: root.title; font-weight: 700; }
-    if Svc.planning: Hint { text: Screen.narrow ? "Kosteninformation: wie oft voraussichtlich nötig?" : "Welche Leistungen sind geplant, und wie oft voraussichtlich? Daraus entsteht ein PDF mit Kosten und Honorarvereinbarung zum Unterschreiben."; }
+    if Svc.planning: Hint { height: self.preferred-height; text: Screen.narrow ? "Kosteninformation: wie oft voraussichtlich nötig?" : "Welche Leistungen sind geplant, und wie oft voraussichtlich? Daraus entsteht ein PDF mit Kosten und Honorarvereinbarung zum Unterschreiben."; }
     if !Svc.planning: HorizontalLayout {
         spacing: 8px;
         Text { text: Screen.narrow ? "" : root.title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
@@ -154,7 +154,7 @@ export component ServicesPanel inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 8px;
                     Text { text: d.number; min-width: Screen.narrow ? 2.5rem : 4rem; font-weight: 700; }
-                    Text { text: d.title; horizontal-stretch: 1; wrap: word-wrap; }
+                    Text { height: self.preferred-height; text: d.title; horizontal-stretch: 1; wrap: word-wrap; }
                     Text { text: d.amount; font-weight: 600; }
                 }
                 HorizontalLayout {
@@ -187,7 +187,7 @@ export component ServicesPanel inherits VerticalLayout {
                         clicked => { Svc.remove(i); }
                     }
                 }
-                if d.hint != "": Hint { text: d.hint; font-size: 0.85rem; }
+                if d.hint != "": Hint { height: self.preferred-height; text: d.hint; font-size: 0.85rem; }
             }
         }
     }
@@ -216,8 +216,8 @@ export component ServicesPanel inherits VerticalLayout {
         checked <=> Svc.handed-out;
     }
     // Not while searching on a small screen: the buttons would leave the window.
-    if Svc.info != "" && !(Screen.narrow && Svc.hits.length > 0): Hint { text: Svc.info; font-size: 0.85rem; }
-    if Svc.error != "": ErrorText { text: Svc.error; }
+    if Svc.info != "" && !(Screen.narrow && Svc.hits.length > 0): Hint { height: self.preferred-height; text: Svc.info; font-size: 0.85rem; }
+    if Svc.error != "": ErrorText { height: self.preferred-height; text: Svc.error; }
     HorizontalLayout {
         spacing: 8px;
         Text { text: Svc.items.length > 0 ? "Summe " + Svc.sum : ""; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
@@ -233,7 +233,7 @@ export component ServicesOverview inherits VerticalLayout {
     spacing: 4px;
     padding-top: 12px;
     Text { text: "Leistungen"; font-weight: 700; }
-    if Svc.rows-info != "": Hint { text: Svc.rows-info; font-size: 0.85rem; }
+    if Svc.rows-info != "": Hint { height: self.preferred-height; text: Svc.rows-info; font-size: 0.85rem; }
     for s[i] in Svc.rows: row := Pressable {
         // A service on an invoice cannot change any more.
         enabled: !s.billed && root.can-record;
@@ -248,7 +248,7 @@ export component ServicesOverview inherits VerticalLayout {
         row-text := VerticalLayout {
             padding: 3px;
             Text { text: s.title; overflow: elide; preferred-width: 0px; }
-            Hint { text: s.info; font-size: 0.85rem; }
+            Hint { height: self.preferred-height; text: s.info; font-size: 0.85rem; }
         }
     }
     if Svc.show-all || Svc.rows.length >= 6: HorizontalLayout {

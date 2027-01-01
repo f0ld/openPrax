@@ -244,8 +244,9 @@ component Head inherits VerticalLayout {
         }
         if !Screen.narrow && Calendar.can-write && !Booking.open: Button { text: "Neuer Termin"; primary: true; clicked => { Calendar.new-appointment(); } }
     }
-    if Calendar.note != "": Text { text: Calendar.note; font-weight: 700; wrap: word-wrap; }
+    if Calendar.note != "": Text { height: self.preferred-height; text: Calendar.note; font-weight: 700; wrap: word-wrap; }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 6px;
         cross-axis-alignment: center;
         Button { text: "Heute"; clicked => { Calendar.go("today"); } }
@@ -268,7 +269,7 @@ component Head inherits VerticalLayout {
         if !Booking.open && (!Screen.narrow || Calendar.show-more): Button { text: "Nachbereitung"; clicked => { Calendar.follow-up(); } }
         if Calendar.can-manage && (!Screen.narrow || Calendar.show-more): Button { text: "Einrichten"; accessible-label: "Kalender einrichten"; clicked => { Calendar.setup(); } }
     }
-    if Calendar.day-error != "": ErrorText { text: Calendar.day-error; }
+    if Calendar.day-error != "": ErrorText { height: self.preferred-height; text: Calendar.day-error; }
 }
 
 component Block inherits Rectangle {
@@ -739,7 +740,7 @@ component CancelForm inherits VerticalLayout {
             alignment: start;
             Button { text: Calendar.cancel-known ? "Zeitpunkt ist nicht bekannt" : "Zeitpunkt angeben"; clicked => { Calendar.cancel-known = !Calendar.cancel-known; } }
         }
-        if !Calendar.cancel-known: Hint { text: "Ohne Zeitpunkt gilt die Absage nicht als kurzfristig."; }
+        if !Calendar.cancel-known: Hint { height: self.preferred-height; text: "Ohne Zeitpunkt gilt die Absage nicht als kurzfristig."; }
     }
     FormButtons { text: "Absagen"; save => { Calendar.act("cancel-save"); } }
 }
@@ -754,8 +755,8 @@ component HistoryView inherits VerticalLayout {
     init => { close.focus(); }
     for h in Calendar.history: VerticalLayout {
         spacing: 1px;
-        Text { text: h.title; font-weight: 600; wrap: word-wrap; }
-        Text { text: h.text; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: h.title; font-weight: 600; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: h.text; wrap: word-wrap; }
     }
 }
 
@@ -764,14 +765,14 @@ component AssignForm inherits VerticalLayout {
     spacing: 8px;
     init => { search.focus(); }
     Text { text: "Zu einer Akte zuordnen"; font-weight: 700; }
-    Hint { text: "Alle Termine dieser Person kommen zur gewählten Akte."; }
+    Hint { height: self.preferred-height; text: "Alle Termine dieser Person kommen zur gewählten Akte."; }
     search := LineEdit {
         text <=> Calendar.assign-query;
         accessible-label: "Akte suchen";
         edited => { Calendar.assign-search(); }
     }
     for h[i] in Calendar.assign-hits: Button { text: h; clicked => { Calendar.assign(i); } }
-    if Calendar.assign-hits.length == 0: Hint { text: "Keine passende Akte gefunden."; }
+    if Calendar.assign-hits.length == 0: Hint { height: self.preferred-height; text: "Keine passende Akte gefunden."; }
     Button { text: "Neue Akte anlegen …"; clicked => { Calendar.assign-new(); } }
     HorizontalLayout {
         alignment: start;
@@ -786,14 +787,14 @@ component Forms inherits VerticalLayout {
     if Calendar.action == "assign": AssignForm { }
     if Calendar.action == "withdraw": VerticalLayout {
         spacing: 8px;
-        Text { text: "Als Fehleingabe entfernen?"; font-weight: 700; wrap: word-wrap; }
-        Text { text: "Der Termin verschwindet aus dem Kalender. Hat jemand abgesagt, wählen Sie bitte „Absagen“."; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: "Als Fehleingabe entfernen?"; font-weight: 700; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: "Der Termin verschwindet aus dem Kalender. Hat jemand abgesagt, wählen Sie bitte „Absagen“."; wrap: word-wrap; }
         FormButtons { text: "Entfernen"; save => { Calendar.act("withdraw-save"); } }
     }
     if Calendar.action == "contact": VerticalLayout {
         spacing: 8px;
         init => { name.focus(); }
-        Text { text: "Name und Telefon ändern"; font-weight: 700; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: "Name und Telefon ändern"; font-weight: 700; wrap: word-wrap; }
         name := Field { label: "Name"; text <=> Calendar.contact-name; accepted => { Calendar.act("contact-save"); } }
         Field { label: "Telefon"; text <=> Calendar.contact-phone; accepted => { Calendar.act("contact-save"); } }
         FormButtons { text: "Speichern"; save => { Calendar.act("contact-save"); } }
@@ -801,8 +802,8 @@ component Forms inherits VerticalLayout {
     if Calendar.action == "blocked": VerticalLayout {
         spacing: 8px;
         init => { reason.focus(); }
-        Text { text: "Gesperrte Akte öffnen"; font-weight: 700; wrap: word-wrap; }
-        Hint { text: "Das Öffnen wird mit dem Grund protokolliert."; }
+        Text { height: self.preferred-height; text: "Gesperrte Akte öffnen"; font-weight: 700; wrap: word-wrap; }
+        Hint { height: self.preferred-height; text: "Das Öffnen wird mit dem Grund protokolliert."; }
         reason := Field { label: "Grund"; text <=> Calendar.reason; accepted => { Calendar.act("blocked-open"); } }
         FormButtons { text: "Öffnen"; save => { Calendar.act("blocked-open"); } }
     }
@@ -832,15 +833,15 @@ component Panel inherits FocusScope {
                 back := Button { text: "← Zurück"; clicked => { Calendar.back(); } }
                 init => { back.focus(); }
             }
-            if Calendar.message != "" && Calendar.message-is-error: ErrorText { text: Calendar.message; }
-            if Calendar.message != "" && !Calendar.message-is-error: Text { text: Calendar.message; wrap: word-wrap; font-weight: 600; }
-            if !Calendar.chosen && Calendar.place != "" && Calendar.action != "paper": Text { text: Calendar.place; wrap: word-wrap; }
-            if root.of-one: Text { text: Calendar.who; font-weight: 700; font-size: 1.15rem; wrap: word-wrap; }
-            if root.of-one && Calendar.state != "" && Calendar.state-alert: ErrorText { text: Calendar.state; font-weight: 700; }
-            if root.of-one && Calendar.state != "" && !Calendar.state-alert: Text { text: Calendar.state; font-weight: 700; wrap: word-wrap; }
+            if Calendar.message != "" && Calendar.message-is-error: ErrorText { height: self.preferred-height; text: Calendar.message; }
+            if Calendar.message != "" && !Calendar.message-is-error: Text { height: self.preferred-height; text: Calendar.message; wrap: word-wrap; font-weight: 600; }
+            if !Calendar.chosen && Calendar.place != "" && Calendar.action != "paper": Text { height: self.preferred-height; text: Calendar.place; wrap: word-wrap; }
+            if root.of-one: Text { height: self.preferred-height; text: Calendar.who; font-weight: 700; font-size: 1.15rem; wrap: word-wrap; }
+            if root.of-one && Calendar.state != "" && Calendar.state-alert: ErrorText { height: self.preferred-height; text: Calendar.state; font-weight: 700; }
+            if root.of-one && Calendar.state != "" && !Calendar.state-alert: Text { height: self.preferred-height; text: Calendar.state; font-weight: 700; wrap: word-wrap; }
             if root.of-one: VerticalLayout {
                 spacing: 3px;
-                for f in Calendar.facts: Text { text: f; wrap: word-wrap; }
+                for f in Calendar.facts: Text { height: self.preferred-height; text: f; wrap: word-wrap; }
             }
             if Calendar.action != "": Forms { }
             if Calendar.action == "": VerticalLayout {
@@ -857,8 +858,8 @@ component MoveBar inherits Rectangle {
     VerticalLayout {
         padding: 10px;
         spacing: 6px;
-        Text { text: Calendar.move-text; font-weight: 700; wrap: word-wrap; accessible-live-region: polite; }
-        for h in Calendar.move-hints: Text { text: "• " + h; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: Calendar.move-text; font-weight: 700; wrap: word-wrap; accessible-live-region: polite; }
+        for h in Calendar.move-hints: Text { height: self.preferred-height; text: "• " + h; wrap: word-wrap; }
         if Calendar.series-count > 1: ScopeChoice { count: Calendar.series-count; all <=> Calendar.series-all; }
         HorizontalLayout {
             alignment: start;
@@ -873,14 +874,14 @@ component MoveBar inherits Rectangle {
 component FirstSteps inherits VerticalLayout {
     spacing: 12px;
     alignment: start;
-    if Calendar.no-own: Text { text: "Sie haben noch keinen eigenen Kalender und sehen deshalb keine Termine. Bitten Sie die Praxisinhaberin oder den Praxisinhaber, unter „Kalender einrichten“ Ihren Kalender mit Ihrem Zugang zu verbinden."; wrap: word-wrap; }
-    if !Calendar.no-own: Text { text: "Für den Kalender braucht openPrax zuerst jemanden, bei dem Termine stattfinden."; wrap: word-wrap; }
+    if Calendar.no-own: Text { height: self.preferred-height; text: "Sie haben noch keinen eigenen Kalender und sehen deshalb keine Termine. Bitten Sie die Praxisinhaberin oder den Praxisinhaber, unter „Kalender einrichten“ Ihren Kalender mit Ihrem Zugang zu verbinden."; wrap: word-wrap; }
+    if !Calendar.no-own: Text { height: self.preferred-height; text: "Für den Kalender braucht openPrax zuerst jemanden, bei dem Termine stattfinden."; wrap: word-wrap; }
     if Calendar.can-manage: VerticalLayout {
         spacing: 8px;
         Button { text: "Mit „" + Calendar.first-person + "“ beginnen"; primary: true; clicked => { Calendar.start-with-me(); } }
         Button { text: "Kalender einrichten"; clicked => { Calendar.setup(); } }
     }
-    if !Calendar.can-manage && !Calendar.no-own: Hint { text: "Das kann nur die Praxisinhaberin oder der Praxisinhaber eintragen."; }
+    if !Calendar.can-manage && !Calendar.no-own: Hint { height: self.preferred-height; text: "Das kann nur die Praxisinhaberin oder der Praxisinhaber eintragen."; }
 }
 
 export component CalendarPage inherits HorizontalLayout {
@@ -893,7 +894,7 @@ export component CalendarPage inherits HorizontalLayout {
         padding: 24px;
         spacing: 12px;
         alignment: start;
-        Heading { text: "Kalender"; }
+        Heading { height: self.preferred-height; text: "Kalender"; }
         FirstSteps { }
     }
     if !Calendar.empty && root.list-shown: VerticalLayout {
@@ -908,15 +909,15 @@ export component CalendarPage inherits HorizontalLayout {
         padding: 12px;
         padding-right: 8px;
         spacing: 8px;
-        Head { }
+        Head { height: self.preferred-height; }
         if Calendar.action == "move": MoveBar { }
         // Narrow there is no panel next to it for messages.
-        if Screen.narrow && Calendar.message != "" && Calendar.message-is-error: ErrorText { text: Calendar.message; }
-        if Screen.narrow && Calendar.message != "" && !Calendar.message-is-error: Text { text: Calendar.message; wrap: word-wrap; font-weight: 600; }
+        if Screen.narrow && Calendar.message != "" && Calendar.message-is-error: ErrorText { height: self.preferred-height; text: Calendar.message; }
+        if Screen.narrow && Calendar.message != "" && !Calendar.message-is-error: Text { height: self.preferred-height; text: Calendar.message; wrap: word-wrap; font-weight: 600; }
         if Calendar.view != "month" && (Calendar.view == "list" || Screen.narrow): Rows { vertical-stretch: 1; }
         if (Calendar.view == "day" || Calendar.view == "week") && !Screen.narrow: Grid { vertical-stretch: 1; }
         // There is no room for the names of holidays in the cells.
-        if Calendar.view == "month" && Screen.narrow: Text { text: Calendar.place; wrap: word-wrap; }
+        if Calendar.view == "month" && Screen.narrow: Text { height: self.preferred-height; text: Calendar.place; wrap: word-wrap; }
         if Calendar.view == "month": Month { vertical-stretch: 1; }
     }
     if !Calendar.empty && !Screen.narrow: Rectangle { width: 1px; background: Palette.border; }

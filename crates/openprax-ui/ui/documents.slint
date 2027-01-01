@@ -58,7 +58,7 @@ component Answer inherits VerticalLayout {
     in-out property <string> text;
     spacing: 4px;
     Field { label: root.label; placeholder: root.placeholder; text <=> root.text; }
-    if root.note != "": Hint { text: root.note; font-size: 0.85rem; }
+    if root.note != "": Hint { height: self.preferred-height; text: root.note; font-size: 0.85rem; }
 }
 
 export component DocumentsPage inherits ScrollView {
@@ -66,8 +66,8 @@ export component DocumentsPage inherits ScrollView {
         padding: 24px;
         spacing: 16px;
         alignment: start;
-        Heading { text: "Datenschutz-Unterlagen"; }
-        Hint { text: "openPrax füllt Muster mit den Angaben Ihrer Praxis. Sie sind keine Rechtsberatung: Bitte prüfen und ergänzen Sie jede Unterlage, bevor Sie sie verwenden. Was openPrax nicht weiß, steht als Linie zum Ausfüllen darin."; }
+        Heading { height: self.preferred-height; text: "Datenschutz-Unterlagen"; }
+        Hint { height: self.preferred-height; text: "openPrax füllt Muster mit den Angaben Ihrer Praxis. Sie sind keine Rechtsberatung: Bitte prüfen und ergänzen Sie jede Unterlage, bevor Sie sie verwenden. Was openPrax nicht weiß, steht als Linie zum Ausfüllen darin."; }
 
         GroupBox {
             title: "Angaben der Praxis";
@@ -97,21 +97,21 @@ export component DocumentsPage inherits ScrollView {
                     text <=> Documents.authority;
                     note: "Vorschlag nach Bundesland, bitte prüfen.";
                 }
-                Text { text: "Wer erhält regelmäßig Patientendaten? Eine Stelle je Zeile."; wrap: word-wrap; }
+                Text { height: self.preferred-height; text: "Wer erhält regelmäßig Patientendaten? Eine Stelle je Zeile."; wrap: word-wrap; }
                 TextEdit {
                     text <=> Documents.recipients;
                     height: 6rem;
                     accessible-label: "Empfänger von Patientendaten";
                 }
-                Hint { text: "Zum Beispiel Labore, Steuerberatung, Abrechnungsstelle. Wenn niemand: „keine“ eintragen. Der Text erscheint in der Patienteninformation."; font-size: 0.85rem; }
+                Hint { height: self.preferred-height; text: "Zum Beispiel Labore, Steuerberatung, Abrechnungsstelle. Wenn niemand: „keine“ eintragen. Der Text erscheint in der Patienteninformation."; font-size: 0.85rem; }
                 Answer { label: "Aufbewahrungsort der Sicherungen"; text <=> Documents.backup-place; placeholder: "z. B. USB-Laufwerk im Tresor"; }
                 Answer { label: "Betreuung der Rechner"; text <=> Documents.it-support; placeholder: "z. B. selbst oder Name der Firma"; }
                 HorizontalLayout {
                     alignment: start;
                     Button { text: "Angaben speichern"; primary: true; clicked => { Documents.save-answers(); } }
                 }
-                if Documents.status != "" && Documents.status-is-error: ErrorText { text: Documents.status; }
-                if Documents.status != "" && !Documents.status-is-error: Text { text: Documents.status; wrap: word-wrap; }
+                if Documents.status != "" && Documents.status-is-error: ErrorText { height: self.preferred-height; text: Documents.status; }
+                if Documents.status != "" && !Documents.status-is-error: Text { height: self.preferred-height; text: Documents.status; wrap: word-wrap; }
             }
         }
 
@@ -119,8 +119,9 @@ export component DocumentsPage inherits ScrollView {
             title: "Patienteninformation freigeben";
             VerticalLayout {
                 spacing: 8px;
-                Text { text: Documents.notice-status; wrap: word-wrap; }
+                Text { height: self.preferred-height; text: Documents.notice-status; wrap: word-wrap; }
                 if Documents.notice-complete && !Documents.notice-approved: Hint {
+                    height: self.preferred-height;
                     text: "Speichern Sie den Entwurf unten als PDF und lesen Sie ihn ganz. Achten Sie besonders auf die Empfänger, auf Dienste außerhalb der EU (z. B. E-Mail, Online-Termine) und auf die Aufbewahrung. Trifft etwas nicht zu, verwenden Sie einen eigenen Text.";
                 }
                 if Documents.notice-complete && !Documents.notice-approved: CheckBox {
@@ -142,8 +143,8 @@ export component DocumentsPage inherits ScrollView {
                     spacing: 4px;
                     accessible-role: list-item;
                     accessible-label: r.title;
-                    Text { text: r.title; font-weight: 700; wrap: word-wrap; }
-                    Hint { text: r.about; font-size: 0.9rem; }
+                    Text { height: self.preferred-height; text: r.title; font-weight: 700; wrap: word-wrap; }
+                    Hint { height: self.preferred-height; text: r.about; font-size: 0.9rem; }
                     HorizontalLayout {
                         alignment: start;
                         Button {
@@ -154,7 +155,7 @@ export component DocumentsPage inherits ScrollView {
                     }
                 }
                 // Below the list: wrapped text inside repeated rows gets its height wrong.
-                if Documents.open >= 0: Text { text: Documents.rows[Documents.open].title + " speichern unter:"; font-weight: 700; wrap: word-wrap; }
+                if Documents.open >= 0: Text { height: self.preferred-height; text: Documents.rows[Documents.open].title + " speichern unter:"; font-weight: 700; wrap: word-wrap; }
                 if Documents.open >= 0: PathInput {
                     kind: PathKind.save-file;
                     text <=> Documents.path;
@@ -170,8 +171,8 @@ export component DocumentsPage inherits ScrollView {
                     Button { text: "Abbrechen"; clicked => { Documents.open = -1; } }
                     Button { text: "Unterlage speichern"; primary: true; clicked => { Documents.save-document(); } }
                 }
-                if Documents.save-status != "" && Documents.save-error: ErrorText { text: Documents.save-status; }
-                if Documents.save-status != "" && !Documents.save-error: Text { text: Documents.save-status; wrap: word-wrap; }
+                if Documents.save-status != "" && Documents.save-error: ErrorText { height: self.preferred-height; text: Documents.save-status; }
+                if Documents.save-status != "" && !Documents.save-error: Text { height: self.preferred-height; text: Documents.save-status; wrap: word-wrap; }
                 if Documents.saved != "": HorizontalLayout {
                     alignment: start;
                     Button { text: "Unterlage öffnen"; clicked => { Documents.show-saved(); } }

@@ -33,56 +33,60 @@ export component SetupWizard inherits Rectangle {
                 spacing: 14px;
                 alignment: start;
 
-                Hint { text: "Einrichtung · Schritt " + (root.step + 1) + " von 5"; }
+                Hint { height: self.preferred-height; text: "Einrichtung · Schritt " + (root.step + 1) + " von 5"; }
 
                 if root.step == 0: VerticalLayout {
                     spacing: 12px;
-                    Heading { text: "Willkommen bei openPrax"; }
+                    Heading { height: self.preferred-height; text: "Willkommen bei openPrax"; }
                     Text {
+                        height: self.preferred-height;
                         wrap: word-wrap;
                         text: "openPrax verwaltet Ihre Praxis lokal auf diesem Rechner. Alle Daten werden verschlüsselt gespeichert und verlassen den Rechner nur, wenn Sie es ausdrücklich veranlassen.";
                     }
                     Hint {
+                        height: self.preferred-height;
                         text: "Zweckbestimmung: openPrax dient ausschließlich der Verwaltung, Dokumentation und Abrechnung. Es schlägt keine Diagnosen, Dosierungen oder Therapien vor und ist kein Medizinprodukt.";
                     }
                     ErrorText {
+                        height: self.preferred-height;
                         text: "Vorabversion: Bitte noch keine echten Patientendaten eingeben.";
                     }
                 }
 
                 if root.step == 1: VerticalLayout {
                     spacing: 12px;
-                    Heading { text: "Ihre Praxis"; }
+                    Heading { height: self.preferred-height; text: "Ihre Praxis"; }
                     Field { label: "Name der Praxis *"; text <=> root.practice-name; placeholder: "Naturheilpraxis …"; }
                     Field { label: "Inhaber/in *"; text <=> root.owner-name; placeholder: "Vorname Nachname"; }
                     Field { label: "Anschrift"; text <=> root.address; placeholder: "Straße, PLZ Ort"; }
                     Field { label: "Steuernummer"; text <=> root.tax-number; }
-                    Hint { text: "Die Angaben erscheinen später auf Rechnungen und Briefen und lassen sich jederzeit ändern."; }
+                    Hint { height: self.preferred-height; text: "Die Angaben erscheinen später auf Rechnungen und Briefen und lassen sich jederzeit ändern."; }
                 }
 
                 if root.step == 2: VerticalLayout {
                     spacing: 12px;
-                    Heading { text: "Ihr Benutzerkonto"; }
+                    Heading { height: self.preferred-height; text: "Ihr Benutzerkonto"; }
                     Field { label: "Anmeldename *"; text <=> root.login; placeholder: "z. B. erika"; }
                     Field { label: "Passwort * (mindestens 10 Zeichen)"; text <=> root.password; password: true; }
                     Field { label: "Passwort wiederholen *"; text <=> root.password2; password: true; accepted => { root.next(); } }
-                    Hint { text: "Ihr Passwort schützt alle Praxisdaten. Wählen Sie einen langen Satz, den Sie sich gut merken können."; }
+                    Hint { height: self.preferred-height; text: "Ihr Passwort schützt alle Praxisdaten. Wählen Sie einen langen Satz, den Sie sich gut merken können."; }
                 }
 
                 if root.step == 3: VerticalLayout {
                     spacing: 12px;
-                    Heading { text: "Speicherorte"; }
+                    Heading { height: self.preferred-height; text: "Speicherorte"; }
                     Text { text: "Datenverzeichnis"; }
                     PathInput { kind: PathKind.folder; text <=> root.data-dir; dialog-title: "Datenverzeichnis wählen"; label: "Datenverzeichnis"; }
                     Text { text: "Sicherungsziel (z. B. USB-Stick oder Netzlaufwerk)"; }
                     PathInput { kind: PathKind.folder; text <=> root.backup-dir; dialog-title: "Sicherungsziel wählen"; label: "Sicherungsziel"; }
-                    Hint { text: "Sicherungen sind verschlüsselt. Bewahren Sie sie getrennt vom Praxisrechner auf."; }
+                    Hint { height: self.preferred-height; text: "Sicherungen sind verschlüsselt. Bewahren Sie sie getrennt vom Praxisrechner auf."; }
                 }
 
                 if root.step == 4: VerticalLayout {
                     spacing: 12px;
-                    Heading { text: "Ihr Notfallschlüssel"; }
+                    Heading { height: self.preferred-height; text: "Ihr Notfallschlüssel"; }
                     Text {
+                        height: self.preferred-height;
                         wrap: word-wrap;
                         text: "Mit diesem Schlüssel kommen Sie an Ihre Daten, wenn alle Passwörter verloren sind. Schreiben Sie ihn jetzt ab oder drucken Sie ihn aus und bewahren Sie ihn im Praxistresor auf.";
                     }
@@ -103,8 +107,9 @@ export component SetupWizard inherits Rectangle {
                         alignment: start;
                         Button { text: "Zum Drucken öffnen (PDF)"; clicked => { root.print-recovery(); } }
                     }
-                    if root.print-status != "": Hint { text: root.print-status; }
+                    if root.print-status != "": Hint { height: self.preferred-height; text: root.print-status; }
                     ErrorText {
+                        height: self.preferred-height;
                         text: "Ohne Passwort und ohne diesen Schlüssel sind die Daten unwiederbringlich verloren. Niemand – auch nicht das openPrax-Projekt – kann sie dann wiederherstellen.";
                     }
                     Field {
@@ -114,7 +119,7 @@ export component SetupWizard inherits Rectangle {
                     }
                 }
 
-                if root.error != "": ErrorText { text: root.error; }
+                if root.error != "": ErrorText { height: self.preferred-height; text: root.error; }
 
                 HorizontalLayout {
                     alignment: end;
