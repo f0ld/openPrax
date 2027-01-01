@@ -105,7 +105,7 @@ cargo run -p openprax-cli -- restore /media/usb/praxis-sicherung/openprax-…Z.o
 
 The patient export (Art. 15/20 DSGVO) is a ZIP with `patient.json`; its
 format is published as JSON Schema in
-[`schema/patient-export-v4.json`](schema/patient-export-v4.json) so other
+[`schema/patient-export-v5.json`](schema/patient-export-v5.json) so other
 software can read it.
 
 ## Contributing

@@ -115,7 +115,7 @@ pub struct ServicesState {
     /// Where the search looks; `None` is the price list.
     source: Option<FeeList>,
     list_items: Vec<FeeItem>,
-    /// The card the choice was made on: it must not reach the next patient.
+    /// The card `source` is for: a choice must not reach the next patient.
     source_patient: Option<PatientId>,
     items: Vec<Item>,
     model: Rc<VecModel<ServiceItem>>,
@@ -307,12 +307,28 @@ pub fn card_opened(ui: &AppWindow) {
         state.recorded.clear();
         if state.source_patient != patient {
             state.source = None;
-            state.source_patient = patient;
+            state.source_patient = None;
         }
     });
     show_recorded(ui);
     ui.global::<Svc>().set_show_all(false);
+    propose_source(patient);
     refresh(ui);
+}
+
+/// The list of fees used for this patient the last time. A choice made since on
+/// the same card stays.
+fn propose_source(patient: Option<PatientId>) {
+    let Some(patient) = patient else {
+        return;
+    };
+    with_session(|s, state| {
+        if state.source_patient != Some(patient) {
+            // Without a proposal it is the price list, as for everybody new.
+            state.source = s.proposed_fee_list(patient).unwrap_or_default();
+            state.source_patient = Some(patient);
+        }
+    });
 }
 
 fn show_recorded(ui: &AppWindow) {
@@ -771,7 +787,7 @@ fn save(ui: &AppWindow, withdrawn: bool) {
                 .change_service(&p.id, data, false)
                 .map_err(|e| e.to_string()),
             (None, Some(_)) => s
-                .record_services(patient, &items)
+                .record_services_from(patient, &items, state.source.as_ref())
                 .map_err(|e| e.to_string()),
         }
     });

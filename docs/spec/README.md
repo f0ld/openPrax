@@ -21,7 +21,7 @@ number twice:
 
 | | Phase 5 | Phase 6 | Phase 7 |
 | --- | --- | --- | --- |
-| Schema version | v15 | v16 | v17 |
+| Schema version | v15 | v16 | v19 |
 | ADR | 012 | 013 | 014 |
 | `assumptions.md` | A-28 to A-39 | A-40 to A-49 | A-50 to A-59 |
 | `legal-review.md` | L-26 to L-30 | L-31 to L-35 | L-36 to L-42 |

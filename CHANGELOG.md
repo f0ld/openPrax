@@ -5,10 +5,26 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **„Inaktiv“ in der Patientenliste:** Wer einen kommenden Termin hat, gilt
+  jetzt als aktiv, auch wenn der letzte Besuch länger als ein Jahr her ist.
+  Abgesagte Termine zählen nicht.
+- **„Preise aus“ je Patient gemerkt:** Beim Erfassen steht wieder das
+  Verzeichnis, mit dem Sie bei diesem Patienten zuletzt Leistungen gespeichert
+  haben, zum Beispiel das seiner Versicherung. Es lässt sich jedes Mal ändern.
+  Wird das Verzeichnis gelöscht, steht dort wieder „Preisliste“.
+- **Patientenexport:** enthält jetzt auch das gemerkte Verzeichnis. Neuer
+  Aufbau: `schema/patient-export-v5.json`.
+
 ### Behoben
 - **Produktliste einlesen:** Ein Preis über 10.000 € wird jetzt schon beim
   Vergleich mit seiner Zeile genannt, und die übrigen Zeilen lassen sich
   einlesen. Bisher brach erst das Speichern ab, und nichts wurde übernommen.
+
+### Sicherheit
+- **Linux:** Die Bibliothek zbus ist aktualisiert (RUSTSEC-2026-0752). Die
+  Verbindung zu Hilfsmitteln wie einem Bildschirmleser hätte hängen bleiben
+  können. Dass openPrax davon betroffen war, ist nicht nachgewiesen.
 
 ## [0.1.0-alpha.7] – 2026-12-31
 

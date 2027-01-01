@@ -408,6 +408,7 @@ mod tests {
         "invoice_line",
         "patient",
         "patient_deceased",
+        "patient_fee_list",
         "patient_version",
         "payment",
         "performed_product",

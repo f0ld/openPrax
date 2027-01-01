@@ -6,7 +6,7 @@
 //! and the price list carry copies and never point here.
 
 use openprax_domain::billing::FeeItem;
-use openprax_domain::{Cents, UserId};
+use openprax_domain::{Cents, PatientId, UserId};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use sha2::{Digest, Sha256};
 
@@ -17,6 +17,15 @@ pub const MAX_FEE_LIST_NAME_LEN: usize = 80;
 
 /// Names offered beside the imported lists.
 const TAKEN_NAMES: [&str; 2] = ["beihilfe des bundes", "preisliste"];
+
+/// Which list to look up fees in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FeeList {
+    /// Maximum amounts of the federal Beihilfe, shipped.
+    Beihilfe,
+    /// One the practice has read in, by its id.
+    Imported(String),
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeeListInfo {
@@ -34,6 +43,22 @@ pub struct ListMaximum {
     pub id: String,
     pub name: String,
     pub max: Cents,
+}
+
+/// The name of the list proposed for a patient, for the export; `None` is the
+/// price list.
+pub(crate) fn proposed_name(
+    conn: &Connection,
+    patient: &str,
+) -> Result<Option<String>, StoreError> {
+    Ok(conn
+        .query_row(
+            "SELECT coalesce(l.name, 'Beihilfe des Bundes') FROM patient_fee_list p \
+             LEFT JOIN fee_list l ON l.id = p.list_id WHERE p.patient_id = ?1",
+            [patient],
+            |r| r.get(0),
+        )
+        .optional()?)
 }
 
 /// What two names must not share: they would look the same in a choice.
@@ -276,9 +301,54 @@ impl Store {
         self.write(Some(actor), |tx| {
             let name = list(tx, id)?.name;
             let gone = items(tx, id)?;
+            // For these patients the price list is proposed again.
+            tx.execute("DELETE FROM patient_fee_list WHERE list_id = ?1", [id])?;
             tx.execute("DELETE FROM fee_list_item WHERE list_id = ?1", [id])?;
             tx.execute("DELETE FROM fee_list WHERE id = ?1", [id])?;
             record(tx, actor, "fee_list_delete", id, &name, &gone)
         })
+    }
+
+    /// Keeps which list was used for a patient, to propose it the next time;
+    /// `None` is the price list. One that is gone is not kept.
+    pub fn remember_fee_list(
+        &mut self,
+        patient: PatientId,
+        list: Option<&FeeList>,
+    ) -> Result<(), StoreError> {
+        let patient = patient.to_string();
+        self.write(None, |tx| {
+            tx.execute(
+                "DELETE FROM patient_fee_list WHERE patient_id = ?1",
+                [&patient],
+            )?;
+            match list {
+                None => 0,
+                Some(FeeList::Beihilfe) => tx.execute(
+                    "INSERT INTO patient_fee_list (patient_id, list_id) VALUES (?1, NULL)",
+                    [&patient],
+                )?,
+                Some(FeeList::Imported(id)) => tx.execute(
+                    "INSERT INTO patient_fee_list (patient_id, list_id) \
+                     SELECT ?1, id FROM fee_list WHERE id = ?2",
+                    [&patient, id],
+                )?,
+            };
+            Ok(())
+        })
+    }
+
+    /// The list that was used for a patient the last time; `None` is the price
+    /// list.
+    pub fn proposed_fee_list(&self, patient: PatientId) -> Result<Option<FeeList>, StoreError> {
+        let found: Option<Option<String>> = self
+            .conn()
+            .query_row(
+                "SELECT list_id FROM patient_fee_list WHERE patient_id = ?1",
+                [patient.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(found.map(|id| id.map_or(FeeList::Beihilfe, FeeList::Imported)))
     }
 }
