@@ -85,16 +85,23 @@ fn dicts<'a>(array: &Array<'a>) -> impl Iterator<Item = Dict<'a>> + use<'a> {
 
 /// Walks the name tree: `Names` holds pairs of a key and a file.
 fn collect<'a>(node: &Dict<'a>, depth: usize, left: &mut usize, specs: &mut Vec<Dict<'a>>) {
-    if *left == 0 || depth > MAX_DEPTH {
+    if *left == 0 {
         return;
     }
     *left -= 1;
+    if depth > MAX_DEPTH {
+        return;
+    }
     if let Some(names) = node.get::<Array<'a>>("Names") {
         let room = (2 * MAX_FILES).saturating_sub(specs.len());
         specs.extend(dicts(&names).take(room));
     }
     if let Some(kids) = node.get::<Array<'a>>("Kids") {
         for kid in dicts(&kids) {
+            // Each step reads the entry anew, also if nothing is left to do.
+            if *left == 0 {
+                return;
+            }
             collect(&kid, depth + 1, left, specs);
         }
     }
@@ -205,5 +212,38 @@ mod tests {
         for length in (0..pdf.len()).step_by(97) {
             let _ = embedded_xml(&pdf[..length], LIMIT);
         }
+    }
+
+    /// T63: a node of the name tree that names itself 20,000 times. The file is
+    /// about 140 kB.
+    #[test]
+    fn a_list_of_files_that_lists_itself_is_given_up() {
+        use std::fmt::Write as _;
+
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 4 0 R >> >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>".to_owned(),
+            format!("<< /Kids [{}] >>", "4 0 R ".repeat(20_000)),
+        ];
+        let mut pdf = String::from("%PDF-1.7\n");
+        let mut table = String::from("xref\n0 5\n0000000000 65535 f \n");
+        for (i, object) in objects.iter().enumerate() {
+            writeln!(table, "{:010} 00000 n ", pdf.len()).unwrap();
+            writeln!(pdf, "{} 0 obj\n{object}\nendobj", i + 1).unwrap();
+        }
+        let start = pdf.len();
+        pdf.push_str(&table);
+        let end = "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n";
+        write!(pdf, "{end}{start}\n%%EOF\n").unwrap();
+
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = done.send(embedded_xml(pdf.as_bytes(), LIMIT));
+        });
+        let found = wait
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("still reading");
+        assert_eq!(found, Ok(vec![]));
     }
 }
