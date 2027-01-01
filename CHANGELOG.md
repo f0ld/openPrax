@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+## [0.1.0-alpha.8] – 2027-01-01
+
+Vorabversion (nur Testdaten). Buchhaltung als Vorschau, Auswertung, zwei
+Änderungen aus den Rückmeldungen.
+
 ### Neu
 - **Buchhaltung, Vorschau** (Seitenleiste „Buchhaltung“, für Inhaber und
   Abrechnung). Noch niemand hat sie fachlich geprüft, sie ersetzt keine

@@ -5,16 +5,38 @@ Nutzung geschieht auf eigene Gefahr. Wer trotzdem eigene Daten ausprobiert:
 das bisherige Programm unverändert weiterführen und openPrax nicht als einzige
 Akte verwenden.
 
-Neu in dieser Version, aus den Rückmeldungen der ersten Praxen:
+Neu in dieser Version:
+
+- **Buchhaltung als Vorschau:** Belege ablegen, Ausgaben und andere Einnahmen
+  buchen, auch aus dem Kontoauszug oder einer E-Rechnung, Anlagen mit
+  Abschreibung führen und am Jahresende eine Ausfüllhilfe für die Anlage EÜR
+  drucken. **Noch keine Steuerberatung hat das geprüft. Bitte übernehmen Sie
+  keine Zahl daraus in eine Steuererklärung.** openPrax sendet nichts an das
+  Finanzamt. Zu sehen für Inhaber und Abrechnung. Die Anlage EÜR für 2027 gibt
+  es noch nicht, deshalb stehen für dieses Jahr nur Kennzahlen da.
+- **Auswertung:** Einnahmen und Rechnungen je Monat neben dem Vorjahr, offene
+  Posten und Zahlungsdauer; für Inhaber auch Leistungen, Kostenträger, neue
+  Patienten und Ausgaben. Als PDF oder CSV speichern oder drucken.
+- **„Preise aus“ je Patient gemerkt:** Beim Erfassen steht wieder das
+  Verzeichnis, mit dem Sie bei diesem Patienten zuletzt Leistungen gespeichert
+  haben.
+- **„Inaktiv“:** Wer einen kommenden Termin hat, gilt jetzt als aktiv.
+- **Produktliste einlesen:** Ein zu hoher Preis wird mit seiner Zeile genannt
+  und hält die übrigen Zeilen nicht mehr auf.
+
+Nach dem Aktualisieren lässt sich die Praxis mit älteren Versionen nicht mehr
+öffnen. openPrax sichert sie vorher.
+
+Seit den vorigen Versionen dabei:
 
 - **Mehrere Gebührenverzeichnisse:** Unter „Rechnungen“, „Preisliste“ lassen
   sich mehrere Listen einlesen und benennen, zum Beispiel eine je Versicherung
   und eine mit eigenen Ziffern. Beim Erfassen einer Leistung wählen Sie unter
   „Preise aus“, welche gilt.
 - **Status der Patienten:** „Aktiv“, „Inaktiv“ (ein Jahr lang kein Eintrag und
-  keine Leistung, das rechnet openPrax selbst aus) und „Verstorben“ (setzen nur
-  Sie). Die Patientenliste lässt sich danach filtern und auch alphabetisch
-  ordnen; der Status steht auch in der Suche.
+  keine Leistung, und kein kommender Termin; das rechnet openPrax selbst aus)
+  und „Verstorben“ (setzen nur Sie). Die Patientenliste lässt sich danach
+  filtern und auch alphabetisch ordnen; der Status steht auch in der Suche.
 - **Kalender auf dem Handy:** openPrax trägt die Termine auf Wunsch in einen
   Kalender bei Ihrem Anbieter ein (iCloud, Nextcloud, GMX, WEB.DE, mailbox.org,
   Posteo und andere mit CalDAV). Ohne Ihre ausdrückliche Wahl nur Zeiten und
@@ -26,12 +48,6 @@ Neu in dieser Version, aus den Rückmeldungen der ersten Praxen:
   Arten, auch „Medikation“, stehen in einer Liste über dem neuen Eintrag.
 - **Behandlungsvertrag** als eigener Punkt unter „Einwilligungen“, mit dem Tag
   der Unterschrift.
-
-Nach dem Aktualisieren lässt sich die Praxis mit älteren Versionen nicht mehr
-öffnen. openPrax sichert sie vorher.
-
-Seit den vorigen Versionen dabei:
-
 - **Später nachtragen:** Über dem neuen Eintrag steht der „Behandlungstag“.
   Er ist heute, bis Sie „Gestern“ drücken oder einen beliebigen früheren Tag
   eingeben, zum Beispiel „Freitag“, „23.12.“ oder „23.12. 14:30“. Einträge,
@@ -81,8 +97,8 @@ Seit den vorigen Versionen dabei:
 
 Dazu die Karteikarte mit Schnelleinträgen, Verlauf, Diagnosen, Anhängen,
 Einwilligungen, Volltextsuche, Aufbewahrungsfristen, Datenauskunft und
-verschlüsselter Datensicherung. Alles bleibt auf dem eigenen Rechner. Die
-Buchhaltung mit Ausgaben fehlt noch. Alle Änderungen stehen im
+verschlüsselter Datensicherung. Alles bleibt auf dem eigenen Rechner.
+Alle Änderungen stehen im
 [Änderungsprotokoll](https://github.com/f0ld/openPrax/blob/main/CHANGELOG.md).
 
 | Datei | System |
