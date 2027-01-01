@@ -396,7 +396,11 @@ impl Cells<'_> {
             text => parse_vat(text)
                 .ok_or_else(|| format!("„{text}“ ist kein Steuersatz für einen Verkauf."))?,
         };
-        Ok(Some(SalePrice { amount, vat }))
+        let price = SalePrice { amount, vat };
+        // Only the amount and the rate here: whether the product may be sold
+        // depends on the answers, see `ProductPlan::decided`.
+        price.check(Supply::Free)?;
+        Ok(Some(price))
     }
 }
 
@@ -873,6 +877,27 @@ mod tests {
         // „unbekannt“ cannot be sold.
         assert!(p.notes.iter().any(|n| n.contains("Preis")), "{:?}", p.notes);
         assert_eq!(p.decided(&[])[0].price, None);
+    }
+
+    /// Found by fuzzing: such a price came through the comparison, and the
+    /// import then failed as a whole without naming the line.
+    #[test]
+    fn a_price_above_the_limit_is_named_before_the_import() {
+        let list = [known(1, "Mittel B", "", Supply::Free)];
+        let csv = "Name;Hersteller;Darreichungsform;Packung;Abgabe;Preis;MwSt\n\
+                   Mittel A;;;;freiverkäuflich;10000,00;19\n\
+                   Mittel B;Beispiel GmbH;Tropfen;50 ml;;10000,01;19\n\
+                   Mittel C;;;;freiverkäuflich;121234562;7\n";
+        let p = plan_of(csv, &list, true);
+        assert_eq!(p.new, ["Mittel A"]);
+        assert!(p.changed.is_empty(), "{:?}", p.changed);
+        assert_eq!(p.errors.len(), 2, "{:?}", p.errors);
+        for (e, line) in p.errors.iter().zip(["Zeile 3: ", "Zeile 4: "]) {
+            assert!(e.starts_with(line) && e.contains("zwischen 0 €"), "{e}");
+        }
+        for line in p.decided(&[]) {
+            assert!(line.price.unwrap().check(line.data.supply).is_ok());
+        }
     }
 
     #[test]
