@@ -30,9 +30,19 @@ pub struct Recurring {
     pub due_on: Date,
     /// The year it is paid for.
     pub belongs_to: i16,
+    /// An advance VAT payment. Its due day does not move after a weekend.
+    pub vat: bool,
     /// VAT paid by a direct debit that was allowed in time counts as paid on
     /// the due day, whenever the tax office collects it.
-    pub vat_by_direct_debit: bool,
+    pub direct_debit: bool,
+}
+
+/// The year a recurring payment is for if nobody says it. VAT that is due by
+/// 10 January is never for the year that has just begun.
+#[must_use]
+pub fn usual_year(due_on: Date, vat: bool) -> i16 {
+    let before = vat && due_on.month() == 1 && legal_vat_due_day(due_on).day() <= 10;
+    due_on.year() - i16::from(before)
 }
 
 /// The year in which a payment counts: the one in which it was made (§ 11
@@ -48,23 +58,35 @@ pub fn year_of(paid_on: Date, recurring: Option<Recurring>) -> i16 {
     let Some(r) = recurring else {
         return actual;
     };
-    let due_on = if r.vat_by_direct_debit {
+    let due_on = if r.vat {
         legal_vat_due_day(r.due_on)
     } else {
         r.due_on
     };
-    let collected_later = r.vat_by_direct_debit
+    let belongs_to = if r.belongs_to == due_on.year() {
+        usual_year(due_on, r.vat)
+    } else {
+        r.belongs_to
+    };
+    let collected_later = r.vat
+        && r.direct_debit
         && due_on <= paid_on
         && due_on.year() == actual
         && paid_on.month() == 1;
     let counted_on = if collected_later { due_on } else { paid_on };
     match (turn_of_year(due_on), turn_of_year(counted_on)) {
         // The year that ends and the one that begins.
-        (Some(due), Some(paid)) if due == paid && [due - 1, due].contains(&r.belongs_to) => {
-            r.belongs_to
+        (Some(due), Some(paid)) if due == paid && [due - 1, due].contains(&belongs_to) => {
+            belongs_to
         }
         _ => actual,
     }
+}
+
+/// Whether the year it is paid for decides where a recurring payment counts.
+#[must_use]
+pub fn year_decides(paid_on: Date, due_on: Date) -> bool {
+    turn_of_year(paid_on).is_some_and(|turn| turn_of_year(due_on) == Some(turn))
 }
 
 /// The year that begins, for the days from 22 December to 10 January.
@@ -449,15 +471,50 @@ mod tests {
         Recurring {
             due_on,
             belongs_to,
-            vat_by_direct_debit: false,
+            vat: false,
+            direct_debit: false,
         }
     }
 
     fn vat(due_on: Date, belongs_to: i16) -> Recurring {
         Recurring {
-            vat_by_direct_debit: true,
+            vat: true,
+            direct_debit: true,
             ..rent(due_on, belongs_to)
         }
+    }
+
+    fn vat_by_transfer(due_on: Date, belongs_to: i16) -> Recurring {
+        Recurring {
+            direct_debit: false,
+            ..vat(due_on, belongs_to)
+        }
+    }
+
+    /// BFH X R 44/16, A-57: what the tax office names after a weekend does not
+    /// move the year, whatever the way of payment.
+    #[test]
+    fn vat_by_transfer_has_to_arrive_by_the_tenth() {
+        for due in [date(2027, 1, 10), date(2027, 1, 11)] {
+            for belongs_to in [2026, 2027] {
+                let r = vat_by_transfer(due, belongs_to);
+                assert_eq!(year_of(date(2027, 1, 8), Some(r)), 2026);
+                assert_eq!(year_of(date(2027, 1, 10), Some(r)), 2026);
+                assert_eq!(year_of(date(2027, 1, 11), Some(r)), 2027);
+                // Paid in advance, in the year it is for.
+                assert_eq!(year_of(date(2026, 12, 28), Some(r)), 2026);
+            }
+        }
+        // VAT of an older year is not the regular payment.
+        let old = vat_by_transfer(date(2027, 1, 5), 2025);
+        assert_eq!(year_of(date(2027, 1, 5), Some(old)), 2027);
+        assert_eq!(usual_year(date(2027, 1, 11), true), 2026);
+        assert_eq!(usual_year(date(2027, 1, 12), true), 2027);
+        assert_eq!(usual_year(date(2027, 2, 10), true), 2027);
+        assert_eq!(usual_year(date(2027, 1, 3), false), 2027);
+        assert!(year_decides(date(2026, 12, 22), date(2027, 1, 10)));
+        assert!(!year_decides(date(2027, 1, 10), date(2027, 1, 11)));
+        assert!(!year_decides(date(2026, 1, 10), date(2026, 12, 22)));
     }
 
     #[test]
@@ -731,17 +788,19 @@ mod tests {
         #[test]
         fn at_most_one_year_away(
             paid in 0i32..2_000, due in 0i32..2_000, belongs_to in 2024i16..2033, vat: bool,
+            direct_debit: bool,
         ) {
             let day = |n| date(2025, 1, 1) + jiff::Span::new().days(n);
             let r = Recurring {
                 due_on: day(due),
                 belongs_to,
-                vat_by_direct_debit: vat,
+                vat,
+                direct_debit,
             };
             let year = year_of(day(paid), Some(r));
             let actual = day(paid).year();
             prop_assert!((year - actual).abs() <= 1);
-            if year != actual {
+            if year != actual && !vat {
                 prop_assert_eq!(year, belongs_to);
             }
         }

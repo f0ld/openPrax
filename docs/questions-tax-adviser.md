@@ -104,6 +104,21 @@ aber erst nach dem 10. Januar belastet. Zählt sie im alten Jahr?
 > Annahme: Ja, wenn sie bis zum 10. Januar fällig war und das Konto gedeckt ist.
 > Das Programm lässt das bis zum 31. Januar zu.
 
+**3.4** Gehört eine Umsatzsteuer-Vorauszahlung, die bis zum 10. Januar fällig
+ist, immer zum alten Jahr?
+
+> Annahme: Ja. Das Programm ordnet sie auch dann dem alten Jahr zu, wenn jemand
+> als Jahr das neue eingibt. Bei Miete, Löhnen und anderem fragt es nach dem Jahr.
+
+**3.5** Eine Zahlung aus einem festgeschriebenen Jahr gehört auf eine andere
+Rechnung, weil die erste storniert wurde. Darf man das im laufenden Jahr mit einer
+Rückzahlung auf der alten und einer Zahlung auf der neuen Rechnung abbilden,
+obwohl kein Geld geflossen ist? Was gilt, wenn die neue Rechnung einen anderen
+Steuersatz hat?
+
+> Annahme: Ja, beides mit dem heutigen Datum. Bei gleichem Steuersatz hebt es
+> sich auf. Sonst liegt der Unterschied im laufenden Jahr.
+
 ## 4. Anlagen und Abschreibung
 
 **4.1** Stimmen diese Beispiele?

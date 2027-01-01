@@ -32,6 +32,17 @@ pub struct AssetData {
     pub opening: Option<Opening>,
 }
 
+/// How `paid` compares with the cost. Each instalment rounds its VAT for
+/// itself, so a few cents are no difference.
+#[must_use]
+pub fn compare_paid(paid: Cents, cost: Cents) -> std::cmp::Ordering {
+    if paid.0.abs_diff(cost.0) <= 5 {
+        std::cmp::Ordering::Equal
+    } else {
+        paid.cmp(&cost)
+    }
+}
+
 /// Why an asset cannot be entered like this.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AssetDataError {
@@ -264,6 +275,23 @@ mod tests {
         let mut data = couch();
         change(&mut data);
         data.checked(choice, TODAY)
+    }
+
+    #[test]
+    fn instalments_may_differ_by_cents() {
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        for (paid, expected) in [
+            (99_994, Less),
+            (99_995, Equal),
+            (100_005, Equal),
+            (100_006, Greater),
+        ] {
+            assert_eq!(
+                compare_paid(Cents(paid), Cents(100_000)),
+                expected,
+                "{paid}"
+            );
+        }
     }
 
     #[test]

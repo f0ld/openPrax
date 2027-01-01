@@ -331,8 +331,25 @@ fn draft_for(s: &Session, receipt: Option<&str>, income: bool) -> Option<(String
 
 const RESTORED: &str = "Noch nicht gebucht: Ihre Eingaben von vorhin.";
 const WITHOUT: &str = "Ohne Beleg.";
-const AS_LAST_TIME: &str =
-    "Kategorie, Umsatzsteuer und privater Anteil wie bei der letzten Buchung für diesen Namen.";
+
+/// What was taken over from the last booking for the same name.
+fn as_last_time(last: &StoredBooking) -> String {
+    let share = last.data.lines.first().filter(|l| {
+        // In euros it belongs to that amount only.
+        l.private != Cents::ZERO && l.details.private_percent.is_none()
+    });
+    match share {
+        None => "Kategorie, Umsatzsteuer, privater Anteil und Zahlungsweg wie bei der letzten \
+                 Buchung für diesen Namen."
+            .into(),
+        Some(l) => format!(
+            "Kategorie, Umsatzsteuer und Zahlungsweg wie bei der letzten Buchung für diesen \
+             Namen. Der private Anteil war zuletzt {}. Bitte neu angeben, wenn es wieder einen \
+             gibt.",
+            Cents(l.private.0.saturating_abs())
+        ),
+    }
+}
 
 pub fn open_blank(ui: &AppWindow, income: bool, origin: Origin) {
     put_away(ui);
@@ -393,11 +410,11 @@ pub fn open_for_payment(ui: &AppWindow, p: &Payment) {
     }
     let (draft, typed, note, proposed) = if let Some((id, mut typed)) = draft {
         typed.receipts.clear();
-        (Some(id), typed, RESTORED, false)
+        (Some(id), typed, RESTORED.to_owned(), false)
     } else {
-        let (typed, proposed) = from_payment(p);
-        let note = if proposed { AS_LAST_TIME } else { "" };
-        (None, typed, note, proposed)
+        let (typed, note) = from_payment(p);
+        let proposed = note.is_some();
+        (None, typed, note.unwrap_or_default(), proposed)
     };
     open(
         ui,
@@ -406,7 +423,7 @@ pub fn open_for_payment(ui: &AppWindow, p: &Payment) {
             draft,
             origin: Origin::Receipts,
             receipt_label: WITHOUT.into(),
-            note: note.into(),
+            note,
         },
     );
     with_state(|a| {
@@ -418,25 +435,25 @@ pub fn open_for_payment(ui: &AppWindow, p: &Payment) {
 }
 
 /// What the statement says, and the rest as the last time for this name.
-fn from_payment(p: &Payment) -> (FormInput, bool) {
+fn from_payment(p: &Payment) -> (FormInput, Option<String>) {
     let income = p.entry.amount < Cents::ZERO;
     let mut line = LineInput {
         amount: Cents(p.entry.amount.0.saturating_abs()).plain(),
         ..LineInput::default()
     };
     let last = with_session(|s, _| s.last_booking_with(&p.entry.name).ok().flatten()).flatten();
-    let way = last.filter(|b| like_last_time(&mut line, b, income));
-    let proposed = way.is_some();
+    let last = last.filter(|b| like_last_time(&mut line, b, income));
+    let note = last.as_ref().map(as_last_time);
     let typed = FormInput {
         income,
         party: p.entry.name.clone(),
         day: german(p.day),
-        way: on_statement(way.map(|b| b.data.way)),
+        way: on_statement(last.map(|b| b.data.way)),
         lines: vec![line],
         bank: Some(p.entry.clone()),
         ..FormInput::default()
     };
-    (typed, proposed)
+    (typed, note)
 }
 
 /// What is on the statement of the practice was not paid privately.
@@ -457,6 +474,49 @@ pub fn make_room(ui: &AppWindow) {
     });
 }
 
+/// Fills in what the statement says without replacing what was typed for the
+/// bill: the bill knows the amounts, the statement the day.
+fn join(typed: &mut FormInput, said: FormInput) {
+    typed.day = said.day;
+    typed.way = said.way;
+    if typed.party.trim().is_empty() {
+        typed.party = said.party;
+    }
+    if !typed.recurring {
+        typed.recurring = said.recurring;
+        typed.due = said.due;
+        typed.belongs = said.belongs;
+    }
+    if typed.lines.iter().all(|l| l.category.is_empty()) {
+        typed.income = said.income;
+    }
+    match typed.lines.as_mut_slice() {
+        [only] if only.amount.trim().is_empty() => match said.lines.as_slice() {
+            [line] if !only.category.is_empty() => only.amount.clone_from(&line.amount),
+            _ if only.category.is_empty() && only.note.is_empty() => typed.lines = said.lines,
+            [line, ..] if only.category.is_empty() => {
+                let note = std::mem::take(&mut only.note);
+                let more = line.note.is_empty();
+                typed.lines = said.lines;
+                if more {
+                    typed.lines[0].note = note;
+                }
+            }
+            // Typed in parts for the payment, and differently for the bill.
+            _ => {}
+        },
+        lines => {
+            if let Some(first) = said.lines.first() {
+                for line in lines.iter_mut().filter(|l| l.category.is_empty()) {
+                    line.category.clone_from(&first.category);
+                    line.private.clone_from(&first.private);
+                    line.private_euro = first.private_euro;
+                }
+            }
+        }
+    }
+}
+
 /// Joins the open form of a bill with its payment.
 fn take_payment(ui: &AppWindow, p: &Payment) {
     let Some(mut typed) = read(ui) else { return };
@@ -466,27 +526,7 @@ fn take_payment(ui: &AppWindow, p: &Payment) {
     let before = with_state(|a| a.typed_before.take());
     let was_typed = before.is_some();
     let said = before.unwrap_or_else(|| from_payment(p).0);
-    let empty = matches!(typed.lines.as_slice(), [only] if only.amount.trim().is_empty());
-    if empty {
-        typed = FormInput {
-            receipts: typed.receipts,
-            ..said
-        };
-    } else {
-        // The bill knows the amounts, the statement the day.
-        typed.day = said.day;
-        typed.way = said.way;
-        if typed.party.trim().is_empty() {
-            typed.party = said.party;
-        }
-        if let Some(first) = said.lines.first() {
-            for line in typed.lines.iter_mut().filter(|l| l.category.is_empty()) {
-                line.category.clone_from(&first.category);
-                line.private.clone_from(&first.private);
-                line.private_euro = first.private_euro;
-            }
-        }
-    }
+    join(&mut typed, said);
     typed.bank = Some(p.entry.clone());
     write(ui, &typed);
     with_state(|a| {
@@ -712,7 +752,10 @@ pub fn open_again(ui: &AppWindow, old: &StoredBooking) {
         way: old.data.way,
         recurring: recurrence.is_some(),
         due: recurrence.map(|r| german(r.due_on)).unwrap_or_default(),
+        // Kept is the year it counted in. If that is just the year of the day,
+        // it says nothing about the one that was typed.
         belongs: recurrence
+            .filter(|r| r.belongs_to != old.data.day.year())
             .map(|r| r.belongs_to.to_string())
             .unwrap_or_default(),
         lines,
@@ -859,6 +902,12 @@ fn decorate(ui: &AppWindow) {
     f.set_day_hint(day.map(|d| german(d).into()).unwrap_or_default());
     f.set_counts_in(if typed.recurring && day.is_some() {
         format!("Zählt im Jahr {year}.").into()
+    } else if input::may_be_for_december(&typed, now) {
+        format!(
+            "Zählt im Jahr {year}. War die Zahlung zum 10. Januar fällig, bitte oben \
+             „Regelmäßig wiederkehrende Zahlung“ ankreuzen: Dann zählt sie im Jahr davor."
+        )
+        .into()
     } else {
         SharedString::default()
     });
@@ -1102,18 +1151,15 @@ fn propose(ui: &AppWindow) {
     } else {
         return;
     }
-    let found = found.is_some();
+    let note = found.as_ref().map(as_last_time);
     write(ui, &typed);
     with_state(|a| {
         if let Some(state) = &mut a.form {
-            state.proposed = found;
+            state.proposed = note.is_some();
         }
     });
-    ui.global::<Form>().set_note(if found {
-        AS_LAST_TIME.into()
-    } else {
-        SharedString::new()
-    });
+    ui.global::<Form>()
+        .set_note(note.unwrap_or_default().into());
 }
 
 fn edited(ui: &AppWindow) {
@@ -1396,4 +1442,74 @@ pub fn clear(ui: &AppWindow) {
         a.draft_timer.stop();
     });
     clear_fields(ui);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn typed(party: &str, lines: &[(&str, &str, &str)]) -> FormInput {
+        FormInput {
+            party: party.into(),
+            lines: lines
+                .iter()
+                .map(|(category, amount, note)| LineInput {
+                    category: (*category).into(),
+                    amount: (*amount).into(),
+                    note: (*note).into(),
+                    ..LineInput::default()
+                })
+                .collect(),
+            ..FormInput::default()
+        }
+    }
+
+    /// What was typed for a bill stays when its payment is found.
+    #[test]
+    fn a_payment_fills_only_what_is_empty() {
+        let said = || FormInput {
+            day: "4.3.2026".into(),
+            recurring: true,
+            due: "1.3.2026".into(),
+            ..typed("LABOR BEISPIEL", &[("services", "50", "")])
+        };
+        let joined = |mut bill: FormInput| {
+            join(&mut bill, said());
+            assert_eq!(bill.day, "4.3.2026");
+            assert!(bill.recurring);
+            assert_eq!(bill.due, "1.3.2026");
+            let l = &bill.lines[0];
+            let line = [&l.category, &l.amount, &l.note].map(String::clone);
+            (bill.party, line)
+        };
+        for (bill, party, line) in [
+            (
+                typed("", &[("", "", "")]),
+                "LABOR BEISPIEL",
+                ["services", "50", ""],
+            ),
+            (
+                typed("Labor", &[("", "", "März")]),
+                "Labor",
+                ["services", "50", "März"],
+            ),
+            (
+                typed("", &[("other", "", "März")]),
+                "LABOR BEISPIEL",
+                ["other", "50", "März"],
+            ),
+            (
+                typed("Labor", &[("", "49", "")]),
+                "Labor",
+                ["services", "49", ""],
+            ),
+            (
+                typed("Labor", &[("other", "49", "")]),
+                "Labor",
+                ["other", "49", ""],
+            ),
+        ] {
+            assert_eq!(joined(bill), (party.to_owned(), line.map(str::to_owned)));
+        }
+    }
 }

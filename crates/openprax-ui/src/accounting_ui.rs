@@ -221,6 +221,17 @@ fn submit(ui: &AppWindow) -> bool {
     }
 }
 
+/// The number goes on: a picture that is still being made must not be taken
+/// for that of another receipt.
+fn forget() {
+    with_state(|a| {
+        *a = AccountingState {
+            preview_gen: a.preview_gen + 1,
+            ..AccountingState::default()
+        }
+    });
+}
+
 /// Saves what is typed and drops everything of the page.
 fn leave(ui: &AppWindow) {
     form_ui::put_away(ui);
@@ -228,7 +239,7 @@ fn leave(ui: &AppWindow) {
     journal_ui::clear(ui);
     assets_ui::clear(ui);
     year_ui::clear(ui);
-    with_state(|a| *a = AccountingState::default());
+    forget();
 }
 
 /// Another page is shown.
@@ -253,7 +264,7 @@ pub fn clear(ui: &AppWindow) {
     let y = ui.global::<Year>();
     y.set_year_index(0);
     y.set_section("figures".into());
-    with_state(|a| *a = AccountingState::default());
+    forget();
     let b = ui.global::<Books>();
     b.set_allowed(false);
     b.set_owner(false);

@@ -189,6 +189,9 @@ pub async fn all(ui: &AppWindow, dir: &Path) {
     sleep(Duration::from_millis(30)).await;
     from_the_folder(ui, dir).await;
     an_own_receipt(ui).await;
+    a_late_picture_is_recognised(ui, &files).await;
+    a_share_in_euros_is_not_claimed(ui).await;
+    closing_keeps_the_last_word(ui).await;
     e_invoices(ui, &files).await;
     bank::all(ui, dir).await;
     what_is_missing_at_the_field(ui).await;
@@ -703,16 +706,94 @@ async fn what_is_missing_at_the_field(ui: &AppWindow) {
     choose(ui, "Kategorie 1", "Beiträge, Gebühren, Versicherungen").await;
     fill(ui, "Betrag 1", "10");
     choose(ui, "Umsatzsteuer 1", "0 % oder keine").await;
-    let recurring = "Regelmäßig wiederkehrende Zahlung, zum Beispiel Miete oder Beitrag";
+    let recurring =
+        "Regelmäßig wiederkehrende Zahlung, zum Beispiel Miete, Beitrag oder Umsatzsteuer";
     tab_to(ui, recurring);
     shortcut(ui, &[], " ");
     submit(ui);
     el_containing(ui, "Bitte angeben, wann die Zahlung fällig war.");
     focus_on(ui, "Fällig am").await;
     fill(ui, "Fällig am", "heute");
+    // Needed around the turn of the year only.
+    fill(ui, "Gezahlt für das Jahr", &today().year().to_string());
     submit(ui);
     el_containing(ui, "Gebucht als");
     assert!(last().recurrence.is_some());
+}
+
+/// A picture that is ready late is recognised by its number, so the
+/// number must never be given twice while openPrax runs.
+async fn a_late_picture_is_recognised(ui: &AppWindow, files: &Path) {
+    let number = || crate::accounting_ui::with_state(|a| a.preview_gen);
+    press(ui, "Buchhaltung");
+    focus_on(ui, "Noch nicht gebucht").await;
+    add_file(ui, &pdf(files, "spaet-1.pdf")).await;
+    focus_on(ui, "Name").await;
+    let asked = number();
+    press(ui, "Buchhaltung");
+    focus_on(ui, "Noch nicht gebucht").await;
+    add_file(ui, &pdf(files, "spaet-2.pdf")).await;
+    focus_on(ui, "Name").await;
+    assert!(
+        number() > asked,
+        "the picture of the first receipt would be shown for the second"
+    );
+    shortcut(ui, &[], Key::Escape);
+    focus_on(ui, "Noch nicht gebucht").await;
+}
+
+/// The note may only name what was really taken over.
+async fn a_share_in_euros_is_not_claimed(ui: &AppWindow) {
+    let name = "Telefon Beispiel in Euro";
+    expense_key(ui);
+    focus_on(ui, "Name").await;
+    fill(ui, "Name", name);
+    fill(ui, "Tag der Zahlung", "heute");
+    choose(ui, "Kategorie 1", "Telefon und Internet").await;
+    fill(ui, "Betrag 1", "50");
+    choose(ui, "Umsatzsteuer 1", "19 %").await;
+    fill(ui, "Privater Anteil 1", "12,50");
+    choose(ui, "Einheit des privaten Anteils 1", "€").await;
+    submit(ui);
+    el_containing(ui, "Gebucht als");
+    assert_eq!(last().lines[0].private, Cents(1_250));
+
+    expense_key(ui);
+    focus_on(ui, "Name").await;
+    fill(ui, "Name", name);
+    sleep(Duration::from_millis(30)).await;
+    let form = ui.global::<Form>();
+    let share = form.get_lines().row_data(0).unwrap().private;
+    let note = form.get_note();
+    until("the draft", || ui.global::<Form>().get_has_draft()).await;
+    press(ui, "Eingaben verwerfen");
+    shortcut(ui, &[], Key::Escape);
+    focus_on(ui, "Noch nicht gebucht").await;
+    assert!(
+        !share.is_empty() || !note.contains("privater Anteil wie"),
+        "the note says „{note}“, the field for the share is empty"
+    );
+}
+
+/// As for a prescription.
+async fn closing_keeps_the_last_word(ui: &AppWindow) {
+    expense_key(ui);
+    focus_on(ui, "Name").await;
+    fill(ui, "Name", "Kurz vor dem Schließen");
+    crate::jobs::without_backup_today(true);
+    crate::jobs::close_requested(ui);
+    crate::jobs::without_backup_today(false);
+    // At once: openPrax ends here, no timer saves it later.
+    let drafts = session(|s| s.booking_drafts().unwrap());
+    assert!(
+        drafts
+            .iter()
+            .any(|d| d.content.contains("Kurz vor dem Schließen")),
+        "what was typed just before closing is lost"
+    );
+    press(ui, "Eingaben verwerfen");
+    shortcut(ui, &[], Key::Escape);
+    focus_on(ui, "Noch nicht gebucht").await;
 }
 
 /// Wages, as the Inhaber books them: with a receipt.

@@ -129,6 +129,7 @@ export global Year {
     in-out property <string> reopen-reason;
     in-out property <string> e-lock;
     in-out property <string> e-reopen;
+    in-out property <string> e-reopen-until;
     // "", "lock", "close"
     in-out property <string> confirm;
     in-out property <string> confirm-text;
@@ -218,7 +219,7 @@ component Figures inherits VerticalLayout {
                     Text { text: l.head; color: Palette.foreground.with-alpha(0.7); horizontal-stretch: 1; preferred-width: 0px; overflow: elide; }
                     Text { text: l.value; font-weight: l.sum ? 700 : 600; }
                 }
-                Text { text: l.label; wrap: word-wrap; font-weight: l.sum ? 700 : 400; }
+                Text { height: self.preferred-height; text: l.label; wrap: word-wrap; font-weight: l.sum ? 700 : 400; }
             }
         }
         if Year.opened == i: VerticalLayout {
@@ -235,7 +236,7 @@ component Figures inherits VerticalLayout {
                 }
                 what := VerticalLayout {
                     padding: 4px;
-                    Text { text: s.text; wrap: word-wrap; }
+                    Text { height: self.preferred-height; text: s.text; wrap: word-wrap; }
                     Text { text: s.amount; font-weight: 600; }
                 }
             }
@@ -309,6 +310,7 @@ component Items inherits VerticalLayout {
         selected => { Year.kind-chosen(); }
     }
     if Year.asks == "months": FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         for m[i] in Year.month-names: CheckBox {
             text: m;
@@ -331,6 +333,7 @@ component Items inherits VerticalLayout {
                 selected => { d.away = self.index; }
             }
             FlexboxLayout {
+                height: self.preferred-height;
                 spacing: 8px;
                 CheckBox { text: "Frühstück"; accessible-label: "Frühstück Tag " + (i + 1); checked: d.breakfast; toggled => { d.breakfast = self.checked; } }
                 CheckBox { text: "Mittagessen"; accessible-label: "Mittagessen Tag " + (i + 1); checked: d.lunch; toggled => { d.lunch = self.checked; } }
@@ -401,6 +404,7 @@ component Closing inherits VerticalLayout {
     Hint { height: self.preferred-height; text: "Gespeicherte Dateien sind nicht verschlüsselt. Sie nennen Ihre Zahlen und Zahlungsempfänger."; }
     PathInput { kind: PathKind.save-file; text <=> Year.path; stacked: true; dialog-title: "Speichern unter"; label: "Zieldatei"; }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         Button { text: "Speichern"; clicked => { Year.save-file(); } }
         Button { text: "Ausfüllhilfe drucken"; clicked => { Year.print(); } }
@@ -420,13 +424,14 @@ component Closing inherits VerticalLayout {
         spacing: 8px;
         FocusHeading { text: Year.confirm-text; key: "confirm"; }
         FlexboxLayout {
+            height: self.preferred-height;
             spacing: 8px;
             Button { text: "Jetzt festschreiben"; clicked => { Year.lock-now(); } }
             Button { text: "Nicht festschreiben"; clicked => { Year.cancel(); } }
         }
     }
     Input { label: "Wieder öffnen: Begründung"; name: "Begründung zum Öffnen"; key: "reopen-reason"; text <=> Year.reopen-reason; error: Year.e-reopen; }
-    Input { label: "Festgeschrieben bleibt bis (leer: nichts)"; name: "Festgeschrieben bleibt bis"; text <=> Year.reopen-until; placeholder: "TT.MM.JJJJ"; }
+    Input { label: "Festgeschrieben bleibt bis (leer: nichts)"; name: "Festgeschrieben bleibt bis"; key: "reopen-until"; text <=> Year.reopen-until; placeholder: "TT.MM.JJJJ"; error: Year.e-reopen-until; }
     HorizontalLayout {
         alignment: start;
         Button { text: "Wieder öffnen"; clicked => { Year.reopen(); } }
@@ -444,6 +449,7 @@ component Closing inherits VerticalLayout {
         FocusHeading { text: Year.confirm-text; key: "confirm"; }
         for d in Year.differences: Line { height: self.preferred-height; text: d; }
         FlexboxLayout {
+            height: self.preferred-height;
             spacing: 8px;
             Button { text: "Jetzt abschließen"; clicked => { Year.close-now(); } }
             Button { text: "Nicht abschließen"; clicked => { Year.cancel(); } }
@@ -476,6 +482,7 @@ export component YearTab inherits ScrollView {
             }
         }
         FlexboxLayout {
+            height: self.preferred-height;
             spacing: 4px;
             Section { name: "figures"; text: "Zeilen"; }
             Section { name: "answers"; text: "Angaben zum Jahr"; }

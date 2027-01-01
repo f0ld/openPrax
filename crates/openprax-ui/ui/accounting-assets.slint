@@ -168,6 +168,7 @@ component DisposeForm inherits VerticalLayout {
     Input { label: "Bemerkung (freiwillig)"; name: "Bemerkung zum Abgang"; text <=> Assets.dispose-note; accepted => { Assets.dispose(); } }
     if Assets.e-dispose != "": ErrorText { height: self.preferred-height; text: Assets.e-dispose; }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         Button { text: "Abgang speichern"; clicked => { Assets.dispose(); } }
         Button { text: "Abbrechen"; clicked => { Assets.cancel(); } }
@@ -184,6 +185,7 @@ component SpecialForm inherits VerticalLayout {
     LongCheckBox { text: "Die Anlage wird zu mindestens 90 % für die Praxis genutzt."; checked <=> Assets.special-use; }
     if Assets.e-special != "": ErrorText { height: self.preferred-height; text: Assets.e-special; }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         Button { text: "Sonderabschreibung speichern"; clicked => { Assets.add-special(); } }
         Button { text: "Abbrechen"; clicked => { Assets.cancel(); } }
@@ -196,6 +198,7 @@ component VoidForm inherits VerticalLayout {
     // No `accepted`: what cannot be undone never happens by Enter in a field.
     Input { label: "Warum ist die Anlage ein Irrtum?"; key: "void-reason"; text <=> Assets.reason; error: Assets.e-void; }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         Button { text: "Jetzt als Irrtum kennzeichnen"; clicked => { Assets.void-now(); } }
         Button { text: "Abbrechen"; clicked => { Assets.cancel(); } }
@@ -214,7 +217,7 @@ component AssetForm inherits VerticalLayout {
     Input { label: "Geliefert oder angeschafft am"; name: "Tag der Anschaffung"; key: "day"; text <=> Assets.day; placeholder: "TT.MM.JJJJ"; error: Assets.e-day; }
     Input { label: "Anschaffungskosten (Euro)"; name: "Anschaffungskosten"; key: "cost"; hint: "Was abgeschrieben wird: ohne die Umsatzsteuer, die Sie als Vorsteuer abgezogen haben, sonst mit ihr."; text <=> Assets.cost; error: Assets.e-cost; }
     Input { label: "Preis ohne Umsatzsteuer (Euro)"; name: "Preis ohne Umsatzsteuer"; key: "net"; hint: "Alle Stücke zusammen. Danach richten sich die Grenzen für kleine Anschaffungen."; text <=> Assets.net; error: Assets.e-net; }
-    Input { label: "Anzahl"; name: "Anzahl der Stücke"; key: "pieces"; text <=> Assets.pieces; error: Assets.e-pieces; }
+    Input { label: "Anzahl"; name: "Anzahl der Stücke"; key: "pieces"; hint: "Mehrere Stücke lassen sich nur zusammen verkaufen oder ausmustern. Sonst je Stück eine Anlage anlegen."; text <=> Assets.pieces; error: Assets.e-pieces; }
     Choice {
         label: "Wie wird abgeschrieben?";
         name: "Abschreibung";
@@ -238,6 +241,7 @@ component AssetForm inherits VerticalLayout {
     Input { label: "Bemerkung, zum Beispiel Seriennummer (freiwillig)"; name: "Bemerkung zur Anlage"; text <=> Assets.note; }
     if Assets.e-form != "": ErrorText { height: self.preferred-height; text: Assets.e-form; }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         Button { text: "Anlage speichern"; clicked => { Assets.save(); } }
         Button { text: "Abbrechen"; clicked => { Assets.cancel(); } }
@@ -266,6 +270,7 @@ component AssetDetail inherits VerticalLayout {
         }
     }
     if Assets.action == "": FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         if Assets.can-change: Button { text: "Angaben ändern"; clicked => { Assets.start-change(); } }
         if Assets.can-dispose: FocusButton { text: "Verkauft oder ausgemustert"; key: "dispose"; clicked => { Assets.start-dispose(); } }

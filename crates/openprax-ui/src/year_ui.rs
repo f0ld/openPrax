@@ -166,6 +166,7 @@ pub fn load(ui: &AppWindow) {
     ));
     y.set_print_note(crate::printing::NOTE.into());
     clear_item(ui);
+    clear_cash(ui);
     fill(ui);
     load_answers(ui);
 }
@@ -183,6 +184,7 @@ fn reset(ui: &AppWindow) {
         Year::set_e_cash,
         Year::set_e_lock,
         Year::set_e_reopen,
+        Year::set_e_reopen_until,
         Year::set_e_close,
         Year::set_file_status,
         Year::set_path,
@@ -194,6 +196,7 @@ fn reset(ui: &AppWindow) {
     }
     y.set_file(0);
     clear_item(ui);
+    clear_cash(ui);
     load_answers(ui);
 }
 
@@ -695,13 +698,21 @@ fn clear_item(ui: &AppWindow) {
         Year::set_kilometres,
         Year::set_amount,
         Year::set_note,
+    ] {
+        set(&y, SharedString::new());
+    }
+    kind_chosen(ui);
+}
+
+fn clear_cash(ui: &AppWindow) {
+    let y = ui.global::<Year>();
+    for set in [
         Year::set_cash_healing,
         Year::set_cash_standard,
         Year::set_cash_reduced,
     ] {
         set(&y, SharedString::new());
     }
-    kind_chosen(ui);
 }
 
 fn rows<T: Clone + 'static>(m: &ModelRc<T>) -> Vec<T> {
@@ -822,7 +833,7 @@ fn add_cash(ui: &AppWindow) {
     match done {
         Ok(_) => {
             y.set_e_cash("".into());
-            clear_item(ui);
+            clear_cash(ui);
             fill(ui);
             message(ui, "Monatssumme eingetragen.", false);
             focus(ui, "cash-month");
@@ -964,9 +975,13 @@ fn reopen(ui: &AppWindow) {
     } else {
         match parse_day(&typed, today(), Towards::Past) {
             Ok(day) => Some(day),
-            Err(e) => return y.set_e_reopen(e.into()),
+            Err(e) => {
+                y.set_e_reopen_until(e.into());
+                return focus(ui, "reopen-until");
+            }
         }
     };
+    y.set_e_reopen_until("".into());
     let reason = y.get_reopen_reason();
     match with_session(|s, _| s.reopen_books(until, &reason)) {
         Some(Ok(())) => {
@@ -1078,6 +1093,7 @@ pub fn clear(ui: &AppWindow) {
         Year::set_e_cash,
         Year::set_e_lock,
         Year::set_e_reopen,
+        Year::set_e_reopen_until,
         Year::set_e_close,
         Year::set_file_status,
         Year::set_path,
@@ -1089,6 +1105,7 @@ pub fn clear(ui: &AppWindow) {
     }
     y.set_file(0);
     clear_item(ui);
+    clear_cash(ui);
 }
 
 #[cfg(test)]

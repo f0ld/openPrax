@@ -144,7 +144,7 @@ export component BookingForm inherits VerticalLayout {
         selected => { Form.edited(); }
     }
     LongCheckBox {
-        text: "Regelmäßig wiederkehrende Zahlung, zum Beispiel Miete oder Beitrag";
+        text: "Regelmäßig wiederkehrende Zahlung, zum Beispiel Miete, Beitrag oder Umsatzsteuer";
         checked <=> Form.recurring;
         toggled => { Form.edited(); }
     }
@@ -370,6 +370,7 @@ export component BookingForm inherits VerticalLayout {
     if Form.error != "": ErrorText { height: self.preferred-height; text: Form.error; accessible-live-region: polite; }
     Hint { height: self.preferred-height; text: "Was gebucht ist, lässt sich nicht ändern, nur zurücknehmen und neu erfassen."; }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         Button { text: "Buchen (Strg+Enter)"; primary: true; clicked => { Form.book(); } }
         Button { text: "Zur Liste (Esc)"; clicked => { Form.close(); } }

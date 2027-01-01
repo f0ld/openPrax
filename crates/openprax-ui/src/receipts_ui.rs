@@ -369,10 +369,10 @@ pub fn dropped(ui: &AppWindow, path: &Path) -> bool {
 /// Stores the file as a receipt and opens it. `true` if it is kept now.
 fn add_path(ui: &AppWindow, path: &Path, scanned: bool) -> bool {
     match store_file(path, scanned) {
-        Some(Ok((id, text))) => {
+        Some(Ok(stored)) => {
             load(ui);
-            select(ui, &id);
-            message(ui, text, false);
+            select(ui, &stored.id);
+            message(ui, stored.text, false);
             true
         }
         Some(Err(e)) => {
@@ -383,8 +383,18 @@ fn add_path(ui: &AppWindow, path: &Path, scanned: bool) -> bool {
     }
 }
 
-/// The id of the receipt and what to say.
-fn store_file(path: &Path, scanned: bool) -> Option<Result<(String, String), String>> {
+/// A file that was stored as a receipt.
+struct Stored {
+    id: String,
+    /// What to say.
+    text: String,
+    /// It was there before.
+    known: bool,
+    /// The original is still in the folder.
+    left: bool,
+}
+
+fn store_file(path: &Path, scanned: bool) -> Option<Result<Stored, String>> {
     let data = match std::fs::read(path) {
         Ok(d) => d,
         Err(e) => return Some(Err(format!("Datei nicht lesbar: {}", e.kind()))),
@@ -399,11 +409,21 @@ fn store_file(path: &Path, scanned: bool) -> Option<Result<(String, String), Str
         Ok(match added {
             Added::New(r) => {
                 let text = format!("Gespeichert als Beleg {}.", r.number);
-                (r.id, text)
+                Stored {
+                    id: r.id,
+                    text,
+                    known: false,
+                    left: false,
+                }
             }
             Added::Known(r) => {
                 let text = format!("Diese Datei ist schon als Beleg {} da.", r.number);
-                (r.id, text)
+                Stored {
+                    id: r.id,
+                    text,
+                    known: true,
+                    left: false,
+                }
             }
         })
     })
@@ -456,25 +476,22 @@ fn show_waiting(ui: &AppWindow) {
 }
 
 /// Stores one file of the folder and deletes the original, which has been
-/// encrypted then. Returns what to say.
-fn take_file(path: &PathBuf) -> Option<Result<(String, String), String>> {
-    let stored = store_file(path, true)?;
-    if stored.is_ok() {
-        let kept = std::fs::remove_file(path).err();
+/// encrypted then.
+fn take_file(path: &PathBuf) -> Option<Result<Stored, String>> {
+    let mut stored = store_file(path, true)?;
+    if let Ok(stored) = &mut stored {
+        stored.left = std::fs::remove_file(path).is_err();
         with_state(|a| {
             a.waiting.retain(|p| p != path);
             a.snapshot.remove(path);
-            if kept.is_some() {
+            if stored.left {
                 a.taken.insert(path.clone());
             }
         });
-        if kept.is_some() {
-            return Some(stored.map(|(id, text)| {
-                (
-                    id,
-                    format!("{text} Die Datei im Ordner ließ sich nicht löschen, bitte selbst."),
-                )
-            }));
+        if stored.left {
+            stored
+                .text
+                .push_str(" Die Datei im Ordner ließ sich nicht löschen, bitte selbst.");
         }
     }
     Some(stored)
@@ -490,10 +507,10 @@ fn take(ui: &AppWindow, i: i32) {
     let taken = take_file(&path);
     show_waiting(ui);
     match taken {
-        Some(Ok((id, text))) => {
+        Some(Ok(stored)) => {
             load(ui);
-            select(ui, &id);
-            message(ui, text, false);
+            select(ui, &stored.id);
+            message(ui, stored.text, false);
         }
         Some(Err(e)) => message(ui, e, true),
         None => {}
@@ -502,25 +519,46 @@ fn take(ui: &AppWindow, i: i32) {
 
 fn take_all(ui: &AppWindow) {
     let paths = with_state(|a| a.waiting.clone());
-    let (mut taken, mut failed) = (0, Vec::new());
+    let (mut taken, mut known, mut left, mut failed) = (0, 0, 0, Vec::new());
     for path in &paths {
         match take_file(path) {
-            Some(Ok(_)) => taken += 1,
+            Some(Ok(stored)) => {
+                taken += usize::from(!stored.known);
+                known += usize::from(stored.known);
+                left += usize::from(stored.left);
+            }
             Some(Err(e)) => failed.push(e),
             None => return,
         }
     }
     show_waiting(ui);
     load(ui);
-    match failed.first() {
-        None => message(ui, format!("{taken} Dateien übernommen."), false),
-        Some(e) => message(
-            ui,
-            format!("{taken} übernommen, {} nicht: {e}", failed.len()),
-            true,
-        ),
-    }
+    let text = all_taken(taken, known, left, &failed);
+    message(ui, text, left > 0 || !failed.is_empty());
     focus(ui, "list");
+}
+
+fn all_taken(taken: usize, known: usize, left: usize, failed: &[String]) -> String {
+    let mut said = vec![match taken {
+        1 => "1 Datei übernommen.".to_owned(),
+        n => format!("{n} Dateien übernommen."),
+    }];
+    match known {
+        0 => {}
+        1 => said.push("1 war schon da.".into()),
+        n => said.push(format!("{n} waren schon da.")),
+    }
+    match left {
+        0 => {}
+        1 => said.push("1 ließ sich im Ordner nicht löschen, bitte selbst.".into()),
+        n => said.push(format!(
+            "{n} ließen sich im Ordner nicht löschen, bitte selbst."
+        )),
+    }
+    if let Some(e) = failed.first() {
+        said.push(format!("{} nicht übernommen: {e}", failed.len()));
+    }
+    said.join(" ")
 }
 
 /// The folder must not be one that openPrax writes into itself, nor the one of
@@ -552,14 +590,18 @@ fn save_folder(ui: &AppWindow) {
             return v.set_folder_status(problem.into());
         }
     }
-    with_app(|app| {
+    let saved = with_app(|app| {
         app.config.receipt_dir.clone_from(&dir);
         app.accounting.snapshot.clear();
         app.accounting.waiting.clear();
         app.accounting.taken.clear();
-        let _ = app.config.save(&app.config_path);
+        app.config.save(&app.config_path)
     });
     v.set_waiting(ModelRc::default());
+    if let Err(e) = saved {
+        let text = format!("Der Ordner gilt nur bis zum Beenden, er ließ sich nicht merken: {e}");
+        return v.set_folder_status(text.into());
+    }
     v.set_folder_status(
         if dir.is_some() {
             "Beleg-Ordner gespeichert."
@@ -691,5 +733,20 @@ fn own_save(ui: &AppWindow) {
         }
         Some(Err(e)) => v.set_own_error(e.to_string().into()),
         None => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn taking_all_names_what_was_there_and_what_is_left() {
+        assert_eq!(all_taken(3, 0, 0, &[]), "3 Dateien übernommen.");
+        assert_eq!(
+            all_taken(1, 1, 2, &["Datei nicht lesbar".into()]),
+            "1 Datei übernommen. 1 war schon da. 2 ließen sich im Ordner nicht löschen, bitte \
+             selbst. 1 nicht übernommen: Datei nicht lesbar"
+        );
     }
 }

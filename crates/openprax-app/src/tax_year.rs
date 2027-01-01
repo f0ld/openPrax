@@ -10,9 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use jiff::civil::{Date, date};
 use openprax_catalogs::euer::{self, Field, Form, Sign};
 use openprax_domain::accounting::{AssetKind, Category, Rule, Side, VatRegime, YearItemKind};
-use openprax_domain::assets::DisposalKind;
+use openprax_domain::assets::{DisposalKind, compare_paid};
 use openprax_domain::billing::VatKind;
-use openprax_domain::booking::{BookingWay, LineData};
+use openprax_domain::booking::{BookingWay, LineData, lacks_vat};
 use openprax_domain::depreciation::AssetYear;
 use openprax_domain::tax_year::{FIRST_YEAR, Gift, YearAnswers, gifts, other_interest};
 use openprax_domain::typed::month_name;
@@ -113,6 +113,8 @@ pub enum Finding {
     InputTaxOpen,
     /// Bookings with VAT of their own although none is deducted or received.
     VatContradicts(usize),
+    /// Taxed income that was booked without its tax.
+    VatMissing(usize),
     /// Payments for invoices that were written under the other rule.
     OtherRegime(Cents),
     Interest(Cents),
@@ -126,6 +128,8 @@ pub enum Finding {
     UnbookedReceipts(usize),
     NoReceipt(usize),
     UnpaidAssets(Vec<String>),
+    /// Less or more was paid than the register has as the cost.
+    PaidOther(Vec<String>),
     FormUnknown(i16),
     Running(i16),
 }
@@ -145,6 +149,7 @@ impl Finding {
             Self::RegimeOpen | Self::RegimeChanges => &INCOME,
             Self::InputTaxOpen => &[euer::INPUT_VAT],
             Self::VatContradicts(_) => &[euer::INPUT_VAT, euer::VAT_RECEIVED],
+            Self::VatMissing(_) => &[euer::TAXED_INCOME, euer::VAT_RECEIVED],
             Self::Interest(_) => &[euer::OTHER_INTEREST],
             Self::SeveralCars(_) => &[euer::CAR_PRIVATE_USE],
             Self::GiftTax(_) => &[euer::GIFTS, euer::GIFTS_LOST, euer::INPUT_VAT],
@@ -156,9 +161,12 @@ impl Finding {
     pub fn place(&self) -> Place {
         match self {
             Self::RegimeOpen | Self::InputTaxOpen | Self::Cash => Place::Answers,
-            Self::VatContradicts(_) | Self::GiftTax(_) | Self::NoReceipt(_) => Place::Bookings,
+            Self::VatContradicts(_)
+            | Self::VatMissing(_)
+            | Self::GiftTax(_)
+            | Self::NoReceipt(_) => Place::Bookings,
             Self::UnbookedReceipts(_) => Place::Receipts,
-            Self::UnpaidAssets(_) => Place::Assets,
+            Self::UnpaidAssets(_) | Self::PaidOther(_) => Place::Assets,
             Self::CarPrivateUse | Self::CashMonths(_) => Place::YearItems,
             _ => Place::Elsewhere,
         }
@@ -184,6 +192,15 @@ impl Finding {
                 "{} eigene Umsatzsteuer, obwohl das nach den Angaben zum Jahr nicht vorkommt. \
                  Bitte die Angaben prüfen oder die Buchungen zurücknehmen und neu eingeben.",
                 count(*n, "Eine Buchung enthält", "Buchungen enthalten")
+            ),
+            Self::VatMissing(n) => format!(
+                "{} ohne Umsatzsteuer gebucht. Bitte zurücknehmen und mit der Umsatzsteuer neu \
+                 eingeben.",
+                count(
+                    *n,
+                    "Eine Einnahme mit Umsatzsteuer ist",
+                    "Einnahmen mit Umsatzsteuer sind"
+                )
             ),
             Self::OtherRegime(sum) => format!(
                 "Zahlungen über {sum} gehören zu Rechnungen, die nach der anderen \
@@ -231,6 +248,12 @@ impl Finding {
             ),
             Self::UnpaidAssets(names) => format!(
                 "Ohne Buchung der Zahlung: {}. Die Abschreibung zählt trotzdem.",
+                names.join(", ")
+            ),
+            Self::PaidOther(names) => format!(
+                "Gezahlt ist ein anderer Betrag, als im Anlagenverzeichnis als Kosten steht: {}. \
+                 Abgeschrieben wird nach dem Verzeichnis. Bitte vergleichen, wenn alles bezahlt \
+                 ist.",
                 names.join(", ")
             ),
             Self::FormUnknown(year) => format!(
@@ -402,7 +425,7 @@ impl Sheet {
 
     fn bookings(&mut self, books: &Books<'_>) {
         let mut given: Vec<(SheetRow, Gift)> = Vec::new();
-        let (mut contradicts, mut no_receipt) = (0, 0);
+        let (mut contradicts, mut missing, mut no_receipt) = (0, 0, 0);
         for b in &books.bookings {
             let row = |l: &LineData| SheetRow {
                 source: RowSource::Booking { id: b.id.clone() },
@@ -416,11 +439,12 @@ impl Sheet {
                 amount: l.gross,
             };
             let privately = b.data.way == BookingWay::Private;
-            let (mut wrong_vat, mut wants_receipt) = (false, false);
+            let (mut wrong_vat, mut no_vat, mut wants_receipt) = (false, false, false);
             for l in &b.data.lines {
                 let row = row(l);
                 let category = euer::category(&l.category).expect("checked when it was booked");
                 wrong_vat |= self.line_of_booking(books, category, l, &row);
+                no_vat |= lacks_vat(category, l.vat, books.answers.vat_regime);
                 wants_receipt |= category.side == Side::Expense && category.rule != Rule::VatPaid;
                 if category.rule == Rule::Gift {
                     given.extend(l.gifts().into_iter().map(|g| (row.clone(), g)));
@@ -428,11 +452,15 @@ impl Sheet {
                 self.between_owner_and_practice(category.side, privately, l, &row);
             }
             contradicts += usize::from(wrong_vat);
+            missing += usize::from(no_vat);
             no_receipt += usize::from(wants_receipt && b.receipts.is_empty());
         }
         self.gifts(&given);
         if contradicts > 0 {
             self.findings.push(Finding::VatContradicts(contradicts));
+        }
+        if missing > 0 {
+            self.findings.push(Finding::VatMissing(missing));
         }
         if no_receipt > 0 {
             self.findings.push(Finding::NoReceipt(no_receipt));
@@ -528,7 +556,7 @@ impl Sheet {
     }
 
     fn assets(&mut self, books: &Books<'_>) -> Result<(), AppError> {
-        let mut unpaid = Vec::new();
+        let (mut unpaid, mut other) = (Vec::new(), Vec::new());
         let mut cars = Vec::new();
         for a in &books.assets {
             let Some(y) = a.schedule()?.and_then(|s| s.year(books.year)) else {
@@ -557,6 +585,8 @@ impl Sheet {
             }
             if y.additions != Cents::ZERO && a.paid == Cents::ZERO {
                 unpaid.push(a.data.name.clone());
+            } else if y.additions != Cents::ZERO && compare_paid(a.paid, a.data.cost).is_ne() {
+                other.push(a.data.name.clone());
             }
             if a.data.kind == AssetKind::Car {
                 cars.push(a);
@@ -564,6 +594,9 @@ impl Sheet {
         }
         if !unpaid.is_empty() {
             self.findings.push(Finding::UnpaidAssets(unpaid));
+        }
+        if !other.is_empty() {
+            self.findings.push(Finding::PaidOther(other));
         }
         self.cars(books, &cars);
         Ok(())
@@ -1523,5 +1556,97 @@ mod tests {
         ] {
             assert!(matches!(refused, Err(AppError::Forbidden)), "{refused:?}");
         }
+    }
+
+    /// Undoes the purchase, keeps the asset and books `l` for it, as
+    /// „Mit den alten Werten neu erfassen“ does.
+    fn buy_again(s: &mut Session, old: &str, l: LineData) -> bool {
+        s.reverse_booking(old, "Falscher Betrag", false).unwrap();
+        let kept = s.assets(false).unwrap().remove(0).id;
+        let data = BookingData {
+            day: date(YEAR, 5, 4),
+            recurrence: None,
+            party: "Muster GmbH".into(),
+            text: String::new(),
+            way: BookingWay::Transfer,
+            bank: None,
+            lines: vec![l],
+        };
+        let new = NewBooking {
+            data: &data,
+            receipts: &[],
+            assets: &[(0, BookedAsset::Known(kept))],
+            draft: None,
+        };
+        s.add_booking(&new).is_ok()
+    }
+
+    /// Booked before the answers of the year, then again with input tax.
+    #[test]
+    fn a_purchase_entered_again_counts_its_input_tax_once() {
+        let (_t, _d, mut s, _) = setup();
+        let couch = AssetData {
+            cost: Cents(119_000),
+            net: Cents(100_000),
+            ..asset(
+                "Liege",
+                AssetKind::Other,
+                date(YEAR, 1, 15),
+                Method::Linear { months: 120 },
+            )
+        };
+        let open = YearAnswers::default();
+        let l = line("asset", 119_000, 19, 0, &open);
+        let old = book_as(&mut s, l, BookingWay::Transfer, Some(couch));
+        let a = answers(Some(VatRegime::Regular), true);
+        s.save_year_answers(YEAR, &a).unwrap();
+        assert!(buy_again(&mut s, &old, line("asset", 119_000, 19, 0, &a)));
+        let year = sheet(&s);
+        assert_eq!(cents(&year, euer::INPUT_VAT), Some(19_000));
+        // The register still writes off 1,190 €, of which 190 € are deducted.
+        assert_eq!(cents(&year, kz(25, 130)), Some(11_900));
+        let other = Finding::PaidOther(vec!["Liege".into()]);
+        assert!(year.findings.contains(&other), "{:?}", year.findings);
+        assert_eq!(other.place(), Place::Assets);
+    }
+
+    /// More than the cost is refused for a new asset, but not for a kept one.
+    #[test]
+    fn a_purchase_entered_again_does_not_lose_money() {
+        let (_t, _d, mut s, _) = setup();
+        let a = answers(Some(VatRegime::SmallBusiness), false);
+        s.save_year_answers(YEAR, &a).unwrap();
+        let couch = asset(
+            "Liege",
+            AssetKind::Other,
+            date(YEAR, 1, 15),
+            Method::Linear { months: 120 },
+        );
+        let l = line("asset", 120_000, 0, 0, &a);
+        let old = book_as(&mut s, l, BookingWay::Transfer, Some(couch));
+        let again = |s: &mut Session, gross| buy_again(s, &old, line("asset", gross, 0, 0, &a));
+        // 300 € of it would be in no year.
+        assert!(!again(&mut s, 150_000));
+    }
+
+    #[test]
+    fn taxed_income_from_before_the_answer_is_pointed_out() {
+        let (_t, _d, mut s, _) = setup();
+        // The form does not ask for VAT while the question of the year is open.
+        let l = line("income_taxed", -11_900, 0, 0, &YearAnswers::default());
+        book_as(&mut s, l, BookingWay::Transfer, None);
+        let a = answers(Some(VatRegime::Regular), false);
+        s.save_year_answers(YEAR, &a).unwrap();
+        let year = sheet(&s);
+        let said = year
+            .findings
+            .iter()
+            .any(|f| matches!(f, Finding::VatMissing(1)));
+        assert!(
+            said,
+            "{:?} {:?}",
+            cents(&year, euer::TAXED_INCOME),
+            cents(&year, euer::VAT_RECEIVED)
+        );
     }
 }

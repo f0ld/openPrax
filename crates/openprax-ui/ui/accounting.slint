@@ -28,7 +28,8 @@ component Tab inherits Pressable {
 
 export component AccountingPage inherits FocusScope {
     capture-key-pressed(event) => {
-        if (event.modifiers.control && event.text == Key.Return && Books.submit()) {
+        // Held down, it must not book the next receipt, too.
+        if (event.modifiers.control && event.text == Key.Return && (event.repeat || Books.submit())) {
             return accept;
         }
         if (event.text == Key.Escape && Books.back()) {
@@ -39,13 +40,14 @@ export component AccountingPage inherits FocusScope {
     VerticalLayout {
         padding: Screen.narrow ? 8px : 16px;
         spacing: 8px;
-        if !Screen.narrow: Heading { text: "Buchhaltung"; }
+        if !Screen.narrow: Heading { height: self.preferred-height; text: "Buchhaltung"; }
         if Books.tab != "year": Hint {
             height: self.preferred-height;
             text: "Vorschau: Diese Buchhaltung hat noch niemand fachlich geprüft, sie ersetzt keine Steuerberatung, und openPrax sendet nichts an das Finanzamt.";
             font-size: 0.9rem;
         }
         FlexboxLayout {
+            height: self.preferred-height;
             spacing: 4px;
             Tab { name: "receipts"; text: "Belege"; }
             Tab { name: "bookings"; text: "Buchungen"; }

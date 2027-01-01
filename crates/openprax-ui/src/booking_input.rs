@@ -15,7 +15,7 @@ use openprax_domain::booking::{
     BankEntryRef, BookingData, BookingWay, Entertainment, GiftTo, LineData, Recurrence, VAT_RATES,
 };
 use openprax_domain::depreciation::{AssetError, Method, best_change, highest_rate};
-use openprax_domain::tax_year::{Recurring, YearAnswers, year_of};
+use openprax_domain::tax_year::{Recurring, YearAnswers, usual_year, year_decides, year_of};
 use openprax_domain::typed::{Towards, parse_day};
 use serde::{Deserialize, Serialize};
 
@@ -272,20 +272,44 @@ pub fn pay_day(input: &FormInput, today: Date) -> Option<Date> {
 
 pub fn tax_year(input: &FormInput, today: Date) -> Option<i16> {
     let paid_on = pay_day(input, today)?;
-    let vat_only = input
-        .lines
-        .iter()
-        .all(|l| euer::category(&l.category).is_some_and(|c| c.rule == Rule::VatPaid));
+    let vat = only_vat(input);
     let recurring = input.recurring.then(|| {
         let due_on = day(&input.due, today).ok().flatten()?;
-        let belongs_to = input.belongs.trim().parse().unwrap_or(due_on.year());
         Some(Recurring {
             due_on,
-            belongs_to,
-            vat_by_direct_debit: input.way == BookingWay::DirectDebit && vat_only,
+            belongs_to: year(&input.belongs).unwrap_or_else(|| usual_year(due_on, vat)),
+            vat,
+            direct_debit: input.way == BookingWay::DirectDebit,
         })
     });
     Some(year_of(paid_on, recurring.flatten()))
+}
+
+/// A year in four digits, or the last two of them.
+fn year(typed: &str) -> Option<i16> {
+    let typed = typed.trim();
+    let year: i16 = typed.parse().ok()?;
+    match typed.len() {
+        2 => Some(2000 + year),
+        4 => Some(year),
+        _ => None,
+    }
+}
+
+/// An advance VAT payment, and nothing else with it.
+fn only_vat(input: &FormInput) -> bool {
+    input
+        .lines
+        .iter()
+        .all(|l| euer::category(&l.category).is_some_and(|c| c.rule == Rule::VatPaid))
+}
+
+/// VAT paid in the first days of a year is usually the one for December,
+/// which counts in the year before. Only the user knows.
+pub fn may_be_for_december(input: &FormInput, today: Date) -> bool {
+    !input.recurring
+        && only_vat(input)
+        && pay_day(input, today).is_some_and(|d| d.month() == 1 && d.day() <= 10)
 }
 
 struct Problems(Vec<Problem>);
@@ -369,7 +393,7 @@ fn amounts(
         line.vat = signed(vat);
     }
     line.vat_apart = default_apart(&line, category, answers);
-    if asks.apart && !input.apart.trim().is_empty() {
+    if asks.apart && rate > 0 && !input.apart.trim().is_empty() {
         let Some(apart) = sum(&input.apart).filter(|c| *c >= Cents::ZERO) else {
             problems.add(at, Field::Apart, "Bitte die Vorsteuer als Zahl angeben.");
             return None;
@@ -650,20 +674,25 @@ fn recurrence(input: &FormInput, today: Date, problems: &mut Problems) -> Option
             return None;
         }
     };
-    let belongs = input.belongs.trim();
-    let belongs_to = if belongs.is_empty() {
-        due_on.year()
-    } else if let Ok(year) = belongs.parse() {
-        year
+    let vat = only_vat(input);
+    let problem = if input.belongs.trim().is_empty() {
+        let decides = pay_day(input, today).is_some_and(|paid_on| year_decides(paid_on, due_on));
+        if vat || !decides {
+            let belongs_to = usual_year(due_on, vat);
+            return Some(Recurrence { due_on, belongs_to });
+        }
+        "Bitte angeben, für welches Jahr gezahlt wurde. Davon hängt ab, in welchem Jahr es zählt."
     } else {
-        problems.add(
-            None,
-            Field::Belongs,
-            "Bitte das Jahr mit vier Ziffern angeben.",
-        );
-        return None;
+        match year(&input.belongs) {
+            Some(belongs_to) if (due_on.year() - belongs_to).abs() <= 1 => {
+                return Some(Recurrence { due_on, belongs_to });
+            }
+            Some(_) => "Das Jahr passt nicht zum Tag der Fälligkeit.",
+            None => "Bitte das Jahr mit vier Ziffern angeben.",
+        }
     };
-    Some(Recurrence { due_on, belongs_to })
+    problems.add(None, Field::Belongs, problem);
+    None
 }
 
 /// Where a message of the domain belongs, by what it speaks of.
@@ -912,6 +941,40 @@ mod tests {
         assert_eq!(built.assets, [(0, BookedAsset::Known("x".into()))]);
     }
 
+    /// VAT that is due by 10 January is never for the year that has just begun.
+    #[test]
+    fn vat_due_in_january_belongs_to_the_year_before() {
+        for (paid, due, belongs) in [
+            ("8.1.2027", "10.1.2027", ""),
+            ("28.12.2026", "10.1.2027", ""),
+            ("8.1.2027", "11.1.2027", "2026"),
+        ] {
+            let mut i = input("vat_paid", "100");
+            i.day = paid.into();
+            i.recurring = true;
+            i.due = due.into();
+            i.belongs = belongs.into();
+            assert_eq!(tax_year(&i, TODAY), Some(2026), "{paid} {due}");
+            let built = build(&i, &YearAnswers::default(), TODAY).unwrap();
+            assert_eq!(built.booking.recurrence.unwrap().belongs_to, 2026);
+        }
+    }
+
+    #[test]
+    fn vat_paid_in_the_first_days_is_asked_about() {
+        let mut i = input("vat_paid", "100");
+        i.day = "8.1.2027".into();
+        assert!(may_be_for_december(&i, TODAY));
+        i.recurring = true;
+        assert!(!may_be_for_december(&i, TODAY));
+        i.recurring = false;
+        i.day = "11.1.2027".into();
+        assert!(!may_be_for_december(&i, TODAY));
+        i = input("rent", "100");
+        i.day = "8.1.2027".into();
+        assert!(!may_be_for_december(&i, TODAY));
+    }
+
     #[test]
     fn a_recurring_payment_counts_for_its_year() {
         let mut i = input("rent", "1");
@@ -927,6 +990,15 @@ mod tests {
         assert_eq!(tax_year(&i, TODAY), Some(2026));
         let built = build(&i, &YearAnswers::default(), TODAY).unwrap();
         assert_eq!(built.booking.recurrence.unwrap().belongs_to, 2026);
+        // Without the year nobody can say where it counts.
+        i.belongs.clear();
+        let problems = build(&i, &YearAnswers::default(), TODAY).unwrap_err();
+        assert_eq!(problems[0].field, Field::Belongs);
+        // Within the year it does not matter.
+        i.day = "3.3.2027".into();
+        i.due = "1.3.2027".into();
+        let built = build(&i, &YearAnswers::default(), TODAY).unwrap();
+        assert_eq!(built.booking.recurrence.unwrap().belongs_to, 2027);
     }
 
     /// The messages of the domain reach their field.
@@ -1012,5 +1084,79 @@ mod tests {
                 .collect();
             assert!(found.is_empty(), "{found:?}");
         }
+    }
+
+    /// REQ-ACC-9: The VAT prepayment for December 2026, paid on
+    /// 8 January 2027, counts in 2026. Nobody is told that the empty field means
+    /// 2027. Asking for the year is as good as knowing it.
+    #[test]
+    fn a_vat_prepayment_of_december_does_not_slip_into_the_new_year() {
+        let today = date(2027, 1, 20);
+        for (paid, way) in [
+            ("8.1.2027", BookingWay::Transfer),
+            // Booked late by the bank, due on the 10th.
+            ("14.1.2027", BookingWay::DirectDebit),
+        ] {
+            let mut i = input("vat_paid", "500");
+            i.day = paid.into();
+            i.way = way;
+            i.recurring = true;
+            i.due = "10.1.2027".into();
+            match build(&i, &regular(), today) {
+                Err(problems) => assert!(
+                    problems.iter().any(|p| p.field == Field::Belongs),
+                    "{paid}: {problems:?}"
+                ),
+                Ok(_) => assert_eq!(tax_year(&i, today), Some(2026), "{paid}"),
+            }
+        }
+    }
+
+    /// Finding 1b: "27" is read as the year 27, which no rule takes, and the
+    /// payment counted in the year before without a word.
+    #[test]
+    fn a_year_in_two_digits_is_understood_or_refused() {
+        let today = date(2027, 1, 20);
+        for typed in ["27", "2072"] {
+            let mut i = input("rent", "1.000");
+            i.day = "30.12.2026".into();
+            i.recurring = true;
+            i.due = "1.1.2027".into();
+            i.belongs = typed.into();
+            match build(&i, &regular(), today) {
+                Err(problems) => assert!(
+                    problems.iter().any(|p| p.field == Field::Belongs),
+                    "{typed}: {problems:?}"
+                ),
+                Ok(_) => assert_eq!(tax_year(&i, today), Some(2027), "{typed}"),
+            }
+        }
+    }
+
+    /// BFH X R 44/16 was about just this, paid on 8 January with the due
+    /// day moved by a weekend. 10 January 2027 is a Sunday, the tax office names
+    /// the 11th. The right year is even typed.
+    #[test]
+    fn a_vat_transfer_in_time_counts_before_although_the_due_day_moved() {
+        let today = date(2027, 1, 20);
+        let mut i = input("vat_paid", "500");
+        i.day = "8.1.2027".into();
+        i.recurring = true;
+        i.due = "11.1.2027".into();
+        i.belongs = "2026".into();
+        assert!(build(&i, &regular(), today).is_ok());
+        assert_eq!(tax_year(&i, today), Some(2026));
+    }
+
+    /// The field for the input tax is not shown at 0 %, so what was
+    /// typed there before must not count.
+    #[test]
+    fn a_hidden_input_tax_does_not_count() {
+        let mut i = input("rent", "119");
+        i.lines[0].vat = 3;
+        i.lines[0].apart = "19".into();
+        assert_eq!(line(&i, &regular()).vat_apart, Cents(1_900));
+        i.lines[0].vat = 1;
+        assert_eq!(line(&i, &regular()).vat_apart, Cents::ZERO);
     }
 }

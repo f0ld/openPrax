@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use jiff::civil::Date;
 use openprax_domain::accounting::{AssetKind, Category, ReceiptNumber, Rule};
-use openprax_domain::assets::AssetData;
+use openprax_domain::assets::{AssetData, compare_paid};
 use openprax_domain::booking::{
     BankEntryRef, BookingData, BookingNumber, BookingWay, CheckedBooking, LineData, Recurrence,
 };
@@ -363,7 +363,25 @@ fn link_assets(
                 }
                 insert_asset(tx, actor, data)?
             }
-            BookedAsset::Known(id) => valid_asset(tx, id)?,
+            BookedAsset::Known(id) => {
+                let asset = valid_asset(tx, id)?;
+                let paid = asset.paid + (l.gross - l.vat_apart);
+                // What is above the cost would never be written off.
+                if link == AssetLink::Purchase
+                    && l.gross > Cents::ZERO
+                    && compare_paid(paid, asset.data.cost).is_gt()
+                {
+                    return Err(in_line(
+                        i,
+                        &format!(
+                            "Für „{}“ wären damit {paid} bezahlt, im Anlagenverzeichnis stehen \
+                             {} als Kosten. Bitte zuerst dort die Kosten ändern.",
+                            asset.data.name, asset.data.cost
+                        ),
+                    ));
+                }
+                asset
+            }
         };
         if link == AssetLink::Purchase
             && (asset.data.kind == AssetKind::Pool) != (*rule == Rule::Pool)

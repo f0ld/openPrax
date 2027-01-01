@@ -417,6 +417,11 @@ impl LineData {
                     return wrong("Vereinnahmte Umsatzsteuer steht immer in einer eigenen Zeile.");
                 }
             }
+            Side::Income if lacks_vat(category, self.vat, answers.vat_regime) => {
+                return wrong(
+                    "Hier fehlt die Umsatzsteuer. Einnahmen ohne Umsatzsteuer haben eine eigene Kategorie.",
+                );
+            }
             _ if self.vat_apart == Cents::ZERO => {}
             Side::Expense => {
                 if !answers.deducts_input_tax() {
@@ -520,7 +525,7 @@ impl LineData {
                     .is_some_and(|d| d.year() != tax_year)
                 {
                     return wrong(
-                        "Eine Anlage zählt in dem Jahr, in dem sie geliefert wird. Bitte sie als Anlage erfassen, wenn sie in einem anderen Jahr geliefert als bezahlt wurde.",
+                        "Eine Anlage zählt in dem Jahr, in dem sie geliefert wird. Bitte die Kategorie „Anlage“ wählen, wenn sie in einem anderen Jahr geliefert als bezahlt wurde, und danach unter „Anlagen“ die Art „Geringwertiges Wirtschaftsgut“.",
                     );
                 }
                 if class != SmallAssetClass::LowValue {
@@ -545,6 +550,22 @@ impl LineData {
     }
 }
 
+/// Taxed income without tax in a year with VAT: booked before the question of
+/// the year was answered. An asset can be sold without (§ 4 Nr. 28 UStG).
+#[must_use]
+pub fn lacks_vat(category: &Category, vat: Cents, regime: Option<VatRegime>) -> bool {
+    regime == Some(VatRegime::Regular)
+        && category.side == Side::Income
+        && category.rule == Rule::Plain
+        && category.vat
+        && vat == Cents::ZERO
+}
+
+/// An advance VAT payment, and nothing else with it.
+fn only_vat(categories: &[&Category]) -> bool {
+    categories.iter().all(|c| c.rule == Rule::VatPaid)
+}
+
 impl BookingData {
     /// The year it counts in, before everything else is known: the answers of
     /// that year decide about the rest.
@@ -554,13 +575,10 @@ impl BookingData {
             self.recurrence.map(|r| Recurring {
                 due_on: r.due_on,
                 belongs_to: r.belongs_to,
-                vat_by_direct_debit: self.is_vat_debit(categories),
+                vat: only_vat(categories),
+                direct_debit: self.way == BookingWay::DirectDebit,
             }),
         )
-    }
-
-    fn is_vat_debit(&self, categories: &[&Category]) -> bool {
-        self.way == BookingWay::DirectDebit && categories.iter().all(|c| c.rule == Rule::VatPaid)
     }
 
     /// Tidies the booking and checks that nothing is missing.
@@ -621,7 +639,7 @@ impl BookingData {
             .into());
         }
         let due_on = data.recurrence.map(|r| {
-            if data.is_vat_debit(&categories) {
+            if only_vat(&categories) {
                 legal_vat_due_day(r.due_on)
             } else {
                 r.due_on
@@ -795,6 +813,39 @@ mod tests {
             Some(1),
             because,
         );
+    }
+
+    /// BFH X R 44/16, A-57: the day after the weekend does not move the year,
+    /// whatever the way of payment.
+    #[test]
+    fn vat_by_transfer_keeps_the_tenth() {
+        for way in [BookingWay::Transfer, BookingWay::Card, BookingWay::Private] {
+            let b = BookingData {
+                day: date(2027, 1, 8),
+                way,
+                recurrence: Some(Recurrence {
+                    due_on: date(2027, 1, 11), // the Monday after the 10th
+                    belongs_to: 2026,
+                }),
+                ..booking(vec![line("vat_paid", 10_000)])
+            };
+            let b = check(&b, &YearAnswers::default()).unwrap();
+            assert_eq!(
+                (b.tax_year(), b.due_on()),
+                (2026, Some(date(2027, 1, 10))),
+                "{way:?}"
+            );
+        }
+        // Paid on the Monday itself is too late, as before.
+        let b = BookingData {
+            day: date(2027, 1, 11),
+            recurrence: Some(Recurrence {
+                due_on: date(2027, 1, 11),
+                belongs_to: 2026,
+            }),
+            ..booking(vec![line("vat_paid", 10_000)])
+        };
+        assert_eq!(check(&b, &YearAnswers::default()).unwrap().tax_year(), 2027);
     }
 
     #[test]
