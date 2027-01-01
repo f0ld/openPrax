@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen für Anwenderinnen und Anwender. Format nach
 
 ## [Unveröffentlicht]
 
+### Behoben
+- **Produktliste einlesen:** Ein Preis über 10.000 € wird jetzt schon beim
+  Vergleich mit seiner Zeile genannt, und die übrigen Zeilen lassen sich
+  einlesen. Bisher brach erst das Speichern ab, und nichts wurde übernommen.
+
 ## [0.1.0-alpha.7] – 2026-12-31
 
 Vorabversion (nur Testdaten). Aus den Rückmeldungen der ersten Praxen.
