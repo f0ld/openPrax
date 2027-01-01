@@ -324,7 +324,7 @@ pub(crate) fn card_doc(p: &CardParts<'_>) -> CardDoc {
 }
 
 /// The published schema of `patient.json`, also put into every export.
-pub const EXPORT_SCHEMA: &str = include_str!("../../../schema/patient-export-v4.json");
+pub const EXPORT_SCHEMA: &str = include_str!("../../../schema/patient-export-v5.json");
 
 const README: &str = "Datenauskunft aus openPrax (Art. 15 DSGVO)
 
@@ -342,7 +342,7 @@ gespeichert sind:
   (Änderungen werden in openPrax nie überschrieben, sondern als neue Fassung
   gespeichert), der Zahlungen, der noch nicht gelöschten Termine und
   unfertiger Entwürfe. Unter \"access\" steht, wann die Akte geöffnet oder
-  exportiert wurde. Der Aufbau ist in schema/patient-export-v4.json
+  exportiert wurde. Der Aufbau ist in schema/patient-export-v5.json
   beschrieben (JSON Schema).
 
 Nicht jede Datei kommt immer vor: Ohne Rechnungen fehlt zum Beispiel der
@@ -433,7 +433,7 @@ pub(crate) fn write_zip(
     z.write_all(pdf)?;
     z.start_file("patient.json", opts)?;
     z.write_all(&serde_json::to_vec_pretty(export).map_err(std::io::Error::other)?)?;
-    z.start_file("schema/patient-export-v4.json", opts)?;
+    z.start_file("schema/patient-export-v5.json", opts)?;
     z.write_all(EXPORT_SCHEMA.as_bytes())?;
     for (path, data) in files {
         z.start_file(path.as_str(), opts)?;
@@ -535,7 +535,8 @@ mod tests {
         s.set_closing(&overdue, Some(&Closing::Waived("Härtefall".into())))
             .unwrap();
         // Unfinished work.
-        s.record_services(patient, &[service("Beratung", 2_600, VatKind::Healing)])
+        let open = [service("Beratung", 2_600, VatKind::Healing)];
+        s.record_services_from(patient, &open, Some(&crate::FeeList::Beihilfe))
             .unwrap();
         let draft = s.invoice_proposal(patient).unwrap().draft;
         s.save_invoice_draft(patient, &draft).unwrap();
@@ -571,6 +572,7 @@ mod tests {
         assert!(zip.read("karteikarte.pdf").starts_with(b"%PDF-"));
 
         let json = zip.json();
+        assert_eq!(json["patient"]["fee_list"], "Beihilfe des Bundes");
         let services = json["services"].as_array().unwrap();
         assert_eq!(services.len(), 4);
         assert_eq!(services[0]["versions"][0]["fee_cents"], 4_000);

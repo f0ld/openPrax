@@ -12,7 +12,7 @@ identifiers, issues and docs use the English one.
 | Abrechnung | `Role::Abrechnung` | Billing staff |
 | Patient/in | `patient` | Stable identity; master data in `patient_version` |
 | Stammdaten | master data, `patient_version` | Versioned, append-only |
-| Status (Aktiv, Inaktiv, Verstorben) | `PatientStatus` | Organisational only; „Inaktiv“ is computed on reading, never stored |
+| Status (Aktiv, Inaktiv, Verstorben) | `PatientStatus` | Organisational only; „Inaktiv“ is computed on reading, from the last contact and the coming appointments, never stored |
 | Letzter Kontakt | `last_contact` | Last entry or service that was not withdrawn, else the day the record was created |
 | Verstorben | `patient_deceased` | Set and taken back by hand; changes no retention period |
 | Karteikarte | `PatientRecord` | UI term for the record |
@@ -45,6 +45,7 @@ identifiers, issues and docs use the English one.
 | Storno | cancellation, `Cancellation` | Phase 4 (REQ-GOBD-1) |
 | Leistung | service, `Service` | Phase 4 |
 | GebüH | `gebueh` | Gebührenverzeichnis für Heilpraktiker |
+| Preise aus | `FeeList`, proposed fee list | Where the prices come from while recording: price list, Beihilfe or an imported list; the last one used is proposed per patient |
 | Mahnung | dunning letter, `Dunning` | Phase 4 |
 | Termin | `Appointment` | Phase 5 |
 | Kalender | calendar | The page with day, week, month and list; no appointment is part of the Behandlungsakte |

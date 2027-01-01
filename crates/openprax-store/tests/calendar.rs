@@ -7,13 +7,16 @@ use jiff::civil::{Date, Weekday, date};
 use openprax_crypto::{KdfParams, MasterKey};
 use openprax_domain::billing::VatKind;
 use openprax_domain::calendar::{AppointmentState as State, TimeRange};
-use openprax_domain::patient::MasterData;
+use openprax_domain::entry::EntryKind;
+use openprax_domain::patient::{MasterData, PatientStatus};
 use openprax_domain::planning::{Absence, WorkHours, WorkSlot};
+use openprax_domain::search::PatientQuery;
 use openprax_domain::{Cents, PatientId, Role, UserId};
 use openprax_store::appointments::{
     Appointment, AppointmentData, Attendee, CleanUpReport, ContactData, DayCount, NewAttendee,
 };
 use openprax_store::calendar::{AppointmentTypeData, ResourceData, ResourceKind, TypeService};
+use openprax_store::patients::{ListOrder, PatientList, StatusFilter};
 use openprax_store::retention::today;
 use openprax_store::services::ServiceData;
 use openprax_store::{DataDir, PracticeInfo, Store, StoreError};
@@ -1039,4 +1042,90 @@ fn reading_uses_the_indexes() {
             "{sql}: {plan:?}"
         );
     }
+}
+
+/// Whoever has not been here for years but is expected counts as active, in
+/// every way to look at it. Nothing of the appointment stays in the status.
+#[test]
+fn a_coming_appointment_makes_active_and_leaves_no_trace() {
+    use PatientStatus::{Aktiv, Inaktiv, Verstorben};
+    let mut fx = setup();
+    let long_ago = Some("2024-05-03T10:00:00Z".parse().unwrap());
+    fx.store
+        .add_entry(fx.user, fx.patient, EntryKind::Verlauf, "da", long_ago)
+        .unwrap();
+    let on = |fx: &Fx, today: Date| {
+        let (status, last) = fx.store.patient_status(fx.patient, today).unwrap().unwrap();
+        assert_eq!(last, date(2024, 5, 3), "no visit yet");
+        for (filter, of) in [
+            (StatusFilter::Active, Aktiv),
+            (StatusFilter::Inactive, Inaktiv),
+            (StatusFilter::Deceased, Verstorben),
+        ] {
+            for order in [ListOrder::LastContact, ListOrder::Name] {
+                let chosen = PatientList {
+                    status: filter,
+                    order,
+                    today,
+                };
+                // The list, one name prefix, and the general search.
+                for q in ["", "must", "muster 1970"] {
+                    let query = PatientQuery::parse(q);
+                    let found = fx
+                        .store
+                        .search_patients(&query, &chosen, 10, false)
+                        .unwrap();
+                    assert_eq!(found.total == 1, status == of, "{filter:?} „{q}“");
+                    for hit in found.hits {
+                        assert_eq!(hit.status(today), status, "„{q}“");
+                    }
+                }
+            }
+        }
+        status
+    };
+    let before = date(2027, 6, 1);
+    assert_eq!(on(&fx, before), Inaktiv);
+    let id = fx.book(DAY);
+    assert_eq!(on(&fx, before), Aktiv);
+    assert_eq!(on(&fx, DAY), Aktiv, "the whole day");
+    assert_eq!(on(&fx, DAY.tomorrow().unwrap()), Inaktiv, "it is over");
+
+    // Called off, missed or booked by mistake: nobody is coming.
+    for state in [
+        State::CancelledByPatient,
+        State::CancelledByPractice,
+        State::Missed,
+        State::Withdrawn,
+    ] {
+        fx.change(&id, |a| a.state = state).unwrap();
+        assert_eq!(on(&fx, before), Inaktiv, "{state:?}");
+        fx.change(&id, |a| a.state = State::Planned).unwrap();
+        assert_eq!(on(&fx, before), Aktiv);
+    }
+    // Here today, but nothing written yet.
+    fx.change(&id, |a| a.state = State::Done).unwrap();
+    assert_eq!(on(&fx, DAY), Aktiv);
+    fx.change(&id, |a| a.state = State::Planned).unwrap();
+    // Only the newest version counts.
+    fx.change(&id, |a| a.data.day = date(2027, 5, 31)).unwrap();
+    assert_eq!(on(&fx, before), Inaktiv, "moved to the day before");
+    fx.change(&id, |a| a.data.day = DAY).unwrap();
+
+    fx.store.set_deceased(fx.user, fx.patient, true).unwrap();
+    assert_eq!(on(&fx, before), Verstorben);
+    fx.store.set_deceased(fx.user, fx.patient, false).unwrap();
+
+    // An appointment of somebody without a record is nobody's here.
+    let other = NewAttendee::NewContact(ContactData {
+        name: "Beispiel, Eva".into(),
+        phone: String::new(),
+    });
+    fx.book_for(&other, date(2027, 6, 16));
+    assert_eq!(on(&fx, before), Aktiv);
+
+    let after = date(2027, 12, 1);
+    fx.store.clean_up_calendar(after, after, after).unwrap();
+    assert_eq!(fx.count("appointment_version"), 0);
+    assert_eq!(on(&fx, before), Inaktiv, "deleted without a trace");
 }

@@ -11,6 +11,7 @@ use openprax_domain::billing::{
 use openprax_domain::patient::MasterData;
 use openprax_domain::retention::RetentionState;
 use openprax_domain::{Cents, PatientId, Role, UserId};
+use openprax_store::fee_lists::FeeList;
 use openprax_store::invoices::{
     BankBooking, Closing, Invoice, InvoiceFilter, InvoiceKind, InvoiceLine, NewInvoice, NewPayment,
     NewReminder, Rendered, Unbilled,
@@ -1138,6 +1139,60 @@ fn fee_lists_have_names_and_are_replaced_as_a_whole() {
             .is_err()
     );
     assert!(fx.store.delete_fee_list(user, &zeta).is_err());
+    fx.assert_chain();
+}
+
+#[test]
+fn the_list_of_a_patient_is_proposed_until_it_is_deleted() {
+    let mut fx = setup();
+    let user = fx.user;
+    let other = fx
+        .store
+        .create_patient(user, &MasterData::new("Andere", "Toni", date(1970, 1, 2)))
+        .unwrap()
+        .id;
+    let mut add = |name: &str| {
+        let id = fx.store.add_fee_list(user, name, &[fee_item("1", None)]);
+        FeeList::Imported(id.unwrap())
+    };
+    let (north, south) = (add("Kasse Nord"), add("Kasse Süd"));
+    let name = |fx: &Fx, id| {
+        let export = fx.store.patient_export(id, "Erika").unwrap().unwrap();
+        export.patient.fee_list
+    };
+    assert_eq!(fx.store.proposed_fee_list(fx.patient).unwrap(), None);
+    assert_eq!(name(&fx, fx.patient), None);
+    for (list, called) in [
+        (Some(&north), Some("Kasse Nord")),
+        (Some(&FeeList::Beihilfe), Some("Beihilfe des Bundes")),
+        (None, None),
+        (Some(&south), Some("Kasse Süd")),
+    ] {
+        fx.store.remember_fee_list(fx.patient, list).unwrap();
+        let found = fx.store.proposed_fee_list(fx.patient).unwrap();
+        assert_eq!(found.as_ref(), list);
+        assert_eq!(name(&fx, fx.patient).as_deref(), called);
+    }
+    assert_eq!(fx.store.proposed_fee_list(other).unwrap(), None);
+    fx.store.remember_fee_list(other, Some(&north)).unwrap();
+
+    // Read in anew or renamed it is still the same list.
+    let FeeList::Imported(id) = &south else {
+        unreachable!()
+    };
+    fx.store
+        .replace_fee_list(user, id, &[fee_item("2", None)])
+        .unwrap();
+    fx.store.rename_fee_list(user, id, "Kasse West").unwrap();
+    assert_eq!(name(&fx, fx.patient).as_deref(), Some("Kasse West"));
+
+    // Deleted, it is the price list again, for its patients only.
+    fx.store.delete_fee_list(user, id).unwrap();
+    assert_eq!(fx.store.proposed_fee_list(fx.patient).unwrap(), None);
+    assert_eq!(fx.store.proposed_fee_list(other).unwrap(), Some(north));
+    // Deleted at another computer in the meantime: no error, nothing kept.
+    fx.store.remember_fee_list(other, Some(&south)).unwrap();
+    assert_eq!(fx.store.proposed_fee_list(other).unwrap(), None);
     fx.assert_chain();
 }
 

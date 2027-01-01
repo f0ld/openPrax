@@ -30,9 +30,9 @@ use openprax_store::retention::today;
 use openprax_store::services::{PerformedData, PerformedService, Service, ServiceData};
 use serde::{Deserialize, Serialize};
 
-use crate::FeeListInfo;
 use crate::fee_csv::parse_fee_list;
 use crate::{AppError, Session};
+use crate::{FeeList, FeeListInfo};
 
 /// The notice without which a consumer is not in default after 30 days
 /// (§ 286 Abs. 3 BGB, legal review L-25).
@@ -288,15 +288,6 @@ pub struct ReminderProposal {
     pub interest: Option<Cents>,
     /// The bank account is not the one on the invoice; or empty.
     pub iban_warning: String,
-}
-
-/// Which list to look up fees in.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FeeList {
-    /// Maximum amounts of the federal Beihilfe, shipped.
-    Beihilfe,
-    /// One the practice has read in, by its id.
-    Imported(String),
 }
 
 /// More would not be a choice any more.
@@ -687,6 +678,31 @@ impl Session {
         let me = self.me();
         self.store.record_services(me, patient, services)?;
         Ok(())
+    }
+
+    /// Records services and remembers the list the prices were looked up in
+    /// (`None`: the price list), to propose it the next time.
+    pub fn record_services_from(
+        &mut self,
+        patient: PatientId,
+        services: &[PerformedData],
+        list: Option<&FeeList>,
+    ) -> Result<(), AppError> {
+        self.record_services(patient, services)?;
+        // The services are recorded: an error here must not look as if they
+        // were not, or somebody records them twice.
+        if let Err(e) = self.store.remember_fee_list(patient, list) {
+            tracing::warn!(error = %e, "Verzeichnis nicht gemerkt");
+        }
+        Ok(())
+    }
+
+    /// The list of fees to propose for a patient; `None` is the price list.
+    pub fn proposed_fee_list(&self, patient: PatientId) -> Result<Option<FeeList>, AppError> {
+        self.require(Permission::RecordServices)?;
+        // Its name may tell the insurer.
+        self.check_readable(patient)?;
+        Ok(self.store.proposed_fee_list(patient)?)
     }
 
     /// Corrects a recorded service, or takes it back.
@@ -2387,6 +2403,10 @@ pub(crate) mod tests {
             eva.record_services(patient, &[]),
             Err(AppError::Forbidden)
         ));
+        assert!(matches!(
+            eva.proposed_fee_list(patient),
+            Err(AppError::Forbidden)
+        ));
         drop(eva);
 
         let mut ada = sign_in("ada");
@@ -2416,15 +2436,28 @@ pub(crate) mod tests {
     #[test]
     fn a_blocked_record_gets_nothing_new_but_can_be_settled() {
         let (_tmp, _dir, mut s, patient) = setup();
-        s.record_services(patient, &[service("Akupunktur", 2600, VatKind::Healing)])
+        let list = Some(FeeList::Beihilfe);
+        let old = [service("Akupunktur", 2600, VatKind::Healing)];
+        s.record_services_from(patient, &old, list.as_ref())
             .unwrap();
         let i = issue(&mut s, patient);
         s.set_blocked(patient, true, "Widerspruch").unwrap();
         let new = [service("Beratung", 900, VatKind::Healing)];
         assert!(matches!(
-            s.record_services(patient, &new),
+            s.record_services_from(patient, &new, None),
             Err(AppError::RecordBlocked)
         ));
+        // Whoever blocks it may read on, until another record is opened.
+        let other = MasterData::new("Andere", "Toni", jiff::civil::date(1970, 1, 2));
+        let other = s.create_patient(&other).unwrap().id;
+        s.open_patient(other, None).unwrap();
+        assert!(matches!(
+            s.proposed_fee_list(patient),
+            Err(AppError::RecordBlocked)
+        ));
+        s.open_patient(patient, Some("Rückfrage der Kasse"))
+            .unwrap();
+        assert_eq!(s.proposed_fee_list(patient).unwrap(), list, "as it was");
         assert!(matches!(
             s.invoice_proposal(patient),
             Err(AppError::RecordBlocked)
@@ -2457,13 +2490,18 @@ pub(crate) mod tests {
         let numbers: Vec<_> = [&a, &b]
             .map(|id| s.invoice(id).unwrap().invoice.number.to_string())
             .into();
-        let xml = include_str!("../tests/fixtures/camt/camt053-v02.xml")
-            .replace("2026-00002", &numbers[1])
-            .replace("2026-12-2", &format!("{}-0", today().strftime("%Y-%m")))
-            .replace(
-                "<Ustrd>RG 2026-00</Ustrd><Ustrd>001 Danke",
-                &format!("<Ustrd>{} Danke", numbers[0]),
-            );
+        // The payments of two days, one after the other.
+        let on = |last: Date| {
+            include_str!("../tests/fixtures/camt/camt053-v02.xml")
+                .replace("2026-00002", &numbers[1])
+                .replace("2026-12-21", &last.yesterday().unwrap().to_string())
+                .replace("2026-12-22", &last.to_string())
+                .replace(
+                    "<Ustrd>RG 2026-00</Ustrd><Ustrd>001 Danke",
+                    &format!("<Ustrd>{} Danke", numbers[0]),
+                )
+        };
+        let xml = on(today());
         let file = tmp.path().join("auszug.xml");
         std::fs::write(&file, &xml).unwrap();
 
@@ -2513,12 +2551,7 @@ pub(crate) mod tests {
         assert_eq!(s.read_bank_statement(&file).unwrap().booked, 1);
 
         // Not before its day
-        let year = today().year() + 1;
-        let next = xml.replace(
-            &today().strftime("%Y-%m-0").to_string(),
-            &format!("{year}-01-0"),
-        );
-        std::fs::write(&file, next).unwrap();
+        std::fs::write(&file, on(today().saturating_add(2.days()))).unwrap();
         let import = s.read_bank_statement(&file).unwrap();
         assert_eq!((import.later, import.entries.len()), (4, 0));
 

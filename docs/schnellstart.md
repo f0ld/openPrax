@@ -84,7 +84,7 @@ Danach öffnet sich die Startseite.
 | Aufgabe | So geht es |
 | --- | --- |
 | Patient suchen | „Patienten“ (oder Strg+K) und lostippen: Name, Geburtsdatum (`12.03.1980` oder `1980`), Patientennummer oder Telefon |
-| Liste filtern | Unter der Suche „Status“ (Alle, Aktiv, Inaktiv, Verstorben) und „Reihenfolge“ (Zuletzt behandelt, Alphabetisch) wählen; „Weitere anzeigen“ zeigt die nächsten 200. Gesuchte Treffer sind immer nach Namen sortiert. „Inaktiv“ ist, wer seit mehr als einem Jahr keinen Eintrag und keine Leistung hat; kommende Termine zählen nicht |
+| Liste filtern | Unter der Suche „Status“ (Alle, Aktiv, Inaktiv, Verstorben) und „Reihenfolge“ (Zuletzt behandelt, Alphabetisch) wählen; „Weitere anzeigen“ zeigt die nächsten 200. Gesuchte Treffer sind immer nach Namen sortiert. „Inaktiv“ ist, wer seit mehr als einem Jahr keinen Eintrag und keine Leistung hat und keinen kommenden Termin |
 | Verstorben | Auf der Karteikarte „Bearbeiten“, „Verstorben“ ankreuzen. openPrax sagt keine Termine ab und behält die Akte so lange wie sonst |
 | Neuer Patient | Strg+N; Pflicht sind nur Nachname, Vorname, Geburtsdatum. Bei möglichen Doppelten warnt openPrax |
 | Karteikarte | Enter in der Liste öffnet sie: links Stammdaten, Behandlung, Einwilligungen, Anhänge; Mitte der Verlauf |
@@ -189,7 +189,7 @@ Danach:
 | Aufgabe | So geht es |
 | --- | --- |
 | Leistung erfassen | Karteikarte, Strg+G: Ziffer oder Text tippen, Enter übernimmt den ersten Treffer, Strg+Enter speichert |
-| Nach dem Verzeichnis einer Versicherung abrechnen | Beim Erfassen neben der Suche unter „Preise aus“ das Verzeichnis wählen. Bei der nächsten Karteikarte steht wieder „Preisliste“ |
+| Nach dem Verzeichnis einer Versicherung abrechnen | Beim Erfassen neben der Suche unter „Preise aus“ das Verzeichnis wählen. openPrax merkt es sich für diesen Patienten und schlägt es beim nächsten Mal wieder vor |
 | Leistung ändern | Links auf der Karteikarte anklicken, solange sie nicht auf einer Rechnung steht |
 | Kosten vorher mitteilen | Karteikarte „Kosteninformation“: geplante Leistungen und Anzahl eintragen, „PDF erstellen“, dann „Drucken“ und unterschreiben lassen. Den unterschriebenen Bogen als Scan anhängen |
 | Preisliste aushängen | „Rechnungen“ → „Preisliste“ → „Preisliste drucken“ |

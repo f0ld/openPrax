@@ -51,13 +51,13 @@ pub enum PatientStatus {
 }
 
 impl PatientStatus {
-    /// `last_contact` is the day of the last entry or service. Coming
-    /// appointments do not count: they are not part of the record.
+    /// `last_contact` is the day of the last entry or service, `expected`
+    /// whether there is an appointment today or later.
     #[must_use]
-    pub fn of(deceased: bool, last_contact: Date, today: Date) -> Self {
+    pub fn of(deceased: bool, last_contact: Date, expected: bool, today: Date) -> Self {
         if deceased {
             PatientStatus::Verstorben
-        } else if last_contact < Self::active_since(today) {
+        } else if !expected && last_contact < Self::active_since(today) {
             PatientStatus::Inaktiv
         } else {
             PatientStatus::Aktiv
@@ -410,13 +410,17 @@ mod tests {
     #[test]
     fn a_year_without_contact_makes_inactive() {
         use PatientStatus::{Aktiv, Inaktiv, Verstorben};
-        let of = |last: Date, today: Date| PatientStatus::of(false, last, today);
+        let of = |last: Date, today: Date| PatientStatus::of(false, last, false, today);
         let today = date(2026, 12, 31);
         assert_eq!(of(today, today), Aktiv);
         assert_eq!(of(date(2025, 12, 31), today), Aktiv, "same day last year");
         assert_eq!(of(date(2025, 12, 30), today), Inaktiv);
-        assert_eq!(PatientStatus::of(true, today, today), Verstorben);
-        assert_eq!(PatientStatus::of(true, date(2000, 1, 1), today), Verstorben);
+        // Whoever is expected is active, however long ago the last visit was.
+        let long_ago = date(2000, 1, 1);
+        assert_eq!(PatientStatus::of(false, long_ago, true, today), Aktiv);
+        for (last, expected) in [(today, false), (long_ago, false), (long_ago, true)] {
+            assert_eq!(PatientStatus::of(true, last, expected, today), Verstorben);
+        }
         // 29 February as today, and as the day of the last contact.
         assert_eq!(of(date(2027, 2, 28), date(2028, 2, 29)), Aktiv);
         assert_eq!(of(date(2027, 2, 27), date(2028, 2, 29)), Inaktiv);

@@ -2242,7 +2242,7 @@ mod tests {
                 "anhaenge/01-befund_.txt",
                 "karteikarte.pdf",
                 "patient.json",
-                "schema/patient-export-v4.json"
+                "schema/patient-export-v5.json"
             ]
         );
         let mut read = |n: &str| {

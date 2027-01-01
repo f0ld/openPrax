@@ -174,6 +174,56 @@ async fn search_palette_and_booking(ui: &AppWindow) {
     assert!(!b.get_open());
 }
 
+/// Whoever is expected is active, until the appointment is called off.
+async fn a_coming_appointment_counts(ui: &AppWindow, old: PatientId) {
+    let p = ui.global::<Patients>();
+    let b = ui.global::<Booking>();
+    shortcut(ui, &[Key::Control, Key::Shift], "T");
+    until("the line", || {
+        focused(ui).is_some_and(|l| l == "Termin in einer Zeile")
+    })
+    .await;
+    let day = crate::patients_ui::today().saturating_add(15.days());
+    type_text(
+        ui,
+        &format!("{} 10:00 statusalt 30", day.strftime("%d.%m.%Y")),
+    );
+    assert!(
+        b.get_person_info().contains("inaktiv"),
+        "{}",
+        b.get_person_info()
+    );
+    shortcut(ui, &[], Key::Return);
+    if b.get_open() {
+        // A Sunday or a holiday: the first Enter only says so.
+        tab_to(ui, "Trotzdem eintragen");
+        shortcut(ui, &[], Key::Return);
+    }
+    assert!(!b.get_open(), "{}", b.get_error());
+    crate::patients_ui::open_patient(ui, old);
+    assert_eq!(p.get_card_status(), "");
+    ui.invoke_show_patients();
+    choose(ui, "Status", 2);
+    assert_eq!(states(ui, "Statusalt").len(), 0);
+    choose(ui, "Status", 1);
+    tab_to(ui, "Patientensuche");
+    // Going there with Tab marks what is in the field, but not on a Mac.
+    shortcut(ui, &[Key::Control], "a");
+    type_text(ui, "statusalt");
+    assert_eq!(states(ui, "Statusalt"), ["Statusalt, Toni "]);
+    choose(ui, "Status", 0);
+
+    session(|s| {
+        let a = s.patient_appointments(old).unwrap().remove(0);
+        let state = openprax_domain::calendar::AppointmentState::CancelledByPractice;
+        s.set_appointment_state(&[a.reference()], state, None, crate::calendar_ui::now())
+            .unwrap();
+    });
+    crate::patients_ui::open_patient(ui, old);
+    let status = p.get_card_status();
+    assert!(status.starts_with("Inaktiv, zuletzt da am "), "{status}");
+}
+
 pub(crate) async fn workflow(ui: &AppWindow) {
     // Invented names that differ in two letters; more than the list shows.
     let letters = || 'a'..='o';
@@ -185,6 +235,7 @@ pub(crate) async fn workflow(ui: &AppWindow) {
     filter_and_order(ui);
     more_and_back(ui);
     search_palette_and_booking(ui).await;
+    a_coming_appointment_counts(ui, old).await;
 
     // Writing something makes active again.
     crate::patients_ui::open_patient(ui, old);

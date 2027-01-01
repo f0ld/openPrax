@@ -178,6 +178,16 @@ const APPOINTMENT: &str = "SELECT v.appointment_id, v.version, v.series_id, v.pe
 const NEWEST: &str = "NOT EXISTS (SELECT 1 FROM appointment_version n \
      WHERE n.appointment_id = v.appointment_id AND n.version > v.version)";
 
+/// The patients with an appointment today or later that was not called off, as
+/// a set for a statement. Asked anew each time, so nothing of it is left when
+/// the appointments are deleted (REQ-CAL-7).
+pub(crate) fn expected_patients(today: Date) -> String {
+    format!(
+        "(SELECT v.patient_id FROM appointment_version v WHERE v.day >= '{today}' \
+         AND v.patient_id IS NOT NULL AND v.status IN ('planned', 'arrived', 'done') AND {NEWEST})"
+    )
+}
+
 /// Restricts [`APPOINTMENT`] to those before a day that nobody said anything
 /// about, and those that are done without a service on their day.
 const UNFINISHED: &str = "v.day < ?1 AND (v.contact_id IS NOT NULL OR c.hidden = 0) \
