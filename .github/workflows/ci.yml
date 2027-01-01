@@ -27,7 +27,8 @@ jobs:
           - os: macos-latest
             features: --features openprax-store/vendored-openssl
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # Without a cache the Mac takes over 50 minutes to build alone.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
@@ -39,8 +40,12 @@ jobs:
           sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
           libfontconfig1-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev
           dbus
+      # Not with --all-targets: the program and its tests would be compiled at
+      # the same time. Each of them takes about 10 GB, and a Linux runner that
+      # runs out of memory just stops ("received a shutdown signal"). Clippy
+      # looks at the benches.
       - name: Build
-        run: cargo build --workspace --all-targets ${{ matrix.features }}
+        run: cargo build --workspace ${{ matrix.features }}
       - name: Test
         if: runner.os != 'Linux'
         run: cargo test --workspace ${{ matrix.features }}
@@ -62,6 +67,7 @@ jobs:
       - name: Install system libraries (OpenSSL)
         run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
       - run: cargo bench -p openprax-app --features demo --bench budgets
+      - run: cargo bench -p openprax-app --bench accounting
 
   fmt:
     runs-on: ubuntu-latest

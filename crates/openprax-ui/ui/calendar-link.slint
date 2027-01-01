@@ -58,7 +58,7 @@ component SignIn inherits VerticalLayout {
         init => { self.focus(); }
         selected => { CalendarLinks.provider-chosen(); }
     }
-    if CalendarLinks.provider-hint != "": Hint { text: CalendarLinks.provider-hint; }
+    if CalendarLinks.provider-hint != "": Hint { height: self.preferred-height; text: CalendarLinks.provider-hint; }
     if CalendarLinks.asks-address: Field {
         label: "Adresse des Anbieters";
         placeholder: "cloud.meine-praxis.de";
@@ -68,7 +68,7 @@ component SignIn inherits VerticalLayout {
     }
     Field { label: "Benutzername beim Anbieter"; text <=> CalendarLinks.username; enabled: !CalendarLinks.busy; accepted => { CalendarLinks.search(); } }
     Field { label: "Passwort beim Anbieter, am besten ein App-Passwort"; password: true; text <=> CalendarLinks.password; enabled: !CalendarLinks.busy; accepted => { CalendarLinks.search(); } }
-    Hint { text: "Das Passwort liegt nur in der verschlüsselten Datenbank dieser Praxis und geht nur an diesen Anbieter."; }
+    Hint { height: self.preferred-height; text: "Das Passwort liegt nur in der verschlüsselten Datenbank dieser Praxis und geht nur an diesen Anbieter."; }
     HorizontalLayout {
         alignment: start;
         spacing: 8px;
@@ -87,14 +87,14 @@ component Choose inherits VerticalLayout {
         accessible-label: "In welchen Kalender?";
         init => { self.focus(); }
     }
-    Hint { text: "Am besten ein eigener Kalender nur für die Praxis. Was sonst darin steht, liest und ändert openPrax nicht."; }
+    Hint { height: self.preferred-height; text: "Am besten ein eigener Kalender nur für die Praxis. Was sonst darin steht, liest und ändert openPrax nicht."; }
     LongCheckBox { text: "Auch die Namen der Personen übertragen, nicht nur „Belegt“"; checked <=> CalendarLinks.names; }
     // Each by itself: in a layout of their own they would get the height of one
     // line each, and at large text cover what follows.
-    if CalendarLinks.names: ErrorText { text: "• Namen von Menschen mit einem Termin in einer Heilpraktikerpraxis sind Gesundheitsdaten. Der Anbieter kann sie lesen."; }
-    if CalendarLinks.names: ErrorText { text: "• Sie brauchen dafür in der Regel einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO). Kostenlose und private Konten bieten ihn meist nicht an."; }
-    if CalendarLinks.names: ErrorText { text: "• Der Anbieter gehört als Empfänger in Ihre Patienteninformation. Liegt er außerhalb der EU, stimmt deren Satz dazu nicht mehr."; }
-    if CalendarLinks.names: ErrorText { text: "• Wer das Handy entsperren kann, sieht die Namen."; }
+    if CalendarLinks.names: ErrorText { height: self.preferred-height; text: "• Namen von Menschen mit einem Termin in einer Heilpraktikerpraxis sind Gesundheitsdaten. Der Anbieter kann sie lesen."; }
+    if CalendarLinks.names: ErrorText { height: self.preferred-height; text: "• Sie brauchen dafür in der Regel einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO). Kostenlose und private Konten bieten ihn meist nicht an."; }
+    if CalendarLinks.names: ErrorText { height: self.preferred-height; text: "• Der Anbieter gehört als Empfänger in Ihre Patienteninformation. Liegt er außerhalb der EU, stimmt deren Satz dazu nicht mehr."; }
+    if CalendarLinks.names: ErrorText { height: self.preferred-height; text: "• Wer das Handy entsperren kann, sieht die Namen."; }
     if CalendarLinks.names: LongCheckBox { text: "Ich habe die Hinweise gelesen und möchte Namen übertragen."; checked <=> CalendarLinks.names-read; }
     HorizontalLayout {
         alignment: start;
@@ -108,9 +108,9 @@ export component CalendarLinkBox inherits GroupBox {
     title: "Kalender auf dem Handy";
     VerticalLayout {
         spacing: 8px;
-        Text { text: "openPrax kann die Termine in einen Kalender bei Ihrem Anbieter eintragen. Auf dem Handy erscheinen sie dann von selbst."; wrap: word-wrap; }
-        Hint { text: "Nur in eine Richtung: Was Sie am Handy eintragen oder ändern, kommt nicht in openPrax an. Übertragen wird, solange openPrax entsperrt ist."; }
-        if !CalendarLinks.available: Text { text: "In der Flatpak-Fassung hat openPrax keinen Zugang zum Internet. Bitte nutzen Sie die Kalenderdatei (Kalender → Drucken)."; wrap: word-wrap; }
+        Text { height: self.preferred-height; text: "openPrax kann die Termine in einen Kalender bei Ihrem Anbieter eintragen. Auf dem Handy erscheinen sie dann von selbst."; wrap: word-wrap; }
+        Hint { height: self.preferred-height; text: "Nur in eine Richtung: Was Sie am Handy eintragen oder ändern, kommt nicht in openPrax an. Übertragen wird, solange openPrax entsperrt ist."; }
+        if !CalendarLinks.available: Text { height: self.preferred-height; text: "In der Flatpak-Fassung hat openPrax keinen Zugang zum Internet. Bitte nutzen Sie die Kalenderdatei (Kalender → Drucken)."; wrap: word-wrap; }
         // No text that wraps in a repeated layout: it gets a wrong height.
         for r[i] in CalendarLinks.rows: Rectangle {
             height: title.preferred-height + info.preferred-height + remove.preferred-height + 12px;
@@ -134,8 +134,8 @@ export component CalendarLinkBox inherits GroupBox {
         }
         if CalendarLinks.form && CalendarLinks.calendars.length == 0: SignIn { }
         if CalendarLinks.form && CalendarLinks.calendars.length > 0: Choose { }
-        if CalendarLinks.status != "" && CalendarLinks.error: ErrorText { text: CalendarLinks.status; accessible-live-region: polite; }
-        if CalendarLinks.status != "" && !CalendarLinks.error: Text { text: CalendarLinks.status; wrap: word-wrap; accessible-live-region: polite; }
+        if CalendarLinks.status != "" && CalendarLinks.error: ErrorText { height: self.preferred-height; text: CalendarLinks.status; accessible-live-region: polite; }
+        if CalendarLinks.status != "" && !CalendarLinks.error: Text { height: self.preferred-height; text: CalendarLinks.status; wrap: word-wrap; accessible-live-region: polite; }
         if CalendarLinks.available && !CalendarLinks.form: HorizontalLayout {
             alignment: start;
             spacing: 8px;

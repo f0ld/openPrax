@@ -49,7 +49,7 @@ Aufsichtsbehörde auf Anfrage vorgelegt.
   [A 3 Datensicherung],
   [Zweck], [Wiederherstellung nach Verlust oder Defekt, Nachweis der Unverändertheit],
   [Rechtsgrundlage], [Art. 6 Abs. 1 lit. c mit Art. 32 Abs. 1 lit. b und c DSGVO],
-  [Betroffene], [alle Personen aus A 1, A 4 und A 5],
+  [Betroffene], [alle Personen aus A 1, A 4 bis A 6 und A 8],
   [Daten], [vollständiger Datenbestand, verschlüsselt],
   [Empfänger], [keine; Aufbewahrungsort: #gap(d.backup_place)],
   [Drittland], none-abroad,
@@ -74,7 +74,7 @@ Aufsichtsbehörde auf Anfrage vorgelegt.
   [Zweck], [Information über die Kosten, Rechnungen, Zuordnung von Zahlungen, Mahnungen, steuerliche Aufzeichnungen],
   [Rechtsgrundlage], [Art. 6 Abs. 1 lit. b und c DSGVO (Behandlungsvertrag; § 630c Abs. 3 BGB, § 147 AO, § 14b UStG); Gesundheitsdaten auf Rechnungen: Art. 9 Abs. 2 lit. h, bei offenen Forderungen lit. f DSGVO],
   [Betroffene], [Patientinnen und Patienten, abweichende Rechnungsempfänger, Personen, die für andere zahlen],
-  [Daten], [Name und Anschrift, Leistungen und gekaufte Produkte mit Datum, Preis und Charge, Diagnosen auf der Rechnung, Rechnungsnummer, Zahlungen mit Tag, Betrag, Name und Verwendungszweck, Mahnungen. Aus eingelesenen Kontoauszügen wird nur gespeichert, was einer Rechnung zugeordnet wurde.],
+  [Daten], [Name und Anschrift, Leistungen und gekaufte Produkte mit Datum, Preis und Charge, Diagnosen auf der Rechnung, Rechnungsnummer, Zahlungen mit Tag, Betrag, Name und Verwendungszweck, Mahnungen. Aus eingelesenen Kontoauszügen wird nur gespeichert, was gebucht wird.],
   [Empfänger], [Rechnungsempfänger; Steuerberatung (Beträge und Rechnungsnummern, Namen nach Auswahl, keine Diagnosen); Finanzverwaltung bei einer Prüfung. Weitere: #gap("", width: 5cm)],
   [Drittland], none-abroad,
   [Löschung], [Rechnungen und Zahlungen: acht Jahre ab Ende des Kalenderjahres (§ 147 Abs. 3 AO). openPrax löscht sie zusammen mit der Akte (A 1), wenn beide Fristen abgelaufen sind. Exportierte Dateien löscht die Praxis selbst; heruntergeladene Kontoauszüge bewahrt sie wie andere Buchungsbelege auf.],
@@ -105,6 +105,29 @@ Aufsichtsbehörde auf Anfrage vorgelegt.
   [Löschung], [Aus einem verbundenen Kalender nimmt openPrax vergangene, abgesagte und gelöschte Termine wieder heraus, ebenso alle seine Einträge, wenn die Verbindung getrennt wird; Sicherungen des Anbieters erreicht es nicht. Eine gespeicherte Datei ändert sich nicht von selbst; wählt die Praxis „Nach jeder Änderung aktualisieren“, schreibt openPrax sie nach jeder Änderung neu. Schaltet die Praxis die Namen aus, schreibt openPrax diese Datei sofort ohne Namen neu, sobald ihr Ort erreichbar ist; Kopien auf Handys und in Clouds kann openPrax nicht zurückholen. Eingeschaltet am: #gap("", width: 3cm) Nach dem Ausschalten Kopien gelöscht am: #gap("", width: 3cm)],
   [Schutz], [openPrax verlangt vor dem Einschalten der Namen eine Bestätigung und nennt die Gefahren. Mit dem Ort der Datei zusammen: #gap("", width: 6cm)],
 )
+#activity(
+  [A 8 Buchhaltung],
+  note: [Nur, wenn die Praxis sie in openPrax führt. #if d.books [Zurzeit enthält openPrax Belege oder Buchungen.] else [Zurzeit enthält openPrax keine Belege und Buchungen.]],
+  [Zweck], [Erfassen von Belegen, Ausgaben, anderen Einnahmen und Anlagen, Zusammenstellung für die Anlage EÜR, Nachweis gegenüber der Finanzverwaltung],
+  [Rechtsgrundlage], [Art. 6 Abs. 1 lit. c DSGVO mit § 147 AO und § 4 Abs. 3 bis 7 EStG; für Beschäftigte auch Art. 6 Abs. 1 lit. b DSGVO, § 26 BDSG; für Gesundheitsdaten auf Belegen, zum Beispiel Laborrechnungen, Art. 9 Abs. 2 lit. h DSGVO],
+  [Betroffene], [Lieferanten und Dienstleister; Beschäftigte (Löhne); Personen, die bewirtet oder beschenkt wurden; Patientinnen und Patienten, soweit sie auf Belegen genannt sind],
+  [Daten], [Name, Tag, Betrag, Text der Buchung, Verwendungszweck gebuchter Umsätze, bei Bewirtungen und Geschenken Namen, Ort und Anlass; Belege als Datei mit allem, was darauf steht. Abbuchungen, die nicht gebucht werden, speichert openPrax nicht.],
+  [Empfänger], [Steuerberatung; Finanzverwaltung bei einer Prüfung. Weitere: #gap("", width: 5cm)],
+  [Drittland], none-abroad,
+  [Löschung], [Alles zu einem Steuerjahr gemeinsam nach zehn Jahren (§ 147 Abs. 3 AO), solange eine Anlage noch abgeschrieben wird, später. Gelöscht wird durch die Praxisleitung. Dateien aus dem Beleg-Ordner löscht openPrax dort nach der Übernahme, überschreibt sie aber nicht.],
+  [Schutz], [#toms. Rollen: Belege und Ausgaben sehen Inhaber und Abrechnung; Löhne, Privatentnahmen, Anlagen und Jahreswerte nur der Inhaber. Einen Lohnbeleg kann Abrechnung sehen, bis er gebucht ist.],
+)
+#activity(
+  [A 9 Auswertung der Praxis],
+  [Zweck], [Zusammengefasste Zahlen zu Einnahmen, Rechnungen, offenen Posten, Leistungen, Kostenträgern, neuen Patientinnen und Patienten und Ausgaben, um die eigene Praxis zu führen],
+  [Rechtsgrundlage], [Art. 6 Abs. 1 lit. f DSGVO; soweit Gesundheitsdaten eingehen, Art. 9 Abs. 2 lit. h DSGVO mit § 22 Abs. 1 Nr. 1 lit. b BDSG. Von der Datenschutzbeauftragten oder dem Datenschutzbeauftragten zu prüfen.],
+  [Betroffene], [Patientinnen und Patienten],
+  [Daten], [Summen und Anzahlen ohne Namen, berechnet beim Öffnen und nicht gespeichert. Diagnosen, Alter, Geschlecht und Wohnort gehen nicht ein, und es gibt keine Zahlen je Mitarbeiterin oder Mitarbeiter.],
+  [Empfänger], [keine. In Datei und Ausdruck stehen keine Angaben zu Gruppen von weniger als 5 Personen; Summen eines Monats stehen vollständig darin.],
+  [Drittland], none-abroad,
+  [Löschung], [Gespeicherte Dateien löscht die Praxis selbst.],
+  [Schutz], [#toms. Abrechnung sieht nur Einnahmen, Rechnungen, offene Posten und Zahlungsdauer.],
+)
 
 #pagebreak(weak: true)
 = Teil B: Verarbeitungen außerhalb von openPrax
@@ -113,6 +136,7 @@ Diese Verarbeitungen kennt openPrax nicht. Bitte ergänzen oder streichen Sie si
 
 #activity(
   [B 1 Buchführung, Kassenbuch und Bank],
+  note: [Was die Praxis in openPrax bucht, steht in A 8.],
   [Zweck], [Buchführung, Bareinnahmen, Zahlungsverkehr, steuerliche Pflichten],
   [Rechtsgrundlage], [Art. 6 Abs. 1 lit. b und c DSGVO, § 147 AO],
   [Betroffene, Daten], [Patientinnen und Patienten, Lieferanten: Name, Beträge, Rechnungsnummern, Bankverbindung],

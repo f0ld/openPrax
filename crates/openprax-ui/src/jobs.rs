@@ -548,6 +548,7 @@ fn keep_what_was_typed(ui: &AppWindow) {
     crate::patients_ui::flush_draft(ui);
     crate::billing_ui::flush(ui);
     crate::rx_ui::flush(ui);
+    crate::accounting_ui::flush(ui);
 }
 
 pub fn closes_with_backup(ui: &AppWindow) -> bool {

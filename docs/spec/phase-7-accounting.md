@@ -1,6 +1,6 @@
 # Phase 7: Accounting and statistics
 
-Details for section 8.4 of the specification. Nothing of it is built yet.
+Details for section 8.4 of the specification. Design: [ADR-014](../adr/0014-accounting.md). What is built is ticked in section 11.
 
 - **Nothing here is tax advice.** Points marked **[StB]** need a tax adviser before release, **[RA]** a lawyer.
 - **Numbers** for the registers are in `docs/spec/README.md`.
@@ -36,14 +36,24 @@ The EÜR of a practice that takes cash is incomplete without the cash income. Ye
 
 | | Variant | Legal position | Judgement |
 | --- | --- | --- | --- |
-| **A** | No cash figure at all. The year sheet has an empty row „Bareinnahmen laut Kassenbuch (von Hand ergänzen)“ and says that the profit is incomplete without it | Safe | **Build now** |
-| **B** | One total per month and VAT kind, carried over from the paper cash book („Übernahme aus dem Kassenbuch“). No patient, invoice, service or free text; a scan of the cash report is required | Matches what the AEAO describes for accounting programs; not decided for a program that also invoices | **Recommended for later**, only after a written yes of a tax adviser |
+| **A** | No cash figure at all. The year sheet has an empty row „Bareinnahmen laut Kassenbuch (von Hand ergänzen)“ and says that the profit is incomplete without it | Safe | Until 27 Dec 2026 |
+| **B** | One total per month and VAT kind, carried over from the paper cash book („Übernahme aus dem Kassenbuch“). No patient, invoice, service or free text; a scan of the cash report is required | Matches what the AEAO describes for accounting programs; not decided for a program that also invoices | **Built** by decision of the owner, see below |
 | **C** | Electronic cash book with daily values, opening and closing balance | FAQ 15 allows it for a pure cash book. In a program that also records services and bills them, the exception is doubtful. The practice would also have to enter it daily, unchangeably, and show it at a Kassen-Nachschau | No |
 | **D** | Recording single cash payments, with TSE | A cash register: certified TSE, DSFinV-K export, receipts, notification to the tax office; its mere presence affects every user | No (REQ-KASSE-2) |
 
 Section 8.4 used to plan a „cash book (daily totals only)“, i.e. variant C. In a small practice a daily total often is a single payment: with one cash patient on a day, the „total“ is that patient's payment. A total per month avoids this in most cases, and it is enough for the EÜR.
 
-Variant B cannot be a switch: a function that can be activated counts as present (FAQ 11). It is either in the program for everyone or not at all. So it is a separate ticket at the end (P7-26) that is not merged before the answer.
+**Decision of the owner (E-29, 2026-12-27): B is built, without waiting for the answer, with a clear notice that openPrax is no cash register.** The risk is accepted by the owner and stays open for a tax adviser (question 1.1). To keep single payments out:
+
+- a total can be entered only when its month is over, once per month and kind of VAT (healing, 19 %, 7 %);
+- it takes no text at all: no patient, no invoice, no service, no remark; the program refuses one;
+- it is a yearly item, not a payment or booking: nothing in patients, invoices, receipts or bookings knows cash, and the way „bar“ stays refused by the database;
+- the notice (`CASH_NOTE`) stands where it is entered and on the sheet, also on paper;
+- a scan of the cash report is not demanded: it would be a receipt that belongs to no booking. The practice keeps its own records as before.
+
+Expenses paid in cash are not covered; what the owner paid from the private purse is „privat ausgelegt“.
+
+Variant B cannot be a switch: a function that can be activated counts as present (FAQ 11). It is either in the program for everyone or not at all. So it is in the program for everyone (P7-26).
 
 ## 2. Requirements
 
@@ -53,7 +63,7 @@ Each requirement gets a test with its ID (section 9.4). Amounts below assume a p
 
 - **REQ-ACC-1** Every receipt is kept as the file that was received or scanned, encrypted, unchanged, with a running number per year. *Accept:* the exported file has the same SHA-256 as the original; numbers have no gaps; the same file added twice is pointed out and stored once.
 - **REQ-ACC-2** Adding a receipt is a record of its own, before anything is booked (GoBD Rz. 52, 84). It cannot be deleted; it can be put aside with a reason („Aussortieren“). *Accept:* the database refuses update and delete; a receipt put aside stays findable with name, time and reason.
-- **REQ-ACC-3** openPrax reads e-invoices in the syntaxes UBL and CII, also when embedded in a PDF (ZUGFeRD/Factur-X), and shows them readably. The structured part counts, not the picture. *Accept:* sample files of both syntaxes propose payee, date, amount and tax; if the PDF text does not contain the total of the XML, a warning is shown; an unreadable file is still kept as a receipt.
+- **REQ-ACC-3** openPrax reads e-invoices in the syntaxes UBL and CII, also when embedded in a PDF (ZUGFeRD/Factur-X), and shows them readably. The structured part counts, not the picture. *Accept:* sample files of both syntaxes propose payee, date, amount and tax; if the PDF text does not contain the total of the XML, a warning is shown; an unreadable file is still kept as a receipt. No amounts are proposed, but the reason is named, if the sums do not add up, if something else is to be paid than the total, for other currencies, for rates other than 0, 7 and 19 %, for reverse charge and purchases from the EU (§ 13b, § 1a UStG), for self-billed invoices and for documents that are no invoice.
 - **REQ-ACC-4** After 10 days without a booking, a receipt is listed as „noch nicht gebucht“ (GoBD Rz. 47, 50). *Accept:* the list and the count on the tab change on day 11.
 
 **Bookings**
@@ -62,20 +72,20 @@ Each requirement gets a test with its ID (section 9.4). Amounts below assume a p
 - **REQ-ACC-6** Income from invoices comes only from `payment`. *Accept:* the income of a year equals the sum of the payments of that year to the cent, split by VAT kind; a statement entry booked as a payment cannot be booked again as other income.
 - **REQ-ACC-7** No way of payment „bar“, neither in payments nor in bookings. Ways are transfer, card, direct debit and „privat ausgelegt“. *Accept:* the CHECK constraint refuses anything else; a test searches the interface texts for a cash entry.
 - **REQ-ACC-8** Costs with special recording duties (gifts, entertainment; § 4 Abs. 7 EStG) have their own categories and required fields. *Accept:* entertainment without participants and occasion cannot be booked; 100 € appear as 70 € deductible and 30 € not deductible.
-- **REQ-ACC-9** Payments count in the year they are made. Regularly recurring ones around the turn of the year can be assigned to the year they belong to, only from 22 December to 10 January. *Accept:* the VAT prepayment for December 2026 paid on 8 January 2027 counts in 2026; for one paid on 11 January the option is not offered.
+- **REQ-ACC-9** Payments count in the year they are made. Regularly recurring ones that are due **and** paid from 22 December to 10 January count in the year they belong to; the program computes this, it is no choice. VAT by direct debit counts on the day it was due, even if the bank books it later. *Accept:* the VAT prepayment for December 2026 paid on 8 January 2027 counts in 2026; a transfer on 11 January counts in 2027; a direct debit due on 10 January and booked on 14 January counts in 2026.
 - **REQ-ACC-10** Mixed costs are split when booking; only the business share enters the EÜR. *Accept:* a telephone bill of 50.00 € with 30 % private use yields 35.00 €; both parts are visible.
 - **REQ-ACC-11** Gross or net follows the year's setting for input VAT. *Accept:* 119.00 € at 19 % yields 119.00 € in Kz 280 without deduction, and 100.00 € in Kz 280 plus 19.00 € in Kz 185 with deduction.
 
 **Assets**
 
 - **REQ-ACC-12** Depreciation is computed from the asset data and never stored before the year is closed. *Accept:* a couch for 1,200.00 € bought on 15 April 2026 with 10 years: 90.00 € in 2026 and 120.00 € in 2027 linear; 270.00 € and 279.00 € degressive at 30 %; the sum over the whole life is exactly the cost.
-- **REQ-ACC-13** The limits for low-value assets are checked against the net price, also in practices that book gross. *Accept:* 952.00 € gross at 19 % (800.00 € net) may be written off at once, 953.00 € may not.
+- **REQ-ACC-13** The limits for low-value assets are checked against the net price, also in practices that book gross. *Accept:* 952.00 € gross at 19 % (800.00 € net) may be written off at once, 953.00 € may not. If delivery and payment fall into different years, the item goes into the asset register, because it counts in the year of delivery.
 
 **Year**
 
 - **REQ-ACC-14** The year sheet maps every category to form, block and Kz; line numbers come from a table per year that is shipped as data. *Accept:* room rent appears as line 39 for 2025 and line 40 for 2026, both Kz 150; for a year without a table the sheet shows Kz only and says that the line numbers are not known yet.
 - **REQ-ACC-15** openPrax transmits nothing and says so on the sheet: the Anlage EÜR has to be sent electronically, for example with „Mein ELSTER“. *Accept:* the sentence is on the page and in the PDF.
-- **REQ-ACC-16** Unsupported cases are named prominently, in the program and in its description (§ 87c Abs. 2 AO). *Accept:* the year page shows a warning, not a number, for: interest above 2,050 € that is not for assets, a change of the VAT regime within the year, more than one car, missing cash income.
+- **REQ-ACC-16** Unsupported cases are named prominently, in the program and in its description (§ 87c Abs. 2 AO). *Accept:* the year page shows a warning, not a number, for: interest above 2,050 € that is not for assets, a change of the VAT regime within the year, more than one car. Missing cash income is a warning next to the numbers.
 - **REQ-ACC-17** Every value of the sheet can be opened down to the bookings and receipts behind it. *Accept:* for each line, the sum of the listed rows equals the value.
 - **REQ-ACC-18** After locking, no payment and no booking can be added with a day or a tax year in the locked period. Reopening needs a reason and is audited. *Accept:* the database refuses the insert also when it bypasses the program.
 - **REQ-ACC-19** Closing a year freezes its figures, the journal behind them and the PDF. *Accept:* the closed sheet stays the same byte for byte when a later version of openPrax computes differently; a second closing adds a new row and shows the differences.
@@ -99,11 +109,12 @@ Confidence: *high* = read in the primary source; *medium* = primary source read,
 | --- | --- | --- |
 | Heilpraktiker are named among the freelance professions, so there is no duty to keep accounts as a trader; profit is income minus expenses | [§ 18 Abs. 1 Nr. 1](https://www.gesetze-im-internet.de/estg/__18.html), [§ 4 Abs. 3 EStG](https://www.gesetze-im-internet.de/estg/__4.html) | high |
 | Income counts when received, expenses when paid. Regularly recurring ones shortly before or after the turn of the year belong to the year they concern | [§ 11 EStG](https://www.gesetze-im-internet.de/estg/__11.html) | high |
-| „Shortly“ is ten days. The instructions apply it to VAT prepayments that are both due and paid by 10 January; with a direct debit and a covered account, the due day counts | Instructions 2026, lines 18 and 59 | high for VAT; medium for other costs such as rent **[StB]** |
+| „Shortly“ is ten days, for the due day as well as for the payment. The instructions apply it to VAT prepayments due and paid by 10 January; with a direct debit and a covered account, the due day counts | Instructions 2026, lines 18 and 59; BFH 16 Feb 2022, X R 2/21 (read in a summary) | high for VAT; medium for other costs such as rent **[StB]** |
+| The due day of VAT does not move when 10 January is a weekend; the payment still has to be made by then | BFH 27 June 2018, X R 44/16; BFH 11 Nov 2014, VIII R 34/12 (read in summaries) | medium **[StB]** |
 | The Anlage EÜR must be transmitted electronically. Exemption only on request in cases of hardship | [§ 60 Abs. 4 EStDV](https://www.gesetze-im-internet.de/estdv_1955/__60.html) | high |
-| Forms and line numbers | [BMF 1 Sept 2026, Anlage EÜR 2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4), BMF 29 Aug 2025 ([copy on a tax firm's site](https://www.steuerschroeder.de/blog/wp-content/uploads/2025/09/2025-08-29-anlage-EUER-2025.pdf)) | high |
+| Forms and line numbers | [BMF 1 Sept 2026, Anlage EÜR 2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4), [BMF 29 Aug 2025, Anlage EÜR 2025](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2025-08-29-anlage-EUER-2025.pdf?__blob=publicationFile) | high |
 
-**Line numbers move every year.** A new line in 2026 moves „Waren“ from line 27 to 29 and every later line by one. The Kennzahlen stayed the same. Kz are unique only within a block, so the key is (form, block, Kz).
+**Line numbers move every year.** A new line in 2026 moves „Waren“ from line 27 to 29 and every later line by one. The Kennzahlen stayed the same. Kz are unique only within a block, so the key is (form, block, Kz). The files of the BMF also hold the forms for partnerships (Anlagen SE, AVSE), which use the same Kz with other lines.
 
 **ERiC**, the official C library for transmission ([licence text for release 41, published by a software maker](https://help.scopevisio.com/en/articles/467538-licence-agreement-eric-release-41); [developer page](https://www.elster.de/elsterweb/infoseite/entwickler)):
 
@@ -145,9 +156,14 @@ These terms do not fit GPL-3.0-or-later, under which everybody may pass on and c
 | Degressive for movable assets bought after 30 June 2025 and before 1 January 2028: up to three times the linear rate, at most 30 %. Changing to linear is allowed, back is not | § 7 Abs. 2, 3 EStG | high |
 | Electric cars bought in the same period: 75/10/5/5/3/2 % | § 7 Abs. 2a EStG | high |
 | Up to 800 € net: written off at once; above 250 € in a register | [§ 6 Abs. 2 EStG](https://www.gesetze-im-internet.de/estg/__6.html) | high |
+| Low-value assets and Sammelposten count in the year of purchase or delivery, not of payment; § 4 Abs. 3 Satz 3 EStG applies both rules and depreciation to the EÜR | § 6 Abs. 2, 2a, § 4 Abs. 3 Satz 3 EStG | high |
+| The limits use the net price, whether or not input VAT is deducted; the limit for gifts uses the price with VAT that is not deducted | R 9b Abs. 2 EStR ([handbook 2025](https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/4a-Umsatzsteuerrechtlicher-Vorsteuerabzug-9b/Paragraf-9b/inhalt.html)) | high |
+| In the year of disposal only the part of the year before it counts; the rest is deducted as remaining book value, but nothing for assets in a Sammelposten | R 7.4 Abs. 8 EStR, § 6 Abs. 2a Satz 3 EStG, instructions 2026, line 39 | high; counting full months is ours **[StB]** |
+| After a change to linear the remaining value is spread over the remaining months | § 7 Abs. 3 EStG, example in [H 7.4 EStH 2025](https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/3-Gewinn-4-7i/Paragraf-7/inhalt.html) | high |
+| Older degressive rates, for assets taken over: 25 % and 2.5 times the linear rate for 2020 to 2022, 20 % and twice for 1 April to 31 December 2024 | [Overview in the same handbook](https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-01/I-1/inhalt.html) | high |
 | Sammelposten: above 250 € to 1,000 € net, one fifth per year for five years, one choice for all such assets of a year | § 6 Abs. 2a EStG | high |
-| Computers, peripherals and software: a life of one year may be assumed, fully deductible in the year of purchase; still listed in the Anlage AVEÜR | BMF 22 Feb 2022, BStBl I S. 187, as cited in the instructions 2026 | high |
-| Special depreciation up to 40 % within five years if the previous year's profit was at most 200,000 € and business use is at least 90 % | [§ 7g Abs. 5, 6 EStG](https://www.gesetze-im-internet.de/estg/__7g.html) | high for the text; 90 % from the instructions **[StB]** |
+| Computers, peripherals and software: a life of one year may be assumed, fully deductible in the year of purchase; still listed in the Anlage AVEÜR. Low-value assets are not listed there | BMF 22 Feb 2022, BStBl I S. 187, as cited in the instructions 2026 | high |
+| Special depreciation up to 40 % (bought before 2024: 20 %) in the year of purchase and the four after it, if the previous year's profit was at most 200,000 € and business use is at least 90 % | [§ 7g Abs. 5, 6 EStG](https://www.gesetze-im-internet.de/estg/__7g.html) | high for the text; 90 % from the instructions **[StB]** |
 | An asset register is required | § 4 Abs. 3 Satz 5 EStG | high |
 | Usual lives: practice furniture 10 years, electrotherapy devices 8, sterilisers 8, ultrasound 5 | [AfA table Gesundheitswesen](https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Steuern/Weitere_Steuerthemen/Betriebspruefung/AfA-Tabellen/AfA-Tabelle_Gesundheitswesen.html) (names „Praxen von Heilpraktikern“) | high |
 | Car 6 years, office furniture 13, fridge 10, mobile phone 5, safe 23 | [AfA table AV](https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Steuern/Weitere_Steuerthemen/Betriebspruefung/AfA-Tabellen/Ergaenzende-AfA-Tabellen/AfA-Tabelle_AV.html) | high |
@@ -228,7 +244,7 @@ openPrax recommends keeping the originals of contracts, official documents and a
 - SKR03/SKR04 numbers for expenses and whether the lists may be shipped (DATEV material)
 - BSI TR-03138 (RESISCAN) and the requirements for electronic logbooks
 - Whether proposing categories or lines touches the Steuerberatungsgesetz; the BGH decision in L-21 concerns the law on legal services only
-- Court decisions on the ten-day rule and on scanned receipts
+- The full text of the court decisions on the ten-day rule (only summaries were read), and decisions on scanned receipts
 - Whether free distribution is „gewerbsmäßig“ (§ 146c AO)
 - Anlage EÜR 2027: it does not exist yet; the forms of the last two years came in August and September
 
@@ -255,233 +271,74 @@ Categories are shipped as data in `openprax-catalogs` (`data/euer/categories.tsv
 | `it` | Software, laufende EDV-Kosten | 25, 228 | 50 / 51 |
 | `supplies` | Arbeitsmittel, Bürobedarf, Porto, Fachliteratur | 25, 229 | 51 / 52 |
 | `waste` | Entsorgung | 25, 226 | 52 / 53 |
+| `shipping` | Verpackung und Transport | 25, 227 | 53 / 54 |
 | `advertising` | Werbung, Website | 25, 224 | 54 / 55 |
 | `interest_assets`, `interest_other` | Schuldzinsen | 25, 232 / 234 | 55, 56 / 56, 57 |
 | `vat_paid` | Umsatzsteuer ans Finanzamt | 25, 186 | 58 / 59 |
 | `other` | Übrige, z. B. Praxisbedarf zum Verbrauch **[StB]** | 25, 183 | 60 / 61 |
 | `gifts` | Geschenke | 25, 164 / 174 | 62 / 63 |
 | `entertainment` | Bewirtung | 25, 165 / 175 | 63 / 64 |
-| `meals` | Verpflegungsmehraufwand | 25, 171 | 64 / 65 |
 | `car_lease`, `car_fixed`, `car_other` | Kfz-Leasing; Steuer und Versicherung; sonstige Fahrtkosten | 25, 144 / 145 / 146 | 68–70 / 69–71 |
-| `asset`, `pool` | Anlage; Sammelposten (only the depreciation counts) | 25, 130, 131 / 137 | 33, 32, 37 / 34, 33, 38 |
-| `income_exempt` | Sonstige Einnahmen, z. B. Zuschüsse | 20, 103 or 111 | 16 or 12 |
+| `asset`, `pool` | Anlage; Sammelposten (only the depreciation and the input VAT count) | 25, 130, 131 / 137 | 33, 32, 37 / 34, 33, 38 |
+| `income_exempt` | Sonstige Einnahmen ohne Umsatzsteuer, z. B. Zuschüsse | 20, 103 or 111 | 16 or 12 |
+| `income_taxed` | Sonstige Einnahmen mit Umsatzsteuer | 20, 112 and 140, or 111 | 15 and 17, or 12 |
 | `vat_refund` | Umsatzsteuer vom Finanzamt | 20, 141 | 18 |
-| `asset_sale` | Verkauf einer Anlage | 20, 102 | 19 |
+| `asset_sale` | Verkauf einer Anlage | 20, 102 and 140, or 102 | 19 and 17 |
+| `withdrawal`, `deposit` | Privatentnahme; Privateinlage: neither income nor expense | 29, 122 / 123 | 106, 107 / 107, 108 |
 
 For goods the number moved by two, from „services“ to „car_other“ by one. The table files are checked against the forms in P7-02, and by a second person.
 
-Yearly items without a payment (home office Kz 162/172 and 163, private car Kz 147, commuting Kz 142/176, private car use Kz 106, withdrawals Kz 122, deposits Kz 123) are in `year_item`.
+Yearly items without a payment (home office Kz 162/172 and 163, meals Kz 171, private car Kz 147, commuting Kz 142/176, private car use Kz 106, other private use Kz 108, further withdrawals Kz 122 and deposits Kz 123) are in `year_item`. Meals were planned as a category of bookings; but only flat rates per day are deductible, never a bill (§ 4 Abs. 5 Satz 1 Nr. 5 EStG).
+
+**Private use.** A line can have a private part, also for low-value assets. A line for an asset or the Sammelposten cannot: the depreciation runs on the full cost, and private use is a yearly item (Kz 108). Otherwise the Anlage AVEÜR would not match the bill.
 
 ### 4.2 Tables
 
 | Table | Content | Changes |
 | --- | --- | --- |
-| `receipt` | Running number, kind, original name, hash of the file | Never |
+| `receipt` | Running number per year, kind, original name, hash of the file | Never |
 | `receipt_closing` | Put aside with a reason, or taken back | New row per decision |
-| `booking`, `booking_line` | Day, payee, way; per line category, gross, tax, private part, required details | Never; a mistake is reversed by a second row |
+| `booking`, `booking_line` | Running number per tax year, day, due day of recurring payments, payee, way, entry of the bank statement; per line category, pieces, gross, VAT, the VAT with a line of its own, private part, required details | Never; a mistake is reversed by a second booking |
 | `booking_receipt` | Which receipts belong to a booking | Only added |
-| `booking_draft` | What is being typed | Freely, not audited |
-| `asset`, `asset_version` | Name, cost, method, life | New version per change, until its first year is locked |
+| `booking_draft` | What is being typed, only for its author | Freely, not audited |
+| `asset`, `asset_version` | Name, group, cost, net price and pieces for the limits, method, life, opening value | New version per change, until its first year is locked; „void“ with a reason if it was entered by mistake |
+| `asset_booking` | Which lines paid for an asset or brought in the money for it | Only added |
 | `asset_extra`, `asset_disposal` | Special depreciation per year; sale, scrapping, withdrawal | Never; reversed by a second row |
-| `tax_year_version` | Answers for a year: small business, input VAT, GWG or Sammelposten | New version per change |
+| `tax_year_version` | Answers for a year: small business, input VAT, GWG or Sammelposten, others as JSON | New version per change |
 | `year_item` | Flat rates and private shares with their basis | Never; reversed by a second row |
 | `period_lock` | Locked until which day, with a reason when reopened | New row per decision |
 | `year_close` | Frozen figures, journal and PDF | New row per closing |
+| `book_purge_guard`, `book_deletion` | Opens one locked year for deletion; which years were deleted | – ; never |
 
 **Derived, never stored:** state of a receipt (Neu, Gebucht, Aussortiert), depreciation, book values, all totals, the content of an e-invoice (read again from the file).
 
-### 4.3 SQL sketch
+### 4.3 Schema v19
 
-```sql
--- Schema v19 (P7-06): accounting (spec 8.4, ADR-014).
---
--- Bookings and receipts are append-only. There is no way of payment "cash"
--- (REQ-KASSE-1). Money is in cents. Income from invoices is not repeated here:
--- it is read from `payment`.
+The schema is in `crates/openprax-store/src/migrations/v019_accounting.sql`, with the reasons next to the rules. It holds the tables of the whole phase, because a released migration does not change any more.
 
-CREATE TABLE receipt (
-    id          TEXT PRIMARY KEY,
-    -- Counts in the order of adding, without gaps (GoBD Rz. 68, 69).
-    year        INTEGER NOT NULL,
-    no          INTEGER NOT NULL CHECK (no > 0),
-    kind        TEXT NOT NULL CHECK (kind IN ('scan', 'file', 'e_invoice', 'own')),
-    received_on TEXT NOT NULL,
-    name        TEXT NOT NULL,
-    sha256      TEXT NOT NULL UNIQUE REFERENCES blob (sha256),
-    created_at  TEXT NOT NULL,
-    author_id   TEXT NOT NULL REFERENCES user (id),
-    UNIQUE (year, no)
-) STRICT;
+The database refuses by itself, whatever the program does:
 
-CREATE TABLE receipt_closing (
-    id         TEXT PRIMARY KEY,
-    receipt_id TEXT NOT NULL REFERENCES receipt (id),
-    kind       TEXT NOT NULL CHECK (kind IN ('discarded', 'restored')),
-    reason     TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    author_id  TEXT NOT NULL REFERENCES user (id),
-    CHECK (kind = 'restored' OR reason <> '')
-) STRICT;
-CREATE INDEX receipt_closing_receipt ON receipt_closing (receipt_id);
+- a way of payment for cash;
+- gaps in the numbers of receipts, bookings, locks and closings;
+- a tax year that differs from the day of payment, unless the ten-day rule allows it;
+- a reversal that does not mirror exactly one booking, line by line, and lines added to a booking later;
+- an entry of the bank statement that is booked twice, or both as a payment of an invoice and as a booking;
+- a booking with a receipt that was put aside;
+- every payment, booking, special depreciation, disposal, yearly item and answer that counts in a locked period, and any change to an asset whose first year is locked, except its name and a later change to equal parts;
+- closing or deleting a year that is not locked, and deleting anything outside a year that is being deleted.
 
-CREATE TABLE booking (
-    id          TEXT PRIMARY KEY,
-    day         TEXT NOT NULL,
-    -- The year it counts in; differs from `day` only by the ten-day rule.
-    tax_year    INTEGER NOT NULL,
-    party       TEXT NOT NULL,
-    text        TEXT NOT NULL,
-    -- Positive: paid by the practice. Negative: received.
-    gross       INTEGER NOT NULL CHECK (gross <> 0),
-    way         TEXT NOT NULL CHECK (way IN ('transfer', 'card', 'direct_debit', 'private')),
-    bank_key    TEXT NOT NULL,
-    reverses_id TEXT UNIQUE REFERENCES booking (id),
-    created_at  TEXT NOT NULL,
-    author_id   TEXT NOT NULL REFERENCES user (id),
-    CHECK (way <> 'private' OR bank_key = ''),
-    CHECK (tax_year = CAST(substr(day, 1, 4) AS INTEGER)
-        OR (tax_year = CAST(substr(day, 1, 4) AS INTEGER) - 1 AND substr(day, 6) <= '01-10')
-        OR (tax_year = CAST(substr(day, 1, 4) AS INTEGER) + 1 AND substr(day, 6) >= '12-22'))
-) STRICT;
-CREATE INDEX booking_year ON booking (tax_year, day);
-CREATE INDEX booking_bank_key ON booking (bank_key) WHERE bank_key <> '';
+The program checks what the database cannot, and gives the messages: that the amount of a booking is the sum of its lines, categories, limits, required details and codes that the law or a form may extend (`kind` and `method` of assets, categories). A row written past the program has no audit event, so the check of the chain finds it.
 
-CREATE TABLE booking_line (
-    booking_id  TEXT NOT NULL REFERENCES booking (id),
-    line        INTEGER NOT NULL CHECK (line > 0),
-    category    TEXT NOT NULL CHECK (category <> ''),
-    gross       INTEGER NOT NULL CHECK (gross <> 0),
-    vat_percent INTEGER NOT NULL CHECK (vat_percent BETWEEN 0 AND 100),
-    -- Tax contained in `gross`, and the part of it that is deducted.
-    vat         INTEGER NOT NULL,
-    input_tax   INTEGER NOT NULL CHECK (abs(input_tax) <= abs(vat)),
-    -- Part of `gross` that is not business.
-    private     INTEGER NOT NULL CHECK (abs(private) <= abs(gross)),
-    -- Required details as JSON (participants, occasion, recipient).
-    details     TEXT NOT NULL,
-    PRIMARY KEY (booking_id, line)
-) STRICT;
-CREATE INDEX booking_line_category ON booking_line (category, booking_id);
+Notes:
 
-CREATE TABLE booking_receipt (
-    booking_id TEXT NOT NULL REFERENCES booking (id),
-    receipt_id TEXT NOT NULL REFERENCES receipt (id),
-    created_at TEXT NOT NULL,
-    author_id  TEXT NOT NULL REFERENCES user (id),
-    PRIMARY KEY (booking_id, receipt_id)
-) STRICT;
-CREATE INDEX booking_receipt_receipt ON booking_receipt (receipt_id);
-
-CREATE TABLE asset (
-    id         TEXT PRIMARY KEY,
-    created_at TEXT NOT NULL,
-    author_id  TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-
-CREATE TABLE asset_version (
-    asset_id      TEXT NOT NULL REFERENCES asset (id),
-    version       INTEGER NOT NULL CHECK (version > 0),
-    -- Group of the Anlage AVEÜR.
-    kind          TEXT NOT NULL CHECK (kind IN ('car', 'office', 'other', 'intangible', 'pool')),
-    name          TEXT NOT NULL CHECK (name <> ''),
-    booking_id    TEXT REFERENCES booking (id),
-    acquired_on   TEXT NOT NULL,
-    cost          INTEGER NOT NULL CHECK (cost > 0),
-    method        TEXT NOT NULL CHECK (method IN
-                    ('linear', 'declining', 'one_year', 'electric_car', 'pool', 'none')),
-    months        INTEGER CHECK (months > 0),
-    -- Percent of the declining method; year of the change to linear.
-    percent       INTEGER CHECK (percent BETWEEN 1 AND 30),
-    linear_from   INTEGER,
-    -- Taken over from earlier books: value at the start of this year.
-    opening_year  INTEGER,
-    opening_value INTEGER,
-    valid_from    TEXT NOT NULL,
-    author_id     TEXT NOT NULL REFERENCES user (id),
-    PRIMARY KEY (asset_id, version),
-    CHECK ((opening_year IS NULL) = (opening_value IS NULL)),
-    CHECK ((method = 'declining') = (percent IS NOT NULL))
-) STRICT;
-
--- asset_extra, asset_disposal, tax_year_version and year_item follow the same
--- pattern (append-only, `reverses_id` or versions).
-
-CREATE TABLE period_lock (
-    id           TEXT PRIMARY KEY,
-    locked_until TEXT NOT NULL,
-    reason       TEXT NOT NULL,
-    created_at   TEXT NOT NULL,
-    author_id    TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-
-CREATE VIEW locked_until AS
-SELECT coalesce((SELECT locked_until FROM period_lock ORDER BY rowid DESC LIMIT 1), '') AS day;
-
-CREATE TABLE year_close (
-    id             TEXT PRIMARY KEY,
-    tax_year       INTEGER NOT NULL,
-    content        TEXT NOT NULL,
-    journal_sha256 TEXT NOT NULL REFERENCES blob (sha256),
-    pdf_sha256     TEXT NOT NULL REFERENCES blob (sha256),
-    created_at     TEXT NOT NULL,
-    author_id      TEXT NOT NULL REFERENCES user (id)
-) STRICT;
-
--- --- Rules -----------------------------------------------------------------
-
-CREATE TRIGGER period_lock_back_needs_reason BEFORE INSERT ON period_lock
-WHEN NEW.locked_until < (SELECT day FROM locked_until) AND NEW.reason = ''
-BEGIN SELECT RAISE(ABORT, 'reopening a period needs a reason'); END;
-
-CREATE TRIGGER booking_period_open BEFORE INSERT ON booking
-WHEN NEW.day <= (SELECT day FROM locked_until)
-  OR NEW.tax_year || '-12-31' <= (SELECT day FROM locked_until)
-BEGIN SELECT RAISE(ABORT, 'the period is locked'); END;
-
-CREATE TRIGGER payment_period_open BEFORE INSERT ON payment
-WHEN NEW.day <= (SELECT day FROM locked_until)
-BEGIN SELECT RAISE(ABORT, 'the period is locked'); END;
-
-CREATE TRIGGER booking_reverses_the_same BEFORE INSERT ON booking
-WHEN NEW.reverses_id IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM booking b WHERE b.id = NEW.reverses_id AND b.reverses_id IS NULL
-      AND b.gross = -NEW.gross AND b.day = NEW.day AND b.tax_year = NEW.tax_year AND b.way = NEW.way)
-BEGIN SELECT RAISE(ABORT, 'a reversal mirrors one booking'); END;
-
--- One entry of a bank statement is either a payment or a booking, once.
-CREATE TRIGGER booking_bank_entry_once BEFORE INSERT ON booking
-WHEN NEW.bank_key <> '' AND (
-    EXISTS (SELECT 1 FROM booking b WHERE b.bank_key = NEW.bank_key
-              AND NOT EXISTS (SELECT 1 FROM booking r WHERE r.reverses_id = b.id))
- OR EXISTS (SELECT 1 FROM payment p WHERE p.bank_key = NEW.bank_key
-              AND NOT EXISTS (SELECT 1 FROM payment r WHERE r.reverses_id = p.id)))
-BEGIN SELECT RAISE(ABORT, 'the bank entry is already booked'); END;
-
--- --- Append-only, deletion of a whole tax year ------------------------------
-
-CREATE TABLE book_purge_guard (tax_year INTEGER PRIMARY KEY) STRICT;
-
-CREATE TRIGGER booking_no_update BEFORE UPDATE ON booking
-BEGIN SELECT RAISE(ABORT, 'booking is append-only'); END;
-CREATE TRIGGER booking_no_delete BEFORE DELETE ON booking
-WHEN NOT EXISTS (SELECT 1 FROM book_purge_guard WHERE tax_year = OLD.tax_year)
-BEGIN SELECT RAISE(ABORT, 'booking is append-only'); END;
--- … the same pair for every table above.
-
-DROP VIEW blob_use;          -- plus receipt.sha256, year_close.journal_sha256 and .pdf_sha256
-DROP TRIGGER blob_no_delete; -- also allowed with a row in book_purge_guard
-```
-
-The part above was run in an empty in-memory SQLite 3.51 with stub tables for `user`, `blob` and `payment`: ten-day rule, lock, reversal, double bank entries and guarded deletion behave as described. It was not run against the real schema.
-
-Notes for the implementation:
-
-- **A payment needs the mirror of `booking_bank_entry_once`**: a statement entry that was booked as other income must not become a payment. One entry may still pay several invoices, so the check only looks at `booking`.
-- **`gross` of a booking equals the sum of its lines.** SQLite cannot check this per row; the store does, and the audit check of the background job verifies it.
-- **Dropping `blob_use`** needs `blob_no_delete` dropped first and created again afterwards.
-- **Numbers of receipts** get the same kind of trigger as `invoice_number_follows`.
-- **Audit:** one entry in `SNAPSHOTS` per audited table; lines nested in the booking as with invoices; versions with the key `"<id>:<version>"`. Drafts and guards are not audited.
-- **Locking and purging do not collide:** the lock only refuses inserts.
+- One entry of a bank statement may pay several invoices, so the check for payments looks only at bookings.
+- One entry in `SNAPSHOTS` per audited table; lines nested in the booking as with invoices; versions with the key `"<id>:<version>"`. Drafts and guards are not audited.
+- Locking and deleting do not collide: the lock only refuses inserts.
+- An asset counts from its delivery, whoever paid when. Reversing the booking of a purchase therefore leaves the asset, unless the user says that it was never bought: then it is marked as entered by mistake in the same step. The year page lists assets without a payment.
+- A line for an asset or the Sammelposten must name its asset, because the money would count nowhere otherwise. An asset with a booking cannot be marked as a mistake before that booking is reversed. One asset can be paid by several bookings.
+- A booking from the bank statement must take the whole amount of the entry.
+- The VAT of a line may differ from the computed one by 5 cents or 0.01 % of the amount, whichever is more, because bills round item by item.
+- Refunds of VAT, withdrawals and deposits are refused in the wrong direction; they would be subtracted in the wrong line of the form.
 
 ### 4.4 Income from existing payments
 
@@ -492,13 +349,13 @@ For each payment of the year, `divide` (from `bookkeeping.rs`) splits the amount
 | Kleinunternehmer | Kz 111, also in 119 | not expected: warning | Kz 111 | Kz 111, also in 119 |
 | Normal taxation | Kz 103 | net Kz 112, tax Kz 140 | not expected: warning | Kz 103 |
 
-The last column is an assumption **[StB]**. A change of the regime within a year is not computed (REQ-ACC-16).
+The last column is an assumption **[StB]**. A change of the regime within a year is not computed (REQ-ACC-16). Payments under the other rule are entered as their invoice says and pointed out (A-74).
 
 ### 4.5 Bank statement
 
 Today only credits are returned, everything else is counted (assumption A-19). Phase 7 changes this:
 
-- `camt.rs` returns debits too: day, amount, payee, reference, key. The payee is the creditor, not the own account.
+- `camt.rs` returns debits too: day, amount, payee, reference, key. The payee is the creditor, not the own account. A debit has the key of its amount with a minus, so it never has the key of a credit. Debits without a day or not in euros are only counted. What the reader says about credits stays the same, because their keys are stored with the payments.
 - **The rule stays: only what is booked is stored.** An unbooked debit is never written anywhere, not even as a hash. It therefore appears again when the same statement is read again.
 - Debits appear in a section of their own, only for people with `RecordExpenses`. They start collapsed behind „12 Abbuchungen anzeigen“, because a mixed account also shows private life.
 - Category and private share are proposed from the last booking with the same payee. That is a query, not a stored rule.
@@ -572,7 +429,7 @@ The bank statement stays where it is („Rechnungen“, tab „Kontoauszug“) a
 - **End of the year.** The tab „Jahr“ lists what is missing: receipts not booked, bookings without a receipt, questions not answered, cash income to add by hand. *Accept:* each item opens the place where it is solved; the sheet can be printed with open items, but then says so.
 - **Close.** Shows the difference to the last closing, asks once, writes figures, journal and PDF in one transaction. *Accept:* a failure leaves nothing behind.
 
-**Keyboard.** `Ctrl+Shift+E` „Ausgabe buchen“ and the commands „Beleg hinzufügen“, „Buchungen“, „Anlagen“, „Jahr“, „Auswertung“ in the palette; to be checked against the shortcuts of Phases 5 and 6. In the form: `Ctrl+Enter` books and moves to the next receipt, `Esc` returns to the list, arrow keys choose in lists. Amounts accept „1.234,56“ and simple sums such as „12,50+3“.
+**Keyboard.** `Ctrl+Shift+E` „Ausgabe buchen“ (checked against the shortcuts of Phases 5 and 6: free) and the commands „Beleg hinzufügen“ and „Buchungen“ in the palette; „Anlagen“ and „Jahresübersicht“ (Inhaber) are there with their tabs; „Auswertung“ joins with its page. The tab „Jahr“ does nothing on `Ctrl+Enter`, and nothing that cannot be undone happens by Enter alone. In the form: `Ctrl+Enter` books and moves to the next receipt, `Esc` returns to the list, arrow keys choose in lists. Amounts accept „1.234,56“ and simple sums such as „12,50+3“.
 
 **Rules for Slint** (from Phases 2–4)
 
@@ -615,7 +472,7 @@ Reference data on top of the 100,000 invoices: 50,000 bookings with 60,000 lines
 
 The year sheet and the statistics run in the background, with the page usable meanwhile. The existing budgets for payments must hold with the two new triggers.
 
-These budgets are proposals; nothing was measured. For comparison: exporting a year of invoices takes 125–185 ms today (`docs/performance.md`).
+Measured without drawing: `cargo bench -p openprax-app --bench accounting` and `--bench budgets`, results in `docs/performance.md`. The year sheet, statistics, closing and export are proposals. For comparison: exporting a year of invoices takes 125–185 ms today.
 
 ## 9. Threats
 
@@ -632,7 +489,7 @@ For `docs/security/threat-model.md`, heading „Accounting (P7-28)“, T63 to T7
 | T69 | I | Receipts contain data of patients (laboratory bills) | Encrypted like attachments; hint when adding; not part of the statistics; the export of receipt files is a separate choice with a warning |
 | T70 | I | Exported year data lies unencrypted on the disk | Log entry before writing, hint in the dialog, no names of patients in the journal |
 | T71 | I | Statistics reveal individuals | REQ-STAT-1 to -3; no filter by patient features |
-| T72 | R | openPrax is used as a cash register through a free-text field | No way „bar“; hint in the form; the declaration in the documentation says that cash must not be entered as text. It cannot be prevented completely |
+| T72 | R | openPrax is used as a cash register through a free-text field | No way „bar“; totals of cash only for months that are over, without any text (P7-26); hint in the form; the declaration in the documentation says that cash must not be entered as text. It cannot be prevented completely |
 | T73 | T/E | Text from bills acts as code in PDF, CSV or DATEV | The protections of T36 apply to the new files, with tests |
 | T74 | D | Deleting a tax year removes files still used elsewhere | `blob_use` is checked by the database; test with one file as attachment and as receipt |
 
@@ -642,7 +499,7 @@ Work continues with the assumption meanwhile.
 
 | # | Question | Recommendation | Assumption meanwhile |
 | --- | --- | --- | --- |
-| 1 | Cash income in the EÜR: not at all (A), or monthly totals from the paper cash book (B)? | B, but only with a written yes of a tax adviser | **A**. P7-26 is not merged |
+| 1 | Cash income in the EÜR: not at all (A), or monthly totals from the paper cash book (B)? | B, but only with a written yes of a tax adviser | **B**, without waiting for it (E-29) |
 | 2 | Drop the cash book planned in 8.4 (daily totals)? | Yes | Yes |
 | 3 | Transmission to ELSTER? | No, help for filling in only | No |
 | 4 | May the role Abrechnung record expenses? | Yes, without wages and year page | Yes |
@@ -655,7 +512,7 @@ Work continues with the assumption meanwhile.
 | 11 | Pay a tax adviser for the test cases and the mapping? | Yes; without it, release only as „Vorschau“ | Built, marked „Vorschau“ |
 | 12 | Read e-invoices with an own reader or a library? | Own reader (below) | Own reader |
 
-**On 12.** Needed are about 15 fields, read-only. `quick-xml` is already used for bank statements. `hayro-syntax` 0.7.2 is already in `Cargo.lock` through the PDF preview; it exposes the document's object table, so embedded files should be reachable (seen in its source, not tried). Alternatives on crates.io: `en16931-formats` 0.15.0 (MIT/Apache-2.0, Rust 1.88, brings `lopdf` and `roxmltree`; its version numbers rise quickly) and `einvoice-pdf` 0.4.0 (MIT, needs Rust 1.99; openPrax has 1.92). None of these libraries was tested or reviewed.
+**On 12.** Needed are about 15 fields, read-only. `quick-xml` is already used for bank statements. `hayro-syntax` 0.7.2 is already in `Cargo.lock` through the PDF preview; it exposes the document's object table, so embedded files are reachable (built with P7-13, `pdf_files.rs`; they are unpacked by `miniz_oxide` with a limit, which the library does not have). Alternatives on crates.io: `en16931-formats` 0.15.0 (MIT/Apache-2.0, Rust 1.88, brings `lopdf` and `roxmltree`; its version numbers rise quickly) and `einvoice-pdf` 0.4.0 (MIT, needs Rust 1.99; openPrax has 1.92). None of these libraries was tested or reviewed.
 
 **Other assumptions to record**
 
@@ -671,51 +528,51 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 **Foundations**
 
-- [ ] **P7-01** Decisions and law: ADR-014, corrections in sections 2, 3.6 and 8.4, assumptions, legal review, question list for the tax adviser.
-- [ ] **P7-02** Categories and lines 2025 and 2026 as data, with a test against the figures of the forms.
-- [ ] **P7-03** Depreciation as pure functions: linear, degressive with change, one year, electric car, Sammelposten, special depreciation, disposal.
-- [ ] **P7-04** Year rules as pure functions: ten days, private share, entertainment, gifts, home office, kilometres, meals.
-- [ ] **P7-05** Permissions `RecordExpenses`, `Accounting`, `Statistics`.
-- [ ] **P7-06** Schema v19 with triggers, audit snapshots, `blob_use`, purge guard and lock on payments.
+- [x] **P7-01** Decisions and law: ADR-014, corrections in sections 2, 3.6 and 8.4, assumptions, legal review, question list for the tax adviser.
+- [x] **P7-02** Categories and lines 2025 and 2026 as data, with a test against the figures of the forms.
+- [x] **P7-03** Depreciation as pure functions: linear, degressive with change, one year, electric car, Sammelposten, special depreciation, disposal.
+- [x] **P7-04** Year rules as pure functions: ten days, private share, entertainment, gifts, home office, kilometres, meals.
+- [x] **P7-05** Permissions `RecordExpenses`, `Accounting`, `Statistics`.
+- [x] **P7-06** Schema v19 with triggers, audit snapshots, `blob_use`, purge guard and lock on payments.
 
 **Receipts and bookings**
 
-- [ ] **P7-07** Store and session: receipts, numbers, putting aside, own receipts.
-- [ ] **P7-08** Store and session: bookings with lines, drafts, reversal, bank entry only once.
-- [ ] **P7-09** Page shell „Buchhaltung“ with empty tabs, navigation, commands, shortcuts.
-- [ ] **P7-10** Tab „Belege“ with preview, drop, watched folder and booking form.
-- [ ] **P7-11** Tab „Buchungen“ with search, reversal and other income.
-- [ ] **P7-12** Read e-invoices (UBL, CII) with fuzz target.
-- [ ] **P7-13** E-invoices embedded in PDF; readable view; warning on differences.
-- [ ] **P7-14** Debits in the bank statement reader, extended fuzz target.
-- [ ] **P7-15** Match debits with receipts and earlier bookings; section „Abbuchungen“.
+- [x] **P7-07** Store and session: receipts, numbers, putting aside, own receipts.
+- [x] **P7-08** Store and session: bookings with lines, drafts, reversal, bank entry only once.
+- [x] **P7-09** Page shell „Buchhaltung“ with empty tabs, navigation, commands, shortcuts.
+- [x] **P7-10** Tab „Belege“ with preview, drop, watched folder and booking form.
+- [x] **P7-11** Tab „Buchungen“ with search, reversal and other income.
+- [x] **P7-12** Read e-invoices (UBL, CII) with fuzz target.
+- [x] **P7-13** E-invoices embedded in PDF; warning on differences (`EInvoice::picture`, `PICTURE_WARNING`). The view belongs to P7-10.
+- [x] **P7-14** Debits in the bank statement reader, extended fuzz target.
+- [x] **P7-15** Match debits with receipts and earlier bookings (`bank_debits.rs`, A-84); section „Abbuchungen“ on the page of the bank statement, and other income from there.
 
 **Assets and year**
 
-- [ ] **P7-16** Store and session: assets, special depreciation, disposal, opening values.
-- [ ] **P7-17** Tab „Anlagen“ and the question when booking a purchase.
-- [ ] **P7-18** Year calculation: income from payments, expenses, depreciation, year items, list of open points.
-- [ ] **P7-19** Tab „Jahr“ with questions, lines and the rows behind each value.
-- [ ] **P7-20** PDF „Ausfüllhilfe Anlage EÜR“ with Anlage AVEÜR and asset register; CSV.
-- [ ] **P7-21** Lock, reopen, close with frozen journal.
-- [ ] **P7-22** DATEV and tax audit export with expenses, assets and, on request, receipt files.
-- [ ] **P7-23** Retention and deletion of a tax year.
+- [x] **P7-16** Store and session: assets, special depreciation, disposal, opening values.
+- [x] **P7-17** Tab „Anlagen“ and the question when booking a purchase. A sale is not linked to its asset by the booking form yet.
+- [x] **P7-18** Year calculation: income from payments, expenses, depreciation, year items, list of open points.
+- [x] **P7-19** Tab „Jahr“ with questions, lines and the rows behind each value.
+- [x] **P7-20** PDF „Ausfüllhilfe Anlage EÜR“ with Anlage AVEÜR and asset register; CSV (`openprax-docs/src/year.rs`, app `asset_register.rs`, A-98). The register has one row per asset and a list of what was written off at once above 250 € net.
+- [x] **P7-21** Lock, reopen, close with frozen journal (A-80), with the buttons on the tab „Jahr“.
+- [x] **P7-22** DATEV and tax audit export with expenses, assets and, on request, receipt files (`bookkeeping/expenses.rs`, A-82).
+- [x] **P7-23** Retention and deletion of a tax year (`book_purge.rs`, A-81), on the page „Aufbewahrung“ with the deletion log. The yearly reminder covers only patient records.
 
 **Statistics**
 
-- [ ] **P7-24** Queries and small-number rule.
-- [ ] **P7-25** Page „Auswertung“ with `BarChart`, tables, PDF and CSV.
+- [x] **P7-24** Queries and small-number rule (`statistics.rs` in domain, store and app; A-83).
+- [x] **P7-25** Page „Auswertung“ with `BarChart`, tables, PDF and CSV (A-83, A-97).
 
 **Behind Legal review**
 
-- [ ] **P7-26** Monthly totals from the cash book (variant B). Only after a written yes; otherwise closed.
+- [x] **P7-26** Monthly totals from the cash book (variant B, E-29), entered on the tab „Jahr“.
 
 **Compliance and gate**
 
-- [ ] **P7-27** Documents of the practice: accounting, working instruction for scanning, bank debits, declaration on cash, record of processing, DSFA; quick-start guide, known problems.
-- [ ] **P7-28** Threat model review for accounting and statistics.
-- [ ] **P7-29** Budgets with the reference data; demo data for a full year.
-- [ ] **P7-30** End-to-end test of a year; screenshots at 100, 150 and 200 %; accessibility check.
+- [x] **P7-27** Documents of the practice: accounting, working instruction for scanning, bank debits, declaration on cash, record of processing, DSFA; quick-start guide, known problems (A-99).
+- [x] **P7-28** Threat model review for accounting and statistics.
+- [x] **P7-29** Budgets with the reference data; demo data for a full year.
+- [x] **P7-30** End-to-end test of a year (`crates/openprax-app/tests/tax_year.rs`); screenshots at 100, 150 and 200 %; accessibility check.
 - [ ] **P7-31** Review by a tax adviser (3.9), test cases signed off.
 - [ ] **P7-32** Release, with the protocol of the test cases.
 
@@ -726,27 +583,27 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 | P7-03 | `openprax-domain/src/depreciation.rs` | – | same | – |
 | P7-04 | `openprax-domain/src/tax_year.rs` | – | same | – |
 | P7-05 | `openprax-domain/src/role.rs`, app tests | – | same | **role.rs** |
-| P7-06 | `openprax-store/src/migrations/v017_accounting.sql`, `migrate.rs`, `audit.rs`, `purge.rs` | P7-01 | P7-03, -04, -12, -14 | **migrations, audit, purge** |
+| P7-06 | `openprax-store/src/migrations/v019_accounting.sql`, `migrate.rs`, `audit.rs`, `purge.rs` | P7-01 | P7-03, -04, -12, -14 | **migrations, audit, purge** |
 | P7-07 | store `receipts.rs`, app `receipts.rs` | P7-05, -06 | P7-09, -12, -14, -16 | `lib.rs` of store and app |
 | P7-08 | store `bookings.rs`, app `accounting.rs`, `openprax-domain` | P7-02, -04, -06 | P7-07, -09, -16 | `lib.rs` of store and app |
 | P7-09 | `ui/accounting.slint`, `src/accounting.rs`, shell | P7-05 | P7-07, -08 | **main.rs, shell.slint, commands.rs** |
-| P7-10 | `ui/accounting/receipts.slint`, `src/scan_inbox.rs` | P7-07, -08, -09 | P7-17, -24 | `scan_inbox.rs` |
-| P7-11 | `ui/accounting/bookings.slint` | P7-08, -09 | P7-10, -17 | – |
+| P7-10 | `ui/accounting-receipts.slint`, `src/scan_inbox.rs` | P7-07, -08, -09 | P7-17, -24 | `scan_inbox.rs` |
+| P7-11 | `ui/accounting-bookings.slint` | P7-08, -09 | P7-10, -17 | – |
 | P7-12 | app `einvoice.rs`, `fuzz/` | – | all | `Cargo.toml` of fuzz |
 | P7-13 | app `einvoice.rs`, `openprax-docs/src/preview.rs` | P7-07, -12 | P7-11, -16 | `Cargo.toml` |
 | P7-14 | app `camt.rs`, `fuzz/` | – | all | `camt.rs` |
 | P7-15 | app `bank_import.rs`, `ui/billing.slint` | P7-08, -14 | P7-17, -18 | **billing.slint** |
 | P7-16 | store `assets.rs`, app `assets.rs` | P7-03, -06 | P7-07, -08 | `lib.rs` of store and app |
-| P7-17 | `ui/accounting/assets.slint` | P7-09, -16 | P7-10, -11 | – |
+| P7-17 | `ui/accounting-assets.slint` | P7-09, -16 | P7-10, -11 | – |
 | P7-18 | app `tax_year.rs`, store `ledger.rs` | P7-02, -04, -08, -16 | P7-10, -11, -17 | **ledger.rs** |
-| P7-19 | `ui/accounting/year.slint` | P7-09, -18 | P7-20, -22 | – |
+| P7-19 | `ui/accounting-year.slint` | P7-09, -18 | P7-20, -22 | – |
 | P7-20 | `openprax-docs/templates/euer.typ`, docs `src/` | P7-18 | P7-19, -22 | – |
 | P7-21 | store `year_close.rs`, app, `year.slint` | P7-19, -20 | P7-24 | `year.slint` |
 | P7-22 | app `bookkeeping.rs`, store `ledger.rs` | P7-18 | P7-19, -20 | **export, ledger.rs** |
 | P7-23 | store `purge.rs`, `retention.rs`, page „Fristen“ | P7-07, -16, -21 | P7-25 | **purge, retention** |
 | P7-24 | store `statistics.rs`, app `statistics.rs` | P7-05 | all except -07, -08, -16 | `lib.rs` of store and app |
 | P7-25 | `ui/statistics.slint`, `ui/chart.slint` | P7-24; expenses need P7-08 | P7-22, -23 | **main.rs, shell.slint, commands.rs** |
-| P7-26 | migration of its own, `tax_year.rs`, `year.slint` | P7-21, decision 1 | – | **migrations, audit, purge** |
+| P7-26 | `year_items.rs`, `tax_year.rs`, `year.slint`; no table of its own | P7-18, -19 | – | `year.slint` |
 | P7-27 | `openprax-docs/templates/`, `docs/` | P7-15, -21 | P7-28, -29 | – |
 | P7-28 | `docs/security/threat-model.md` | P7-23, -25 | P7-27, -29 | – |
 | P7-29 | `benches/budgets.rs`, `demo.rs`, `docs/performance.md` | P7-22, -25 | P7-27, -28 | `budgets.rs`, `demo.rs` |
@@ -756,7 +613,7 @@ Each ticket 2–8 hours, in build order. „Shared“ names files that several t
 
 **Notes on order**
 
-- One page file per tab (`ui/accounting/*.slint`) keeps the interface tickets apart. P7-09 creates them all, so that later tickets do not touch the shell.
+- One page file per tab (`ui/accounting-*.slint`, flat, because `a11y_check` reads only the top folder) keeps the interface tickets apart. P7-09 creates them all, so that later tickets do not touch the shell.
 - There is one migration for the whole phase (P7-06). Later changes to the schema go into it as long as nothing is released.
 - P7-02, -03, -04, -12, -14 and -24 can start at once, also while Phases 5 and 6 are still being built. They need no migration and no shell.
 - P7-05 (`role.rs`) and P7-06 (migration number, `blob_use`) must be aligned with Phases 5 and 6: both phases may also change the roles and add files.

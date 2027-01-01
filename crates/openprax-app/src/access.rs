@@ -64,6 +64,18 @@ pub fn action_label(action: &str) -> String {
         "ledger_export" => {
             return format!("Buchungsdaten exportiert: {}", detail.unwrap_or_default());
         }
+        "receipt_export" => {
+            return format!("Beleg {} als Datei gespeichert", detail.unwrap_or_default());
+        }
+        "year_export" => {
+            return format!(
+                "Zahlen für die Anlage EÜR gespeichert: {}",
+                detail.unwrap_or_default()
+            );
+        }
+        "statistics_export" => {
+            return format!("Auswertung gespeichert: {}", detail.unwrap_or_default());
+        }
         "csv_import" => {
             return format!("Patienten importiert: {}", detail.unwrap_or_default());
         }
@@ -94,6 +106,10 @@ mod tests {
         assert_eq!(
             action_label("open_blocked: Auskunftsersuchen"),
             "Gesperrte Akte geöffnet – Grund: Auskunftsersuchen"
+        );
+        assert_eq!(
+            action_label("receipt_export: B2026-0017"),
+            "Beleg B2026-0017 als Datei gespeichert"
         );
         assert_eq!(
             action_label("attachment_export: 0192-abc"),

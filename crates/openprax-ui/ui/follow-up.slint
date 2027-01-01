@@ -39,18 +39,19 @@ export component FollowUpPage inherits VerticalLayout {
             spacing: 14px;
             alignment: start;
             FlexboxLayout {
+                height: self.preferred-height;
                 spacing: 6px;
                 back := Button { text: "← Kalender"; clicked => { Calendar.load(); } }
                 Button { text: Calendar.hide-names ? "Namen zeigen" : "Namen verbergen"; clicked => { Calendar.toggle-names(); } }
             }
             init => { back.focus(); }
-            Heading { text: "Nachbereitung"; }
+            Heading { height: self.preferred-height; text: "Nachbereitung"; }
             for g[n] in FollowUp.groups: GroupBox {
                 title: g.title;
                 VerticalLayout {
                     spacing: 8px;
-                    if g.empty != "": Text { text: g.empty; wrap: word-wrap; }
-                    if g.empty == "": Hint { text: g.hint; }
+                    if g.empty != "": Text { height: self.preferred-height; text: g.empty; wrap: word-wrap; }
+                    if g.empty == "": Hint { height: self.preferred-height; text: g.hint; }
                     if g.empty == "": StepList {
                         name: g.title;
                         rows: g.rows;
@@ -61,7 +62,7 @@ export component FollowUpPage inherits VerticalLayout {
                         pick(i) => { FollowUp.pick(n, i); }
                         step(i, id) => { FollowUp.step(n, i, id); }
                     }
-                    if g.more != "": Hint { text: g.more; }
+                    if g.more != "": Hint { height: self.preferred-height; text: g.more; }
                 }
             }
         }
@@ -73,8 +74,8 @@ export component FollowUpPage inherits VerticalLayout {
             padding: 8px;
             padding-left: 20px;
             spacing: 8px;
-            if FollowUp.message-is-error: ErrorText { text: FollowUp.message; horizontal-stretch: 1; vertical-alignment: center; accessible-live-region: polite; }
-            if !FollowUp.message-is-error: Text { text: FollowUp.message; wrap: word-wrap; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; accessible-live-region: polite; }
+            if FollowUp.message-is-error: VerticalLayout { alignment: center; horizontal-stretch: 1; ErrorText { height: self.preferred-height; text: FollowUp.message; accessible-live-region: polite; } }
+            if !FollowUp.message-is-error: VerticalLayout { alignment: center; horizontal-stretch: 1; Text { height: self.preferred-height; text: FollowUp.message; wrap: word-wrap; font-weight: 600; accessible-live-region: polite; } }
             if FollowUp.can-undo: Button { text: "Rückgängig"; horizontal-stretch: 0; clicked => { FollowUp.undo(); } }
         }
     }

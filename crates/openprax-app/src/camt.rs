@@ -8,7 +8,7 @@
 //! must never be guessed.
 //!
 //! The file holds all payments of the practice, also private ones. Nothing of
-//! it is stored but the entries someone books on an invoice.
+//! it is stored but the entries someone books.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read};
@@ -71,6 +71,31 @@ pub struct Credit {
     pub booked: Cents,
 }
 
+/// Money that went out. Read for the accounting and stored only if someone
+/// books it: a mixed account shows private life (A-19, A-52).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Debit {
+    pub day: Date,
+    /// Positive.
+    pub amount: Cents,
+    /// Who was paid, as the bank writes it; or empty.
+    pub payee: String,
+    pub reference: String,
+    /// The same payment has the same key in every statement, and never that of
+    /// a credit.
+    pub key: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PaidOut {
+    /// In the order of the file, each payment once.
+    pub entries: Vec<Debit>,
+    /// Entries that are not in euros or have no day.
+    pub left_out: usize,
+    /// Equal payments in several files of one ZIP.
+    pub repeated: usize,
+}
+
 /// What a file contains.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BankStatement {
@@ -78,8 +103,9 @@ pub struct BankStatement {
     pub accounts: Vec<String>,
     /// In the order of the file, each entry once.
     pub credits: Vec<Credit>,
-    /// Money that went out.
+    /// Entries with money that went out.
     pub debits: usize,
+    pub paid_out: PaidOut,
     /// Payments that came back, such as a direct debit that failed.
     pub returned: usize,
     /// Not in euros.
@@ -137,6 +163,7 @@ pub fn read_statement(bytes: &[u8]) -> Result<BankStatement, CamtError> {
 struct Transaction {
     amount: Option<(Cents, bool)>,
     payer: String,
+    payee: String,
     reference: String,
     end_to_end: String,
     returned: bool,
@@ -155,7 +182,7 @@ struct Entry {
 }
 
 /// `10007.60`: digits and at most two decimals that count.
-fn amount(text: &str) -> Option<Cents> {
+pub(crate) fn amount(text: &str) -> Option<Cents> {
     let (euros, cents) = text.split_once('.').unwrap_or((text, ""));
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     if euros.is_empty() || !digits(euros) || !digits(cents) {
@@ -176,7 +203,7 @@ fn amount(text: &str) -> Option<Cents> {
 }
 
 /// `2026-12-23`, also with a time or a time zone behind it.
-fn day(text: &str) -> Option<Date> {
+pub(crate) fn day(text: &str) -> Option<Date> {
     text.get(..10)?.parse().ok()
 }
 
@@ -339,6 +366,9 @@ fn field(e: &mut Entry, path: &[&str], value: &str, euro: bool) -> Result<(), Ca
                 ["RltdPties", "Dbtr", "Nm"] | ["RltdPties", "Dbtr", "Pty", "Nm"] => {
                     value.clone_into(&mut t.payer);
                 }
+                ["RltdPties", "Cdtr", "Nm"] | ["RltdPties", "Cdtr", "Pty", "Nm"] => {
+                    value.clone_into(&mut t.payee);
+                }
                 ["RmtInf", "Ustrd"] | ["RmtInf", "Strd", "CdtrRefInf", "Ref"] => {
                     push(&mut t.reference, value);
                 }
@@ -354,7 +384,31 @@ fn field(e: &mut Entry, path: &[&str], value: &str, euro: bool) -> Result<(), Ca
     Ok(())
 }
 
-/// The entry is complete: one credit, or one for each payment of a batch.
+/// The same payment has the same key in every statement of an account. `nth`
+/// tells equal ones of one file apart.
+fn key(
+    same: &mut HashMap<String, usize>,
+    account: &str,
+    day: Date,
+    amount: Cents,
+    (name, reference): (&str, &str),
+) -> String {
+    // Without spaces: banks break the text at different places.
+    let identity = [
+        account,
+        &day.to_string(),
+        &amount.0.to_string(),
+        name,
+        reference,
+    ]
+    .map(|s| s.split_whitespace().collect::<String>().to_lowercase())
+    .join("\n");
+    let nth = same.entry(identity.clone()).or_insert(0);
+    *nth += 1;
+    hex::encode(Sha256::digest(format!("{identity}\n{nth}")))
+}
+
+/// The entry is complete.
 fn finish(
     e: &Entry,
     account: &str,
@@ -373,48 +427,72 @@ fn finish(
         result.returned += 1;
         return Ok(());
     }
+    let day = e.booking_day.or(e.value_day);
     if !credit {
         result.debits += 1;
+        // A debit that cannot be booked from here does not stop the import.
+        let Some(day) = day.filter(|_| euro) else {
+            result.paid_out.left_out += 1;
+            return Ok(());
+        };
+        for (amount, payee, mut reference) in payments(e, total, |t| &t.payee) {
+            if payee.is_empty() && reference.is_empty() {
+                reference.clone_from(&e.info);
+            }
+            // Negative, so that it never has the key of a credit.
+            let minus = Cents::ZERO - amount;
+            let key = key(same, account, day, minus, (&payee, &reference));
+            if amount <= Cents::ZERO {
+                continue;
+            }
+            if !seen.insert(key.clone()) {
+                result.paid_out.repeated += 1;
+                continue;
+            }
+            result.paid_out.entries.push(Debit {
+                day,
+                amount,
+                payee,
+                reference,
+                key,
+            });
+        }
         return Ok(());
     }
     if !euro {
         result.foreign += 1;
         return Ok(());
     }
-    let day = e
-        .booking_day
-        .or(e.value_day)
-        .ok_or_else(|| damaged("Bei einem Umsatz fehlt das Datum."))?;
-    let mut add = |amount: Cents, payer: &str, reference: &str| {
-        // Without spaces: banks break the text at different places.
-        let identity = [
-            account,
-            &day.to_string(),
-            &amount.0.to_string(),
-            payer,
-            reference,
-        ]
-        .map(|s| s.split_whitespace().collect::<String>().to_lowercase())
-        .join("\n");
-        let nth = same.entry(identity.clone()).or_insert(0);
-        *nth += 1;
-        let key = hex::encode(Sha256::digest(format!("{identity}\n{nth}")));
+    let day = day.ok_or_else(|| damaged("Bei einem Umsatz fehlt das Datum."))?;
+    for (amount, payer, reference) in payments(e, total, |t| &t.payer) {
+        let key = key(same, account, day, amount, (&payer, &reference));
         if amount <= Cents::ZERO {
-            return;
+            continue;
         }
         if !seen.insert(key.clone()) {
             result.repeated += 1;
-            return;
+            continue;
         }
         result.credits.push(Credit {
             day,
             amount,
-            payer: payer.to_owned(),
-            reference: reference.to_owned(),
+            payer,
+            reference,
             key,
             booked: Cents::ZERO,
         });
-    };
+    }
+    result.returned += returned;
+    Ok(())
+}
+
+/// Amount, name and text of the payments of an entry: one, or one for each
+/// part of a batch.
+fn payments(
+    e: &Entry,
+    total: Cents,
+    name: impl Fn(&Transaction) -> &String,
+) -> Vec<(Cents, String, String)> {
     let text = |t: &Transaction| {
         let mut text = t.reference.clone();
         push(&mut text, &t.end_to_end);
@@ -432,26 +510,24 @@ fn finish(
         .try_fold(Cents::ZERO, |sum, a| sum.checked_add(*a));
     if let Some(parts) = parts.filter(|p| p.len() > 1 && sum == Some(total)) {
         // Only what came back is left out, not the whole batch.
-        for (t, amount) in e.transactions.iter().zip(parts) {
-            if !t.returned {
-                add(amount, &t.payer, &text(t));
-            }
-        }
+        let parts = e.transactions.iter().zip(parts);
+        parts
+            .filter(|(t, _)| !t.returned)
+            .map(|(t, amount)| (amount, name(t).clone(), text(t)))
+            .collect()
     } else if let [t] = e.transactions.as_slice() {
-        add(total, &t.payer, &text(t));
+        vec![(total, name(t).clone(), text(t))]
     } else {
         let mut all = String::new();
         for t in &e.transactions {
-            push(&mut all, &t.payer);
+            push(&mut all, name(t));
             push(&mut all, &text(t));
         }
         if all.is_empty() {
             all.clone_from(&e.info);
         }
-        add(total, "", &all);
+        vec![(total, String::new(), all)]
     }
-    result.returned += returned;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -512,6 +588,133 @@ mod tests {
         let both = read_statement(&zip.finish().unwrap().into_inner()).unwrap();
         assert_eq!(both.credits.len(), 5, "each entry once");
         assert_eq!((both.repeated, old.repeated), (1, 0), "and it is said");
+    }
+
+    /// The keys are stored with the payments: another key would book an entry
+    /// a second time.
+    #[test]
+    fn the_keys_of_credits_never_change() {
+        let keys = |xml: &str| {
+            let s = read_statement(xml.as_bytes()).unwrap();
+            let keys = s.credits.iter().map(|c| c.key[..16].to_owned());
+            keys.collect::<Vec<_>>()
+        };
+        assert_eq!(
+            keys(V2),
+            [
+                "6b23dd8e275a45b7",
+                "40f39eacbac1ed7d",
+                "60c620b4395a4c88",
+                "fa5efa3f48ed1191"
+            ]
+        );
+        assert_eq!(keys(V8), ["6b23dd8e275a45b7", "6995d9e01e289032"]);
+    }
+
+    /// P7-14.
+    #[test]
+    fn money_that_went_out() {
+        let s = read_statement(V2.as_bytes()).unwrap();
+        assert_eq!((s.paid_out.left_out, s.paid_out.repeated), (0, 0));
+        let [rent] = s.paid_out.entries.as_slice() else {
+            panic!("{:?}", s.paid_out)
+        };
+        assert_eq!((rent.day, rent.amount), (date(2026, 12, 22), Cents(65_000)));
+        assert_eq!(rent.payee, "Hausverwaltung Muster");
+        assert_eq!(rent.reference, "Miete Praxis Dezember");
+        // The payee in version 8, and never the owner of the account.
+        let v8 = "<Cdtr><Pty><Nm>Hausverwaltung Muster</Nm></Pty></Cdtr><Dbtr><Nm>Ich</Nm></Dbtr>";
+        let other = V2.replacen("<Cdtr><Nm>Hausverwaltung Muster</Nm></Cdtr>", v8, 1);
+        let other = read_statement(other.as_bytes()).unwrap();
+        assert_eq!(other.paid_out, s.paid_out);
+    }
+
+    fn debit(amount: &str, details: &str) -> String {
+        format!(
+            "<Ntry><Amt Ccy=\"EUR\">{amount}</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>\
+             <BookgDt><Dt>2026-12-22</Dt></BookgDt>{details}</Ntry>"
+        )
+    }
+
+    /// The first entry of the sample is replaced.
+    fn statement(entries: &str) -> BankStatement {
+        let (a, b) = (V2.find("<Ntry>").unwrap(), V2.rfind("</Ntry>").unwrap() + 7);
+        let xml = format!("{}{entries}{}", &V2[..a], &V2[b..]);
+        read_statement(xml.as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn debits_follow_the_rules_of_credits() {
+        let part = |amount: &str, name: &str| {
+            format!(
+                "<TxDtls><AmtDtls><TxAmt><Amt Ccy=\"EUR\">{amount}</Amt></TxAmt></AmtDtls>\
+                 <RltdPties><Cdtr><Nm>{name}</Nm></Cdtr></RltdPties></TxDtls>"
+            )
+        };
+        let batch = |second: &str| {
+            let parts = part("10.00", "A") + &part(second, "B");
+            debit("30.00", &format!("<NtryDtls>{parts}</NtryDtls>"))
+        };
+        let short = |s: &BankStatement| {
+            let entries = s.paid_out.entries.iter();
+            entries
+                .map(|d| (d.amount.0, d.payee.clone(), d.reference.clone()))
+                .collect::<Vec<_>>()
+        };
+        let row = |cents, payee: &str, text: &str| (cents, payee.to_owned(), text.to_owned());
+        // One transfer for two payees, and one whose parts do not add up.
+        let s = statement(&(batch("20.00") + &batch("19.00")));
+        assert_eq!(s.debits, 2);
+        assert_eq!(
+            short(&s),
+            [row(1000, "A", ""), row(2000, "B", ""), row(3000, "", "A B")]
+        );
+        // Paid by card: only the bank says for what.
+        let info = "<AddtlNtryInf>KARTENZAHLUNG BAUMARKT</AddtlNtryInf>";
+        let card = debit(
+            "9.99",
+            &format!("<NtryDtls><TxDtls></TxDtls></NtryDtls>{info}"),
+        );
+        assert_eq!(
+            short(&statement(&card)),
+            [row(999, "", "KARTENZAHLUNG BAUMARKT")]
+        );
+        // Equal ones are two; in francs or without a day they are counted.
+        let twice = statement(&card.repeat(2)).paid_out;
+        assert_eq!(twice.entries.len(), 2);
+        assert_ne!(twice.entries[0].key, twice.entries[1].key);
+        let francs = card.replace("EUR", "CHF");
+        let no_day = card.replace("<BookgDt><Dt>2026-12-22</Dt></BookgDt>", "");
+        let s = statement(&(francs + &no_day));
+        assert_eq!((s.debits, s.paid_out.left_out, s.foreign), (2, 2, 0));
+        assert_eq!(s.paid_out.entries, []);
+        // Not yet booked, or taken back.
+        let pending = card.replace("BOOK", "PDNG");
+        let undone = card.replace("<Sts>", "<RvslInd>true</RvslInd><Sts>");
+        let s = statement(&(pending + &undone));
+        assert_eq!((s.debits, s.returned, short(&s).len()), (0, 1, 0));
+    }
+
+    /// The same words and the same amount in both directions.
+    #[test]
+    fn a_debit_never_has_the_key_of_a_credit() {
+        let out = debit("5.00", "<AddtlNtryInf>GLEICH</AddtlNtryInf>");
+        let s = statement(&(out.replace("DBIT", "CRDT") + &out));
+        assert_eq!((s.credits.len(), s.paid_out.entries.len()), (1, 1));
+        assert_ne!(s.credits[0].key, s.paid_out.entries[0].key);
+    }
+
+    #[test]
+    fn debits_of_overlapping_files_count_once() {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default();
+        for name in ["a.xml", "b.xml"] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(V2.as_bytes()).unwrap();
+        }
+        let s = read_statement(&zip.finish().unwrap().into_inner()).unwrap();
+        assert_eq!((s.paid_out.entries.len(), s.paid_out.repeated), (1, 1));
+        assert_eq!((s.credits.len(), s.repeated), (4, 4), "counted apart");
     }
 
     #[test]

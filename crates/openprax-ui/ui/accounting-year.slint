@@ -1,0 +1,497 @@
+import { Button, CheckBox, ComboBox, ScrollView, Palette } from "std-widgets.slint";
+import { PathInput, PathKind } from "files.slint";
+import { ErrorText, Hint, LongCheckBox, Pressable } from "widgets.slint";
+import { Books, Choice, FocusButton, FocusHeading, Input } from "accounting-common.slint";
+
+export struct FindingRow {
+    text: string,
+    // Where it is solved; empty if nowhere in openPrax.
+    button: string,
+}
+
+export struct SheetRowView {
+    // The heading of the form, before its first line.
+    heading: string,
+    head: string,
+    label: string,
+    value: string,
+    sum: bool,
+}
+
+export struct SourceRow {
+    text: string,
+    amount: string,
+}
+
+export struct ItemRow {
+    title: string,
+    detail: string,
+    amount: string,
+}
+
+export struct MealRow {
+    away: int,
+    breakfast: bool,
+    lunch: bool,
+    dinner: bool,
+}
+
+export struct WayRow {
+    days: string,
+    distance: string,
+    own-car: bool,
+}
+
+/// Tab „Jahr“ (P7-19); Rust reads and writes this.
+export global Year {
+    in-out property <[string]> years;
+    in-out property <int> year-index;
+    // "figures", "answers", "items" or "close"
+    in-out property <string> section: "figures";
+    in-out property <string> preview-note;
+    in-out property <string> elster-note;
+    in-out property <string> cash-note;
+    callback year-chosen();
+    callback show-section(string);
+
+    in-out property <[FindingRow]> findings;
+    callback solve(int);
+    in-out property <[SheetRowView]> lines;
+    // The line that is open, -1 for none.
+    in-out property <int> opened: -1;
+    in-out property <[SourceRow]> sources;
+    in-out property <string> profit;
+    callback toggle-line(int);
+    callback show-source(int);
+
+    // Questions of the year, 0 is „noch nicht beantwortet“.
+    in-out property <[string]> regimes;
+    in-out property <int> regime;
+    in-out property <[string]> input-taxes;
+    in-out property <int> input-tax;
+    in-out property <[string]> small-assets;
+    in-out property <int> small-asset;
+    in-out property <[string]> cash-answers;
+    in-out property <int> cash-answer;
+    in-out property <string> e-answers;
+    callback save-answers();
+
+    in-out property <[ItemRow]> items;
+    callback undo-item(int);
+    in-out property <[string]> kinds;
+    in-out property <int> kind;
+    // Which fields the kind asks for: "", "months", "days", "meals", "car", "ways" or "amount"
+    in-out property <string> asks;
+    in-out property <string> kind-hint;
+    in-out property <[string]> month-names;
+    in-out property <[bool]> months;
+    in-out property <string> days;
+    in-out property <string> kilometres;
+    in-out property <[string]> aways;
+    in-out property <[MealRow]> meals;
+    in-out property <[WayRow]> ways;
+    in-out property <string> amount;
+    in-out property <string> note;
+    in-out property <string> note-label;
+    in-out property <string> e-item;
+    callback kind-chosen();
+    callback add-meal();
+    callback remove-meal(int);
+    callback add-way();
+    callback remove-way(int);
+    callback add-item();
+
+    // Totals of months from the cash book on paper.
+    in-out property <bool> cash-entry;
+    in-out property <string> cash-off;
+    in-out property <[string]> cash-months;
+    in-out property <int> cash-month;
+    in-out property <string> cash-healing;
+    in-out property <string> cash-standard;
+    in-out property <string> cash-reduced;
+    in-out property <string> e-cash;
+    in-out property <[ItemRow]> cash-items;
+    callback add-cash();
+    callback undo-cash(int);
+
+    // Files, lock and closing.
+    in-out property <[string]> files;
+    in-out property <int> file;
+    in-out property <string> path;
+    in-out property <string> file-status;
+    in-out property <string> print-note;
+    callback print();
+    callback save-file();
+
+    in-out property <string> locked;
+    in-out property <string> lock-until;
+    in-out property <string> reopen-until;
+    in-out property <string> reopen-reason;
+    in-out property <string> e-lock;
+    in-out property <string> e-reopen;
+    in-out property <string> e-reopen-until;
+    // "", "lock", "close"
+    in-out property <string> confirm;
+    in-out property <string> confirm-text;
+    in-out property <[string]> differences;
+    in-out property <bool> can-close;
+    in-out property <string> close-hint;
+    in-out property <string> e-close;
+    in-out property <[string]> history;
+    callback start-lock();
+    callback lock-now();
+    callback reopen();
+    callback start-close();
+    callback close-now();
+    callback cancel();
+}
+
+component Line inherits Text {
+    wrap: word-wrap;
+    accessible-role: text;
+    accessible-label: self.text;
+}
+
+component Head inherits Text {
+    font-weight: 700;
+    wrap: word-wrap;
+}
+
+component Section inherits Pressable {
+    in property <string> name;
+    in property <string> text;
+    property <bool> current: Year.section == root.name;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.current;
+    width: label.preferred-width + 24px;
+    height: label.preferred-height + 14px;
+    property <int> tick: Books.focus-tick;
+    changed tick => { if (Books.focus == "section-" + root.name) { self.focus(); } }
+    activated => { Year.show-section(root.name); }
+    Rectangle {
+        border-radius: 6px;
+        background: root.current ? Palette.accent-background.with-alpha(0.18) : root.hovered ? Palette.foreground.with-alpha(0.06) : transparent;
+    }
+    label := Text {
+        text: root.text;
+        font-weight: root.current ? 700 : 400;
+    }
+}
+
+component Figures inherits VerticalLayout {
+    spacing: 8px;
+    if Year.findings.length > 0: Head { height: self.preferred-height; text: "Was noch offen ist"; }
+    for f[i] in Year.findings: VerticalLayout {
+        spacing: 4px;
+        Line { height: self.preferred-height; text: f.text; }
+        if f.button != "": HorizontalLayout {
+            alignment: start;
+            Button {
+                text: f.button;
+                accessible-label: f.button + ", Punkt " + (i + 1);
+                clicked => { Year.solve(i); }
+            }
+        }
+    }
+    Head { height: self.preferred-height; text: "Ergebnis: " + Year.profit; accessible-role: text; accessible-label: self.text; }
+    Hint { height: self.preferred-height; text: "Jede Zeile lässt sich öffnen: Dann steht darunter, woraus der Betrag besteht. „offen“ heißt, dass openPrax hier keinen Betrag nennt; warum, steht oben."; }
+    for l[i] in Year.lines: VerticalLayout {
+        spacing: 2px;
+        if l.heading != "": Head { height: self.preferred-height; text: l.heading; }
+        row := Pressable {
+            height: inner.preferred-height;
+            accessible-label: l.head + ", " + l.label + ": " + l.value;
+            accessible-expanded: Year.opened == i;
+            accessible-expandable: true;
+            activated => { Year.toggle-line(i); }
+            property <int> tick: Books.focus-tick;
+            changed tick => { if (Books.focus == "line-" + i) { self.focus(); } }
+            Rectangle {
+                border-radius: 4px;
+                background: row.hovered ? Palette.foreground.with-alpha(0.05) : transparent;
+            }
+            inner := VerticalLayout {
+                padding: 6px;
+                spacing: 2px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: l.head; color: Palette.foreground.with-alpha(0.7); horizontal-stretch: 1; preferred-width: 0px; overflow: elide; }
+                    Text { text: l.value; font-weight: l.sum ? 700 : 600; }
+                }
+                Text { height: self.preferred-height; text: l.label; wrap: word-wrap; font-weight: l.sum ? 700 : 400; }
+            }
+        }
+        if Year.opened == i: VerticalLayout {
+            padding-left: 16px;
+            spacing: 4px;
+            if Year.sources.length == 0: Line { height: self.preferred-height; text: "Diese Zeile ist eine Summe oder hat keine einzelnen Posten."; }
+            for s[j] in Year.sources: source := Pressable {
+                height: what.preferred-height;
+                accessible-label: s.text + ", " + s.amount + ", öffnen";
+                activated => { Year.show-source(j); }
+                Rectangle {
+                    border-radius: 4px;
+                    background: source.hovered ? Palette.foreground.with-alpha(0.05) : transparent;
+                }
+                what := VerticalLayout {
+                    padding: 4px;
+                    Text { height: self.preferred-height; text: s.text; wrap: word-wrap; }
+                    Text { text: s.amount; font-weight: 600; }
+                }
+            }
+        }
+    }
+}
+
+component Answers inherits VerticalLayout {
+    spacing: 10px;
+    Hint { height: self.preferred-height; text: "Nichts ist vorausgewählt. Was Sie nicht beantworten, bleibt offen; openPrax nimmt nichts an."; }
+    Choice {
+        label: "War die Praxis in diesem Jahr Kleinunternehmerin (§ 19 UStG)?";
+        name: "Kleinunternehmer";
+        key: "regime";
+        model: Year.regimes;
+        index <=> Year.regime;
+        hint: "Davon hängt ab, in welche Zeile die Einnahmen gehören. Ja: Alle Einnahmen stehen in den Zeilen für Kleinunternehmer, ohne eigene Umsatzsteuer. Nein: Einnahmen mit und ohne Umsatzsteuer stehen getrennt, die Umsatzsteuer hat eine eigene Zeile. Auch eine Praxis, die nur umsatzsteuerfreie Heilbehandlungen abrechnet, kann Kleinunternehmerin sein. Im Zweifel fragen Sie Ihre Steuerberatung.";
+    }
+    // „Nein“
+    if Year.regime == 2: Choice {
+        label: "Zieht die Praxis Vorsteuer ab?";
+        name: "Vorsteuerabzug";
+        key: "input-tax";
+        model: Year.input-taxes;
+        index <=> Year.input-tax;
+        hint: "Vorsteuer ist die Umsatzsteuer auf Ihren eigenen Rechnungen und Belegen. Ja: Ausgaben zählen ohne diese Steuer, sie steht in einer eigenen Zeile. Nein: Ausgaben zählen mit Umsatzsteuer.";
+    }
+    Choice {
+        label: "Wie werden kleine Anschaffungen behandelt?";
+        name: "Kleine Anschaffungen";
+        key: "small-assets";
+        model: Year.small-assets;
+        index <=> Year.small-asset;
+        hint: "Betrifft Anschaffungen bis 1.000 € ohne Umsatzsteuer je Stück. „Sofort“: bis 800 € zählt alles im Jahr der Anschaffung. „Sammelposten“: bis 250 € zählt alles sofort, darüber bis 1.000 € kommt in einen gemeinsamen Posten, je ein Fünftel in fünf Jahren. Die Wahl gilt für alle Anschaffungen des Jahres.";
+    }
+    Choice {
+        label: "Hat die Praxis in diesem Jahr Bargeld eingenommen?";
+        name: "Bargeld";
+        key: "cash";
+        model: Year.cash-answers;
+        index <=> Year.cash-answer;
+        hint: "Summen und Gewinn sind nur vollständig, wenn diese Einnahmen dabei sind. openPrax nimmt keine einzelnen Zahlungen auf, nur die Summe abgeschlossener Monate unter „Beträge zum Jahr“.";
+    }
+    if Year.e-answers != "": ErrorText { height: self.preferred-height; text: Year.e-answers; }
+    HorizontalLayout {
+        alignment: start;
+        Button { text: "Angaben speichern"; clicked => { Year.save-answers(); } }
+    }
+}
+
+component Items inherits VerticalLayout {
+    spacing: 8px;
+    Head { height: self.preferred-height; text: "Pauschalen und private Nutzung"; }
+    Hint { height: self.preferred-height; text: "Beträge des Jahres, zu denen keine Zahlung gehört."; }
+    for it[i] in Year.items: VerticalLayout {
+        spacing: 2px;
+        Line { height: self.preferred-height; text: it.title + ": " + it.amount; font-weight: 600; }
+        if it.detail != "": Line { height: self.preferred-height; text: it.detail; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Zurücknehmen: " + it.title; clicked => { Year.undo-item(i); } }
+        }
+    }
+    Choice {
+        label: "Neuer Betrag";
+        name: "Art des Betrags";
+        key: "item-kind";
+        model: Year.kinds;
+        index <=> Year.kind;
+        hint: Year.kind-hint;
+        selected => { Year.kind-chosen(); }
+    }
+    if Year.asks == "months": FlexboxLayout {
+        height: self.preferred-height;
+        spacing: 8px;
+        for m[i] in Year.month-names: CheckBox {
+            text: m;
+            checked: Year.months[i];
+            toggled => { Year.months[i] = self.checked; }
+        }
+    }
+    if Year.asks == "days": Input { label: "Wie viele Tage?"; name: "Tage zu Hause"; key: "days"; text <=> Year.days; accepted => { Year.add-item(); } }
+    if Year.asks == "car": Input { label: "Gefahrene Kilometer für die Praxis"; name: "Kilometer"; key: "kilometres"; text <=> Year.kilometres; accepted => { Year.add-item(); } }
+    if Year.asks == "meals": VerticalLayout {
+        spacing: 8px;
+        Hint { height: self.preferred-height; text: "Je Reisetag ein Eintrag. Gestellte oder auf einer anderen Rechnung enthaltene Mahlzeiten bitte ankreuzen."; }
+        for d[i] in Year.meals: VerticalLayout {
+            spacing: 4px;
+            Choice {
+                label: "Tag " + (i + 1) + ": Wie lange unterwegs?";
+                name: "Dauer Tag " + (i + 1);
+                model: Year.aways;
+                index: d.away;
+                selected => { d.away = self.index; }
+            }
+            FlexboxLayout {
+                height: self.preferred-height;
+                spacing: 8px;
+                CheckBox { text: "Frühstück"; accessible-label: "Frühstück Tag " + (i + 1); checked: d.breakfast; toggled => { d.breakfast = self.checked; } }
+                CheckBox { text: "Mittagessen"; accessible-label: "Mittagessen Tag " + (i + 1); checked: d.lunch; toggled => { d.lunch = self.checked; } }
+                CheckBox { text: "Abendessen"; accessible-label: "Abendessen Tag " + (i + 1); checked: d.dinner; toggled => { d.dinner = self.checked; } }
+                Button { text: "Entfernen"; accessible-label: "Tag " + (i + 1) + " entfernen"; clicked => { Year.remove-meal(i); } }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Weiterer Tag"; clicked => { Year.add-meal(); } }
+        }
+    }
+    if Year.asks == "ways": VerticalLayout {
+        spacing: 8px;
+        for w[i] in Year.ways: VerticalLayout {
+            spacing: 4px;
+            Input { label: "Weg " + (i + 1) + ": An wie vielen Tagen?"; name: "Tage Weg " + (i + 1); text: w.days; edited => { w.days = self.text; } }
+            Input { label: "Kilometer in eine Richtung (kürzeste Strecke)"; name: "Entfernung Weg " + (i + 1); text: w.distance; edited => { w.distance = self.text; } }
+            LongCheckBox { text: "Mit dem eigenen oder überlassenen Auto"; label: "Eigenes Auto Weg " + (i + 1); checked: w.own-car; toggled => { w.own-car = self.checked; } }
+            HorizontalLayout {
+                alignment: start;
+                Button { text: "Weg entfernen"; accessible-label: "Weg " + (i + 1) + " entfernen"; clicked => { Year.remove-way(i); } }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Weiterer Weg"; clicked => { Year.add-way(); } }
+        }
+    }
+    if Year.asks == "amount": Input { label: "Betrag (Euro)"; name: "Betrag zum Jahr"; key: "item-amount"; text <=> Year.amount; accepted => { Year.add-item(); } }
+    if Year.asks != "": Input { label: Year.note-label; name: "Bemerkung zum Betrag"; key: "item-note"; text <=> Year.note; accepted => { Year.add-item(); } }
+    if Year.e-item != "": ErrorText { height: self.preferred-height; text: Year.e-item; }
+    if Year.asks != "": HorizontalLayout {
+        alignment: start;
+        Button { text: "Betrag eintragen"; clicked => { Year.add-item(); } }
+    }
+
+    Head { height: self.preferred-height; text: "Bareinnahmen: Summe je Monat"; }
+    // Always in full and above the field.
+    Line { height: self.preferred-height; text: Year.cash-note; }
+    for it[i] in Year.cash-items: VerticalLayout {
+        spacing: 2px;
+        Line { height: self.preferred-height; text: it.title + ": " + it.detail; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Zurücknehmen: " + it.title; clicked => { Year.undo-cash(i); } }
+        }
+    }
+    if Year.cash-off != "": Hint { height: self.preferred-height; text: Year.cash-off; }
+    if Year.cash-entry: VerticalLayout {
+        spacing: 8px;
+        Choice { label: "Abgeschlossener Monat"; name: "Monat"; key: "cash-month"; model: Year.cash-months; index <=> Year.cash-month; }
+        Input { label: "Heilbehandlungen, ohne Umsatzsteuer (Euro)"; name: "Summe Heilbehandlungen"; key: "cash-healing"; text <=> Year.cash-healing; accepted => { Year.add-cash(); } }
+        Input { label: "Mit 19 % Umsatzsteuer (Euro, mit Steuer)"; name: "Summe mit 19 %"; text <=> Year.cash-standard; accepted => { Year.add-cash(); } }
+        Input { label: "Mit 7 % Umsatzsteuer (Euro, mit Steuer)"; name: "Summe mit 7 %"; text <=> Year.cash-reduced; accepted => { Year.add-cash(); } }
+        if Year.e-cash != "": ErrorText { height: self.preferred-height; text: Year.e-cash; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Monatssumme eintragen"; clicked => { Year.add-cash(); } }
+        }
+    }
+}
+
+component Closing inherits VerticalLayout {
+    spacing: 8px;
+    Head { height: self.preferred-height; text: "Ausfüllhilfe drucken oder speichern"; }
+    Choice { label: "Was?"; name: "Datei des Jahres"; key: "file"; model: Year.files; index <=> Year.file; }
+    Hint { height: self.preferred-height; text: "Gespeicherte Dateien sind nicht verschlüsselt. Sie nennen Ihre Zahlen und Zahlungsempfänger."; }
+    PathInput { kind: PathKind.save-file; text <=> Year.path; stacked: true; dialog-title: "Speichern unter"; label: "Zieldatei"; }
+    FlexboxLayout {
+        height: self.preferred-height;
+        spacing: 8px;
+        Button { text: "Speichern"; clicked => { Year.save-file(); } }
+        Button { text: "Ausfüllhilfe drucken"; clicked => { Year.print(); } }
+    }
+    Hint { height: self.preferred-height; text: Year.print-note; }
+    if Year.file-status != "": Line { height: self.preferred-height; text: Year.file-status; }
+
+    Head { height: self.preferred-height; text: "Festschreiben"; }
+    Line { height: self.preferred-height; text: Year.locked; }
+    Hint { height: self.preferred-height; text: "Festgeschrieben heißt: Bis zu diesem Tag kommt nichts mehr dazu und nichts wird geändert. Mit einer Begründung lässt es sich wieder öffnen; beides steht im Verlauf."; }
+    Input { label: "Festschreiben bis einschließlich"; name: "Festschreiben bis"; key: "lock-until"; text <=> Year.lock-until; placeholder: "TT.MM.JJJJ"; error: Year.e-lock; }
+    if Year.confirm != "lock": HorizontalLayout {
+        alignment: start;
+        Button { text: "Festschreiben …"; clicked => { Year.start-lock(); } }
+    }
+    if Year.confirm == "lock": VerticalLayout {
+        spacing: 8px;
+        FocusHeading { text: Year.confirm-text; key: "confirm"; }
+        FlexboxLayout {
+            height: self.preferred-height;
+            spacing: 8px;
+            Button { text: "Jetzt festschreiben"; clicked => { Year.lock-now(); } }
+            Button { text: "Nicht festschreiben"; clicked => { Year.cancel(); } }
+        }
+    }
+    Input { label: "Wieder öffnen: Begründung"; name: "Begründung zum Öffnen"; key: "reopen-reason"; text <=> Year.reopen-reason; error: Year.e-reopen; }
+    Input { label: "Festgeschrieben bleibt bis (leer: nichts)"; name: "Festgeschrieben bleibt bis"; key: "reopen-until"; text <=> Year.reopen-until; placeholder: "TT.MM.JJJJ"; error: Year.e-reopen-until; }
+    HorizontalLayout {
+        alignment: start;
+        Button { text: "Wieder öffnen"; clicked => { Year.reopen(); } }
+    }
+
+    Head { height: self.preferred-height; text: "Jahr abschließen"; }
+    Hint { height: self.preferred-height; text: Year.close-hint; }
+    if Year.e-close != "": ErrorText { height: self.preferred-height; text: Year.e-close; }
+    if Year.can-close && Year.confirm != "close": HorizontalLayout {
+        alignment: start;
+        Button { text: "Jahr abschließen …"; clicked => { Year.start-close(); } }
+    }
+    if Year.confirm == "close": VerticalLayout {
+        spacing: 8px;
+        FocusHeading { text: Year.confirm-text; key: "confirm"; }
+        for d in Year.differences: Line { height: self.preferred-height; text: d; }
+        FlexboxLayout {
+            height: self.preferred-height;
+            spacing: 8px;
+            Button { text: "Jetzt abschließen"; clicked => { Year.close-now(); } }
+            Button { text: "Nicht abschließen"; clicked => { Year.cancel(); } }
+        }
+    }
+    if Year.history.length > 0: Head { height: self.preferred-height; text: "Verlauf"; }
+    for h in Year.history: Line { height: self.preferred-height; text: h; }
+}
+
+export component YearTab inherits ScrollView {
+    VerticalLayout {
+        padding-right: 18px;
+        spacing: 8px;
+        alignment: start;
+        // At the top of the page, so that they are seen first.
+        Line { height: self.preferred-height; text: Year.preview-note; font-weight: 600; }
+        Line { height: self.preferred-height; text: Year.elster-note; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            year := ComboBox {
+                width: 7rem;
+                model: Year.years;
+                current-index: Year.year-index;
+                accessible-label: "Jahr der Übersicht";
+                selected => { Year.year-index = self.current-index; Year.year-chosen(); }
+                property <int> tick: Books.focus-tick;
+                changed tick => { if (Books.focus == "year") { self.focus(); } }
+                init => { if (Books.focus == "year") { self.focus(); } }
+            }
+        }
+        FlexboxLayout {
+            height: self.preferred-height;
+            spacing: 4px;
+            Section { name: "figures"; text: "Zeilen"; }
+            Section { name: "answers"; text: "Angaben zum Jahr"; }
+            Section { name: "items"; text: "Beträge zum Jahr"; }
+            Section { name: "close"; text: "Drucken und abschließen"; }
+        }
+        if Year.section == "figures": Figures { }
+        if Year.section == "answers": Answers { }
+        if Year.section == "items": Items { }
+        if Year.section == "close": Closing { }
+    }
+}

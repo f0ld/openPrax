@@ -62,11 +62,16 @@ pub struct BlobInfo {
     pub size: u64,
 }
 
-/// Name of the blob file: keyed hash of the content hash.
-pub(crate) fn file_name(key: &MasterKey, sha: &ContentHash) -> String {
+/// Name of the blob file: keyed hash of the content hash and the data key.
+///
+/// A file that is added again gets another data key, for example after an
+/// older backup was restored. It must get another name, too: a backup target
+/// keeps the file it has and would hold one that nobody can open.
+fn file_name(key: &MasterKey, dk: &DataKey, sha: &ContentHash) -> String {
     let mut h = Sha256::new();
-    h.update(b"openprax/blob-name/v1");
+    h.update(b"openprax/blob-name/v2");
     h.update(key.as_bytes());
+    h.update(dk.as_bytes());
     h.update(sha.as_str().as_bytes());
     hex::encode(h.finalize())
 }
@@ -89,6 +94,19 @@ pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<(), StoreError> {
         f.sync_all().map_err(StoreError::io(&tmp))?;
     }
     fs::rename(&tmp, path).map_err(StoreError::io(path))
+}
+
+/// Makes sure that a new file is still in its folder after a power failure.
+/// Its original may be deleted next. Not every drive can do this.
+fn keep_in_folder(path: &Path) {
+    #[cfg(unix)]
+    for dir in path.ancestors().skip(1).take(2) {
+        if let Ok(dir) = fs::File::open(dir) {
+            let _ = dir.sync_all();
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
 }
 
 /// Seals `data` into the blob folder `root` and registers it inside the
@@ -115,10 +133,12 @@ pub(crate) fn insert_blob(
     let mut aad = KEY_AAD.to_vec();
     aad.extend_from_slice(sha.as_str().as_bytes());
     let wrapped_key = seal(key.as_bytes(), dk.as_bytes(), &aad);
-    let name = file_name(key, &sha);
+    let name = file_name(key, &dk, &sha);
     // File first: a crash leaves at most an orphaned file, never a row
     // pointing at a missing file.
-    write_atomic(&blob_path(root, &name), &sealed)?;
+    let path = blob_path(root, &name);
+    write_atomic(&path, &sealed)?;
+    keep_in_folder(&path);
     let size = i64::try_from(data.len()).expect("blob smaller than 8 EiB");
     tx.execute(
         "INSERT INTO blob (sha256, file_name, size, wrapped_key, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -242,11 +262,13 @@ mod tests {
     }
 
     #[test]
-    fn file_name_depends_on_key() {
+    fn file_name_depends_on_both_keys() {
         let sha = ContentHash::of(b"Befund.pdf");
-        let a = file_name(&MasterKey::generate(), &sha);
-        let b = file_name(&MasterKey::generate(), &sha);
-        assert_ne!(a, b);
+        let (key, dk) = (MasterKey::generate(), DataKey::generate());
+        let a = file_name(&key, &dk, &sha);
+        assert_eq!(a, file_name(&key, &dk, &sha));
+        assert_ne!(a, file_name(&MasterKey::generate(), &dk, &sha));
+        assert_ne!(a, file_name(&key, &DataKey::generate(), &sha));
         assert_ne!(a, sha.as_str());
     }
 }

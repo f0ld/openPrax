@@ -1012,9 +1012,9 @@ fn save_form(ui: &AppWindow, force: bool) {
 // --- Attachments (P2-14) ---
 
 /// Longest side of an image preview, in pixels.
-const PREVIEW_MAX: u32 = 1600;
+pub(crate) const PREVIEW_MAX: u32 = 1600;
 
-fn size_label(bytes: u64) -> String {
+pub(crate) fn size_label(bytes: u64) -> String {
     #[allow(clippy::cast_precision_loss)] // display only
     let b = bytes as f64;
     if b >= 1024.0 * 1024.0 {
@@ -1024,7 +1024,7 @@ fn size_label(bytes: u64) -> String {
     }
 }
 
-fn kind_label(mime: &str) -> &'static str {
+pub(crate) fn kind_label(mime: &str) -> &'static str {
     match mime {
         "application/pdf" => "PDF",
         m if m.starts_with("image/") => "Bild",
@@ -1218,6 +1218,15 @@ fn save_scan_dir(ui: &AppWindow) {
     {
         return p.set_scan_status(format!("{text} ist kein Ordner.").into());
     }
+    // Otherwise a letter about a patient could end up among the receipts.
+    let receipts = with_app(|app| app.config.receipt_dir.clone());
+    let same =
+        |a: &std::path::Path, b: &std::path::Path| a.canonicalize().ok() == b.canonicalize().ok();
+    if let (Some(d), Some(r)) = (&dir, &receipts)
+        && same(d, r)
+    {
+        return p.set_scan_status("Das ist der Beleg-Ordner. Bitte einen anderen wählen.".into());
+    }
     with_app(|app| {
         app.config.scan_dir.clone_from(&dir);
         app.patients.scan_snapshot.clear();
@@ -1235,7 +1244,7 @@ fn save_scan_dir(ui: &AppWindow) {
     );
 }
 
-fn decode_preview(data: &[u8]) -> Option<slint::Image> {
+pub(crate) fn decode_preview(data: &[u8]) -> Option<slint::Image> {
     let img = image::load_from_memory(data)
         .ok()?
         .thumbnail(PREVIEW_MAX, PREVIEW_MAX)

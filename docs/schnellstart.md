@@ -198,11 +198,32 @@ Danach:
 | Zahlung eintragen | „Rechnungen“ → „Offen“, Rechnung öffnen, „Zahlung erfassen“ |
 | Zahlungen vom Kontoauszug | Im Online-Banking die Umsätze im Format „CAMT“ (XML oder ZIP) herunterladen, dann „Rechnungen“ → „Kontoauszug“. Vorschläge ansehen, „Zahlungen buchen“. Die heruntergeladene Datei gehört zu den Buchungsbelegen: geschützt aufbewahren, nicht im Download-Ordner lassen |
 | Bar bezahlt | Ins eigene Kassenbuch eintragen und die Rechnung als „Erledigt“ markieren. openPrax ist keine Kasse |
-| Daten für die Steuerberatung | „Rechnungen“ → „Für die Steuer“: Liste, Buchungsstapel für DATEV oder Daten für die Betriebsprüfung wählen, Zeitraum einstellen, „Speichern“. Die Datei ist nicht verschlüsselt: nur auf sicherem Weg weitergeben und danach löschen |
+| Daten für die Steuerberatung | „Rechnungen“ → „Für die Steuer“: Liste, Buchungsstapel für DATEV oder Daten für die Betriebsprüfung wählen, Zeitraum einstellen, „Speichern“. Der Inhaber kann die Buchhaltung dazunehmen; die Konten für DATEV nennt die Steuerberatung. Die Datei ist nicht verschlüsselt: nur auf sicherem Weg weitergeben und danach löschen |
 | Erinnern und mahnen | Überfällige Rechnung öffnen, „Zahlungserinnerung oder Mahnung“ |
 
 Eine ausgestellte Rechnung lässt sich nicht mehr ändern oder löschen. Das
 verlangt das Steuerrecht.
+
+Ausgaben erfassen (Vorschau, nicht fachlich geprüft; Inhaber und Abrechnung):
+„Buchhaltung“ öffnen, Beleg-Datei hineinziehen oder Strg+Umschalt+E drücken,
+ausfüllen und mit Strg+Enter buchen. Eine falsche Buchung nehmen Sie unter
+„Buchungen“ zurück und erfassen sie neu. Was vom Konto abging, steht nach dem
+Einlesen des Kontoauszugs („Rechnungen“ → „Kontoauszug“) unter „Abbuchungen“.
+Von dort geht es mit Name, Tag und Betrag in dasselbe Formular. Privates lassen
+Sie stehen: Es wird nicht gespeichert.
+
+Jahresübersicht (Vorschau; nur Inhaber): „Buchhaltung“ → „Jahr“. Zuerst unter
+„Angaben zum Jahr“ die Fragen beantworten, dann unter „Zeilen“ die offenen
+Punkte abarbeiten. Unter „Drucken und abschließen“ die Ausfüllhilfe drucken
+oder speichern und, wenn das Jahr vorbei ist, abschließen. Am Ende der
+Ausfüllhilfe steht das Anlageverzeichnis. Was aus der Zeit vor openPrax noch
+abgeschrieben wird, tragen Sie unter „Anlagen“ ein.
+
+Auswertung (Inhaber und Abrechnung): Seitenleiste „Auswertung“ oder Strg+K und
+„Auswertung“, Jahr wählen, dann die Abschnitte ansehen. Leistungen,
+Kostenträger, Patienten und Ausgaben sieht nur der Inhaber. Unter „Speichern
+und drucken“ gibt es PDF und CSV; wo weniger als 5 Patientinnen und Patienten
+dahinterstehen, steht darin „unter 5 Personen“ statt der Zahl.
 
 ## 5. Rezepte und Produkte
 

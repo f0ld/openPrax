@@ -429,7 +429,18 @@ mod tests {
         "appointment_contact", // nobody with a record; has a sheet of its own
         "appointment_type",    // its name is in each appointment
         "appointment_type_service",
-        "audit_event",       // hashes and IDs of the rows above
+        "asset", // accounting (v19): what the practice spends, nothing about patients
+        "asset_booking",
+        "asset_disposal",
+        "asset_extra",
+        "asset_version",
+        "audit_event", // hashes and IDs of the rows above
+        "book_deletion",
+        "book_purge_guard",
+        "booking", // names who was paid
+        "booking_draft",
+        "booking_line",
+        "booking_receipt",
         "calendar_link",     // where the practitioner's busy times go
         "calendar_resource", // names are in each appointment
         "deletion_log",      // only records that are gone
@@ -440,19 +451,25 @@ mod tests {
         "invoice_series",
         "patient_current",    // the newest patient_version
         "patient_name_token", // search index of the names
+        "period_lock",
         "practice",
         "practice_detail",
         "product", // the practice's own list; what a sheet took from it is on the sheet
         "product_version",
         "purge_guard", // only while deleting
+        "receipt",     // bills to the practice; one that names a patient is found by hand
+        "receipt_closing",
         "retention_rule",
         "service",
         "service_version",
         "snippet",
+        "tax_year_version",
         "treatment_case", // not used by any version so far
         "user",
         "work_schedule",
         "work_slot",
+        "year_close",
+        "year_item",
     ];
 
     /// The answer to a request under Art. 15 is complete: a new table must be

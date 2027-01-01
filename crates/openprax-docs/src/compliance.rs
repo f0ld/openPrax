@@ -142,6 +142,8 @@ pub struct ComplianceData {
     pub appointment_months: u8,
     /// Therapeuten see only the appointments in their own calendar (E-18).
     pub therapists_own_only: bool,
+    /// The accounting holds receipts or bookings.
+    pub books: bool,
     pub calendars: Vec<CalendarAt>,
     /// Date the practice approved the patient information; empty prints it
     /// as a draft.
@@ -198,6 +200,7 @@ mod tests {
             date: "23.12.2026".into(),
             appointment_months: 3,
             therapists_own_only: false,
+            books: true,
             calendars: Vec::new(),
             approved: "23.12.2026".into(),
         }
@@ -325,6 +328,46 @@ mod tests {
             "times are no patient data"
         );
         assert!(!text(impact, &names).contains(quiet));
+    }
+
+    /// P7-27: the accounting is described where the practice uses it, and the
+    /// documents say so where it does not.
+    #[test]
+    fn p7_27_the_accounting_is_in_the_documents() {
+        let text = |doc, books| {
+            let data = ComplianceData { books, ..sample() };
+            let pdf = pdf(doc, &data).unwrap();
+            let all: Vec<String> = crate::page_text::pages(&pdf)
+                .iter()
+                .map(crate::page_text::PageText::text)
+                .collect();
+            let all = all.join(" ");
+            all.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let procedure = ComplianceDoc::ProcedureDocumentation;
+        let (with, without) = (text(procedure, true), text(procedure, false));
+        for part in [
+            "Arbeitsanweisung: Papierbelege einscannen",
+            "mindestens alle zehn Tage",
+            "Als Ganzes und erst nach Ablauf",
+            "openPrax übermittelt nichts an das Finanzamt",
+        ] {
+            let part = part.to_lowercase();
+            assert!(with.to_lowercase().contains(&part), "{part}: {with}");
+            assert!(!without.to_lowercase().contains(&part), "{part}");
+        }
+        assert!(without.contains("nutzt die Praxis zurzeit nicht"));
+        assert!(with.contains("„Jahr“; keine") && without.contains("Mahnungen; keine"));
+        // About the program, so it stands there in any case.
+        for text in [&with, &without] {
+            assert!(text.contains("Einzelne Barzahlungen gehören auch in kein anderes"));
+        }
+        let records = ComplianceDoc::ProcessingRecords;
+        assert!(text(records, true).contains("Zurzeit enthält openPrax Belege oder Buchungen"));
+        assert!(text(records, false).contains("keine Belege und Buchungen"));
+        assert!(text(records, false).contains("A 9 Auswertung der Praxis"));
+        assert!(text(ComplianceDoc::Measures, true).contains("weniger als 5 Personen"));
+        assert!(text(ComplianceDoc::ImpactAssessment, true).contains("Laborrechnungen"));
     }
 
     /// The patient notice stays one page, with the example answers and with

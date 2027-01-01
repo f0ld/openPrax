@@ -35,7 +35,7 @@ export component ConsentPanel inherits VerticalLayout {
     spacing: 4px;
     padding-top: 12px;
     Text { text: "Einwilligungen"; font-weight: 700; }
-    if Consents.rows.length == 0: Hint { text: "Keine erfasst"; font-size: 0.85rem; }
+    if Consents.rows.length == 0: Hint { height: self.preferred-height; text: "Keine erfasst"; font-size: 0.85rem; }
     for c[i] in Consents.rows: Rectangle {
         // Given explicitly: the layout around it would leave out the lines
         // of wrapped text, and what follows would overlap.
@@ -46,11 +46,12 @@ export component ConsentPanel inherits VerticalLayout {
             spacing: 2px;
             // Stacked, not side by side, for the same reason.
             Text {
+                height: self.preferred-height;
                 text: (c.active ? "✓ " : "✗ ") + c.label;
                 wrap: word-wrap;
                 color: c.active ? Palette.foreground : Palette.foreground.with-alpha(0.55);
             }
-            Hint { text: c.info; font-size: 0.85rem; }
+            Hint { height: self.preferred-height; text: c.info; font-size: 0.85rem; }
             if c.active && Consents.can-edit && Consents.revoke-pending < 0: HorizontalLayout {
                 alignment: start;
                 Button { text: "Widerrufen"; clicked => { Consents.request-revoke(i); } }
@@ -59,13 +60,14 @@ export component ConsentPanel inherits VerticalLayout {
     }
     // One confirmation below the list (a nested block inside the repeated
     // rows gets its height wrong when the warning wraps).
-    if Consents.revoke-pending >= 0: ErrorText { text: Consents.revoke-text; font-size: 0.9rem; }
+    if Consents.revoke-pending >= 0: ErrorText { height: self.preferred-height; text: Consents.revoke-text; font-size: 0.9rem; }
     if Consents.revoke-pending >= 0: HorizontalLayout {
         spacing: 6px;
         Button { text: "Abbrechen"; clicked => { Consents.revoke-pending = -1; } }
         Button { text: "Widerruf erfassen"; primary: true; clicked => { Consents.confirm-revoke(); } }
     }
     if Consents.notice-due && !Consents.adding: Hint {
+        height: self.preferred-height;
         text: "Informationen zum Datenschutz noch nicht ausgehändigt";
         font-size: 0.85rem;
     }
@@ -104,5 +106,5 @@ export component ConsentPanel inherits VerticalLayout {
             Button { text: "Speichern"; primary: true; clicked => { Consents.add(); } }
         }
     }
-    if Consents.error != "": ErrorText { text: Consents.error; font-size: 0.9rem; }
+    if Consents.error != "": ErrorText { height: self.preferred-height; text: Consents.error; font-size: 0.9rem; }
 }

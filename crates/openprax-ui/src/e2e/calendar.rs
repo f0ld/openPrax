@@ -1948,7 +1948,8 @@ async fn at_large_text(ui: &AppWindow) {
     assert_eq!(booked(date(2027, 6, 8)).len(), 1);
 
     // The start page is as wide as the window, and its list can be reached.
-    press(ui, "Start");
+    // The navigation is longer than the window here and follows the focus.
+    activate(ui, "Start");
     let t = ui.global::<Today>();
     until("today", || t.get_rows().row_count() > 0).await;
     tab_to(ui, "Termine heute");

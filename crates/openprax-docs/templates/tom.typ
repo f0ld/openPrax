@@ -18,7 +18,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 
 #goal([1 Vertraulichkeit], [
   - Datenbank (SQLCipher, AES-256), Anhänge und Sicherungen sind verschlüsselt. Ohne Passwort oder Notfallschlüssel ist ein entwendeter Rechner oder Datenträger nicht lesbar.
-  - Jede Person hat ein eigenes Konto mit Passwort (mindestens 10 Zeichen, Argon2id) und eine Rolle: Inhaber, Therapeut, Empfang oder Abrechnung. Empfang sieht nur Stammdaten. Abrechnung sieht außerdem Leistungen und Rechnungen mit den darauf gedruckten Diagnosen, aber keine Karteikarten.
+  - Jede Person hat ein eigenes Konto mit Passwort (mindestens 10 Zeichen, Argon2id) und eine Rolle: Inhaber, Therapeut, Empfang oder Abrechnung. Empfang sieht nur Stammdaten. Abrechnung sieht außerdem Leistungen und Rechnungen mit den darauf gedruckten Diagnosen, Belege und Ausgaben, aber keine Karteikarten, Löhne und Anlagen.
   - Automatische Sperre nach #d.idle_minutes Minuten ohne Eingabe und vor dem Ruhezustand. Die Einstellung gilt für diesen Rechner.
   - #if d.calendars.len() == 0 [openPrax überträgt keine Praxis- oder Patientendaten über das Internet; es] else [openPrax überträgt über das Internet nur Termine in den Kalender bei: #calendars(d.calendars). Die Übertragung ist verschlüsselt (HTTPS). Zeiten kommen ohne Angabe zur Person an; mit Namen sind es Gesundheitsdaten, die der Anbieter lesen kann. Das Passwort dafür liegt nur in der verschlüsselten Datenbank. Sonst überträgt openPrax keine Praxis- oder Patientendaten. Es] gibt keine Fernwartung und keine Nutzungsstatistik.#if d.update_check [ Eingeschaltet ist die wöchentliche Suche nach neuen Versionen: Sie ruft eine Datei von GitHub ab; dabei wird die IP-Adresse des Anschlusses übermittelt. Neue Versionen werden erst auf Knopfdruck geladen, ebenfalls von GitHub, und nur mit gültiger Signatur und nach einer Datensicherung eingespielt.]
   - Beim Drucken entsteht eine unverschlüsselte Kopie im temporären Ordner des angemeldeten Benutzers. openPrax löscht sie beim nächsten Druck, beim Sperren und beim Beenden. Gelingt das nicht, weil das PDF-Programm sie noch geöffnet hat, versucht openPrax es beim nächsten Sperren oder Start erneut.
@@ -45,7 +45,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 
 #goal([2 Integrität], [
   - Einträge werden nie überschrieben: Jede Korrektur ist eine neue Fassung mit Zeitpunkt, Person und Grund; frühere Fassungen bleiben lesbar.
-  - Ausgestellte Rechnungen und gebuchte Zahlungen sind unveränderlich; berichtigt wird durch Storno und Gegenbuchung.
+  - Ausgestellte Rechnungen, gebuchte Zahlungen, Belege und Buchungen sind unveränderlich; berichtigt wird durch Storno und Gegenbuchung.
   - Ausgestellte Rezepte und Empfehlungen sind unveränderlich; ein erneuter Ausdruck zeigt genau das gespeicherte Blatt.
   - Alle Änderungen stehen in einem Protokoll, dessen Einträge durch Prüfwerte verkettet sind. Nachträgliche Eingriffe in die Datenbank fallen bei der Prüfung auf.
   - Datenbank und Protokoll werden täglich nach der Anmeldung und bei jeder Sicherung geprüft; Auffälligkeiten zeigt die Startseite. Automatische Sicherungen halten dann an.
@@ -70,7 +70,7 @@ steht zum Ankreuzen daneben: Kreuzen Sie nur an, was wirklich umgesetzt ist.
 ))
 
 #goal([4 Nichtverkettung (Zweckbindung)], [
-  - Patientendaten bleiben in der Praxis und werden zu keinem anderen Zweck ausgewertet.
+  - Patientendaten bleiben in der Praxis. Die Seite „Auswertung“ zählt nur Zahlen der Praxis zusammen, ohne Namen und Diagnosen; in Datei und Ausdruck fehlen Angaben zu weniger als 5 Personen.
   - Daten für Steuerberatung und Finanzverwaltung enthalten keine Diagnosen; Bezeichnungen von Leistungen nur auf Wunsch.
   - Zusätzliche Verwendungen (E-Mail, Erinnerungen, Fotos, Weitergabe) werden als Einwilligung mit Datum erfasst, ein Widerruf ebenso.
 ], todo(

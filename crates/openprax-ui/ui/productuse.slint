@@ -77,7 +77,7 @@ component NameField inherits VerticalLayout {
 component ApplyFields inherits VerticalLayout {
     spacing: 6px;
     Text { text: "Mittel angewendet"; font-weight: 700; }
-    for line in Used.lines: Text { text: line; wrap: word-wrap; }
+    for line in Used.lines: Text { height: self.preferred-height; text: line; wrap: word-wrap; }
     name := NameField {
         placeholder: Screen.narrow ? "Mittel" : "Mittel: Name eintippen oder aus der Produktliste wählen (Enter)";
         taken => { amount.focus(); }
@@ -99,9 +99,10 @@ component ApplyFields inherits VerticalLayout {
         }
     }
     if Used.lines.length > 0: LongCheckBox { text: "Mit dem vorigen Mittel gemischt"; checked <=> Used.mixed; }
-    if Used.lines.length > 0 && Used.mixed: Hint { text: "Mischungen können anzeigepflichtig sein (§ 67 AMG)."; }
-    if Used.error != "": ErrorText { text: Used.error; }
+    if Used.lines.length > 0 && Used.mixed: Hint { height: self.preferred-height; text: "Mischungen können anzeigepflichtig sein (§ 67 AMG)."; }
+    if Used.error != "": ErrorText { height: self.preferred-height; text: Used.error; }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         alignment: end;
         Button { text: Screen.narrow ? "Abbrechen" : "Abbrechen (Esc)"; clicked => { Used.cancel(); } }
@@ -146,10 +147,11 @@ component SellFields inherits VerticalLayout {
         }
         Rectangle { }
     }
-    if Used.sum != "": Text { text: Used.sum; wrap: word-wrap; font-weight: 700; }
-    if Used.status != "": Text { text: Used.status; wrap: word-wrap; }
-    if Used.error != "": ErrorText { text: Used.error; }
+    if Used.sum != "": Text { height: self.preferred-height; text: Used.sum; wrap: word-wrap; font-weight: 700; }
+    if Used.status != "": Text { height: self.preferred-height; text: Used.status; wrap: word-wrap; }
+    if Used.error != "": ErrorText { height: self.preferred-height; text: Used.error; }
     FlexboxLayout {
+        height: self.preferred-height;
         spacing: 8px;
         alignment: end;
         Button { text: Screen.narrow ? "Schließen" : "Schließen (Esc)"; clicked => { Used.cancel(); } }

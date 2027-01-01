@@ -18,15 +18,15 @@ export component CleanUpNotice inherits GroupBox {
     title: CleanUp.is-error ? "Vergangene Termine" : "Stimmt das Datum?";
     VerticalLayout {
         spacing: 8px;
-        if CleanUp.text != "" && CleanUp.is-error: ErrorText { text: CleanUp.text; }
-        if CleanUp.text != "" && !CleanUp.is-error: Text { text: CleanUp.text; wrap: word-wrap; accessible-live-region: polite; }
-        if CleanUp.after != "": Text { text: CleanUp.after; wrap: word-wrap; font-weight: 600; accessible-live-region: polite; }
+        if CleanUp.text != "" && CleanUp.is-error: ErrorText { height: self.preferred-height; text: CleanUp.text; }
+        if CleanUp.text != "" && !CleanUp.is-error: Text { height: self.preferred-height; text: CleanUp.text; wrap: word-wrap; accessible-live-region: polite; }
+        if CleanUp.after != "": Text { height: self.preferred-height; text: CleanUp.after; wrap: word-wrap; font-weight: 600; accessible-live-region: polite; }
         if CleanUp.asking: VerticalLayout {
             spacing: 8px;
             alignment: start;
             Button { text: CleanUp.yes; clicked => { CleanUp.confirm(); } }
             Button { text: "Nein, das Datum ist falsch"; clicked => { CleanUp.deny(); } }
         }
-        if !CleanUp.is-error: Hint { text: "Vergangene Termine löscht openPrax von selbst, wenn die eingestellte Frist um ist. Mit einem falschen Datum würden Termine zu früh verschwinden. Bis zur Antwort wird nichts gelöscht."; font-size: 0.9rem; }
+        if !CleanUp.is-error: Hint { height: self.preferred-height; text: "Vergangene Termine löscht openPrax von selbst, wenn die eingestellte Frist um ist. Mit einem falschen Datum würden Termine zu früh verschwinden. Bis zur Antwort wird nichts gelöscht."; font-size: 0.9rem; }
     }
 }

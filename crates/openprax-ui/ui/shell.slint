@@ -22,6 +22,10 @@ import { CleanUp, CleanUpNotice } from "clean-up.slint";
 import { CalendarPaper } from "calendar-paper.slint";
 import { Products, ProductsPage } from "products.slint";
 import { Rx, RxPage } from "rx.slint";
+import { Books } from "accounting-common.slint";
+import { AccountingPage } from "accounting.slint";
+import { StatisticsPage, Stats } from "statistics.slint";
+import { Receipts } from "accounting-receipts.slint";
 
 export struct BackupInfo {
     last-backup: string,
@@ -70,19 +74,19 @@ component StartPage inherits ScrollView {
         padding: 24px;
         spacing: 16px;
         alignment: start;
-        Heading { text: "Guten Tag, " + root.user-name; }
-        Hint { text: "Vorabversion: Bitte nur mit Testdaten arbeiten."; }
+        Heading { height: self.preferred-height; text: "Guten Tag, " + root.user-name; }
+        Hint { height: self.preferred-height; text: "Vorabversion: Bitte nur mit Testdaten arbeiten."; }
         if root.backup.problems != "": GroupBox {
             title: "Auffälligkeiten in den Daten";
             VerticalLayout {
                 spacing: 8px;
-                ErrorText { text: "Die Prüfung nach dem Start hat Abweichungen gefunden. Ursache kann ein defekter Datenträger sein oder eine Änderung außerhalb von openPrax."; }
-                Text { text: root.backup.problems; wrap: word-wrap; }
-                Hint { text: "Bewahren Sie alle Sicherungen auf und holen Sie Hilfe, bevor Sie weiterarbeiten. Automatische Sicherungen sind angehalten, vorhandene werden nicht ersetzt. Das Ergebnis der Prüfung ist im Änderungsprotokoll vermerkt."; }
+                ErrorText { height: self.preferred-height; text: "Die Prüfung nach dem Start hat Abweichungen gefunden. Ursache kann ein defekter Datenträger sein oder eine Änderung außerhalb von openPrax."; }
+                Text { height: self.preferred-height; text: root.backup.problems; wrap: word-wrap; }
+                Hint { height: self.preferred-height; text: "Bewahren Sie alle Sicherungen auf und holen Sie Hilfe, bevor Sie weiterarbeiten. Automatische Sicherungen sind angehalten, vorhandene werden nicht ersetzt. Das Ergebnis der Prüfung ist im Änderungsprotokoll vermerkt."; }
             }
         }
-        if Updates.news != "" && !Updates.news-is-error: Text { text: Updates.news; font-weight: 700; wrap: word-wrap; }
-        if Updates.news != "" && Updates.news-is-error: ErrorText { text: Updates.news; }
+        if Updates.news != "" && !Updates.news-is-error: Text { height: self.preferred-height; text: Updates.news; font-weight: 700; wrap: word-wrap; }
+        if Updates.news != "" && Updates.news-is-error: ErrorText { height: self.preferred-height; text: Updates.news; }
         if Updates.found != "": GroupBox {
             title: "Neue Version";
             UpdateNotice { }
@@ -101,11 +105,12 @@ component StartPage inherits ScrollView {
             title: "Datensicherung";
             VerticalLayout {
                 spacing: 8px;
-                Text { text: "Letzte Sicherung: " + root.backup.last-backup; wrap: word-wrap; }
-                if root.backup.warning != "": ErrorText { text: root.backup.warning; }
-                Hint { text: "openPrax sichert einmal am Tag und beim Schließen."; }
-                Text { text: "Letzter erfolgreicher Wiederherstellungstest: " + root.backup.last-test; wrap: word-wrap; }
+                Text { height: self.preferred-height; text: "Letzte Sicherung: " + root.backup.last-backup; wrap: word-wrap; }
+                if root.backup.warning != "": ErrorText { height: self.preferred-height; text: root.backup.warning; }
+                Hint { height: self.preferred-height; text: "openPrax sichert einmal am Tag und beim Schließen."; }
+                Text { height: self.preferred-height; text: "Letzter erfolgreicher Wiederherstellungstest: " + root.backup.last-test; wrap: word-wrap; }
                 if root.backup.test-due: ErrorText {
+                    height: self.preferred-height;
                     text: "Bitte testen Sie die Wiederherstellung – nur eine getestete Sicherung ist eine Sicherung.";
                 }
                 HorizontalLayout {
@@ -114,9 +119,9 @@ component StartPage inherits ScrollView {
                     Button { text: "Jetzt sichern"; primary: true; enabled: !root.busy && root.backup.activity != "Datensicherung läuft …"; clicked => { root.backup-now(); } }
                     Button { text: "Wiederherstellung testen"; enabled: !root.busy; clicked => { root.test-restore(); } }
                 }
-                if root.backup.check != "": Hint { text: root.backup.check; }
-                if root.backup.message != "" && root.backup.message-is-error: ErrorText { text: root.backup.message; }
-                if root.backup.message != "" && !root.backup.message-is-error: Text { text: root.backup.message; wrap: word-wrap; }
+                if root.backup.check != "": Hint { height: self.preferred-height; text: root.backup.check; }
+                if root.backup.message != "" && root.backup.message-is-error: ErrorText { height: self.preferred-height; text: root.backup.message; }
+                if root.backup.message != "" && !root.backup.message-is-error: Text { height: self.preferred-height; text: root.backup.message; wrap: word-wrap; }
             }
         }
     }
@@ -142,7 +147,7 @@ component SettingsPage inherits ScrollView {
         padding: 24px;
         spacing: 16px;
         alignment: start;
-        Heading { text: "Einstellungen"; }
+        Heading { height: self.preferred-height; text: "Einstellungen"; }
         GroupBox {
             title: "Darstellung";
             VerticalLayout {
@@ -190,7 +195,7 @@ component SettingsPage inherits ScrollView {
             title: "Datensicherung";
             VerticalLayout {
                 spacing: 8px;
-                Hint { text: "openPrax sichert beim Schließen und einmal am Tag, sobald die eingestellte Stunde erreicht und die Praxis entsperrt ist. Am besten liegt das Ziel auf einem anderen Gerät, z. B. einem USB-Laufwerk oder Netzlaufwerk."; }
+                Hint { height: self.preferred-height; text: "openPrax sichert beim Schließen und einmal am Tag, sobald die eingestellte Stunde erreicht und die Praxis entsperrt ist. Am besten liegt das Ziel auf einem anderen Gerät, z. B. einem USB-Laufwerk oder Netzlaufwerk."; }
                 PathInput {
                     kind: PathKind.folder;
                     text <=> root.backup-dir;
@@ -208,7 +213,7 @@ component SettingsPage inherits ScrollView {
                     }
                     Button { text: "Sicherung einstellen"; horizontal-stretch: 0; clicked => { root.save-backup(); } }
                 }
-                if root.backup-status != "" && root.backup-status-is-error: ErrorText { text: root.backup-status; }
+                if root.backup-status != "" && root.backup-status-is-error: ErrorText { height: self.preferred-height; text: root.backup-status; }
                 if root.backup-status != "" && !root.backup-status-is-error: Text { text: root.backup-status; }
             }
         }
@@ -219,7 +224,7 @@ component SettingsPage inherits ScrollView {
             title: "Scan-Eingang";
             VerticalLayout {
                 spacing: 8px;
-                Hint { text: "Ordner, in den Ihr Scanner speichert. Neue Dateien erscheinen auf der geöffneten Karteikarte und werden beim Zuordnen verschlüsselt übernommen; das Original wird aus dem Ordner gelöscht. Leer lassen, um die Funktion abzuschalten."; }
+                Hint { height: self.preferred-height; text: "Ordner, in den Ihr Scanner speichert. Neue Dateien erscheinen auf der geöffneten Karteikarte und werden beim Zuordnen verschlüsselt übernommen; das Original wird aus dem Ordner gelöscht. Leer lassen, um die Funktion abzuschalten."; }
                 HorizontalLayout {
                     spacing: 8px;
                     PathInput {
@@ -232,7 +237,27 @@ component SettingsPage inherits ScrollView {
                     }
                     Button { text: "Speichern"; horizontal-stretch: 0; clicked => { Patients.save-scan-dir(); } }
                 }
-                if Patients.scan-status != "": Text { text: Patients.scan-status; wrap: word-wrap; }
+                if Patients.scan-status != "": Text { height: self.preferred-height; text: Patients.scan-status; wrap: word-wrap; }
+            }
+        }
+        if Books.allowed: GroupBox {
+            title: "Beleg-Eingang";
+            VerticalLayout {
+                spacing: 8px;
+                Hint { height: self.preferred-height; text: "Ein eigener Ordner für gescannte oder gespeicherte Belege. Neue Dateien erscheinen unter „Buchhaltung“. Beim Übernehmen speichert openPrax sie verschlüsselt und löscht das Original aus dem Ordner. Leer lassen, um die Funktion abzuschalten."; }
+                PathInput {
+                    kind: PathKind.folder;
+                    stacked: Screen.narrow;
+                    text <=> Receipts.folder;
+                    dialog-title: "Beleg-Ordner wählen";
+                    label: "Beleg-Ordner";
+                    accepted => { Receipts.save-folder(); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button { text: "Beleg-Ordner speichern"; clicked => { Receipts.save-folder(); } }
+                }
+                if Receipts.folder-status != "": Text { height: self.preferred-height; text: Receipts.folder-status; wrap: word-wrap; }
             }
         }
         if Updates.available: UpdateSettings { }
@@ -241,8 +266,9 @@ component SettingsPage inherits ScrollView {
             VerticalLayout {
                 spacing: 6px;
                 Text { text: "openPrax " + root.version + " · GPL-3.0-or-later"; }
-                Hint { text: "Datenverzeichnis: " + root.data-dir; }
+                Hint { height: self.preferred-height; text: "Datenverzeichnis: " + root.data-dir; }
                 Hint {
+                    height: self.preferred-height;
                     text: "Zweckbestimmung: openPrax dient ausschließlich der Verwaltung, Dokumentation und Abrechnung in Heilpraktikerpraxen. Es berechnet oder schlägt keine Diagnosen, Dosierungen, Wechselwirkungen oder Therapien vor und ist kein Medizinprodukt im Sinne der Verordnung (EU) 2017/745.";
                 }
             }
@@ -332,6 +358,16 @@ export component Shell inherits Rectangle {
                     active: root.page == "billing" || root.page == "invoice" || root.page == "invoice-edit";
                     clicked => { Billing.load("open"); }
                 }
+                if Books.allowed: NavButton {
+                    text: "Buchhaltung";
+                    active: root.page == "accounting";
+                    clicked => { Books.load("receipts"); }
+                }
+                if Stats.allowed: NavButton {
+                    text: "Auswertung";
+                    active: root.page == "statistics";
+                    clicked => { Stats.load(); }
+                }
                 if Products.allowed: NavButton {
                     text: "Produkte";
                     active: root.page == "products";
@@ -392,6 +428,8 @@ export component Shell inherits Rectangle {
             if root.page == "calendar": CalendarPage { }
             if root.page == "calendar-setup": CalendarSetupPage { }
             if root.page == "follow-up": FollowUpPage { }
+            if root.page == "accounting": AccountingPage { }
+            if root.page == "statistics": StatisticsPage { }
             if root.page == "products": ProductsPage { }
             if root.page == "rx": RxPage { }
             if root.page == "users": UsersPage { }
@@ -425,28 +463,33 @@ export component Shell inherits Rectangle {
                 padding-bottom: 4px;
                 spacing: 2px;
                 Hint {
+                    height: self.preferred-height;
                     text: root.busy ? "Bitte warten …"
                         : root.backup.activity != "" ? root.backup.activity
                         : "Letzte Sicherung: " + root.backup.last-backup;
                     font-size: 0.9rem;
                 }
                 if root.backup.warning != "" || root.backup.problems != "": ErrorText {
+                    height: self.preferred-height;
                     text: "Achtung: " + (root.backup.problems != "" ? "Auffälligkeiten in den Daten" : "Problem mit der Datensicherung") + ", siehe Startseite";
                     font-size: 0.9rem;
                 }
                 // Short, so that it never takes the page; the reason is on the
                 // calendar page (opening it tries again).
                 if CalendarPaper.kept-failure-short != "": ErrorText {
+                    height: self.preferred-height;
                     text: CalendarPaper.kept-failure-short;
                     font-size: 0.9rem;
                     accessible-live-region: polite;
                 }
                 if CalendarLinks.failure-short != "": ErrorText {
+                    height: self.preferred-height;
                     text: CalendarLinks.failure-short;
                     font-size: 0.9rem;
                     accessible-live-region: polite;
                 }
                 if CleanUp.text != "" && root.backup.warning == "" && root.backup.problems == "": ErrorText {
+                    height: self.preferred-height;
                     text: "Bitte das Datum prüfen, siehe Startseite";
                     font-size: 0.9rem;
                 }
@@ -478,8 +521,9 @@ export component ClosingScreen inherits FocusScope {
         padding: 24px;
         spacing: 16px;
         alignment: center;
-        if root.error == "" && Updates.loading: Heading { text: "openPrax wird aktualisiert"; horizontal-alignment: center; }
+        if root.error == "" && Updates.loading: Heading { height: self.preferred-height; text: "openPrax wird aktualisiert"; horizontal-alignment: center; }
         if root.error == "" && Updates.loading: Text {
+            height: self.preferred-height;
             text: Updates.progress-text;
             horizontal-alignment: center;
             wrap: word-wrap;
@@ -490,14 +534,15 @@ export component ClosingScreen inherits FocusScope {
             alignment: center;
             ProgressIndicator { width: min(24rem, root.width * 0.8); progress: Updates.progress; }
         }
-        if root.error == "" && !Updates.loading: Heading { text: "Datensicherung läuft …"; horizontal-alignment: center; }
+        if root.error == "" && !Updates.loading: Heading { height: self.preferred-height; text: "Datensicherung läuft …"; horizontal-alignment: center; }
         if root.error == "" && !Updates.loading: Hint {
+            height: self.preferred-height;
             text: Updates.restarting ? "Danach startet openPrax mit der neuen Version." : "openPrax schließt sich, sobald die Sicherung geschrieben und geprüft ist.";
             horizontal-alignment: center;
         }
-        if root.error != "" && Updates.restarting: Hint { text: "Ohne Sicherung wird die neue Version nicht eingespielt."; horizontal-alignment: center; }
-        if root.error != "": Heading { text: "Bitte beachten"; horizontal-alignment: center; }
-        if root.error != "": ErrorText { text: root.error; horizontal-alignment: center; }
+        if root.error != "" && Updates.restarting: Hint { height: self.preferred-height; text: "Ohne Sicherung wird die neue Version nicht eingespielt."; horizontal-alignment: center; }
+        if root.error != "": Heading { height: self.preferred-height; text: "Bitte beachten"; horizontal-alignment: center; }
+        if root.error != "": ErrorText { height: self.preferred-height; text: root.error; horizontal-alignment: center; }
         HorizontalLayout {
             spacing: 8px;
             alignment: center;

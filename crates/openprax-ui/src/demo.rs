@@ -13,7 +13,7 @@ use slint::{ComponentHandle, Model};
 
 use crate::{
     AccessLog, AppWindow, Billing, Commands, Consents, Documents, Dx, Import, Patients, Records,
-    Snippets, Svc, Users, demo_calendar,
+    Snippets, Svc, Users, demo_accounting, demo_calendar,
 };
 
 pub fn snapshot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
@@ -45,10 +45,17 @@ pub fn font_scale() -> f32 {
 const CALENDAR: u32 = 1000;
 /// The step at which the pages of phase 6 begin.
 const RX: u32 = 160;
+/// The first step of the accounting; its script is in a file of its own.
+const ACCOUNTING: u32 = 2000;
 
 /// `OPENPRAX_DEMO_PART=calendar`: only the calendar.
 fn only_calendar() -> bool {
     std::env::var("OPENPRAX_DEMO_PART").is_ok_and(|part| part == "calendar")
+}
+
+/// `OPENPRAX_DEMO_PART=accounting`: only the accounting.
+fn only_accounting() -> bool {
+    std::env::var("OPENPRAX_DEMO_PART").is_ok_and(|part| part == "accounting")
 }
 
 #[allow(clippy::too_many_lines)] // a linear script of UI steps
@@ -119,6 +126,7 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                     ui.invoke_setup_next();
                 }
                 7 if only_calendar() => step.set(CALENDAR),
+                7 if only_accounting() => step.set(ACCOUNTING),
                 7 => {
                     snapshot(&ui, &dir, "07-start");
                     ui.invoke_backup_now();
@@ -890,9 +898,12 @@ pub fn start(ui: &AppWindow) -> Option<slint::Timer> {
                         step.set(CALENDAR);
                     }
                 }
-                CALENDAR.. if patients.get() == 0 && demo_calendar::step(&ui, &dir, s - CALENDAR) => {}
+                ACCOUNTING.. if demo_accounting::step(&ui, &dir, s - ACCOUNTING) => {}
+                CALENDAR..ACCOUNTING
+                    if patients.get() == 0 && demo_calendar::step(&ui, &dir, s - CALENDAR) => {}
                 // The patient list comes last: it adds many patients.
-                CALENDAR.. if crate::demo_patients::step(&ui, &dir, patients.replace(patients.get() + 1)) => {}
+                CALENDAR..ACCOUNTING
+                    if crate::demo_patients::step(&ui, &dir, patients.replace(patients.get() + 1)) => {}
                 CALENDAR.. => {
                     println!(
                         "demo: resident {} MB",
@@ -923,7 +934,7 @@ fn export(ui: &AppWindow, dir: &std::path::Path, kind: i32) {
 
 /// Payments for the open invoices: one right, one without its number, one
 /// that has nothing to do with the practice.
-fn bank_statement() -> String {
+pub fn bank_statement() -> String {
     let day = openprax_app::today();
     let open = crate::with_app(|app| match &app.phase {
         crate::Phase::Unlocked(s) => s
@@ -952,18 +963,24 @@ fn bank_statement() -> String {
             text,
         ));
     }
-    let entries = rows
+    let entry = |kind: &str, role: &str, who: &str, amount: &str, text: &str| {
+        format!(
+            "<Ntry><Amt Ccy=\"EUR\">{amount}</Amt><CdtDbtInd>{kind}</CdtDbtInd><Sts>BOOK</Sts>\
+             <BookgDt><Dt>{day}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties><{role}>\
+             <Nm>{who}</Nm></{role}></RltdPties><RmtInf><Ustrd>{text}</Ustrd></RmtInf>\
+             </TxDtls></NtryDtls></Ntry>"
+        )
+    };
+    let received = rows
         .iter()
-        .map(|(payer, amount, text)| {
-            format!(
-                "<Ntry><Amt Ccy=\"EUR\">{amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts>\
-                 <BookgDt><Dt>{day}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties><Dbtr>\
-                 <Nm>{payer}</Nm></Dbtr></RltdPties><RmtInf><Ustrd>{text}</Ustrd></RmtInf>\
-                 </TxDtls></NtryDtls></Ntry>"
-            )
-        })
-        .collect::<Vec<_>>()
-        .concat();
+        .map(|(payer, amount, text)| entry("CRDT", "Dbtr", payer, amount, text));
+    let paid = [
+        ("Vermietung Beispiel", "850.00", "Miete Praxisraum"),
+        ("Laborbedarf Beispiel GmbH", "59.50", "RE-2026/118"),
+        ("Kino am Markt", "24.00", "Kartenzahlung"),
+    ]
+    .map(|(payee, amount, text)| entry("DBIT", "Cdtr", payee, amount, text));
+    let entries: String = received.chain(paid).collect();
     format!(
         "<Document><BkToCstmrStmt><Stmt><Acct><Id><IBAN>DE89370400440532013000</IBAN></Id>\
          </Acct>{entries}</Stmt></BkToCstmrStmt></Document>"

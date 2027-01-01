@@ -16,6 +16,7 @@ take 50 years). What is fast here stays fast.
 | The same with a PDF of its own for each invoice (4 GB, for the check and the backup) | with `OPENPRAX_BUDGETS_PDFS=100000`; `TMPDIR` and `OPENPRAX_BUDGETS_DIR` on a disk with 15 GB free |
 | Calendar, with 20,000 appointments and 150,000 deleted ones, incl. series, blocked times, missed ones and people without a record (fails on breach; not in CI yet) | `cargo bench -p openprax-app --bench calendar` |
 | The same calendar as data for others (invented names, seed 42): patients, entries and `appointments.jsonl` | `cargo xtask fake-data --out dev-data` |
+| Accounting, with 50,000 bookings and 40,000 receipts (fails on breach, runs in CI) | `cargo bench -p openprax-app --bench accounting` |
 | Store-level micro-benchmarks | `cargo bench -p openprax-store` |
 | Cold start to unlock screen | `OPENPRAX_STARTUP_PROBE=1 target/release/openprax` |
 | Idle memory on the reference dataset | `OPENPRAX_BUDGETS_DIR=/tmp/ref/praxis cargo bench -p openprax-app --features demo --bench budgets`, then a config in a folder of its own with `"data_dir": "/tmp/ref/praxis", "recovery_confirmed": true` (backups go beside the config) and `OPENPRAX_CONFIG=… OPENPRAX_STARTUP_PROBE=1 OPENPRAX_PROBE_LOGIN=bench OPENPRAX_PROBE_PASSWORD=referenz-passwort-123 target/release/openprax` |
@@ -129,6 +130,34 @@ OPENPRAX_CONFIG=/tmp/probe.json OPENPRAX_STARTUP_PROBE=1 OPENPRAX_PROBE_CALENDAR
 
 Not measured here: drawing the page.
 
+Accounting (phase 7), on a dataset of its own: 50,500 bookings, 5,500 of them in
+the year that is read, 40,200 small receipt files, 500 assets:
+
+| Metric | Budget | Measured |
+| --- | --- | --- |
+| Receipts not booked yet (200) | < 200 ms | 24 ms |
+| Journal of a year (5,500 bookings) | < 200 ms | 33 ms |
+| Save or undo a booking | < 30 ms | 0.3 ms |
+| 500 assets with their depreciation | < 200 ms | 12 ms |
+| Figures of a year for the Anlage EÜR (5,500 bookings, 500 assets) | < 500 ms | 67 ms |
+| The same with 10,000 payments of invoices | < 1.0 s | 112 ms |
+| Page „Auswertung“, a year and the one before, 100,000 invoices | < 1.0 s | 751 ms |
+| The same as PDF | < 2.0 s | 771 ms |
+| Files for DATEV of a year, with expenses | < 1.0 s | 361 ms |
+| Audit data of a year, with the accounting | < 1.0 s | 540 ms |
+| The same with the files of 5,000 small receipts | < 5.0 s | 745 ms |
+| Year sheet with the register of 500 assets as PDF | < 2.0 s | 235 ms |
+| Close a year with journal and PDF | < 2.0 s | 247 ms |
+| Add a receipt of 5 MB | < 300 ms | 14 ms |
+| Read an e-invoice (small) | < 200 ms | below 0.1 ms |
+| Read a statement with 500 credits and 500 debits, with proposals | < 1.0 s | 26 ms |
+
+This is without drawing the pages, and matching the 500 credits with invoices is
+not in the last figure (300 ms, see above). The page „Auswertung“ is computed in
+the background. The machines of the CI are up to 1.8 times slower than this
+laptop, so its limit there is 1.8 s. The budgets above hold with the new checks
+of the database: recording a payment takes 0.2 ms.
+
 Not budgeted, tracked for regressions: Karteikarte PDF with 2,000 entries and
 250 invoices 350 ms; Art. 15 export of that record 480 ms; audit data of ten
 years with 100,000 invoices 4.1 s; access log (newest 500) 1.2 ms; retention
@@ -159,3 +188,5 @@ review list 1.5 ms.
 - PDF fonts: only the six font files the templates use are compiled in
   (−8 MB); Typst's memo cache is cleared after each document, which keeps
   idle memory down at the cost of rendering repeat documents from scratch.
+- Page „Auswertung“: invoices and payments of a year are loaded once for all
+  figures, the open invoices once for both years (1,126 → 751 ms).

@@ -1,0 +1,379 @@
+import { Button, CheckBox, Palette } from "std-widgets.slint";
+import { ErrorText, Hint, LongCheckBox } from "widgets.slint";
+import { Books, Choice, Input } from "accounting-common.slint";
+
+/// One line of a booking while it is typed.
+export struct FormLine {
+    // Index in `Form.categories`; 0 is „bitte wählen“.
+    category: int,
+    category-hint: string,
+    amount: string,
+    // 0 „bitte wählen“, then 0 %, 7 %, 19 %
+    vat: int,
+    vat-amount: string,
+    vat-placeholder: string,
+    apart: string,
+    apart-placeholder: string,
+    private: string,
+    private-unit: int, // 0 percent, 1 euro
+    pieces: string,
+    note: string,
+    recipient: string,
+    participants: string,
+    occasion: string,
+    restaurant: bool,
+    place: string,
+    meal-day: string,
+    delivered: string,
+    asset-name: string,
+    asset-kind: int,
+    electric: bool,
+    asset-day: string,
+    asset-years: string,
+    asset-method: int,
+    asset-preview: string,
+    // Which fields the category asks for.
+    show-vat: bool,
+    show-apart: bool,
+    show-private: bool,
+    show-pieces: bool,
+    show-gift: bool,
+    show-meal: bool,
+    show-delivery: bool,
+    show-asset: bool,
+    show-asset-life: bool,
+    show-asset-kind: bool,
+    // The asset of a booking that was undone, which stays.
+    keeps-asset: bool,
+    e-category: string,
+    e-amount: string,
+    e-vat: string,
+    e-apart: string,
+    e-private: string,
+    e-pieces: string,
+    e-recipient: string,
+    e-participants: string,
+    e-occasion: string,
+    e-place: string,
+    e-meal-day: string,
+    e-delivered: string,
+    e-asset-name: string,
+    e-asset-day: string,
+    e-asset-years: string,
+    e-asset-method: string,
+}
+
+/// „Ausgabe buchen“ and „Sonstige Einnahme“; Rust reads and writes this.
+export global Form {
+    in-out property <bool> open;
+    in-out property <int> direction; // 0 expense, 1 income
+    in-out property <[string]> categories;
+    in-out property <string> party;
+    in-out property <string> day;
+    in-out property <string> day-hint;
+    in-out property <[string]> ways;
+    in-out property <int> way;
+    in-out property <bool> recurring;
+    in-out property <string> due;
+    in-out property <string> belongs;
+    in-out property <string> counts-in;
+    in-out property <[FormLine]> lines;
+    in-out property <string> total;
+    // What was proposed or read from the receipt, and what is missing about the year.
+    in-out property <string> note;
+    in-out property <string> year-note;
+    in-out property <string> receipts;
+    in-out property <string> e-party;
+    in-out property <string> e-day;
+    in-out property <string> e-way;
+    in-out property <string> e-due;
+    in-out property <string> e-belongs;
+    in-out property <string> error;
+    in-out property <bool> has-draft;
+    callback edited();
+    callback line-edited(int);
+    callback add-line();
+    callback remove-line(int);
+    callback direction-chosen();
+    callback book();
+    callback close();
+    callback discard();
+}
+
+export component BookingForm inherits VerticalLayout {
+    spacing: 10px;
+    alignment: start;
+    Text {
+        height: self.preferred-height;
+        text: Form.direction == 0 ? "Ausgabe buchen" : "Sonstige Einnahme";
+        font-weight: 700;
+        font-size: 1.1rem;
+        wrap: word-wrap;
+    }
+    if Form.receipts != "": Hint { height: self.preferred-height; text: Form.receipts; }
+    if Form.note != "": Text { height: self.preferred-height; text: Form.note; wrap: word-wrap; }
+    Choice {
+        label: "Art";
+        model: ["Ausgabe", "Sonstige Einnahme"];
+        index <=> Form.direction;
+        selected => { Form.direction-chosen(); }
+    }
+    Input {
+        label: Form.direction == 0 ? "An wen haben Sie gezahlt?" : "Von wem kam das Geld?";
+        name: "Name";
+        key: "party";
+        text <=> Form.party;
+        error: Form.e-party;
+        edited => { Form.edited(); }
+    }
+    Input {
+        label: "Tag der Zahlung";
+        key: "day";
+        placeholder: "z. B. 12.3. oder heute";
+        hint: Form.day-hint;
+        text <=> Form.day;
+        error: Form.e-day;
+        edited => { Form.edited(); }
+    }
+    Choice {
+        label: "Zahlungsweg";
+        key: "way";
+        model: Form.ways;
+        index <=> Form.way;
+        error: Form.e-way;
+        selected => { Form.edited(); }
+    }
+    LongCheckBox {
+        text: "Regelmäßig wiederkehrende Zahlung, zum Beispiel Miete, Beitrag oder Umsatzsteuer";
+        checked <=> Form.recurring;
+        toggled => { Form.edited(); }
+    }
+    if Form.recurring: Input {
+        label: "Fällig am";
+        key: "due";
+        text <=> Form.due;
+        error: Form.e-due;
+        edited => { Form.edited(); }
+    }
+    if Form.recurring: Input {
+        label: "Gezahlt für das Jahr";
+        key: "belongs";
+        placeholder: "z. B. 2026";
+        hint: "Wichtig, wenn Fälligkeit und Zahlung zwischen 22. Dezember und 10. Januar liegen.";
+        text <=> Form.belongs;
+        error: Form.e-belongs;
+        edited => { Form.edited(); }
+    }
+    if Form.counts-in != "": Hint { height: self.preferred-height; text: Form.counts-in; }
+    if Form.year-note != "": Hint { height: self.preferred-height; text: Form.year-note; }
+    for line[i] in Form.lines: VerticalLayout {
+        spacing: 8px;
+        Rectangle { height: 1px; background: Palette.border; }
+        if Form.lines.length > 1: Text { text: "Position " + (i + 1); font-weight: 700; }
+        Choice {
+            label: "Wofür war das?";
+            name: "Kategorie " + (i + 1);
+            key: i + ".category";
+            model: Form.categories;
+            index <=> line.category;
+            error: line.e-category;
+            selected => { Form.line-edited(i); }
+        }
+        if line.category-hint != "": Hint { height: self.preferred-height; text: line.category-hint; }
+        Input {
+            label: "Betrag in Euro, mit Umsatzsteuer";
+            name: "Betrag " + (i + 1);
+            key: i + ".amount";
+            placeholder: "z. B. 1.234,56 oder 12,50+3";
+            text <=> line.amount;
+            error: line.e-amount;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-vat: Choice {
+            label: "Umsatzsteuer auf dem Beleg";
+            name: "Umsatzsteuer " + (i + 1);
+            key: i + ".vat";
+            model: ["bitte wählen", "0 % oder keine", "7 %", "19 %"];
+            index <=> line.vat;
+            error: line.e-vat;
+            selected => { Form.line-edited(i); }
+        }
+        if line.show-vat && line.vat > 1: Input {
+            label: "Steuerbetrag laut Beleg (leer: ausgerechnet)";
+            name: "Steuerbetrag " + (i + 1);
+            key: i + ".vat-amount";
+            placeholder: line.vat-placeholder;
+            text <=> line.vat-amount;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-apart && line.vat > 1: Input {
+            label: "Davon als Vorsteuer abziehen (leer: alles Berufliche)";
+            name: "Vorsteuer " + (i + 1);
+            key: i + ".apart";
+            placeholder: line.apart-placeholder;
+            text <=> line.apart;
+            error: line.e-apart;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-private: HorizontalLayout {
+            spacing: 8px;
+            Input {
+                label: "Privater Anteil (leer: keiner)";
+                name: "Privater Anteil " + (i + 1);
+                key: i + ".private";
+                text <=> line.private;
+                error: line.e-private;
+                horizontal-stretch: 1;
+                edited => { Form.line-edited(i); }
+            }
+            Choice {
+                label: "in";
+                name: "Einheit des privaten Anteils " + (i + 1);
+                model: ["%", "€"];
+                index <=> line.private-unit;
+                horizontal-stretch: 0;
+                selected => { Form.line-edited(i); }
+            }
+        }
+        if line.show-pieces: Input {
+            label: "Wie viele Stück?";
+            name: "Stück " + (i + 1);
+            key: i + ".pieces";
+            text <=> line.pieces;
+            error: line.e-pieces;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-delivery: Input {
+            label: "Geliefert am (leer: am Tag der Zahlung)";
+            name: "Lieferdatum " + (i + 1);
+            key: i + ".delivered";
+            text <=> line.delivered;
+            error: line.e-delivered;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-gift: Input {
+            label: "Wer hat das Geschenk bekommen?";
+            name: "Empfänger des Geschenks " + (i + 1);
+            key: i + ".recipient";
+            hint: "Für jede Person eine eigene Position.";
+            text <=> line.recipient;
+            error: line.e-recipient;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-meal: Input {
+            label: "Wer war dabei?";
+            name: "Teilnehmer " + (i + 1);
+            key: i + ".participants";
+            text <=> line.participants;
+            error: line.e-participants;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-meal: Input {
+            label: "Aus welchem Anlass?";
+            name: "Anlass " + (i + 1);
+            key: i + ".occasion";
+            text <=> line.occasion;
+            error: line.e-occasion;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-meal: LongCheckBox {
+            text: "Es gibt eine Rechnung der Gaststätte als Beleg";
+            checked <=> line.restaurant;
+            toggled => { Form.line-edited(i); }
+        }
+        if line.show-meal && !line.restaurant: Input {
+            label: "Wo?";
+            name: "Ort der Bewirtung " + (i + 1);
+            key: i + ".place";
+            text <=> line.place;
+            error: line.e-place;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-meal && !line.restaurant: Input {
+            label: "An welchem Tag?";
+            name: "Tag der Bewirtung " + (i + 1);
+            key: i + ".meal-day";
+            text <=> line.meal-day;
+            error: line.e-meal-day;
+            edited => { Form.line-edited(i); }
+        }
+        if line.keeps-asset: Hint { height: self.preferred-height; text: "Die Anlage der zurückgenommenen Buchung bleibt und wird hiermit bezahlt."; }
+        if line.show-asset: Input {
+            label: "Was ist es?";
+            name: "Bezeichnung der Anlage " + (i + 1);
+            key: i + ".asset-name";
+            placeholder: "z. B. Behandlungsliege";
+            text <=> line.asset-name;
+            error: line.e-asset-name;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-asset-kind: Choice {
+            label: "Art der Anlage";
+            name: "Art der Anlage " + (i + 1);
+            model: ["Praxisgerät, Möbel und Übriges", "Büroausstattung", "Auto", "Nichts zum Anfassen, z. B. Praxiswert"];
+            index <=> line.asset-kind;
+            selected => { Form.line-edited(i); }
+        }
+        if line.show-asset-kind && line.asset-kind == 2: LongCheckBox {
+            text: "Elektroauto";
+            checked <=> line.electric;
+            toggled => { Form.line-edited(i); }
+        }
+        if line.show-asset: Input {
+            label: "Geliefert am (leer: am Tag der Zahlung)";
+            name: "Lieferung der Anlage " + (i + 1);
+            key: i + ".asset-day";
+            text <=> line.asset-day;
+            error: line.e-asset-day;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-asset-kind: Choice {
+            label: "Wie wird abgeschrieben?";
+            name: "Abschreibung " + (i + 1);
+            key: i + ".asset-method";
+            model: ["Jedes Jahr gleich viel", "Am Anfang mehr (degressiv)", "Alles im ersten Jahr (Computer, Software)", "Gar nicht, sie verliert nicht an Wert", "Elektroauto: 75 % im ersten Jahr"];
+            index <=> line.asset-method;
+            error: line.e-asset-method;
+            selected => { Form.line-edited(i); }
+        }
+        if line.show-asset-life: Input {
+            label: "Wie viele Jahre wird sie genutzt?";
+            name: "Nutzungsdauer " + (i + 1);
+            key: i + ".asset-years";
+            hint: "Die übliche Dauer steht in den AfA-Tabellen des Bundesfinanzministeriums.";
+            text <=> line.asset-years;
+            error: line.e-asset-years;
+            edited => { Form.line-edited(i); }
+        }
+        if line.show-asset && line.asset-preview != "": Text { height: self.preferred-height; text: line.asset-preview; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
+        Input {
+            label: "Notiz (freiwillig)";
+            name: "Notiz " + (i + 1);
+            key: i + ".note";
+            text <=> line.note;
+            edited => { Form.line-edited(i); }
+        }
+        if Form.lines.length > 1: HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Position entfernen";
+                accessible-label: "Position " + (i + 1) + " entfernen";
+                clicked => { Form.remove-line(i); }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button { text: "Weitere Position"; clicked => { Form.add-line(); } }
+    }
+    if Form.total != "": Text { height: self.preferred-height; text: Form.total; font-weight: 700; wrap: word-wrap; }
+    if Form.error != "": ErrorText { height: self.preferred-height; text: Form.error; accessible-live-region: polite; }
+    Hint { height: self.preferred-height; text: "Was gebucht ist, lässt sich nicht ändern, nur zurücknehmen und neu erfassen."; }
+    FlexboxLayout {
+        height: self.preferred-height;
+        spacing: 8px;
+        Button { text: "Buchen (Strg+Enter)"; primary: true; clicked => { Form.book(); } }
+        Button { text: "Zur Liste (Esc)"; clicked => { Form.close(); } }
+        if Form.has-draft: Button { text: "Eingaben verwerfen"; clicked => { Form.discard(); } }
+    }
+}

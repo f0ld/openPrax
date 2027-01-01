@@ -61,7 +61,7 @@ pub fn detect_mime(filename: &str, data: &[u8]) -> &'static str {
 }
 
 /// Keeps only the last path component and removes control characters.
-fn clean_filename(name: &str) -> String {
+pub(crate) fn clean_filename(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let cleaned: String = base.chars().filter(|c| !c.is_control()).collect();
     let cleaned = cleaned.trim();

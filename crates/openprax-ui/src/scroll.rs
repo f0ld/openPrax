@@ -6,6 +6,8 @@ use std::cell::RefCell;
 
 use i_slint_core::accessibility::AccessibleStringProperty;
 use i_slint_core::item_tree::{ItemRc, ItemWeak, ParentItemTraversalMode};
+#[cfg(test)]
+use i_slint_core::items::Clip;
 use i_slint_core::items::{AccessibleRole, Flickable};
 use i_slint_core::lengths::{LogicalLength, LogicalRect};
 use i_slint_core::window::WindowInner;
@@ -137,6 +139,40 @@ fn scroll_by(area: &ItemRc, by: f32) -> Option<f32> {
 fn in_window(item: &ItemRc) -> LogicalRect {
     let area = item.geometry();
     LogicalRect::new(item.map_to_window(area.origin), area.size)
+}
+
+/// What ends below the area that scrolls it, where nobody gets to: a wrapping
+/// row that was measured as one line makes such an area too short.
+#[cfg(test)]
+pub fn cut_off(ui: &AppWindow) -> Vec<String> {
+    /// `end` is the lowest place in the window that scrolling can show.
+    fn look(item: &ItemRc, end: f32, found: &mut Vec<String>) {
+        // What `visible: false` is made of.
+        if let Some(clip) = item.downcast::<Clip>()
+            && clip.as_pin_ref().is_visibility_clip()
+            && clip.as_pin_ref().clip()
+        {
+            return;
+        }
+        let mut end = end;
+        if let Some(area) = item.downcast::<Flickable>() {
+            let area = area.as_pin_ref();
+            end = in_window(item).min_y() + area.content_y().get() + area.content_height().get();
+        } else if let Some(label) = item.accessible_string_property(AccessibleStringProperty::Label)
+        {
+            let below = in_window(item).max_y() - end;
+            if !label.is_empty() && below > 1.0 {
+                found.push(format!("„{}“ by {below}", label.replace('\n', " ")));
+            }
+        }
+        for child in std::iter::successors(item.first_child(), ItemRc::next_sibling) {
+            look(&child, end, found);
+        }
+    }
+    let mut found = Vec::new();
+    let root = ItemRc::new_root(WindowInner::from_pub(ui.window()).component());
+    look(&root, f32::INFINITY, &mut found);
+    found
 }
 
 /// How far the content has to go down (or up, if negative).

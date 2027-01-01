@@ -1,0 +1,102 @@
+euer	20	111	12	+	Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer
+euer	20	119	13	.	davon nicht steuerbare Umsätze und Umsätze nach § 19 Abs. 2 UStG
+euer	20	112	15	+	Umsatzsteuerpflichtige Betriebseinnahmen
+euer	20	103	16	+	Umsatzsteuerfreie und nicht umsatzsteuerbare Betriebseinnahmen
+euer	20	140	17	+	Vereinnahmte Umsatzsteuer
+euer	20	141	18	+	Vom Finanzamt erstattete und verrechnete Umsatzsteuer
+euer	20	102	19	+	Veräußerung oder Entnahme von Anlagevermögen
+euer	20	106	20	+	Private Kfz-Nutzung
+euer	20	108	21	+	Sonstige Sach-, Nutzungs- und Leistungsentnahmen
+euer	20	159	23	=	Summe Betriebseinnahmen
+euer	25	100	29	+	Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten
+euer	25	110	30	+	Bezogene Fremdleistungen
+euer	25	120	31	+	Ausgaben für eigenes Personal
+euer	25	131	33	+	AfA auf immaterielle Wirtschaftsgüter
+euer	25	130	34	+	AfA auf bewegliche Wirtschaftsgüter
+euer	25	134	35	+	Sonderabschreibungen nach § 7g Abs. 5 und 6 EStG
+euer	25	132	37	+	Aufwendungen für geringwertige Wirtschaftsgüter nach § 6 Abs. 2 EStG
+euer	25	137	38	+	Auflösung Sammelposten nach § 6 Abs. 2a EStG
+euer	25	135	39	+	Restbuchwerte der ausgeschiedenen Anlagegüter
+euer	25	150	40	+	Miete/Pacht für Geschäftsräume und betrieblich genutzte Grundstücke
+euer	25	280	44	+	Aufwendungen für Telekommunikation
+euer	25	221	45	+	Übernachtungs- und Reisenebenkosten bei Geschäftsreisen
+euer	25	281	46	+	Fortbildungskosten (ohne Reisekosten)
+euer	25	194	47	+	Kosten für Rechts- und Steuerberatung, Buchführung
+euer	25	222	48	+	Miete/Leasing für bewegliche Wirtschaftsgüter (ohne Kfz)
+euer	25	225	49	+	Erhaltungsaufwendungen (ohne solche für Gebäude und Kfz)
+euer	25	223	50	+	Beiträge, Gebühren, Abgaben und Versicherungen (ohne solche für Gebäude und Kfz)
+euer	25	228	51	+	Laufende EDV-Kosten
+euer	25	229	52	+	Arbeitsmittel
+euer	25	226	53	+	Kosten für Abfallbeseitigung und Entsorgung
+euer	25	227	54	+	Kosten für Verpackung und Transport
+euer	25	224	55	+	Werbekosten
+euer	25	232	56	+	Schuldzinsen zur Finanzierung von Wirtschaftsgütern des Anlagevermögens
+euer	25	234	57	+	Übrige Schuldzinsen
+euer	25	185	58	+	Gezahlte und nach § 15 UStG abziehbare Vorsteuerbeträge
+euer	25	186	59	+	An das Finanzamt gezahlte und verrechnete Umsatzsteuer
+euer	25	183	61	+	Übrige unbeschränkt abziehbare Betriebsausgaben
+euer	25	164	63	.	Geschenke, nicht abziehbar
+euer	25	174	63	+	Geschenke, abziehbar
+euer	25	165	64	.	Bewirtungsaufwendungen, nicht abziehbar
+euer	25	175	64	+	Bewirtungsaufwendungen, abziehbar
+euer	25	171	65	+	Verpflegungsmehraufwendungen
+euer	25	172	66	+	Aufwendungen für ein häusliches Arbeitszimmer, abziehbar
+euer	25	163	67	+	Tagespauschale für die Tätigkeit in der häuslichen Wohnung
+euer	25	144	69	+	Kfz: Leasingkosten
+euer	25	145	70	+	Kfz: Steuern, Versicherungen und Maut
+euer	25	146	71	+	Sonstige tatsächliche Fahrtkosten ohne AfA und Zinsen
+euer	25	147	72	+	Fahrtkosten für nicht zum Betriebsvermögen gehörende Fahrzeuge
+euer	25	142	73	-	Fahrtkosten für Wege zwischen Wohnung und erster Betriebsstätte
+euer	25	176	74	+	Entfernungspauschale für Wege zwischen Wohnung und erster Betriebsstätte
+euer	25	199	76	=	Summe Betriebsausgaben
+euer	29	122	107	.	Entnahmen einschließlich Sach-, Leistungs- und Nutzungsentnahmen
+euer	29	123	108	.	Einlagen einschließlich Sach-, Leistungs- und Nutzungseinlagen
+aveuer	40	320	34	.	Immaterielle Wirtschaftsgüter: Summe Anschaffungs-/Herstellungskosten/Einlagewerte
+aveuer	40	321	35	+	Immaterielle Wirtschaftsgüter: Summe Buchwerte zu Beginn des Jahres
+aveuer	40	322	36	+	Immaterielle Wirtschaftsgüter: Summe Zugänge
+aveuer	40	324	37	-	Immaterielle Wirtschaftsgüter: Summe AfA
+aveuer	40	325	38	-	Immaterielle Wirtschaftsgüter: Summe Abgänge
+aveuer	40	326	39	=	Immaterielle Wirtschaftsgüter: Summe Buchwerte am Ende des Jahres
+aveuer	40	400	40	.	Kfz: Summe Anschaffungs-/Herstellungskosten/Einlagewerte
+aveuer	40	401	41	+	Kfz: Summe Buchwerte zu Beginn des Jahres
+aveuer	40	402	42	+	Kfz: Summe Zugänge
+aveuer	40	403	43	-	Kfz: Summe Sonderabschreibungen nach § 7g Abs. 5 und 6 EStG
+aveuer	40	404	44	-	Kfz: Summe AfA
+aveuer	40	405	45	-	Kfz: Summe Abgänge
+aveuer	40	406	46	=	Kfz: Summe Buchwerte am Ende des Jahres
+aveuer	40	407	47	.	Kfz: mindestens ein Elektro- oder extern aufladbares Hybridelektrofahrzeug (1 = Ja, 2 = Nein)
+aveuer	40	410	48	.	Büroausstattung: Summe Anschaffungs-/Herstellungskosten/Einlagewerte
+aveuer	40	411	49	+	Büroausstattung: Summe Buchwerte zu Beginn des Jahres
+aveuer	40	412	50	+	Büroausstattung: Summe Zugänge
+aveuer	40	413	51	-	Büroausstattung: Summe Sonderabschreibungen nach § 7g Abs. 5 und 6 EStG
+aveuer	40	414	52	-	Büroausstattung: Summe AfA
+aveuer	40	415	53	-	Büroausstattung: Summe Abgänge
+aveuer	40	416	54	=	Büroausstattung: Summe Buchwerte am Ende des Jahres
+aveuer	40	420	55	.	Andere: Summe Anschaffungs-/Herstellungskosten/Einlagewerte
+aveuer	40	421	56	+	Andere: Summe Buchwerte zu Beginn des Jahres
+aveuer	40	422	57	+	Andere: Summe Zugänge
+aveuer	40	423	58	-	Andere: Summe Sonderabschreibungen nach § 7g Abs. 5 und 6 EStG
+aveuer	40	424	59	-	Andere: Summe AfA
+aveuer	40	425	60	-	Andere: Summe Abgänge
+aveuer	40	426	61	=	Andere: Summe Buchwerte am Ende des Jahres
+aveuer	40	480	62	=	Summe Sonderabschreibungen aller beweglichen Wirtschaftsgüter
+aveuer	40	490	63	=	Summe AfA aller beweglichen Wirtschaftsgüter
+aveuer	40	432	64	+	Sammelposten des Jahres: Bildung
+aveuer	40	434	65	-	Sammelposten des Jahres: Auflösungsbetrag
+aveuer	40	436	66	=	Sammelposten des Jahres: Buchwert am Ende des Jahres
+aveuer	40	440	67	.	Sammelposten des Vorjahres: Anschaffungs-/Herstellungskosten/Einlagewert
+aveuer	40	441	68	+	Sammelposten des Vorjahres: Buchwert zu Beginn des Jahres
+aveuer	40	444	69	-	Sammelposten des Vorjahres: Auflösungsbetrag
+aveuer	40	446	70	=	Sammelposten des Vorjahres: Buchwert am Ende des Jahres
+aveuer	40	450	71	.	Sammelposten von vor 2 Jahren: Anschaffungs-/Herstellungskosten/Einlagewert
+aveuer	40	451	72	+	Sammelposten von vor 2 Jahren: Buchwert zu Beginn des Jahres
+aveuer	40	454	73	-	Sammelposten von vor 2 Jahren: Auflösungsbetrag
+aveuer	40	456	74	=	Sammelposten von vor 2 Jahren: Buchwert am Ende des Jahres
+aveuer	40	460	75	.	Sammelposten von vor 3 Jahren: Anschaffungs-/Herstellungskosten/Einlagewert
+aveuer	40	461	76	+	Sammelposten von vor 3 Jahren: Buchwert zu Beginn des Jahres
+aveuer	40	464	77	-	Sammelposten von vor 3 Jahren: Auflösungsbetrag
+aveuer	40	466	78	=	Sammelposten von vor 3 Jahren: Buchwert am Ende des Jahres
+aveuer	40	470	79	.	Sammelposten von vor 4 Jahren: Anschaffungs-/Herstellungskosten/Einlagewert
+aveuer	40	471	80	+	Sammelposten von vor 4 Jahren: Buchwert zu Beginn des Jahres
+aveuer	40	474	81	-	Sammelposten von vor 4 Jahren: Auflösungsbetrag
+aveuer	40	499	82	=	Summe Auflösungsbeträge der Sammelposten

@@ -21,11 +21,11 @@ export component SnippetSettings inherits GroupBox {
     title: "Textbausteine";
     VerticalLayout {
         spacing: 8px;
-        Hint { text: "Im Eintrag „#kürzel“ tippen, dann Leertaste: der Text wird eingesetzt. Gilt für die ganze Praxis."; }
+        Hint { height: self.preferred-height; text: "Im Eintrag „#kürzel“ tippen, dann Leertaste: der Text wird eingesetzt. Gilt für die ganze Praxis."; }
         for s in Snippets.rows: HorizontalLayout {
             spacing: 8px;
             Text { text: "#" + s.shortcut; font-weight: 700; width: 8rem; vertical-alignment: center; }
-            Text { text: s.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            VerticalLayout { alignment: center; horizontal-stretch: 1; Text { height: self.preferred-height; text: s.text; wrap: word-wrap; } }
             Button { text: "Bearbeiten"; clicked => { Snippets.edit(s.shortcut, s.text); } }
             Button { text: "Löschen"; clicked => { Snippets.delete(s.shortcut); } }
         }
@@ -45,6 +45,6 @@ export component SnippetSettings inherits GroupBox {
             }
             Button { text: "Speichern"; clicked => { Snippets.save(); } }
         }
-        if Snippets.error != "": ErrorText { text: Snippets.error; }
+        if Snippets.error != "": ErrorText { height: self.preferred-height; text: Snippets.error; }
     }
 }

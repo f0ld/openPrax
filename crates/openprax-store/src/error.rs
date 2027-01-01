@@ -48,3 +48,12 @@ impl StoreError {
         move |source| Self::Io { path, source }
     }
 }
+
+impl From<openprax_domain::booking::BookingError> for StoreError {
+    fn from(e: openprax_domain::booking::BookingError) -> Self {
+        Self::Invalid(match e.line {
+            Some(line) => format!("Zeile {}: {}", line + 1, e.message),
+            None => e.message,
+        })
+    }
+}

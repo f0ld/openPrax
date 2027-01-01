@@ -1,9 +1,11 @@
 //! Behandlungsende, Sperrung and deletion on the card; the Aufbewahrung page
-//! with the yearly review, blocked records and the deletion log (P2-18, P2-19).
+//! with the yearly review, blocked records, the books of past years and the
+//! deletion log (P2-18, P2-19, P7-23).
 
+use jiff::civil::Date;
 use openprax_app::{
-    AppError, BlockedItem, DeletionLogEntry, InvoiceFilter, RetentionInfo, ReviewItem, Session,
-    Sight, today,
+    AppError, BlockedItem, BookPurgeReport, BookYear, DeletedBookYear, DeletionLogEntry,
+    InvoiceFilter, RetentionInfo, ReviewItem, Session, Sight, today,
 };
 use openprax_domain::patient::born;
 use openprax_domain::retention::RetentionState;
@@ -13,8 +15,8 @@ use openprax_domain::{PatientId, Permission};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::{
-    AppWindow, Phase, Records, ReviewRow, calendar_paper_ui, calendar_ui, card_appointments_ui,
-    patients_ui, with_app,
+    AppWindow, BookYearRow, Phase, Records, ReviewRow, calendar_paper_ui, calendar_ui,
+    card_appointments_ui, patients_ui, with_app,
 };
 
 #[derive(Default)]
@@ -23,6 +25,12 @@ pub struct RecordsState {
     blocked: Vec<BlockedItem>,
     /// Blocked record waiting for the reason to open it.
     pending_open: Option<PatientId>,
+    books: Vec<BookYear>,
+    /// The day for which the page was made. What can be deleted is judged by
+    /// it, so that nothing goes that was not offered.
+    day: Option<Date>,
+    /// The year whose books are about to be deleted.
+    pending_year: Option<i16>,
 }
 
 fn with_session<R>(f: impl FnOnce(&mut Session, &mut RecordsState) -> R) -> Option<R> {
@@ -67,6 +75,10 @@ pub fn wire(ui: &AppWindow) {
     r.on_unblock(move || block(&w.unwrap(), false));
     let w = ui.as_weak();
     r.on_delete_record(move || delete(&w.unwrap()));
+    let w = ui.as_weak();
+    r.on_book_delete(move |i| ask_book_year(&w.unwrap(), i));
+    let w = ui.as_weak();
+    r.on_book_delete_confirmed(move || delete_book_year(&w.unwrap()));
     let w = ui.as_weak();
     r.on_pdf_prepare(move |zip| pdf_prepare(&w.unwrap(), zip));
     let w = ui.as_weak();
@@ -344,6 +356,11 @@ pub fn reset(ui: &AppWindow) {
     r.set_review_status("".into());
     r.set_blocked_rows(ModelRc::default());
     r.set_deletion_rows(ModelRc::default());
+    r.set_book_rows(ModelRc::default());
+    r.set_book_confirm("".into());
+    r.set_book_text("".into());
+    r.set_book_error("".into());
+    r.set_book_done("".into());
     r.set_page_message("".into());
     r.set_open_for("".into());
     r.set_open_reason("".into());
@@ -532,17 +549,29 @@ fn delete(ui: &AppWindow) {
 }
 
 fn load_review(ui: &AppWindow) {
-    let day = today();
+    load_review_on(ui, today());
+}
+
+pub(crate) fn load_review_on(ui: &AppWindow, day: Date) {
     let result = with_session(|s, state| {
         state.review = s.retention_review(day)?;
         state.blocked = s.blocked_records()?;
         state.pending_open = None;
+        state.pending_year = None;
+        state.day = Some(day);
+        state.books = if s.user().role.allows(Permission::Accounting) {
+            s.book_years()?
+        } else {
+            Vec::new()
+        };
         Ok::<_, AppError>((
             state.review.iter().map(review_row).collect::<Vec<_>>(),
             state.blocked.iter().map(blocked_row).collect::<Vec<_>>(),
-            s.deletion_log()?
+            deletion_rows(&s.deletion_log()?, &s.deleted_book_years()?),
+            state
+                .books
                 .iter()
-                .map(deletion_row)
+                .map(|y| book_row(y, day))
                 .collect::<Vec<_>>(),
         ))
     });
@@ -551,8 +580,12 @@ fn load_review(ui: &AppWindow) {
     r.set_open_for("".into());
     r.set_open_reason("".into());
     r.set_open_error("".into());
+    r.set_book_confirm("".into());
+    r.set_book_error("".into());
+    r.set_book_done("".into());
     match result {
-        Some(Ok((rows, blocked, deleted))) => {
+        Some(Ok((rows, blocked, deleted, books))) => {
+            r.set_book_rows(ModelRc::new(VecModel::from(books)));
             r.set_review_status(
                 match rows.len() {
                     0 => "Keine Akte mit abgelaufener Frist.".to_owned(),
@@ -601,9 +634,30 @@ fn blocked_row(i: &BlockedItem) -> ReviewRow {
     }
 }
 
-fn deletion_row(e: &DeletionLogEntry) -> ReviewRow {
-    let at = e.deleted_at.parse::<jiff::Timestamp>().map_or_else(
-        |_| e.deleted_at.clone(),
+/// Records and books, the last deletion first.
+fn deletion_rows(records: &[DeletionLogEntry], books: &[DeletedBookYear]) -> Vec<ReviewRow> {
+    let records = records.iter().map(|e| {
+        let name = format!("Patient Nr. {}", e.patient_no);
+        (
+            &e.deleted_at,
+            deletion_row(name, &e.deleted_at, &e.deleted_by, e.retain_until),
+        )
+    });
+    let books = books.iter().map(|e| {
+        let name = book_name(e.year);
+        (
+            &e.deleted_at,
+            deletion_row(name, &e.deleted_at, &e.deleted_by, e.retain_until),
+        )
+    });
+    let mut all: Vec<_> = records.chain(books).collect();
+    all.sort_by(|a, b| b.0.cmp(a.0));
+    all.into_iter().map(|(_, row)| row).collect()
+}
+
+fn deletion_row(name: String, at: &str, by: &str, until: Date) -> ReviewRow {
+    let at = at.parse::<jiff::Timestamp>().map_or_else(
+        |_| at.to_owned(),
         |t| {
             t.to_zoned(jiff::tz::TimeZone::system())
                 .strftime("%d.%m.%Y, %H:%M Uhr")
@@ -611,14 +665,113 @@ fn deletion_row(e: &DeletionLogEntry) -> ReviewRow {
         },
     );
     ReviewRow {
-        name: format!("Patient Nr. {}", e.patient_no).into(),
+        name: name.into(),
         info: format!(
-            "gelöscht am {at} von {} · Frist lief bis {}",
-            e.deleted_by,
-            german(e.retain_until)
+            "gelöscht am {at} von {by} · Frist lief bis {}",
+            german(until)
         )
         .into(),
         blocked: false,
+    }
+}
+
+// --- Books (P7-23) ---
+
+fn book_name(year: i16) -> String {
+    format!("Buchhaltung {year}")
+}
+
+fn book_row(y: &BookYear, day: Date) -> BookYearRow {
+    let why = if y.kept_by.is_empty() {
+        String::new()
+    } else {
+        let names: Vec<_> = y.kept_by.iter().map(|n| format!("„{n}“")).collect();
+        format!(" wegen {}", names.join(", "))
+    };
+    let until = match y.retain_until {
+        // Something is still being written off, or is not written off at all.
+        None => format!("Frist noch offen{why}."),
+        Some(until) if until < day => format!("Aufbewahrungsfrist endete am {}.", german(until)),
+        Some(until) => format!("Aufzubewahren bis {}{why}.", german(until)),
+    };
+    let locked = if y.locked {
+        ""
+    } else {
+        " Noch nicht festgeschrieben."
+    };
+    BookYearRow {
+        name: book_name(y.year).into(),
+        info: format!("{until}{locked}").into(),
+        deletable: y.may_delete(day),
+    }
+}
+
+/// What the Inhaber confirms before the books of a year are deleted for good.
+fn book_text(year: i16) -> String {
+    format!(
+        "Alle Buchungen, Angaben und Abschlüsse für {year} werden mit ihren Belegen endgültig \
+         gelöscht. Belege, die auch zu einem anderen Jahr gehören, und Anlagen, die noch in \
+         Gebrauch sind, bleiben. Rechnungen und Zahlungen von Patienten bleiben bei der Akte. \
+         Bitte klären Sie vorher, etwa mit der Steuerberatung, dass das Finanzamt die Steuer für \
+         dieses Jahr nicht mehr ändern kann (Festsetzungsfrist). Solange es das kann, müssen Sie \
+         alles länger aufbewahren (§ 147 Abs. 3 AO). Übrig bleiben nur Jahr, Löschdatum und Ihr \
+         Name im Löschprotokoll. In vorhandenen Datensicherungen bleibt die Buchhaltung \
+         enthalten, bis diese turnusgemäß ersetzt werden (spätestens nach etwa einem Jahr)."
+    )
+}
+
+fn ask_book_year(ui: &AppWindow, i: i32) {
+    let year = with_app(|app| {
+        let r = &mut app.records;
+        let y = usize::try_from(i).ok().and_then(|i| r.books.get(i));
+        r.pending_year = y
+            .filter(|y| r.day.is_some_and(|day| y.may_delete(day)))
+            .map(|y| y.year);
+        r.pending_year
+    });
+    let r = ui.global::<Records>();
+    r.set_book_error("".into());
+    if let Some(year) = year {
+        r.set_book_text(book_text(year).into());
+        r.set_book_confirm(book_name(year).into());
+    }
+}
+
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+fn book_report(year: i16, r: BookPurgeReport) -> String {
+    format!(
+        "{} gelöscht ({}, {}, {}).",
+        book_name(year),
+        count(r.bookings, "Buchung", "Buchungen"),
+        count(r.receipts, "Beleg", "Belege"),
+        count(r.assets, "Anlage", "Anlagen")
+    )
+}
+
+fn delete_book_year(ui: &AppWindow) {
+    let r = ui.global::<Records>();
+    let Some((year, day)) = with_app(|app| app.records.pending_year.zip(app.records.day)) else {
+        return;
+    };
+    if !crate::jobs::make_way_for_deletion(ui) {
+        r.set_book_confirm("".into());
+        return r.set_book_error(
+            "Bitte warten Sie mit dem Löschen, bis die Datensicherung fertig ist.".into(),
+        );
+    }
+    match with_session(|s, _| s.delete_book_year(year, day)) {
+        Some(Ok(report)) => {
+            load_review_on(ui, day);
+            r.set_book_done(book_report(year, report).into());
+        }
+        Some(Err(e)) => {
+            r.set_book_confirm("".into());
+            r.set_book_error(e.to_string().into());
+        }
+        None => {}
     }
 }
 
@@ -692,6 +845,60 @@ mod tests {
         let some = delete_text("Müller, Anna", 3);
         assert!(some.contains("werden auch 3 Rechnungen mit"), "{some}");
         assert!(some.contains("§ 147 Abs. 3 AO"));
+    }
+
+    /// REQ-ACC-20.
+    #[test]
+    fn books_say_how_long_they_stay() {
+        let day = date(2037, 1, 1);
+        let mut y = BookYear {
+            year: 2025,
+            retain_until: Some(date(2036, 12, 31)),
+            kept_by: Vec::new(),
+            locked: true,
+        };
+        let row = |y: &BookYear, day| {
+            let r = book_row(y, day);
+            (r.info.to_string(), r.deletable)
+        };
+        assert_eq!(
+            row(&y, day),
+            ("Aufbewahrungsfrist endete am 31.12.2036.".into(), true)
+        );
+        assert_eq!(
+            row(&y, date(2036, 12, 31)),
+            ("Aufzubewahren bis 31.12.2036.".into(), false)
+        );
+        y.locked = false;
+        assert_eq!(
+            row(&y, day),
+            (
+                "Aufbewahrungsfrist endete am 31.12.2036. Noch nicht festgeschrieben.".into(),
+                false
+            )
+        );
+        y.locked = true;
+        y.kept_by = vec!["Liege".into(), "Auto".into()];
+        y.retain_until = Some(date(2045, 12, 31));
+        assert_eq!(
+            row(&y, day).0,
+            "Aufzubewahren bis 31.12.2045 wegen „Liege“, „Auto“."
+        );
+        y.retain_until = None;
+        assert_eq!(
+            row(&y, day),
+            ("Frist noch offen wegen „Liege“, „Auto“.".into(), false)
+        );
+        assert!(book_text(2025).contains("§ 147 Abs. 3 AO"));
+        let report = BookPurgeReport {
+            bookings: 1,
+            receipts: 2,
+            assets: 0,
+        };
+        assert_eq!(
+            book_report(2025, report),
+            "Buchhaltung 2025 gelöscht (1 Buchung, 2 Belege, 0 Anlagen)."
+        );
     }
 
     #[test]
