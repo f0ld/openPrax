@@ -35,8 +35,9 @@
 - **Schriftgröße 200 % auf kleinen Bildschirmen** (etwa 1280 × 800): Ist in
   der Karteikarte die Anhangvorschau mit Export-Bestätigung offen, ist der
   untere Rand von „Speichern“ knapp abgeschnitten; in der schmalen linken
-  Spalte werden lange Knopfbeschriftungen gekürzt. Ein größeres Fenster
-  behebt beides.
+  Spalte werden lange Knopfbeschriftungen gekürzt. „Diagnosen erfassen“ ist
+  breiter als das Fenster, und die Knöpfe darunter sind nicht zu sehen;
+  Strg+Enter speichert trotzdem. Ein größeres Fenster behebt alles.
 - **Screenreader** sind angebunden, aber noch nicht mit Betroffenen getestet.
 
 ## Sicherheit
